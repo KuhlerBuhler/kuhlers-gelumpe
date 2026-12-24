@@ -15,11 +15,12 @@ What changes in the firmware:
   0xC00473D0  `mov r0, r6` at the end of the PCM load (r6 = the bank loaded) becomes a call of `load`, which reads the
               sample file and returns with r0 = r6.
   oscillators the table of 409 records (0xC00BEB48, 32 bytes each) is copied into free image space at patch time (a copy
-              change, from the user's own VSB) and gets USER_MAX records behind it, each a copy of SAW until a sample fills
-              it. The 10 literals of the table point to the copy.
-  bounds      the 11 places that refuse an index above 408 take 408 + USER_MAX; the three places that step through the list
-              (next group, previous group, the knob's step and its wrap) take 408 + the samples loaded, so the list ends
-              at the last sample.
+              change, from the user's own VSB) and gets 504 records behind it, empty until a sample fills them. [User] n is
+              always slot 500 + n of the sample file and record 408 + n. The 10 literals of the table point to the copy. An
+              empty record has Korg's silent wave 0: a pattern that points to it plays nothing.
+  bounds      the 11 places that refuse an index above 408 take 0x390; the places that step through the list (next group,
+              previous group, a group's start, the knob's step and its wrap) go past the empty records and end at the last
+              sample.
   per part    the firmware keeps 3 bytes per oscillator and part (A and B, and a flag) in an array of 16 x 409 x 3 bytes at
               0xC056CF96. It moves to free RAM with room for the new records: 9 literals of its address, 9 of its stride.
   group name  the table of the 14 group names (0xC00CABD8) is copied and gets "[User]" as the 15th, the name lookup
@@ -29,7 +30,7 @@ A sample needs: RIFF/WAVE with fmt (PCM, 16 bit, mono or stereo, which is averag
 in the `korg` chunk for name, start, loop, end and one-shot (without it: the whole sample, one-shot, named USER). It is
 written as 16-bit mono at its own rate (the pitch word carries the rate, root key C4), behind the factory waves, 64 bytes
 of zeros behind each, never beyond the window's end (0x1365AE0). One that does not fit or is not readable is left out
-and counted; the others go on. At most USER_MAX samples.
+and counted; the others go on and keep their numbers. At most USER_MAX samples, from the slots 501 to 999.
 At the end of a load that left one out, the firmware's error window opens as on the red (sample_errors.py): "Sample <n>" of
 the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and line our text for our code 0x40.
 
@@ -61,13 +62,16 @@ import arm  # noqa: E402
 HEADER = 0x100
 RAM = 0xC0000000
 
-USER_MAX = 64                   # records of the [User] group
+USER_MAX = 64                   # samples loaded at most (UT)
 OSC_COUNT = 409                 # Korg's records
 OSC_LAST = OSC_COUNT - 1        # 0x198, the largest index Korg's code accepts
-MAX_INDEX = OSC_LAST + USER_MAX # 0x1D8, the largest index the patched code accepts
+MAX_INDEX = 0x390               # the largest index the patched code accepts: 504 records behind Korg's, an ARM immediate
+FIRST_USER, LAST_USER = 500, 998   # the slots of 501 to 999 (docs/hintergrund/sample-datei.md)
+USER_NUMBERS = LAST_USER - FIRST_USER + 1   # [User] 1 to 499: [User] n is slot 499 + n and record OSC_LAST + n, always
+TAKE_K = USER_NUMBERS + 1       # the record a kept take or a previewed WAV plays from, not in the list
+EMPTY_K = TAKE_K + 1            # a record that stays empty: what a deleted sample's record gets
 OSC_STRIDE = 0x20
 USER_GROUP = 14                 # [Kick] is 0, [Audio In] 13
-SAW = 325                       # what an unfilled user record plays: the oscillator a new pattern starts with
 TEMPLATE = 0                    # a PCM record whose A/B ranges and defaults a sample gets (SubBeef, wave 0x32)
 TEMPLATE_AT = TEMPLATE * 0x20
 
@@ -79,6 +83,8 @@ BOUND_SITES = [0xC0086BEC, 0xC0086C68, 0xC0086D24, 0xC0087034, 0xC0087218, 0xC00
                0xC008735C, 0xC00873A4, 0xC00873F0]   # cmp rX, #0x198: the index is refused above it
 NEXT_GROUP = 0xC003B93C         # cmp r0, #0x198 in the scan to the next group (the function has pushed lr)
 PREV_GROUP = 0xC003BA3C         # mov r1, #0x198: the scan to the previous group wraps to the last record
+GROUP_START = 0xC003B958        # ldr r3, =the table: the head of the way back to a group's first record, r1 = an index of it
+GROUP_START_ON = 0xC003B95C
 STEP = 0xC003BB3C               # addmi r4, r4, #0x198 after `adds r4, r7, r4`: the knob's step and its wrap, to 0xC003BB54
 STEP_DONE = 0xC003BB78
 AB_OLD = 0xC056CF96             # 16 parts x 409 x 3 bytes
@@ -112,10 +118,14 @@ ROOT_WORD = ROOT_KEY * 256
 CODE_AT = 0xC0128000
 CODE_END = 0xC0128F00
 GROUP_NAMES = 0xC0128F00        # 15 pointers
-OSC_TABLE = 0xC0129000          # (409 + USER_MAX) x 32 bytes, to 0xC012CB20
+OSC_TABLE = 0xC0129000          # (MAX_INDEX + 1) x 32 bytes, to 0xC0130220
 USER_OSC = OSC_TABLE + OSC_COUNT * OSC_STRIDE   # the record of [User] 1
-AB_ARRAY = 0xC012D000           # 16 x (409 + USER_MAX) x 3 bytes, to 0xC01328B0
-AB_STRIDE = (OSC_COUNT + USER_MAX) * 3
+EMPTY_REC = USER_OSC + (EMPTY_K - 1) * OSC_STRIDE
+MAP = 0xC0130400                # a byte per [User] number: 0 free, 1 to USER_MAX its UT record, MAP_LEFT_OUT a sample the start left out
+MAP_LEN = 0x200
+MAP_LEFT_OUT = 0xFF
+AB_ARRAY = 0xC01E8000           # 16 x (MAX_INDEX + 1) x 3 bytes, to 0xC01F2B30
+AB_STRIDE = (MAX_INDEX + 1) * 3
 STATE = 0xC0133000              # run time state, 0x100
 PATH = 0xC0133100               # the path of the sample file, 0x100
 FIL = 0xC0133200                # the FatFs file object, 0x400
@@ -135,6 +145,7 @@ S_MODE = 0xD0                   # 0: a sample's table records are appended; 1: t
 S_IX = 0xD4                     # u16 each: the SMPR, MSRL, MSPR and instrument record of the sample being loaded
 S_FLAGS = 0xDC                  # byte 0 bit 0 REVERSE (esli[54]), byte 1 PLAY LEVEL +12 dB (esli[66]), byte 2 TUNE (esli[77], i8)
 S_DECLICK = 0xE0                # byte: DECLICK (esli[53] bit 0)
+S_K = 0xE4                      # the [User] number whose records are written, TAKE_K for a take
 ERR = 0xC0133600                # the first sample left out and the two lines of the error window, 0x80
 E_SLOT, E_WHY, E_VAL, E_OPEN, E_TITLE, E_TEXT = 0x00, 0x04, 0x08, 0x0C, 0x20, 0x40   # E_OPEN: 1 while the window waits for the screens
 ERR_TITLE, ERR_TEXT = ERR + E_TITLE, ERR + E_TEXT
@@ -159,20 +170,19 @@ F_WRITE, F_MKDIR = 0xC008AB10, 0xC008B510
 FIL_SIZE = 0x0C                 # the file size in a FatFs file object
 FA_READ_WRITE, FA_OPEN_ALWAYS = 0x03, 0x10
 FR_NO_PATH = 5
-FIRST_USER, LAST_USER = 500, 998   # the slots of 501 to 999 (docs/hintergrund/sample-datei.md)
 ESLI_LEN = 1172
 KORG_LEN = 8 + ESLI_LEN         # the korg chunk's size field: "esli", size, the record
 RIFF_FIXED = 4 + 24 + 8 + 8 + KORG_LEN   # the RIFF size of a mono sample without its values
 TUNE_SHIFT = 8                  # a TUNE step in the pitch word (1/256 semitone): a semitone, not yet measured on the red
 CODE2 = 0xC013A000              # the run time code, to CODE2_END
 CODE2_END = 0xC013E000
-UT = 0xC013E000                 # per [User] sample 64 bytes, USER_MAX of them
+UT = 0xC013E000                 # per loaded sample 64 bytes, USER_MAX of them, S_LOADED in use; MAP says which number has which
 U_SLOT, U_CH, U_IX, U_ENTRY, U_ESLI, U_BYTES, U_BASE = 0x00, 0x02, 0x04, 0x0C, 0x10, 0x14, 0x18
 U_START, U_LOOP, U_END, U_RATE, U_FLAGS = 0x1C, 0x20, 0x24, 0x28, 0x2C   # U_FLAGS: S_FLAGS, byte 3 one-shot
 U_DECLICK = 0x30                # byte: DECLICK, the points it plays are moved to a quiet frame (U_FLAGS + 4 for the menu)
 RT = 0xC013F000                 # run time state, 0x100
 RT_RUN, RT_SRC, RT_K, RT_BR, RT_DATA, RT_DSIZE, RT_CH, RT_BYTES = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C
-RT_FRAME, RT_RATE, RT_M, RT_BLOCKB, RT_ENTRY, RT_SLOT, RT_LOADED, RT_REJ = 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34, 0x38, 0x3C
+RT_FRAME, RT_RATE, RT_M, RT_BLOCKB, RT_ENTRY, RT_SLOT, RT_REJ = 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34, 0x3C
 RT_NEXT, RT_CHUNK, RT_FMT, RT_WAV = 0x40, 0x48, 0x50, 0x60     # 8, 16 and 44 bytes
 SRC_FIL = 0xC013F100            # the FatFs file object of the WAV being imported, 0x400
 ESLI_BUF = 0xC013F500           # the korg chunk being written or the head of one being changed, 0x4A4
@@ -186,9 +196,8 @@ REC_LINE = 0x01F12100           # the DSP's cache line of control words: +16 the
 REC_MAGIC = 0x53455242          # "BRES", there when the DSP code is loaded
 REC_POS, REC_END_AT, REC_MARK = 20, 24, 16
 REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next sample's 32-byte start still fit the window
-TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample file yet
 RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
-RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, [User] number (0: none)
+RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, TAKE_K (0: none)
 RT_CNT = 0xD0                   # u16 each: COUNT_SMPR, COUNT_MSRL, COUNT_MSPR and COUNT_INST before the kept take's records
 VOICE_MAX = 0x80000             # the bytes of a sample a voice plays at most: 5.46 s of 16-bit mono at 48 kHz (measured, emulator)
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
@@ -196,7 +205,8 @@ F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range
 FA_READ, FA_CREATE_WRITE, FA_CREATE_RW = 0x01, 0x0A, 0x0B   # FA_CREATE_ALWAYS makes a file anew: the FatFs's only way to shorten one
 DEL_BLOCK = 0x2000              # a block of the copy and of the read back: BUF holds two
 RT_X = 0x8C                     # 36 bytes: source file, its offset, other file, its offset, 0 copy or 1 compare, bytes left; the second part
-SAW_REC = OSC_TABLE + SAW * OSC_STRIDE   # what a [User] record plays again when the samples move up
+WAVE_NONE = 0                   # Korg's silent oscillator (0xC00828C4 sends the DSP block 0xC00CD818); a number no wave has crashes the DSP
+EMPTY_RECORD = struct.pack("<16sBBH", b"", USER_GROUP, 0, WAVE_NONE) + bytes.fromhex("0000 007f 0001") + bytes(6)
 
 
 def sha(data):
@@ -205,38 +215,6 @@ def sha(data):
 
 SOURCE = """
 .org {CODE_AT:#x}
-
-; ===================================================== the list's end, read where the list is walked
-; The last index of the list: 408 and the samples loaded. Before the load it is not written yet (FF in the image), then 408.
-
-next_group_cmp:                 ; stands for `cmp r0, #0x198`; keeps r0 to r3
-    ldr ip, =STATE_LAST
-    ldr ip, [ip]
-    cmp ip, #{MAX_INDEX:#x}
-    movhi ip, #{OSC_LAST:#x}
-    cmp r0, ip
-    bx lr
-
-prev_group_last:                ; stands for `mov r1, #0x198`
-    ldr r1, =STATE_LAST
-    ldr r1, [r1]
-    cmp r1, #{MAX_INDEX:#x}
-    movhi r1, #{OSC_LAST:#x}
-    bx lr
-
-step_wrap:                      ; r4 = index + step (flags of the adds before): wrapped into 0 to the last index
-    ldr ip, =STATE_LAST
-    ldr ip, [ip]
-    cmp ip, #{MAX_INDEX:#x}
-    movhi ip, #{OSC_LAST:#x}
-    cmp r4, #0
-    addlt r4, r4, ip
-    addlt r4, r4, #1
-    bxlt lr
-    cmp r4, ip
-    subgt r4, r4, ip
-    subgt r4, r4, #1
-    bx lr
 
 ; ===================================================== the load, at the end of the PCM load (r6 = the bank loaded)
 load:
@@ -300,19 +278,23 @@ ld_clear:
     bl free_start
     bl {DSP_PORT:#x}
     str r0, [r11, #{S_PORT}]
-    mov r10, #0
+    ldr r10, ={FIRST_USER}
 ld_slot:
     ldr r1, =HDR + 16
     ldr r4, [r1, r10, lsl #2]
     cmp r4, #0
-    blne load_one
-    ldr r0, [r11, #{S_LOADED}]
-    cmp r0, #{USER_MAX}
-    bhs ld_close
+    beq ld_next
+    bl load_one
+    ldr r1, =MAP + 1 - {FIRST_USER} ; a sample left out: its number is taken all the same
+    ldrb r0, [r1, r10]
+    cmp r0, #0
+    moveq r0, #{MAP_LEFT_OUT:#x}
+    strbeq r0, [r1, r10]
+ld_next:
     add r10, r10, #1
-    ldr r0, ={SLOTS}
+    ldr r0, ={LAST_USER}
     cmp r10, r0
-    blo ld_slot
+    bls ld_slot
     b ld_close
 ld_bad:
     mov r0, #{ST_NOTALL}
@@ -320,9 +302,6 @@ ld_bad:
 ld_close:
     ldr r0, =FIL
     bl {F_CLOSE:#x}
-    ldr r0, [r11, #{S_LOADED}]
-    add r0, r0, #{OSC_LAST:#x}
-    str r0, [r11, #{S_LAST}]
     ldr r0, [r11, #{S_REJECTED}]
     cmp r0, #0
     blne err_window
@@ -591,9 +570,19 @@ fs_done:
     str r2, [r11, #{S_NEXT}]
     bx lr
 
-; ===================================================== one sample, r4 = its offset in the file; keeps r10 and r11
+; ===================================================== one sample, r4 = its offset in the file, r10 = its slot; keeps r10 and r11
 load_one:
     push {{r10, lr}}
+    sub r0, r10, #{FIRST_USER}
+    add r0, r0, #1
+    str r0, [r11, #{S_K}]
+    ldr r0, [r11, #{S_MODE}]
+    cmp r0, #1
+    beq lo_head
+    ldr r0, [r11, #{S_LOADED}]
+    cmp r0, #{USER_MAX}
+    bhs lo_rej_full
+lo_head:
     mov r0, r4
     add r1, r11, #{S_HEAD}
     mov r2, #44
@@ -830,9 +819,6 @@ lo_write:
     bl note_user
     bl dc_load
     str r5, [r11, #{S_NEXT}]
-    ldr r0, [r11, #{S_LOADED}]
-    add r0, r0, #1
-    str r0, [r11, #{S_LOADED}]
     pop {{r10, pc}}
 lo_rej_read:                    ; a read of the card failed
     mov r0, #{R_READ}
@@ -862,7 +848,7 @@ lo_rej_big:
     mov r0, #{R_BIG}
     mov r1, #0
     b lo_rej_why
-lo_rej_full:                    ; the firmware's sample tables are full
+lo_rej_full:                    ; USER_MAX samples are loaded, or the firmware's sample tables are full
     mov r0, #{R_FULL}
     mov r1, #0
 ; r0 = the reason, r1 = its value: the first sample left out is remembered with its slot (pushed r10) for the error window
@@ -1007,10 +993,9 @@ ms_zone:
     add r1, r1, #1
     cmp r1, #4
     bne ms_zone
-    ; the oscillator record 409 + loaded: the template's, the name, group [User], the wave of the instrument
-    ldr r0, [r11, #{S_LOADED}]
+    ; the oscillator record of the number S_K: the template's, the name, group [User], the wave of the instrument
+    ldr r0, [r11, #{S_K}]
     add r0, r0, #{OSC_LAST:#x}
-    add r0, r0, #1
     ldr ip, =OSC_TABLE
     add r1, ip, #{TEMPLATE_AT:#x}
     add ip, ip, r0, lsl #5
@@ -1124,6 +1109,216 @@ us_api:
     b us_delete
     b us_free
     b us_preview
+    b us_step
+    b us_first
+
+; ----------------------------------------------------- the list: Korg's records, then the [User] numbers with a sample
+; r0 = a [User] number -> r0 = its UT record, or 0 when no sample is loaded there. Clobbers r1 only.
+ut_of:
+    cmp r0, #{TAKE_K}
+    ldr r1, =MAP
+    ldrblo r0, [r1, r0]
+    movhs r0, #0
+    sub r0, r0, #1
+    cmp r0, #{USER_MAX}
+    ldrlo r1, =UT
+    addlo r0, r1, r0, lsl #6
+    movhs r0, #0
+    bx lr
+
+; S_LAST = the last index of the list: the record of the last number with a sample, 408 without one. Clobbers r0 to r2.
+list_end:
+    ldr r1, =MAP
+    ldr r0, ={USER_NUMBERS}
+le_find:
+    ldrb r2, [r1, r0]
+    sub r2, r2, #1
+    cmp r2, #{USER_MAX}
+    blo le_out
+    subs r0, r0, #1
+    bne le_find
+le_out:
+    add r0, r0, #{OSC_LAST:#x}
+    str r0, [r11, #{S_LAST}]
+    bx lr
+
+; -> ip = the last index of the list; before the load it is not written yet (FF in the image), then 408
+list_last:
+    ldr ip, =STATE_LAST
+    ldr ip, [ip]
+    cmp ip, #{MAX_INDEX:#x}
+    movhi ip, #{OSC_LAST:#x}
+    bx lr
+
+; r0 = an index -> flags ls when it is in the list. Clobbers r2.
+osc_listed:
+    cmp r0, #{OSC_LAST:#x}
+    bxls lr
+    ldr r2, =MAP - {OSC_LAST:#x}
+    ldrb r2, [r2, r0]
+    sub r2, r2, #1
+    cmp r2, #{USER_MAX} - 1
+    bx lr
+
+; stands for `cmp r0, #0x198` in the scan to the next group, r0 = the next index, r3 = the record before it: both move on over
+; empty [User] records; le while the list goes on
+next_group_cmp:
+    push {{lr}}
+    bl list_last
+ng_next:
+    cmp r0, ip
+    popgt {{pc}}
+    bl osc_listed
+    bls ng_listed
+    add r0, r0, #1
+    add r3, r3, #{OSC_STRIDE}
+    b ng_next
+ng_listed:
+    cmp r0, ip
+    pop {{pc}}
+
+prev_group_last:                ; stands for `mov r1, #0x198`
+    push {{lr}}
+    bl list_last
+    mov r1, ip
+    pop {{pc}}
+
+; stands for the head of the firmware's way back to a group's first record, r1 = an index -> r0: in [User] the first number with a
+; sample, or r1 when none lies before it
+group_start:
+    cmp r1, #{OSC_LAST:#x}
+    ldrls r3, =OSC_TABLE
+    bls {GROUP_START_ON:#x}
+    push {{lr}}
+    ldr r0, ={OSC_COUNT}
+gs_next:
+    cmp r0, r1
+    pophs {{pc}}
+    bl osc_listed
+    popls {{pc}}
+    add r0, r0, #1
+    b gs_next
+
+; r7 = the index, r4 = index + the knob's steps -> r4 = the index that many places on in the list, round its ends
+step_wrap:
+    push {{r5, lr}}
+    bl list_last
+    sub r5, r4, r7
+    mov r0, r7
+sw_steps:
+    cmp r5, #0
+    beq sw_out
+    blt sw_down
+    sub r5, r5, #1
+sw_up:
+    add r0, r0, #1
+    cmp r0, ip
+    movhi r0, #0
+    bl osc_listed
+    bhi sw_up
+    b sw_steps
+sw_down:
+    add r5, r5, #1
+sw_back:
+    subs r0, r0, #1
+    movmi r0, ip
+    bl osc_listed
+    bhi sw_back
+    b sw_steps
+sw_out:
+    mov r4, r0
+    pop {{r5, pc}}
+
+; r0 = a [User] number: its oscillator record empty, silent and without a name. Clobbers r0 to r3.
+osc_empty:
+    ldr r1, =USER_OSC - {OSC_STRIDE}
+    add r1, r1, r0, lsl #5
+    ldr r0, =EMPTY_REC
+    mov r2, #{OSC_STRIDE}
+oe_copy:
+    subs r2, r2, #4
+    ldr r3, [r0, r2]
+    str r3, [r1, r2]
+    bne oe_copy
+    bx lr
+
+; r0 = a [User] number, r1 = steps, up or down: the menu's dial over the numbers with a sample -> r0 = the number that many of
+; them on, at most the last or the first; from a number without one (or 0 steps there) the next above, else the last below;
+; 0 when there is none. Keeps r4 to r11.
+us_step:
+    push {{r4, r5, r6, lr}}
+    mov r4, r0
+    mov r5, r1
+    ldr r6, ={USER_NUMBERS}
+    cmp r4, r6
+    movhi r4, r6
+uv_steps:
+    cmp r5, #0
+    beq uv_out
+    mov r0, r4
+    bgt uv_up
+    add r5, r5, #1
+    bl us_below
+    b uv_moved
+uv_up:
+    sub r5, r5, #1
+    bl us_above
+uv_moved:
+    cmp r0, #0
+    movne r4, r0
+    bne uv_steps
+uv_out:
+    mov r0, r4
+    bl ut_of
+    cmp r0, #0
+    movne r0, r4
+    popne {{r4, r5, r6, pc}}
+    mov r0, r4
+    bl us_above
+    cmp r0, #0
+    moveq r0, r4
+    bleq us_below
+    pop {{r4, r5, r6, pc}}
+
+; r0 = a [User] number, r6 = USER_NUMBERS -> r0 = the next number above or below it with a sample, 0 for none. Clobbers r1 to r3.
+us_above:
+    ldr r1, =MAP
+ua_next:
+    add r0, r0, #1
+    cmp r0, r6
+    movhi r0, #0
+    bxhi lr
+    ldrb r2, [r1, r0]
+    sub r2, r2, #1
+    cmp r2, #{USER_MAX}
+    bxlo lr
+    b ua_next
+us_below:
+    ldr r1, =MAP
+ub_next:
+    subs r0, r0, #1
+    movls r0, #0
+    bxls lr
+    ldrb r2, [r1, r0]
+    sub r2, r2, #1
+    cmp r2, #{USER_MAX}
+    bxlo lr
+    b ub_next
+
+; -> r0 = the first free [User] number: no sample in the list nor in the file there; 0 when every number has one. Clobbers r1 to r3.
+us_first:
+    ldr r1, =MAP
+    ldr r2, ={USER_NUMBERS}
+    mov r0, #1
+uf_next:
+    ldrb r3, [r1, r0]
+    cmp r3, #0
+    bxeq lr
+    add r0, r0, #1
+    cmp r0, r2
+    bls uf_next
+    mov r0, #0
+    bx lr
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -1198,13 +1393,23 @@ dsp_put:
     mov r2, r3
     b {HW_DSP_WRITE:#x}
 
-; behind add_tables: the record of [User] S_LOADED + 1, slot r10, entry r4, at S_NEXT in the DSP. Keeps r4 to r11.
+; behind add_tables: the UT record of the [User] number S_K (its own, or the next one for a number without a sample, which MAP and
+; the list then have), slot r10, entry r4, at S_NEXT in the DSP. Keeps r4 to r11.
 note_user:
-    ldr r0, [r11, #{S_LOADED}]
-    cmp r0, #{USER_MAX}
-    bxhs lr
+    push {{lr}}
+    ldr r0, [r11, #{S_K}]
+    bl ut_of
+    movs r1, r0
+    bne nu_fill
+    ldr r2, [r11, #{S_LOADED}]
     ldr r1, =UT
-    add r1, r1, r0, lsl #6
+    add r1, r1, r2, lsl #6
+    add r2, r2, #1
+    str r2, [r11, #{S_LOADED}]
+    ldr r3, =MAP
+    ldr r0, [r11, #{S_K}]
+    strb r2, [r3, r0]
+nu_fill:
     strh r10, [r1, #{U_SLOT}]
     ldrh r0, [r11, #{S_HEAD} + 22]
     strb r0, [r1, #{U_CH}]
@@ -1240,25 +1445,24 @@ note_user:
     str r0, [r1, #{U_FLAGS}]
     ldrb r0, [r11, #{S_DECLICK}]
     strb r0, [r1, #{U_DECLICK}]
-    bx lr
+    pop {{lr}}
+    b list_end
 
 ; behind note_user: a sample with DECLICK gets the moved points into its SMPR record (add_tables wrote the stored ones). Keeps r4 to r11.
 dc_load:
-    ldr r0, [r11, #{S_LOADED}]
-    cmp r0, #{USER_MAX}
-    bxhs lr
     ldrb r1, [r11, #{S_DECLICK}]
     cmp r1, #0
     bxeq lr
     push {{r4, lr}}
-    ldr r4, =UT
-    add r4, r4, r0, lsl #6
+    ldr r0, [r11, #{S_K}]
+    bl ut_of
+    mov r4, r0
     bl smpr_put
     pop {{r4, pc}}
 
 ; ----------------------------------------------------- IMPORT SAMPLE
-; r0 = the path of a WAV file, r1 = the [User] number it goes to: 1 to the samples loaded + 1, at most USER_MAX. A number
-; that has a sample gets the new one (the old one's bytes stay in the file and the DSP until the next start).
+; r0 = the path of a WAV file, r1 = the [User] number it goes to, 1 to USER_NUMBERS. A number that has a sample gets the new one
+; (the old one's bytes stay in the file and the DSP until the next start).
 ; -> r0 = E_OK, or what stopped it. The file is written first and the head last; the sample plays at once.
 us_import:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
@@ -1275,15 +1479,9 @@ us_import:
     bl ui_ready
     cmp r0, #0
     bne ui_close
-    ldr r1, [r10, #{RT_K}]
-    ldr r2, [r11, #{S_LOADED}]
-    add r2, r2, #1
-    cmp r1, #1
-    blo ui_bad_k
-    cmp r1, #{USER_MAX}
-    bhi ui_bad_k
-    cmp r1, r2
-    bhi ui_bad_k
+    bl k_room
+    cmp r0, #0
+    bne ui_close
     ldr r0, =SRC_FIL
     ldr r1, [r10, #{RT_SRC}]
     mov r2, #1                  ; FA_READ
@@ -1331,9 +1529,6 @@ us_import:
     bl write_at
     cmp r0, #0
     movne r0, #{E_CARD}
-    b ui_close
-ui_bad_k:
-    mov r0, #{E_K}
 ui_close:
     mov r4, r0
     ldr r0, =SRC_FIL
@@ -1342,6 +1537,27 @@ ui_close:
     bl {F_CLOSE:#x}
     mov r0, r4
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; -> r0 = 0 when the [User] number RT_K can take a sample: it has one, or the list and the tables have room for one more; else
+; E_K (no such number) or E_FULL
+k_room:
+    push {{lr}}
+    ldr r0, [r10, #{RT_K}]
+    sub r1, r0, #1
+    ldr r2, ={USER_NUMBERS}
+    cmp r1, r2
+    movhs r0, #{E_K}
+    pophs {{pc}}
+    bl ut_of
+    cmp r0, #0
+    movne r0, #0
+    popne {{pc}}
+    ldr r0, [r11, #{S_LOADED}]
+    cmp r0, #{USER_MAX}
+    movhs r0, #{E_FULL}
+    pophs {{pc}}
+    pop {{lr}}
+    b rs_room
 
 ; -> r0 = 0 and Z set when a voice plays the parsed WAV's values to their end (RT_M up to VOICE_MAX), else E_ROOM
 ui_voice:
@@ -1662,41 +1878,22 @@ um_find:
     strb r1, [r4]
     pop {{r4, pc}}
 
-; RT_SLOT: the slot of [User] k, or for a new number the slot behind the last one used, from 501 on -> r0 = 0 or E_FULL
+; RT_SLOT: the slot of [User] k -> r0 = 0, or E_FILE when the list has the number as free and the file has a sample there
 ui_slot:
     ldr r0, [r10, #{RT_K}]
-    ldr r1, [r11, #{S_LOADED}]
-    cmp r0, r1
-    bhi us_new
-    ldr r2, =UT
-    sub r0, r0, #1
-    add r2, r2, r0, lsl #6
-    ldrh r0, [r2, #{U_SLOT}]
-    ldr r1, ={TAKE_SLOT:#x}
-    cmp r0, r1                  ; a take is not in the file yet: it gets a new slot
-    beq us_new
-    str r0, [r10, #{RT_SLOT}]
-    mov r0, #0
-    bx lr
-us_new:
+    add r1, r0, #{FIRST_USER}
+    sub r1, r1, #1
+    str r1, [r10, #{RT_SLOT}]
+    ldr r2, =MAP
+    ldrb r2, [r2, r0]
+    cmp r2, #0
+    movne r0, #0
+    bxne lr
     ldr r2, =HDR + 16
-    ldr r0, ={SLOTS} - 1
-us_scan:
-    ldr r3, [r2, r0, lsl #2]
-    cmp r3, #0
-    bne us_found
-    subs r0, r0, #1
-    bpl us_scan
-us_found:
-    add r0, r0, #1
-    cmp r0, #{FIRST_USER}
-    movlo r0, #{FIRST_USER}
-    ldr r1, ={LAST_USER}
-    cmp r0, r1
-    movhi r0, #{E_FULL}
-    bxhi lr
-    str r0, [r10, #{RT_SLOT}]
-    mov r0, #0
+    ldr r2, [r2, r1, lsl #2]
+    cmp r2, #0
+    moveq r0, #0
+    movne r0, #{E_FILE}
     bx lr
 
 ; S_NAME: the file's name without folder and extension, at most 15 characters
@@ -1915,33 +2112,28 @@ ue_name:
     str r0, [r4, #72]
     pop {{r4, r5, pc}}
 
-; the entry just written, into the DSP and the tables as the load does it (reading it back from the card): a new number is
-; appended, an old one gets its records written over -> r0 = 0 or E_FULL (no room in the tables)
+; the entry just written, into the DSP and the tables as the load does it (reading it back from the card): a number without a
+; sample gets records behind the others, one with a sample its own written over -> r0 = 0 or E_FULL (no room in the tables)
 ui_live:
     push {{r4, r5, r6, r7, r8, r9, r10, lr}}
     ldr r0, [r10, #{RT_K}]
-    sub r0, r0, #1
-    ldr r1, [r11, #{S_LOADED}]
-    str r1, [r10, #{RT_LOADED}]
-    cmp r0, r1
-    movlo r2, #1
-    movhs r2, #0
+    bl ut_of
+    cmp r0, #0
+    movne r2, #1
+    moveq r2, #0
     str r2, [r11, #{S_MODE}]
-    ldrlo r3, =UT
-    addlo r3, r3, r0, lsl #6
-    ldrlo r2, [r3, #{U_IX}]
-    strlo r2, [r11, #{S_IX}]
-    ldrlo r2, [r3, #{U_IX} + 4]
-    strlo r2, [r11, #{S_IX} + 4]
-    str r0, [r11, #{S_LOADED}]
+    ldrne r2, [r0, #{U_IX}]
+    strne r2, [r11, #{S_IX}]
+    ldrne r2, [r0, #{U_IX} + 4]
+    strne r2, [r11, #{S_IX} + 4]
     ldr r4, [r10, #{RT_ENTRY}]
     ldr r10, [r10, #{RT_SLOT}]
     bl reload
     pop {{r4, r5, r6, r7, r8, r9, r10, pc}}
 .pool
 
-; load_one at run time: r4 = the entry, r10 = its slot, S_LOADED = k - 1, S_MODE and S_IX set; S_LOADED, S_REJECTED
-; and S_MODE as they were before, S_LOADED one up for a new number, S_LAST behind it -> r0 = 0 or E_FULL. Clobbers r4 to r10.
+; load_one at run time: r4 = the entry, r10 = its slot, S_MODE and S_IX set; S_REJECTED and S_MODE as they were before
+; -> r0 = 0 or E_FULL. Clobbers r4 to r10.
 reload:
     push {{lr}}
     ldr r0, =RT
@@ -1956,13 +2148,6 @@ reload:
     str r2, [r11, #{S_REJECTED}]
     cmp r1, r2
     movne r0, #{E_FULL}
-    ldr r1, [r11, #{S_LOADED}]
-    ldr r2, [r10, #{RT_LOADED}]
-    cmp r1, r2
-    movlo r1, r2
-    str r1, [r11, #{S_LOADED}]
-    add r1, r1, #{OSC_LAST:#x}
-    str r1, [r11, #{S_LAST}]
     pop {{pc}}
 
 ; ----------------------------------------------------- SAMPLE EDIT
@@ -1976,21 +2161,11 @@ us_set:
     ldr r10, =RT
     mov r3, #1
     str r3, [r10, #{RT_RUN}]
-    ldr r3, [r11, #{S_LOADED}]
-    sub r0, r0, #1
-    cmp r0, r3
-    movhs r0, #{E_K}
-    bhs ss_out
-    cmp r0, #{USER_MAX}
-    movhs r0, #{E_K}
-    bhs ss_out
-    str r0, [r10, #{RT_K}]
-    ldr r4, =UT
-    add r4, r4, r0, lsl #6
-    ldrh r3, [r4, #{U_SLOT}]
-    ldr ip, ={TAKE_SLOT:#x}
-    cmp r3, ip                  ; a take is edited after it is in the file
-    moveq r0, #{E_FILE}
+    mov r5, r1
+    bl ut_of
+    mov r1, r5
+    movs r4, r0
+    moveq r0, #{E_K}
     beq ss_out
     cmp r1, #{F_TUNE}
     blo ss_point
@@ -2019,8 +2194,6 @@ us_set:
     cmp r0, #0
     movne r0, #{E_FILE}
     bne ss_out
-    ldr r0, [r11, #{S_LOADED}]
-    str r0, [r10, #{RT_LOADED}]
     ldr r0, [r11, #{S_NEXT}]
     str r0, [r10, #{RT_NEXT}]
     ldr r0, [r4, #{U_BASE}]
@@ -2031,8 +2204,6 @@ us_set:
     str r0, [r11, #{S_IX} + 4]
     mov r0, #1
     str r0, [r11, #{S_MODE}]
-    ldr r0, [r10, #{RT_K}]
-    str r0, [r11, #{S_LOADED}]
     ldrh r10, [r4, #{U_SLOT}]
     ldr r4, [r4, #{U_ENTRY}]
     bl reload
@@ -2283,15 +2454,10 @@ us_store:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     ldr r11, =STATE
     ldr r10, =RT
-    ldr r3, [r11, #{S_LOADED}]
-    sub r0, r0, #1
-    cmp r0, r3
-    movhs r0, #{E_K}
-    bhs st_out
-    ldr r4, =UT
-    add r4, r4, r0, lsl #6
-    bl store_one
-st_out:
+    bl ut_of
+    movs r4, r0
+    moveq r0, #{E_K}
+    blne store_one
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 
 ; -> r0 = the room left in the window (S_NEXT up to REC_END), 0 when that is not known or nothing is left; one take gets at most
@@ -2310,30 +2476,29 @@ us_free:
     movls r0, #0                ; S_NEXT FF (not known) borrows too
     pop {{r11, pc}}
 
-; r0 = [User] number -> r0 = its name in the oscillator list (16 bytes) or 0 when the list has no such number, r1 = how many the
-; list has, r2 = its UT record or 0. Keeps r4 to r11.
+; r0 = [User] number -> r0 = its name in the oscillator list (16 bytes), "not loaded" for a sample of the file the start left out, 0
+; for a free number, r1 = how many samples are loaded, r2 = its UT record or 0. Keeps r4 to r11.
 us_info:
-    ldr r3, =STATE
-    ldr r1, [r3, #{S_LOADED}]
-    sub r0, r0, #1
-    cmp r0, r1
-    movhs r0, #0
-    movhs r2, #0
-    bxhs lr
-    ldr r2, =UT
-    add r2, r2, r0, lsl #6
-    ldr r3, ={USER_OSC:#x}
-    add r0, r3, r0, lsl #5      ; OSC_STRIDE
-    bx lr
+    push {{r4, lr}}
+    mov r4, r0
+    bl ut_of
+    mov r2, r0
+    ldr r1, =STATE
+    ldr r1, [r1, #{S_LOADED}]
+    cmp r2, #0
+    ldrne r0, =USER_OSC - {OSC_STRIDE}
+    addne r0, r0, r4, lsl #5
+    popne {{r4, pc}}
+    cmp r4, #{TAKE_K}
+    ldrlo r3, =MAP
+    ldrblo r0, [r3, r4]
+    cmp r0, #0
+    ldrne r0, =left_out_name
+    pop {{r4, pc}}
 
 ; r4 = a UT record -> r0 = E_OK, E_FILE (no file, or no esli record where the load found one) or E_CARD
 store_one:
     push {{r5, lr}}
-    ldrh r0, [r4, #{U_SLOT}]
-    ldr r1, ={TAKE_SLOT:#x}
-    cmp r0, r1                  ; a take has no record in the file to change
-    moveq r0, #{E_FILE}
-    popeq {{r5, pc}}
     ldr r0, [r11, #{S_STATUS}]  ; a DELETE SAMPLE the start has to finish: the file does not match the list yet
     cmp r0, #{ST_NOTALL}
     moveq r0, #{E_FILE}
@@ -2420,7 +2585,7 @@ so_close:
 ; POS while END is 0, so the DSP never writes outside [S_NEXT, REC_END).
 
 ; -> r0 = E_OK when the take runs from S_NEXT; E_OFF (the start's load left nothing to add to, or the DSP code is not
-; there), E_ROOM (no room left in the window), E_FULL ([User] or the tables are full) or E_SRC (a take is running)
+; there), E_ROOM (no room left in the window), E_FULL (the tables are full) or E_SRC (a take is running)
 us_rec_start:
     push {{r10, r11, lr}}
     ldr r11, =STATE
@@ -2480,10 +2645,10 @@ us_rec_pos:
     sub r0, r0, r4
     pop {{r4, r10, pc}}
 
-; r0 = the [User] number the take goes to: 1 to the samples loaded + 1, at most USER_MAX; 0 throws it away. Stops the take,
-; writes 64 zeros or more behind it and fills the number's records (48 kHz, from its start to its end, one-shot), named
-; RESAMPLE; it plays from the next note. The take stays in the DSP only: U_SLOT TAKE_SLOT until the sample file has it.
-; -> r0 = E_OK, E_SRC (no take, or under two values), E_K or E_FULL, r1 = its bytes
+; r0 = 0 throws the take away, else it is kept. Stops the take, writes 64 zeros or more behind it and fills the records of TAKE_K
+; (48 kHz, from its start to its end, one-shot), named RESAMPLE; the oscillator OSC_LAST + TAKE_K plays it from the next note.
+; It stays in the DSP only and no [User] number has it until us_rec_write.
+; -> r0 = E_OK, E_SRC (no take, or under two values) or E_FULL, r1 = its bytes
 us_rec_stop:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     ldr r11, =STATE
@@ -2534,20 +2699,9 @@ rp_zero:
     cmp r0, #0
     moveq r0, #{E_OK}           ; thrown away: the room stays free
     beq rp_out
-    ldr r2, [r11, #{S_LOADED}]
-    add r2, r2, #1
-    cmp r0, #1
-    blo rp_bad_k
-    cmp r0, #{USER_MAX}
-    bhi rp_bad_k
-    cmp r0, r2
-    bhi rp_bad_k
-    cmp r0, r2                  ; a new number needs room in the tables
-    bne rp_head
     bl rs_room
     cmp r0, #0
     bne rp_out
-rp_head:
     str r4, [r10, #{RT_TAKE}]
     str r6, [r10, #{RT_TAKEB}]
     str r6, [r11, #{S_BYTES}]
@@ -2562,32 +2716,19 @@ rp_head:
     str r0, [r11, #{S_END}]
     mov r0, #1
     str r0, [r11, #{S_ONESHOT}]
-    strh r0, [r11, #{S_HEAD} + 22]
     ldr r0, [r10, #{RT_RATE}]
     str r0, [r11, #{S_HEAD} + 24]
-    str r6, [r11, #{S_HEAD} + 40]
     ldr r0, =0x41534552         ; "RESA"
     str r0, [r11, #{S_NAME}]
     ldr r0, =0x454C504D         ; "MPLE"
     str r0, [r11, #{S_NAME} + 4]
-    ; the records of [User] k: a new number appends them, an old one gets its own written over (as ui_live)
-    ldr r0, [r10, #{RT_K}]
-    sub r0, r0, #1
-    ldr r1, [r11, #{S_LOADED}]
-    str r1, [r10, #{RT_LOADED}]
-    cmp r0, r1
-    movlo r2, #1
-    movhs r2, #0
-    str r2, [r11, #{S_MODE}]
-    ldrlo r3, =UT
-    addlo r3, r3, r0, lsl #6
-    ldrlo r2, [r3, #{U_IX}]
-    strlo r2, [r11, #{S_IX}]
-    ldrlo r2, [r3, #{U_IX} + 4]
-    strlo r2, [r11, #{S_IX} + 4]
-    str r0, [r11, #{S_LOADED}]
-    str r4, [r11, #{S_NEXT}]    ; add_tables and note_user take the sample's start from S_NEXT
-    ldr r0, =COUNT_SMPR         ; the counts before its records: throwing it away gives an appended take's records back
+    mov r0, #0
+    str r0, [r11, #{S_MODE}]
+    mov r0, #{TAKE_K}
+    str r0, [r11, #{S_K}]
+    str r0, [r10, #{RT_TAKEK}]
+    str r4, [r11, #{S_NEXT}]    ; add_tables takes the sample's start from S_NEXT
+    ldr r0, =COUNT_SMPR         ; the counts before its records: they go back when the take goes
     ldr r1, =COUNT_MSRL
     ldr r2, =COUNT_MSPR
     ldr r3, =COUNT_INST
@@ -2600,35 +2741,14 @@ rp_head:
     strh r2, [r10, #{RT_CNT} + 4]
     strh r3, [r10, #{RT_CNT} + 6]
     bl add_tables
-    mov r4, #0
-    ldr r10, ={TAKE_SLOT:#x}
-    bl note_user
-    ldr r10, =RT
     str r7, [r11, #{S_NEXT}]
-    mov r0, #0
-    str r0, [r11, #{S_MODE}]
-    ldr r1, [r10, #{RT_K}]
-    ldr r2, [r10, #{RT_LOADED}]
-    cmp r1, r2
-    movlo r1, r2
-    str r1, [r11, #{S_LOADED}]
-    add r1, r1, #{OSC_LAST:#x}
-    str r1, [r11, #{S_LAST}]
-    ldr r1, [r10, #{RT_K}]
-    str r1, [r10, #{RT_TAKEK}]
     mov r0, #{E_OK}
-    b rp_out
-rp_bad_k:
-    mov r0, #{E_K}
 rp_out:
     mov r1, r6
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 
-; -> r0 = 0 when [User] and the tables have room for one more sample, else E_FULL
+; -> r0 = 0 when the tables have room for one more sample, else E_FULL
 rs_room:
-    ldr r0, [r11, #{S_LOADED}]
-    cmp r0, #{USER_MAX}
-    bhs rr_full
     ldr r0, =COUNT_INST
     ldr r0, [r0]
     cmp r0, #{LIMIT_INST:#x}
@@ -2670,10 +2790,9 @@ rs_write:
 
 .pool
 
-; r0 = where the kept take goes: a [User] number from 1 to the take's own (us_rec_stop's k), or 0 to throw it away. WRITE puts
-; it into the sample file as RESnnnn (nnnn its slot) and its records into the number: the take's own keeps them, an older
-; number gets them written over and the take's own number goes again (its table records stay unused until the next start).
-; Throwing away frees the take's room and its number. Both need the take to be the newest [User] number.
+; r0 = where the kept take goes: a [User] number, or 0 to throw it away. WRITE puts it into the sample file as RESnnnn (nnnn its
+; slot) and loads it into the number as an import does, from the same place in the DSP. Throwing away frees the take's room. Both
+; give the take's table records back; when WRITE fails the take stays kept.
 ; -> r0 = E_OK, E_SRC (no take kept), E_K, E_OFF, E_FILE, E_CARD or E_FULL
 us_rec_write:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
@@ -2686,15 +2805,20 @@ us_rec_write:
     cmp r4, #0
     moveq r0, #{E_SRC}
     beq rw_out
-    ldr r1, [r11, #{S_LOADED}]
-    cmp r1, r4
+    ldr r1, [r10, #{RT_TAKE}]   ; nothing may have been loaded behind the take: its room and its table records are the last
+    ldr r2, [r10, #{RT_TAKEB}]
+    add r1, r1, r2
+    bic r1, r1, #0x1F
+    add r1, r1, #0x80
+    ldr r2, [r11, #{S_NEXT}]
+    cmp r1, r2
     movne r0, #{E_K}
     bne rw_out
     cmp r0, #0
     beq rw_drop
-    cmp r0, r4
-    movhi r0, #{E_K}
-    bhi rw_out
+    bl k_room
+    cmp r0, #0
+    bne rw_out
     ldr r0, =FIL
     bl fil_clear
     bl ui_ready
@@ -2714,20 +2838,21 @@ us_rec_write:
     bl rw_body
     cmp r0, #0
     bne rw_close
+    mov r0, #0
+    bl take_counts
+    ldr r5, [r11, #{S_NEXT}]
     ldr r0, [r10, #{RT_TAKE}]   ; the load writes the same values in the same place and the number's records
     str r0, [r11, #{S_NEXT}]
     bl ui_live
-    cmp r0, #0
+    movs r4, r0
+    strne r5, [r11, #{S_NEXT}]
+    movne r0, #1
+    blne take_counts
+    movs r0, r4
     bne rw_close
-    ldr r0, [r10, #{RT_K}]
-    ldr r1, [r10, #{RT_TAKEK}]
-    cmp r0, r1
-    sublo r1, r1, #1
-    strlo r1, [r11, #{S_LOADED}]
-    addlo r1, r1, #{OSC_LAST:#x}
-    strlo r1, [r11, #{S_LAST}]
-    mov r0, #0
     str r0, [r10, #{RT_TAKEK}]
+    mov r0, #{TAKE_K}
+    bl osc_empty
     ldr r0, [r10, #{RT_SLOT}]   ; the head last: the slot's offset
     mov r0, r0, lsl #2
     add r0, r0, #16
@@ -2747,27 +2872,35 @@ rw_close:
 rw_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 rw_drop:
-    ldrh r0, [r10, #{RT_CNT}]   ; the table records of an appended take (a take on an older number left the counts as they were)
-    ldr r1, =COUNT_SMPR
-    str r0, [r1]
-    ldrh r0, [r10, #{RT_CNT} + 2]
-    ldr r1, =COUNT_MSRL
-    str r0, [r1]
-    ldrh r0, [r10, #{RT_CNT} + 4]
-    ldr r1, =COUNT_MSPR
-    str r0, [r1]
-    ldrh r0, [r10, #{RT_CNT} + 6]
-    ldr r1, =COUNT_INST
-    str r0, [r1]
+    bl take_counts
     ldr r0, [r10, #{RT_TAKE}]
     str r0, [r11, #{S_NEXT}]
-    sub r4, r4, #1
-    str r4, [r11, #{S_LOADED}]
-    add r4, r4, #{OSC_LAST:#x}
-    str r4, [r11, #{S_LAST}]
     mov r0, #0
     str r0, [r10, #{RT_TAKEK}]
+    mov r0, #{TAKE_K}
+    bl osc_empty
+    mov r0, #{E_OK}
     b rw_out
+
+; the counts of the firmware's sample tables as before the kept take, r0 = 0, or with its records, r0 = 1. Clobbers r1 and r2.
+take_counts:
+    ldrh r1, [r10, #{RT_CNT}]
+    add r1, r1, r0
+    ldr r2, =COUNT_SMPR
+    str r1, [r2]
+    ldrh r1, [r10, #{RT_CNT} + 2]
+    add r1, r1, r0
+    ldr r2, =COUNT_MSRL
+    str r1, [r2]
+    ldrh r1, [r10, #{RT_CNT} + 4]
+    add r1, r1, r0
+    ldr r2, =COUNT_MSPR
+    str r1, [r2]
+    ldrh r1, [r10, #{RT_CNT} + 6]
+    add r1, r1, r0
+    ldr r2, =COUNT_INST
+    str r1, [r2]
+    bx lr
 
 ; S_NAME: "RES" and the sample number of RT_SLOT (slot + 1) in four digits
 rw_name:
@@ -2838,7 +2971,7 @@ rb_card:
 
 ; ----------------------------------------------------- IMPORT SAMPLE: the pads play a WAV before the import
 ; r0 = the path of a WAV -> r0 = E_OK when its values (16-bit mono, as the import makes them) are in the DSP behind the samples
-; and the [User] number behind the last plays them, one-shot, from the next note; kept like a take (RT_TAKEK), us_rec_write 0
+; and the oscillator OSC_LAST + TAKE_K plays them, one-shot, from the next note; kept like a take (RT_TAKEK), us_rec_write 0
 ; throws it away and gives its room and its table records back. Nothing goes to the card. E_OFF (not ready, a take runs or is
 ; kept), E_SRC (no such file or not a WAV), E_FMT, E_ROOM (longer than a voice plays, or no room in the window) or E_FULL.
 us_preview:
@@ -2931,8 +3064,7 @@ pp_done:
     ldr r0, =SRC_FIL
     bl {F_CLOSE:#x}
     add r5, r4, r6              ; the values' end; the zeros behind it and the records as for a take
-    ldr r0, [r11, #{S_LOADED}]
-    add r0, r0, #1
+    mov r0, #{TAKE_K}
     str r0, [r10, #{RT_K}]
     b rp_take
 pp_src:
@@ -2954,24 +3086,16 @@ pp_out:
 ; here meant writing it whole twice (about 12 s per MB). A swap file e2sSample.del of an older BLECH that did that is still
 ; finished at start (del_recover).
 
-; r0 = [User] number -> r0 = E_OK when its slot is empty in the head and the samples behind it moved up in the list as after a
-; new start (their values stay in the DSP); E_K (no such sample, or a take not in the file), E_OFF (not ready, a take runs),
+; r0 = [User] number -> r0 = E_OK when its slot is empty in the head and the number is free: its oscillator is silent, the list goes
+; past it, every other number stays as it is; E_K (no such sample), E_OFF (not ready, a take runs),
 ; E_FILE (no file, or its head does not point where the load found the sample) or E_CARD (the head could not be written)
 us_delete:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     ldr r11, =STATE
     ldr r10, =RT
     mov r9, r0
-    ldr r1, [r11, #{S_LOADED}]
-    sub r0, r0, #1
-    cmp r0, r1
-    movhs r0, #{E_K}
-    bhs ud_out
-    ldr r4, =UT
-    add r4, r4, r0, lsl #6
-    ldrh r0, [r4, #{U_SLOT}]
-    ldr r1, ={TAKE_SLOT:#x}
-    cmp r0, r1
+    bl ut_of
+    movs r4, r0
     moveq r0, #{E_K}
     beq ud_out
     ldr r0, [r10, #{RT_REC}]
@@ -3034,8 +3158,28 @@ us_delete:
     cmp r0, #0
     movne r0, #{E_CARD}
     bne ud_out
-    mov r7, #0                  ; no bytes left the file: the entries keep their places
-    bl del_live
+    ldr r5, =MAP                ; UT stays without gaps: its last record moves into the place of the one that goes (r4)
+    ldr r6, [r11, #{S_LOADED}]
+    sub r6, r6, #1
+    str r6, [r11, #{S_LOADED}]
+    ldr r1, =UT
+    add r1, r1, r6, lsl #6
+    ldrh r2, [r1, #{U_SLOT}]
+    sub r2, r2, #{FIRST_USER}
+    add r2, r2, #1
+    ldrb r0, [r5, r9]
+    strb r0, [r5, r2]
+    mov r0, #0
+    strb r0, [r5, r9]
+    mov r2, #64
+ud_move:
+    subs r2, r2, #4
+    ldr r0, [r1, r2]
+    str r0, [r4, r2]
+    bne ud_move
+    mov r0, r9
+    bl osc_empty
+    bl list_end
     mov r0, #{E_OK}
     b ud_out
 ud_close:
@@ -3283,104 +3427,18 @@ dr_close:
 dr_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 
-; the list after DELETE SAMPLE of [User] r9 (r5 its offset in the file, r7 the bytes that went), as a new start makes it: the
-; records behind it move down one, their file places up by r7; the last record plays SAW again, its A/B of each part is 0
-; as the firmware leaves it; a kept take moves with them. Keeps r4 to r11.
-del_live:
-    push {{r4, r5, r6, r8, lr}}
-    ldr r6, [r11, #{S_LOADED}]
-    ldr r0, =UT
-    add r0, r0, r9, lsl #6
-    sub r1, r0, #64
-    ldr r2, =UT
-    add r2, r2, r6, lsl #6
-dl_ut:
-    cmp r0, r2
-    ldrlo r3, [r0], #4
-    strlo r3, [r1], #4
-    blo dl_ut
-    mvn r3, #0
-dl_ut_clear:
-    cmp r1, r2
-    strlo r3, [r1], #4
-    blo dl_ut_clear
-    ldr r0, =UT
-    sub r2, r6, #1
-dl_fix:
-    subs r2, r2, #1
-    bmi dl_osc
-    add r1, r0, r2, lsl #6
-    ldr r3, [r1, #{U_ENTRY}]
-    cmp r3, r5
-    subhi r3, r3, r7
-    strhi r3, [r1, #{U_ENTRY}]
-    ldr r3, [r1, #{U_ESLI}]
-    cmp r3, r5
-    subhi r3, r3, r7
-    strhi r3, [r1, #{U_ESLI}]
-    b dl_fix
-dl_osc:
-    ldr r0, ={USER_OSC:#x}
-    add r0, r0, r9, lsl #5
-    sub r1, r0, #{OSC_STRIDE}
-    ldr r2, ={USER_OSC:#x}
-    add r2, r2, r6, lsl #5
-dl_osc_move:
-    cmp r0, r2
-    ldrlo r3, [r0], #4
-    strlo r3, [r1], #4
-    blo dl_osc_move
-    ldr r0, ={SAW_REC:#x}
-    mov r2, #{OSC_STRIDE}
-dl_saw:
-    subs r2, r2, #4
-    ldr r3, [r0, r2]
-    str r3, [r1, r2]
-    bne dl_saw
-    ldr r4, ={AB_ARRAY:#x}
-    mov r8, #16
-dl_ab_part:
-    add r0, r9, #{OSC_LAST:#x}
-    add r0, r0, #1
-    add r0, r0, r0, lsl #1
-    add r0, r4, r0              ; [User] r9 + 1 of this part
-    sub r1, r0, #3
-    add r2, r6, #{OSC_LAST:#x}
-    add r2, r2, #1
-    add r2, r2, r2, lsl #1
-    add r2, r4, r2              ; behind the last [User]
-dl_ab_move:
-    cmp r0, r2
-    ldrblo r3, [r0], #1
-    strblo r3, [r1], #1
-    blo dl_ab_move
-    mov r3, #0
-    strb r3, [r1]
-    strb r3, [r1, #1]
-    strb r3, [r1, #2]
-    ldr r3, ={AB_STRIDE:#x}
-    add r4, r4, r3
-    subs r8, r8, #1
-    bne dl_ab_part
-    sub r6, r6, #1
-    str r6, [r11, #{S_LOADED}]
-    add r6, r6, #{OSC_LAST:#x}
-    str r6, [r11, #{S_LAST}]
-    ldr r0, [r10, #{RT_TAKEK}]
-    cmp r0, r9
-    subhi r0, r0, #1
-    strhi r0, [r10, #{RT_TAKEK}]
-    pop {{r4, r5, r6, r8, pc}}
-
 .pool
 .align 2
 head_magic:
 .ascii "e2s sample all"
 .byte 0x1A, 0
+left_out_name:
+.asciz "not loaded"
 """
 
 EQUS = ["STATE", "ERR", "ERR_TITLE", "ERR_TEXT", "PATH", "FIL", "HDR", "BUF", "PANEL", "OSC_TABLE", "MSVS", "MSPR", "MSRL", "SMPR",
-        "COUNT_INST", "COUNT_MSPR", "COUNT_MSRL", "COUNT_SMPR", "UT", "RT", "SRC_FIL", "ESLI_BUF", "DC_BUF"]
+        "COUNT_INST", "COUNT_MSPR", "COUNT_MSRL", "COUNT_SMPR", "UT", "RT", "SRC_FIL", "ESLI_BUF", "DC_BUF", "MAP", "USER_OSC",
+        "EMPTY_REC"]
 
 
 def min_loop(word):
@@ -3450,6 +3508,7 @@ def build_patch(vsb):
             raise SystemExit(f"{a:#x}: no `cmp rX, #0x198` in this VSB")
     need(NEXT_GROUP, 0xE3500F66, "cmp r0, #0x198")
     need(PREV_GROUP, 0xE3A01F66, "mov r1, #0x198")
+    need(GROUP_START, 0xE59F302C, "ldr r3, [pc, #0x2c]")
     need(STEP, 0x42844F66, "addmi r4, r4, #0x198")
     need(STEP_DONE, 0xE59F3058, "the step's end")
     for a in AB_LITERALS:
@@ -3459,7 +3518,7 @@ def build_patch(vsb):
     need(GROUP_LITERAL, GROUP_NAMES_OLD, "the literal of the group names")
     need(GROUP_CMP, 0xE353000D, "cmp r3, #0xd")
     need(HOOK, 0xE1A00006, "mov r0, r6")
-    for addr, n in ((CODE_AT, CODE_END - CODE_AT), (GROUP_NAMES, 0x100), (OSC_TABLE, (OSC_COUNT + USER_MAX) * OSC_STRIDE),
+    for addr, n in ((CODE_AT, CODE_END - CODE_AT), (GROUP_NAMES, 0x100), (OSC_TABLE, (MAX_INDEX + 1) * OSC_STRIDE), (MAP, MAP_LEN),
                     (AB_ARRAY, 16 * AB_STRIDE), (STATE, BUF + BUF_LEN - STATE), (CODE2, RUN_END - CODE2)):
         if was(addr, n) != b"\xff" * n:
             raise SystemExit(f"{addr:#x} is not free in this VSB")
@@ -3474,9 +3533,8 @@ def build_patch(vsb):
     changes = [raw(CODE_AT, code, "the load of the sample file, the list's end for the three places that walk the list, the path and the group name"),
                raw(CODE2, code2, "IMPORT SAMPLE and SAMPLE EDIT at run time, called by the BLECH menu; REVERSE, PLAY LEVEL and the record of each [User] sample for the load")]
     changes.append(copy(OSC_TABLE, OSC_TABLE_OLD, OSC_COUNT * OSC_STRIDE, "the oscillator table, copied from the VSB to where it has room for the [User] records"))
-    for i in range(USER_MAX):
-        changes.append(copy(OSC_TABLE + (OSC_COUNT + i) * OSC_STRIDE, OSC_TABLE_OLD + SAW * OSC_STRIDE, OSC_STRIDE,
-                            f"[User] record {i + 1}: SAW until a sample fills it"))
+    changes.append(raw(USER_OSC, EMPTY_RECORD * (MAX_INDEX + 1 - OSC_COUNT), "the [User] records, empty and silent until a sample fills them"))
+    changes.append(raw(MAP, bytes(MAP_LEN), "which [User] numbers have a sample: none before the load"))
     changes.append(copy(GROUP_NAMES, GROUP_NAMES_OLD, 14 * 4, "the 14 group names, copied from the VSB"))
     changes.append(raw(GROUP_NAMES + 14 * 4, struct.pack("<I", symbols["user_group"]), "the 15th group name, [User]"))
     for a in TABLE_LITERALS:
@@ -3484,15 +3542,16 @@ def build_patch(vsb):
     changes.append(raw(GROUP_LITERAL, struct.pack("<I", GROUP_NAMES), "the group names' literal points to the copy"))
     changes.append(raw(GROUP_CMP, struct.pack("<I", 0xE353000E), "the name lookup accepts group 14"))
     for a in BOUND_SITES:
-        changes.append(raw(a, struct.pack("<I", (word(a) & ~0xFFF) | 0xF76), "the index is refused above 0x1D8 instead of 0x198"))
+        changes.append(raw(a, struct.pack("<I", (word(a) & ~0xFFF) | 0xFE4), "the index is refused above 0x390 instead of 0x198"))
     for a in AB_LITERALS:
         changes.append(raw(a, struct.pack("<I", AB_ARRAY), "the per-part A/B array moves to room for the [User] records"))
     for a in AB_STRIDE_LITERALS:
         changes.append(raw(a, struct.pack("<I", AB_STRIDE), "its stride per part, 3 bytes per record"))
     changes.append(raw(NEXT_GROUP, branch(NEXT_GROUP, symbols["next_group_cmp"], True), "the scan to the next group ends at the list's end"))
     changes.append(raw(PREV_GROUP, branch(PREV_GROUP, symbols["prev_group_last"], True), "the scan to the previous group wraps to the list's end"))
+    changes.append(raw(GROUP_START, branch(GROUP_START, symbols["group_start"]), "the way back to the start of [User] ends at its first sample"))
     changes.append(raw(STEP, branch(STEP, symbols["step_wrap"], True) + branch(STEP + 4, STEP_DONE),
-                       "the knob's step wraps at the list's end"))
+                       "the knob's steps count the numbers with a sample and wrap at the list's end"))
     changes.append(raw(HOOK, branch(HOOK, symbols["load"], True), "the end of the PCM load calls the load of the sample file"))
     for site, stub, note in ((WINDOW_TITLE, "window_title", "the title object of the error window: our code gets \"Sample <n>\""),
                              (WINDOW_TEXT, "window_text", "the line of the error window: our code gets the reason")):
@@ -3512,19 +3571,21 @@ def build_patch(vsb):
              "note": "the list ends at the last sample"},
             {"site": hex_addr(PREV_GROUP), "kind": "instruction", "chain": "osc-prev-group", "position": "replace", "swallow": True,
              "note": "the list ends at the last sample"},
+            {"site": hex_addr(GROUP_START), "kind": "instruction", "chain": "osc-group-start", "position": "replace", "swallow": False,
+             "note": "the group [User] starts at its first sample"},
             *({"site": hex_addr(site), "kind": "instruction", "chain": "user-sample-errors", "position": "before", "swallow": False,
                "note": "the error window of a skipped sample gets our two lines"} for site in (WINDOW_TITLE, WINDOW_TEXT)),
             {"site": hex_addr(UI_BUILT), "kind": "call", "chain": "ui-task-start", "position": "before", "swallow": False,
              "note": "the error window of a skipped sample opens when the screens are built after the load"},
             {"site": hex_addr(STEP), "kind": "instruction", "chain": "osc-step", "position": "replace", "swallow": True,
-             "note": "the knob wraps at the last sample"},
+             "note": "the knob goes past empty [User] numbers and wraps at the last sample"},
         ],
         "startPhase": [
             {"file": file_offset(HOOK), "length": 4, "why": "the end of the PCM load at start now calls the loader"},
             {"file": file_offset(UI_BUILT), "length": 4, "why": "the user interface task opens the window of a skipped sample once its screens are built"},
             {"file": file_offset(CODE_AT), "length": len(code), "why": "the loader runs at start: it reads e2sSample.all, writes the DSP and the wave tables, reads the held keys"},
             {"file": file_offset(CODE2), "length": len(code2), "why": "the loader calls the run time code's helpers at start: table index, REVERSE, PLAY LEVEL, the DSP writer, the record per sample"},
-            {"file": file_offset(OSC_TABLE), "length": (OSC_COUNT + USER_MAX) * OSC_STRIDE,
+            {"file": file_offset(OSC_TABLE), "length": (MAX_INDEX + 1) * OSC_STRIDE,
              "why": "the moved oscillator table: the loader fills the [User] records, the first pattern's oscillators are read from it"},
             *({"file": file_offset(a), "length": 4, "why": "the oscillator table moved: the first pattern's oscillators are read through this literal"}
               for a in TABLE_LITERALS),
