@@ -187,6 +187,13 @@ test("in the desktop app a file opens in a program, and what it saves goes on th
   await answer(page, "Speichern");
   await listed(page, ["Old", "list.txt", "set.txt", "take.wav"]);
   assert.deepEqual(await onCard(page, "Notes/list.txt"), text("Kick"));
+
+  await page.locator("#cee-card-path button").first().click();
+  for (const f of ["KORG", "blechtribe"]) await press(page, f);
+  assert.deepEqual(await (await offers(page, "settings.bin")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
+  await page.keyboard.press("Escape");
+  await press(page, "Sample");
+  assert.deepEqual(await (await offers(page, "e2sSample.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["page", "download"], "the device refuses to write the samples this way");
   assert.deepEqual(page.errors, []);
 });
 

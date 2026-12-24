@@ -1,7 +1,6 @@
 //! A file of the Electribe's card in a program of this computer (site/app/open-file.mjs): the page hands over its bytes, the app
-//! puts them into a folder of their own below the system's temporary folder and opens them. The page then asks for the state of
-//! the copy and reads it back once the program has saved it. Only kinds of files that a program shows are opened; a script or
-//! a program from the card would be started by the same call.
+//! puts them into a folder of their own below the system's temporary folder and opens them as the file manager would. The page
+//! then asks for the state of the copy and reads it back once the program has saved it.
 
 #[cfg(desktop)]
 use std::{
@@ -61,46 +60,27 @@ pub fn sent_file(request: &Request<'_>) -> Result<(Option<String>, Vec<u8>), Str
     Ok((name, bytes))
 }
 
-/// Who opens a kind of file: the program the person chose for it, or the text editor. The second is for texts whose kind may
-/// have no program, or one that runs them (Windows starts a .js file).
+/// True for texts the text editor opens instead of the program their kind belongs to: many have none, and Windows runs a .js.
 #[cfg(desktop)]
-#[derive(Debug, PartialEq, Clone, Copy)]
-enum Program {
-    Own,
-    TextEditor,
-}
-
-/// The kinds of files, in the same words as OUTSIDE in site/app/card-files.mjs; None for any other.
-#[cfg(desktop)]
-fn program_for(name: &str) -> Option<Program> {
-    let (_, kind) = name.rsplit_once('.')?;
-    match kind.to_ascii_lowercase().as_str() {
-        "txt" | "csv" | "wav" | "aif" | "aiff" | "mid" | "bmp" | "png" | "jpg" | "jpeg" | "gif" => {
-            Some(Program::Own)
-        }
-        "md" | "json" | "ini" | "cfg" | "conf" | "log" | "xml" | "yml" | "yaml" | "js" | "mjs"
-        | "nfo" => Some(Program::TextEditor),
-        _ => None,
-    }
+fn is_text(name: &str) -> bool {
+    let Some((_, kind)) = name.rsplit_once('.') else {
+        return true;
+    };
+    [
+        "md", "json", "ini", "cfg", "conf", "log", "xml", "yml", "yaml", "js", "mjs", "nfo",
+    ]
+    .contains(&kind.to_ascii_lowercase().as_str())
 }
 
 #[cfg(desktop)]
-fn launch(path: &Path, program: Program) -> Result<(), String> {
-    let text = program == Program::TextEditor;
-    let failed = |e: String| format!("Es ließ sich kein Programm dafür starten: {e}");
-    if cfg!(target_os = "macos") {
+fn launch(path: &Path, text: bool) -> Result<(), String> {
+    let mut open = if cfg!(target_os = "macos") {
         let mut open = Command::new("open");
         if text {
             open.arg("-t");
         }
-        let status = open.arg(path).status().map_err(|e| failed(e.to_string()))?;
-        return if status.success() {
-            Ok(())
-        } else {
-            Err(failed(status.to_string()))
-        };
-    }
-    let mut open = if !cfg!(windows) {
+        open
+    } else if !cfg!(windows) {
         Command::new("xdg-open")
     } else if text {
         Command::new("notepad")
@@ -109,10 +89,17 @@ fn launch(path: &Path, program: Program) -> Result<(), String> {
         open.arg("url.dll,FileProtocolHandler");
         open
     };
-    open.arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| failed(e.to_string()))
+    let failed = |e: String| format!("Es ließ sich kein Programm dafür starten ({e}).");
+    let mut child = open.arg(path).spawn().map_err(|e| failed(e.to_string()))?;
+    // The opener ends at once when no program takes the file; one that is the program itself runs on.
+    for _ in 0..20 {
+        match child.try_wait() {
+            Ok(Some(status)) if !status.success() => return Err(failed(status.to_string())),
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            _ => break,
+        }
+    }
+    Ok(())
 }
 
 /// The copies opened since the start of the app; the page names one by its place in the list.
@@ -144,7 +131,7 @@ fn forget_old(base: &Path) {
 /// Writes `bytes` as `name` into a new folder below `base`.
 #[cfg(desktop)]
 fn put(base: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    if name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) {
+    if name == ".." || name == "." || name.contains(['/', '\\', ':', '\0']) {
         return Err(format!("{name} ist kein Dateiname."));
     }
     let failed = |e: std::io::Error| format!("{name} ließ sich nicht zwischenspeichern: {e}");
@@ -198,12 +185,11 @@ pub async fn file_open(
     allow(&window)?;
     let (name, bytes) = sent_file(&request)?;
     let name = name.ok_or("Der Dateiname fehlt.")?;
-    let program = program_for(&name).ok_or(format!("{name} lässt sich hier nicht öffnen."))?;
     let path = tauri::async_runtime::spawn_blocking(move || {
         let base = std::env::temp_dir().join("gelumpe-open");
         forget_old(&base);
         let path = put(&base, &name, &bytes)?;
-        launch(&path, program)?;
+        launch(&path, is_text(&name))?;
         Ok::<_, String>(path)
     })
     .await
@@ -245,25 +231,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_files_a_program_shows() {
-        assert_eq!(program_for("set.TXT"), Some(Program::Own));
-        assert_eq!(program_for("take.wav"), Some(Program::Own));
-        assert_eq!(program_for("plugin.js"), Some(Program::TextEditor));
-        for bad in [
-            "x.command",
-            "x.exe",
-            "x.bat",
-            "x.sh",
-            "x.app",
-            "x.lnk",
-            "x.desktop",
-            "x.txt.exe",
-            "SYSTEM.VSB",
-            "x.html",
-            "txt",
-            "x.",
-        ] {
-            assert_eq!(program_for(bad), None, "{bad}");
+    fn scripts_and_files_without_a_kind_go_to_the_text_editor() {
+        for name in ["plugin.js", "Set.JSON", "README"] {
+            assert!(is_text(name), "{name}");
+        }
+        for name in ["set.txt", "take.wav", "SYSTEM.VSB", "x.js.wav"] {
+            assert!(!is_text(name), "{name}");
         }
     }
 
@@ -280,7 +253,7 @@ mod tests {
         assert_ne!(state_of(&one).unwrap(), before);
         fs::remove_file(&one).unwrap();
         assert_eq!(state_of(&one), None);
-        for bad in ["../x.txt", "a\\b.txt", "C:x.txt", ".x.txt"] {
+        for bad in ["../x.txt", "a\\b.txt", "C:x.txt", "..", "."] {
             assert!(put(&base, bad, b"x").is_err(), "{bad}");
         }
         forget_old(&base);

@@ -17,8 +17,6 @@ const toast = toastFor("app");
 /** Files the page opens in its own editor where no program of the computer can (open-file.mjs), up to this size. */
 const TEXT = /\.(txt|md|json|csv|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
 const TEXT_MAX = 0x10000;
-/** Files a program of the computer opens; src-tauri/src/open_file.rs refuses any other. */
-const OUTSIDE = /\.(txt|csv|wav|aif|aiff|mid|bmp|png|jpe?g|gif|md|json|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
 const LOOK_MS = 1000;                // how often the opened copies are looked at
 const EXISTS = 8;                    // FatFs FR_EXIST
 const NOT_EMPTY = 7;                 // FatFs FR_DENIED, what f_unlink says to a folder that holds something
@@ -175,7 +173,7 @@ export function cardFilesPage(root, { device, web, go }) {
     if (name === null) return;
     if (found(name)) { toast(t("card.nameTaken", { name }), "error"); return; }
     const target = path.named(name);
-    if (canOpen() && OUTSIDE.test(name)) { await openCopy(target, new Uint8Array()); return; }
+    if (canOpen()) { await openCopy(target, new Uint8Array()); return; }
     editText(name, "", text => store(target, new TextEncoder().encode(text), new Date(), false));
   }
 
@@ -373,7 +371,7 @@ export function cardFilesPage(root, { device, web, go }) {
     const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
     const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
     choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
-      row.folder ? null : canOpen() ? OUTSIDE.test(row.name) && ["open", "popout", t("common.open"), () => openRow(row)]
+      row.folder || cardRole(target.text) === "samples" ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
         : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
       page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
       row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
