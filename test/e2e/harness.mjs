@@ -129,8 +129,8 @@ const WAYS = {
   settings: ["#cee-account-button", "#cee-account-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
   "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-editor", "#cee-docs-open"],
-  "own-fx": ["#cee-tab-baukasten", "#cee-bk-tab-fx", "#cee-bk-mine"],
-  "own-mod": ["#cee-tab-baukasten", "#cee-bk-tab-mod", "#cee-bk-mine"],
+  "own-fx": ["#cee-tab-baukasten", "#cee-bk-tab-fx", "#cee-bk-mine-open"],
+  "own-mod": ["#cee-tab-baukasten", "#cee-bk-tab-mod", "#cee-bk-mine-open"],
 };
 
 /** Open a page the way a person does: the sidebar entry, or the switch "Echtes Gerät" in the settings menu. */

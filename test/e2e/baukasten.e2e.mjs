@@ -43,8 +43,24 @@ test("the effect catalog filters by category and search, by keyboard too, and fi
   for (const n of await page.locator("#cee-bk-fx-catalog .cee-catalog-group").evaluateAll(list => list.map(g => g.querySelectorAll(".ui-card").length))) assert.ok(n <= 5, `a group shows at most five effects: ${n}`);
   const overflow = () => page.evaluate(() => { const main = document.querySelector(".cee-main"); return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth); });
   assert.ok(await overflow() <= 0, "no sideways scrolling at 375 px");
-  const outside = await chips.evaluateAll(list => list.filter(c => c.getBoundingClientRect().right > innerWidth).map(c => c.textContent));
-  assert.deepEqual(outside, [], "every chip is on the screen");
+  const onScreen = c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; };
+  assert.equal(await chips.evaluateAll(list => new Set(list.map(c => c.getBoundingClientRect().top)).size), 1, "the chips are one row");
+  await chip("Klang").focus();
+  assert.ok(await chip("Klang").evaluate(onScreen), "the last chip comes into view with the focus");
+  await chip("Klang").click();
+  assert.ok(await chip("Klang").evaluate(onScreen), "and stays there when chosen");
+  await chip("Alle").click();
+  assert.ok(await chip("Alle").evaluate(onScreen));
+  const size = async s => page.locator(s).first().evaluate(n => parseFloat(getComputedStyle(n).fontSize));
+  const [title, group, card] = [await size("#cee-bk-page-catalog h1"), await size("#cee-bk-fx-catalog .cee-catalog-group-title"), await size("#cee-bk-fx-catalog h3")];
+  assert.ok(title > group && group > card, `page title, category and card go down in size: ${title}, ${group}, ${card}`);
+  const top = s => page.locator(s).evaluate(n => n.getBoundingClientRect().top);
+  assert.equal(await page.locator("#cee-bk-page-catalog h1").textContent(), "Katalog", "the title does not repeat the switch");
+  assert.ok(await top("#cee-bk-page-catalog h1") < await top("#cee-bk-tab-fx"), "the switch is below the title");
+  assert.equal(await page.locator("#cee-navbar #cee-bk-mine-open").count(), 0, "Meine Effekte is not in the top bar");
+  assert.equal(await page.locator("#cee-bk-page-catalog .cee-catalog-head #cee-bk-mine-open").textContent(), "Meine Effekte");
+  const link = await page.locator("#cee-bk-page-catalog .cee-bk-editor-link").evaluate(n => { const c = getComputedStyle(n), p = getComputedStyle(n.parentElement); return [c.borderTopWidth, c.paddingLeft, c.fontSize === p.fontSize]; });
+  assert.deepEqual(link, ["0px", "0px", true], "Editor in the sentence is a link, not a button");
 
   // Mehr anzeigen by keyboard: the rest of the group, the focus on the first new card.
   const echo = page.locator("#cee-bk-fx-catalog .cee-catalog-group", { has: page.locator("#cee-bk-fx-catalog-group-Echo") });

@@ -199,9 +199,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   });
   const fxCatalog = browse("cee-bk-fx-catalog", FX_CATALOG, GROUPS, { searchLabel: t("bk.catalog.searchLabel.fx"), all: t("bk.catalog.all.fx"), none: t("bk.catalog.none.fx") });
   const modCatalog = browse("cee-bk-mod-catalog", MOD_CATALOG, TARGETS.map(([, key]) => key), { searchLabel: t("bk.catalog.searchLabel.mod"), all: t("bk.catalog.all.mod"), none: t("bk.catalog.none.mod") });
-  const catalogTitle = el("h1", { className: "cee-home-title", textContent: t("bk.fx") });
+  // Meine Effekte and Meine Modulationen open from the catalog and the account menu.
+  const mineNav = el("button", { type: "button", className: "btn", id: "cee-bk-mine-open", onclick: () => page(shelfKind === "mod" ? "mine-mod" : "mine") }, [icon("folder"), el("span", {})]);
+  const catalogLead = el("p", {}, tNodes("bk.lead", { editor: editorLink() }));
   const catalogPage = el("div", { className: "cee-home", id: "cee-bk-page-catalog" }, [
-    el("div", { className: "cee-sec" }, [catalogTitle, el("p", {}, tNodes("bk.lead", { editor: editorLink() })), fxCatalog, modCatalog]),
+    el("div", { className: "cee-sec" }, [
+      el("div", { className: "cee-catalog-head" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), mineNav]),
+      catalogLead, fxCatalog, modCatalog,
+    ]),
   ]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -1267,7 +1272,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     for (const t of tabs) { const input = t.querySelector("input"); input.checked = input.value === id; }
     fxCatalog.hidden = id !== "fx";
     modCatalog.hidden = id !== "mod";
-    catalogTitle.textContent = id === "mod" ? t("bk.plural.mod") : t("bk.fx");
     mineTitle.textContent = mineNav.lastChild.textContent = id === "mod" ? t("bk.mine.mod") : t("bk.mine.fx");
     renderEditor();
     renderMine();
@@ -1283,16 +1287,16 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     modEditor.hidden = isFx || !mod;
     switchRow();
   }
-  /** Effekte or Modulationen is a choice for the catalog and the own pieces; the editor has an entry for each. */
+  /** Effekte or Modulationen is a choice for the catalog and the own pieces, below the title of each; the editor has an entry for each. */
   function switchRow() {
-    tabRow.hidden = !(shown === "catalog" || shown in MINE);
+    const above = shown === "catalog" ? catalogLead : shown in MINE ? mineTitle : null;
+    if (above && above.nextSibling !== tabRow) above.after(tabRow);
   }
 
   // Meine Effekte and Meine Modulationen are two pages of their own, each one shelf; they share the list and its buttons.
   const MINE = { mine: "fx", "mine-mod": "mod" };
   const PAGE_NODES = { catalog: catalogPage, editor: editorPage, mine: minePage, "mine-mod": minePage, export: exportPage, detail: detailPage };
   const subPages = sub?.pages("baukasten", { id: "cee-baukasten-pages", label: t("bk.pages"), items: PAGES.map(([id, title, ic]) => ({ id, title: t(title), icon: ic })), pick: id => create(id) });
-  const mineNav = el("button", { type: "button", className: "btn", id: "cee-bk-mine", onclick: () => page(shelfKind === "mod" ? "mine-mod" : "mine") }, [icon("folder"), el("span", {})]);
   /** The two creators are the one editor page on the shelf of effects or of modulations. */
   function create(id) {
     if (id !== "export") shelf(id === "editor-mod" ? "mod" : "fx");
@@ -1316,14 +1320,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     for (const node of new Set(Object.values(PAGE_NODES))) node.hidden = node !== PAGE_NODES[id];
     markPage();
     switchRow();
-    navbar(id === "export" ? [writeButton, exportButton] : id === "catalog" ? [mineNav] : []);
+    navbar(id === "export" ? [writeButton, exportButton] : []);
     updateTrail();
     root.closest(".cee-main")?.scrollTo?.({ top: 0 });
   }
 
   root.replaceChildren(el("div", { className: "cee-bk" }, [
     el("h1", { className: "ui-sr-only", textContent: t("nav.baukasten") }),
-    tabRow, catalogPage, detailPage, editorPage, minePage, exportPage,
+    catalogPage, detailPage, editorPage, minePage, exportPage,
   ]));
   shelf("fx");
   page("catalog");
