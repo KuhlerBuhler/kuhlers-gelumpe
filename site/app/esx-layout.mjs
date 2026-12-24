@@ -19,9 +19,9 @@ const KNOB_R = 28;
 
 /** Keys: x, y, width, height. */
 export const KEY_PLACES = {
-  audioInThru: [352, 220, 88, 26], tempoLock: [352, 264, 88, 26], bpmScan: [352, 308, 88, 26], write: [352, 366, 88, 28],
-  cursorUp: [40, 410, 60, 30], cursorDown: [40, 458, 60, 30],
-  ...Object.fromEntries(["pattern", "partEdit", "stepEdit", "song", "sample", "global"].map((id, n) => [id, [116 + n * 86, 458, 78, 30]])),
+  audioInThru: [352, 174, 88, 26], tempoLock: [352, 218, 88, 26], bpmScan: [352, 262, 88, 26], write: [352, 322, 88, 28],
+  cursorUp: [40, 384, 60, 28], cursorDown: [40, 424, 60, 28],
+  ...Object.fromEntries(["pattern", "partEdit", "stepEdit", "song", "sample", "global"].map((id, n) => [id, [116 + n * 86, 470, 78, 28]])),
   reset: [44, 532, 64, 56], rec: [118, 532, 64, 56], stop: [192, 532, 64, 56], play: [266, 532, 118, 56],
   tap: [402, 532, 64, 56], partMute: [476, 532, 64, 56], solo: [550, 532, 64, 56],
   editSelect: [744, 523, 84, 26], fxChain: [648, 570, 84, 26], fxMotionSeq: [744, 570, 84, 26],
@@ -31,13 +31,13 @@ export const KEY_PLACES = {
   filterType: [1062, 568, 84, 26],
   ...Object.fromEntries(PARTS.map((id, n) => [id, SHORT_PARTS.has(id) ? [column(n), 668, KEY_W, 42] : [column(n), 634, KEY_W, 76]])),
   shift: round(319, 747, 22), patternSet: [352, 733, 88, 28], keyboard: [448, 733, 80, 28], left: [540, 733, 46, 28], right: [594, 733, 46, 28],
-  ...Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`step${n + 1}`, [column(n), 780, KEY_W, 68]])),
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`step${n + 1}`, [column(n), 776, KEY_W, 62]])),
 };
 
 /** Knobs, the endless dial, the Effect switch, the slider and the ribbon. */
 export const KNOB_PLACES = {
-  masterVolume: round(150, 124, KNOB_R), tubeGain: round(256, 124, KNOB_R), audioInLevel: round(392, 124, KNOB_R),
-  dial: round(556, 306, 52),
+  masterVolume: round(150, 92, KNOB_R), tubeGain: round(256, 92, KNOB_R), audioInLevel: round(392, 92, KNOB_R),
+  dial: round(556, 270, 52),
   effect: round(738, 324, 40), fxEdit1: round(690, 448, KNOB_R), fxEdit2: round(786, 448, KNOB_R),
   pitch: round(896, 100, KNOB_R), pan: round(994, 100, KNOB_R), egTime: round(896, 188, KNOB_R), level: round(994, 188, KNOB_R),
   startPoint: round(896, 276, KNOB_R),
@@ -46,8 +46,12 @@ export const KNOB_PLACES = {
   slider: [196, 660, 40, 200], ribbon: [56, 660, 88, 200],
 };
 
-export const POWER_PLACE = round(62, 124, 22);
-export const SCREEN_PLACE = [40, 220, 296, 174];
+export const POWER_PLACE = round(62, 92, 22);
+export const SCREEN_PLACE = [40, 156, 296, 206];
+/** The pages of a mode, printed above its key. */
+export const pagesPlace = id => [KEY_PLACES[id][0], 380, 84, 72];
+/** The bracket under the step keys `first` to `last`. */
+export const stepGroupPlace = (first, last) => [column(first - 1), 842, PITCH * (last - first) + KEY_W, 9];
 
 /** The outlined groups with their printed names; one without a height is a line above its keys. */
 export const SECTIONS = [
@@ -65,5 +69,7 @@ export const SECTIONS = [
 export const WINDOW = { cx: 640, cy: 104, rx: 100, ry: 82, tubes: [602, 678] };
 /** The edge of the face plate: it runs under the window of the tubes. */
 export const PLATE = "M36 16H440C520 16 520 212 640 212S760 16 840 16H1244A20 20 0 0 1 1264 36V864A20 20 0 0 1 1244 884H36A20 20 0 0 1 16 864V36A20 20 0 0 1 36 16Z";
+/** The plate around the display, its keys and the dial; its corner is cut off under the window of the tubes. */
+export const DISPLAY_PLATE = "M40 146H486Q492 146 497 150L621 232Q630 238 630 248V360Q630 372 618 372H40Q28 372 28 360V158Q28 146 40 146Z";
 /** The dark plate of the transport keys. */
 export const TRANSPORT = [28, 506, 602, 98];

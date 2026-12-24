@@ -994,7 +994,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   box-sizing: border-box;
 }
 
-/* What is printed on the case: the face plate, the window with the tubes, the plate of the transport keys. */
+/* What is printed on the case: the face plate, the window with the tubes, the plates of the display and the transport keys. */
 .cee-esx-chassis {
   position: absolute;
   inset: 0;
@@ -1012,7 +1012,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-esx-window,
-.cee-esx-transport {
+.cee-esx-dark-plate {
   fill: var(--color-bg-page-deep);
 }
 
@@ -1092,6 +1092,60 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   white-space: pre-line;
 }
 
+/* The pages of a mode above its key: a line each, a rule on the left as on the front. */
+.cee-esx-pages {
+  padding-inline-start: 0.35cqw;
+  border-inline-start: 1px solid var(--color-border-strong);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.66cqw;
+  line-height: calc(100cqw * 72 / 7 / 1280);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* A name in the middle of a bracket that opens upwards, to the keys or bars it is for. */
+.cee-esx-bracket {
+  display: flex;
+  align-items: center;
+  gap: 0.3cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62cqw;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-bracket::before,
+.cee-esx-bracket::after {
+  content: "";
+  flex: 1;
+  align-self: flex-start;
+  height: 50%;
+  border: 0 solid var(--color-border-strong);
+  border-bottom-width: 1px;
+}
+
+.cee-esx-bracket::before {
+  border-left-width: 1px;
+}
+
+.cee-esx-bracket::after {
+  border-right-width: 1px;
+}
+
+.cee-esx-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .cee-esx-btn {
   transition: none;
   display: flex;
@@ -1166,7 +1220,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   outline-offset: 2px;
 }
 
-/* An LED beside a key: a dot and, next to it or below it, what is printed there. */
+/* An LED beside a key: a dot and, next to it or above it, what is printed there. */
 .cee-esx-lamp {
   display: flex;
   align-items: center;
@@ -1174,8 +1228,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   pointer-events: none;
 }
 
-.cee-esx-lamp-below {
-  flex-direction: column;
+.cee-esx-lamp-above {
+  flex-direction: column-reverse;
+  justify-content: flex-start;
   gap: 0.15cqw;
 }
 
@@ -1377,9 +1432,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   flex-direction: column;
   gap: 0.25cqw;
   padding: 0.6cqw;
-  border: 1px solid var(--color-border-strong);
-  border-radius: min(var(--radius-xs), 0.9cqw); /* raw-ok: as the keys, it shrinks with the drawing */
-  background: var(--color-bg-page-deep);
 }
 
 .cee-esx-glass {
