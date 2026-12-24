@@ -216,7 +216,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   }
 
   // ---- Start: how to begin, and the own animations ----------------------------------------------------------------
-  const fileInput = el("input", { type: "file", id: "cee-anim-file", accept: "image/*,.blla", multiple: true, hidden: true });
+  const fileInput = el("input", { type: "file", id: "cee-anim-file", accept: ".gif,.GIF,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.bmp,.BMP,.blla", multiple: true, hidden: true });
   const importCard = startCard("cee-anim-import", "folder", t("anim.create.import"), t("anim.create.import.text"), () => fileInput.click());
   importCard.addEventListener("dragover", e => e.preventDefault());
   importCard.addEventListener("drop", e => { e.preventDefault(); void importFiles([...e.dataTransfer?.files ?? []]); });
