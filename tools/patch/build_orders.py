@@ -19,6 +19,7 @@ task set CANCEL, publishes ACKSEQ and then QUIET: from then on nothing here read
 import re
 
 import build_mode
+import card_gate
 
 READ, INSTALL, DELETE, SAVE, UNLOAD, TAKE_LEASE, RETURN_LEASE, FIND = range(1, 9)
 TRIES = 50                      # steps an order waits for a lock or a busy port before it fails: two seconds
@@ -48,13 +49,13 @@ bld_orders:
     cmp r0, #2
     movhi r0, #3
     bhi bo_locked
+    ldrh r5, [r10, #BLD_OSLOT]
     ldrb r0, [r10, #BLD_CANCEL]
     cmp r0, #1
     beq bo_cancel
     ldr r0, =TIMER
     ldr r0, [r0, #0x10]
     str r0, [r11, #T0]
-    ldrh r5, [r10, #BLD_OSLOT]
     ldr r6, [r10, #BLD_OENTRY]
     cmp r4, #3
     blo bo_read_or_install
@@ -249,7 +250,7 @@ bo_delete:
     cmp r0, #0
     beq bo_done
     mov r0, r5
-    bl bld_delete_row
+    bl bld_drop_row
     cmp r0, #0
     bne bo_retry
     mov r0, r5
@@ -257,6 +258,36 @@ bo_delete:
     cmp r0, #0
     beq bo_done
     b bo_failed
+
+; r0 a slot with a row. The firmware's delete lowers the cursor only for a row that ends exactly there, but the swap rounds the
+; cursor up to 32 bytes: without the second look the room of every other length stays lost for recordings. -> r0 as bld_delete_row
+bld_drop_row:
+    push {r4-r6, lr}
+    mov r4, r0
+    bl 0xC004E2F0
+    ldr r1, =0x45C
+    mul r2, r0, r1
+    ldr r1, =META
+    add r1, r1, r2
+    ldr r5, [r1]
+    ldr r6, [r1, #4]
+    add r6, r5, r6
+    add r6, r6, #31
+    bic r6, r6, #31
+    mov r0, r4
+    bl bld_delete_row
+    cmp r0, #0
+    popne {r4-r6, pc}
+    .word 0xE10FC000            ; mrs r12, cpsr
+    orr r2, r12, #0x80
+    .word 0xE121F002            ; msr cpsr_c, r2
+    ldr r2, =CURSOR
+    ldr r3, [r2]
+    cmp r3, r6
+    streq r5, [r2]
+    .word 0xE121F00C
+    pop {r4-r6, pc}
+.pool
 
 ; persist_delete_row (native_sample_persistence.py) ends persist_delete's frame, so this opens the same one.
 bld_delete_row:
@@ -270,6 +301,10 @@ bld_delete_row:
 
 ; ---- 4: persist_enter first, alone: a refused lock is worth another try, a refused card is not
 bo_save:
+    ldr r0, =BLD_SD_INPUT       ; without a card the swap would give up on its file and stay off until a restart
+    ldr r0, [r0]
+    tst r0, #2
+    bne bo_failed
     mov r0, r5
     bl persist_enter
     cmp r0, #0
@@ -710,4 +745,5 @@ def source():
     code = re.sub(r"(?<=#)BLD_(\w+)(?=\])", lambda m: f"{build_mode.WORDS[m.group(1)][0]:#x}", SOURCE)
     return (build_mode.constants()
             + f".equ BLD_TRY_LIMIT, {TRIES}\n.equ BLD_READ_WORDS, {READ_WORDS}\n.equ BLD_SUM_BYTES, {SUM_BYTES:#x}\n"
-            + f".equ BLD_DESCRIPTOR, {DESCRIPTOR:#x}\n.equ BLD_EXPORT, {EXPORT:#x}\n.equ BLD_RENAME, {RENAME:#x}\n" + code)
+            + f".equ BLD_DESCRIPTOR, {DESCRIPTOR:#x}\n.equ BLD_EXPORT, {EXPORT:#x}\n.equ BLD_RENAME, {RENAME:#x}\n"
+            + f".equ BLD_SD_INPUT, {card_gate.SD_INPUT:#x}\n" + code)
