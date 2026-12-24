@@ -356,7 +356,11 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     let wait = MIRROR_GAP_MS;
     try {
       // The queue's few bytes come with every turn, so a knob turned on the device moves in the drawing at once.
-      if (s !== inputsOffFor) await showInputs(s);
+      if (s !== inputsOffFor) {
+        await showInputs(s);
+        // An action that waited for this read gets the line before the next one; without the turn it is refused as busy.
+        await new Promise(r => setTimeout(r));
+      }
       if (s !== session || s.busy || s.reserved) return;
       // After an LED read the display always comes next, however long that read took.
       ledsLast = !ledsLast && s !== ledsOffFor && Date.now() - ledsAt >= LEDS_EVERY_MS;
