@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, toMono16, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
+import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, toMono16, blueLoad, blueNumber, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
 import { wav, file, put32 } from "./support/sample-file.mjs";
 
 test("a 48 MiB library accepts another WAV and reads names without reading its audio", async () => {
@@ -206,10 +206,16 @@ test("what the blue loads: slot order, 16 bit only, as many as fit, at most 64",
   const many = blueLoad(Array.from({ length: BLUE_MAX + 2 }, (_, i) => s(500 + i)));
   assert.equal(many.loaded, BLUE_MAX);
   assert.deepEqual([...many.skip.values()], ["max", "max"]);
+  const below = blueLoad([s(499), s(500), s(999)]);
+  assert.deepEqual([below.loaded, ...below.skip], [1, [499, "slot"], [999, "slot"]], "only slots 501 to 999 have a [User] number");
   assert.equal(blueCost(2), 96);
   assert.equal(blueCost(32), 96);
   assert.equal(blueCost(33), 128);
   assert.equal(BLUE_ROOM, 5643392);
+});
+
+test("[User] n on the blue is slot 500 + n, whatever else the file has", () => {
+  assert.deepEqual([499, 500, 502, 519, 998, 999].map(blueNumber), [null, 1, 3, 20, 499, null]);
 });
 
 test("a WAV with more PCM than the DSP's user bank is refused, one that fits is taken", () => {

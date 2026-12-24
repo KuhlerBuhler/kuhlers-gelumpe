@@ -5,7 +5,7 @@ import { field, typeOf } from "../src/map/index.mjs";
 import { MAX_BYTES } from "../src/loading-anim.mjs";
 
 // Up to 1.5 the app flashed an own animation into load-bar's slot; the firmware still plays one found there when the card
-// has none (tools/patch/load_bar.py), and an update keeps it (src/blech-update.mjs), so the map field stays.
+// has none (tools/patch/load_bar.py), so the map field stays.
 const SLOT = 0xc01a6000 - 0xc0000000 + 0x100;   // tools/patch/load_bar.py:ANIM_SLOT as a file offset
 
 test("the map field of the animation is load_bar's slot, MAX_BYTES long", () => {

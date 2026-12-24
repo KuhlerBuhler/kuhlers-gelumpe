@@ -41,11 +41,18 @@ Mit dem Patch `user-samples-synth.json` (im BLECHTRIBE-Satz der blauen) lädt di
 ([Messung](../messungen/2026-11-12-blau-sample-import.md)). Ihr Lader nimmt weniger als der der roten, deshalb hat die Seite oben
 einen Schalter rot/blau. Er stellt sich auf das angeschlossene Gerät (Modellbyte `0x23` der blauen) und bleibt sonst gespeichert.
 
+**Die Nummer ist der Platz:** Platz 501 der Datei ist immer `[User]` 1, Platz 502 ist `[User]` 2, Platz 999 ist `[User]` 499
+(`blueNumber`). Ein Pattern spielt also dasselbe Sample, solange es auf seinem Platz liegt. Ein leerer Platz hat keinen Namen und
+ist still, der OSC-Regler und die Gruppenwahl gehen an ihm vorbei. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py`
+`case_fixed`, `case_knob`.
+
 - **Hinzufügen** für die blaue macht aus der WAV 16 Bit mono bei ihrer Rate: von 24 Bit bleiben die oberen 16, Stereo wird
   gemittelt und abgerundet wie im Lader (`toMono16`). Ein `esli`-Satz der WAV bleibt, nur das Stereo-Bit geht weg. Eine schon
   hinzugefügte WAV wird beim Umschalten neu gebaut.
 - Die Liste sagt, was die blaue beim nächsten Start nicht lädt (`blueLoad`, derselbe Gang wie der Lader: Plätze aufsteigend):
-  kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als 64.
+  Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als
+  64. Was die blaue nicht lädt, ändert keine andere Nummer; sein Platz gilt am Gerät als belegt und zeigt "not loaded"
+  (`case_limit`). Bei jedem Sample, das sie lädt, steht seine Nummer in der Liste, etwa `[User] 3`.
 - Die Zusammenfassung zeigt den freien Platz in MB und in Sekunden mono bei 48 kHz. Der Platz ist **geschätzt**: Fensterende
   `0x1365AE0` minus `0xE03E60`, wo die Werkswellen im Emulator enden (5 643 392 Byte). Am Gerät rechnet der Lader ihn aus den
   eigenen Tabellen. Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.
@@ -65,7 +72,7 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   Browser die Wurzel. Ein Ordner mit mehr als 95 Zeichen Pfad öffnet nicht. Die Icons sind die Glyphen der Firmware wie in Korgs
   Liste: 7 Upper Folder (Pfeil), 9 Ordner (ein Pixel tiefer als die Datei), 8 Datei (Quelle: Messung, Korgs Liste der roten bei
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
-  dann wählt das Rad `[User]` 1 bis eins hinter dem letzten. Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
+  dann wählt das Rad `[User]` 1 bis 499; vorgeschlagen ist die erste freie Nummer (`n:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
   `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
   "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
@@ -179,8 +186,8 @@ Dieselbe Regel wie auf der roten, in der Laufzeit des Patches `user-samples` (`t
 nur Mono im DSP, also zählt der eine Kanal. Quelle: Messung im Emulator (`tools/emu/user_samples_cases.py` `case_declick`, mit
 dem DSP-Modell; die Punkte gegen eine Rechnung in Python aus der PCM im DSP).
 
-- Gespeichert wird `esli[53]` Bit 0 wie auf der roten, im RAM das Byte `+0x30` des Satzes je `[User]`-Sample (`0xC013E000` +
-  (k - 1) × 64). Die Seite DECLICK ist Seite 9 von SAMPLE EDIT und schreibt den Satz sofort, wie ONE SHOT (`us_set` Feld 7).
+- Gespeichert wird `esli[53]` Bit 0 wie auf der roten, im RAM das Byte `+0x30` des Satzes je geladenem Sample (`0xC013E000`, 64 × 64 Byte;
+  welcher Satz zu einer Nummer gehört, steht in `MAP`, `0xC0130400` + n). Die Seite DECLICK ist Seite 9 von SAMPLE EDIT und schreibt den Satz sofort, wie ONE SHOT (`us_set` Feld 7).
 - Die verschobenen Punkte kommen nur in den SMPR-Satz, den die Stimme spielt (`smpr_put`); der Satz je Sample, die Anzeige und
   die Datei behalten die eingestellten. Gerechnet wird beim Laden (nach dem Schreiben der PCM, über Korgs DSP-Lesen am Port des
   Laders, `0xC00103B8`), bei jeder Änderung eines Punkts und beim Umschalten (zur Laufzeit unter Korgs Sperre, `0xC000FAB4`,
@@ -193,7 +200,7 @@ dem DSP-Modell; die Punkte gegen eine Rechnung in Python aus der PCM im DSP).
 
 ### DELETE SAMPLE auf der blauen (ab 1.5)
 
-Die letzte Seite von SAMPLE EDIT (10/10) nimmt das Sample, das SELECT SAMPLE gewählt hat, aus der Liste. In `e2sSample.all` wird es
+Die letzte Seite von SAMPLE EDIT (10/10) leert den Platz des Samples, das SELECT SAMPLE gewählt hat. Alle anderen Samples behalten ihre Nummer. In `e2sSample.all` wird es
 nur als gelöscht markiert: sein Offset im Kopf wird 0, ein einziger Schreibvorgang von 4 Byte. Die Bytes des Eintrags bleiben als
 toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App packt die Einträge dabei zusammen (`src/sample-file.mjs`
 `planChange`), wie schon beim Platz, den IMPORT SAMPLE beim Ersetzen hinterlässt. Quelle: Messung (Emulator),
@@ -201,18 +208,16 @@ toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App pac
 
 - Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
   `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
-  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
-  nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
+  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das nächste Sample; war es das einzige, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
 - In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen
-  Kopfeintrag 0 wie einen leeren Platz. Vorher war die Datei sofort kleiner, dafür lief eine Kopie über eine Tauschdatei, zweimal
-  über die ganze Datei, grob 12 s je MB (Emulator).
-- Im RAM rückt die Liste sofort so nach, wie ein Neustart sie macht: die `[User]`-Sätze dahinter (Satz je Sample, Oszillatorsatz,
-  A/B je Part) eine Nummer nach vorn, der letzte Oszillatorsatz spielt wieder SAW. Die Werte des gelöschten Samples bleiben bis zum
-  Neustart im DSP. Weitere Löschungen, IMPORT SAMPLE und SAMPLE EDIT gehen ohne Neustart. Nach jedem einzelnen Löschen eines von drei
+  Kopfeintrag 0 wie einen leeren Platz.
+- Im RAM wird der Oszillatorsatz der Nummer sofort leer: ohne Name, mit Korgs stiller Welle 0. Welle 0 gibt im Emulator mit Korgs
+  DSP-Programm keinen Ton, auch nach einer klingenden Note (gemessen); eine Wellennummer, die es nicht gibt (`0xFFFF`), bringt den
+  DSP zum Absturz (gemessen). Die Werte des gelöschten Samples bleiben bis zum Neustart im DSP. Weitere Löschungen, IMPORT SAMPLE und SAMPLE EDIT gehen ohne Neustart. Nach jedem einzelnen Löschen eines von drei
   Samples und nach dem Löschen aller drei gemessen: die Liste nach einem Neustart ist dieselbe.
-- Pattern speichern die Oszillatornummer. Ein Pattern auf dem gelöschten Sample spielt nach dem Löschen das nachgerückte, ohne
-  nachgerücktes SAW; ein Pattern auf einem Sample dahinter spielt das Sample, das jetzt seine Nummer hat. Das gilt genauso, wenn die
-  App ein Sample entfernt. Pattern werden nicht umgeschrieben (das wären Schreibvorgänge in den Flash).
+- Pattern speichern die Oszillatornummer. Ein Pattern auf dem gelöschten Sample ist still, bis auf der Nummer wieder ein Sample
+  liegt; jedes andere spielt dasselbe Sample wie vor dem Löschen, auch nach einem Neustart. Das gilt genauso, wenn die App ein
+  Sample entfernt. Pattern werden nicht umgeschrieben (das wären Schreibvorgänge in den Flash).
 - Abgelehnt, ohne die Karte anzufassen: eine Aufnahme, die noch nicht in der Datei ist, eine laufende Aufnahme, und ein Kopf, der
   nicht dorthin zeigt, wo der Lader das Sample gefunden hat ("bad sample file"). Lässt sich die Datei nicht schreiben, steht
   "card error" da und die Liste bleibt.

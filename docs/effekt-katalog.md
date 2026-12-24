@@ -4,6 +4,10 @@ Der Katalog im Studio (`Gerät -> Studio`, Daten in `data/fx/catalog.mjs`) hat 4
 die Modulationen gehen über den Export auf die Karte. Alle Werte sind die Parameter der 66 [DSP](glossary.md#dsp)-Bausteine, die schon in der
 Firmware stecken: es gibt keine neuen Bausteine, ein Effekt ist eine Einstellung davon.
 
+Im Studio stehen sie nach Kategorie, mit Suche und Filter wie bei den Plugins (`site/app/catalog-browse.mjs`). Die Kategorie
+eines Effekts ist die Gruppe seines ersten Bausteins (`data/fx/labels.mjs`: Hall, Echo, Filter, Bewegung, Distortion, Dynamik,
+Klang), die einer Modulation das, was sie zuerst bewegt.
+
 **Am Gerät ist keiner dieser Effekte gehört.** Der Emulator rechnet kein Audio, er zeigt nur, dass die Presets sauber in die
 Menüs kommen und dem DSP ihre Werte schicken ([Messung](messungen/2026-11-11-neue-effekte.md)). Die Werte sind aus den
 Werkspresets derselben Bausteine hergeleitet. Wenn dir einer zu laut, zu leise oder anders vorkommt, ist das der Hörtest, der noch fehlt.
@@ -21,9 +25,8 @@ vier auf den Werksplätzen, sein Katalog beginnt weiter bei 33. Das gilt für di
 Master-Effekten. Es gibt auch Hacktribe-Dateien mit mehr eigenen Plätzen, Inserts bis 64 und Master-Effekte bis 50; dort
 beginnt der Katalog bei 65 und 51.
 
-Ein Patch-Update einer schon gepatchten Datei gibt dieselben Plätze wie ein Patch der Originaldatei, egal von welcher
-Version (siehe [Patcher](patcher.md#eine-datei-auf-der-schon-blechtribe-ist)): die App nimmt die Katalog-Plätze der älteren Version zuerst heraus und legt den Katalog neu an. Sie erkennt
-sie am Inhalt. Steht hinter dem Katalog ein eigenes Preset, bleibt es stehen, und mit ihm alles davor. Patterns, die einen
+Gepatcht wird immer die Originaldatei ([Patcher](patcher.md#eine-datei-auf-der-schon-blechtribe-ist)), der Katalog liegt also bei
+jeder Datei derselben Version auf denselben Plätzen. Patterns, die einen
 Katalog-Effekt nutzen, zeigen nach einem Update, das die Plätze verschiebt, auf einen anderen Effekt; sie werden nicht
 umgeschrieben.
 

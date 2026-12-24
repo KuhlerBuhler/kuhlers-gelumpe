@@ -17,11 +17,10 @@ import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypa
 import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
-import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
-import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
+import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
 import { RESCUE_EVENT } from "./rescue.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -54,11 +53,8 @@ function verdictText(input, items, waiting) {
     case "hacktribe":
     case "synth":
     case "stock": return null;
-    case "blech": return { tone: "ok", word: t("patcher.verdict.blech"), text: t(waiting ? "patcher.restore.needKorg" : "patcher.verdict.blech.text") };
-    case "partial": if (waiting) return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.restore.needKorg") };
-      // an older BLECH on Hacktribe: the app cannot rebuild Hacktribe's original, the user's backup or Korg's file can
-      if (input.oldOnHacktribe) return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.verdict.oldHacktribe", { sha: HACKTRIBE_SHA256.slice(0, 8) }) };
-      return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.verdict.partial.text", { patches: input.present.map(id => t(items.find(p => p.id === id)?.label ?? id)).join(", ") }) };
+    case "blech":
+    case "partial": return { tone: "warn", word: t("patcher.verdict.blech"), text: t(input.onHacktribe ? "patcher.verdict.blech.hacktribe" : waiting ? "patcher.verdict.blech.licence" : "patcher.verdict.blech.text") };
     case "wrong-size": return { tone: "error", word: t("patcher.verdict.size"), text: t("patcher.verdict.size.text", { size, expected: number(VSB_SIZE) }) };
     default: return { tone: "error", word: t("patcher.verdict.unknown"), text: t("patcher.verdict.unknown.text", { reason: input.reasons[0] ?? t("patcher.verdict.unknown.reason") }) };
   }
@@ -96,9 +92,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let usbNames = null;          // the variants of the optional patch usb-name, once loaded
   let langDes = null;           // the variants of the optional patch lang-de, once loaded
   let hint = null;
-  let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
-  let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
-  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes }
+  let pending = null;          // a changed or patched file of Korg's, waiting for the licence so Korg's original can take its place: { bytes }
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: fileAccept(".VSB,.vsb") });
@@ -265,14 +259,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-consent" });
   consent.addEventListener("change", () => render());
-  const consentBox = el("label", { className: "cee-patch-consent", id: "cee-patch-consent-box", hidden: true }, [consent,
+  const consentBox = el("label", { className: "cee-check", id: "cee-patch-consent-box", hidden: true }, [consent,
     el("span", { textContent: t("patcher.consent") })]);
-  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-test-box" }, [el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.test.title") }), testGroup, consentBox]);
+  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-test-box" }, [el("h2", { className: "cee-subtitle", textContent: t("patcher.test.title") }), testGroup, consentBox]);
   // Hacktribe takes the samples away (docs/messungen/2026-11-06-hacktribe-samples.md): the way on waits for the box.
   const htAck = el("input", { type: "checkbox", id: "cee-patch-ht-ack" });
   htAck.addEventListener("change", () => render());
   const htWarn = el("section", { className: "cee-patch-warn", id: "cee-patch-ht-warn", hidden: true }, [
-    el("h2", { className: "cee-patch-warn-title", textContent: t("patcher.htWarn.title") }),
+    el("h2", { className: "cee-subtitle cee-patch-warn-title", textContent: t("patcher.htWarn.title") }),
     el("p", { textContent: t("patcher.htWarn.slots") }),
     el("p", { textContent: t("patcher.htWarn.backup") }),
     el("p", {}, tNodes("patcher.htWarn.done", { rescue: el("a", { className: "cee-text-link", id: "cee-patch-ht-rescue", href: "#rescue", textContent: t("nav.rescue") }) })),
@@ -281,7 +275,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const htWizWarn = el("p", { className: "cee-patch-warn-line", id: "cee-patch-wiz-ht-warn", textContent: t("patcher.htWarn.wiz"), hidden: true });
   /** A copy with Hacktribe goes onto an Electribe that does not run it yet: Korg's original or BLECH, or a dropped Hacktribe file the wizard did not name. */
   const installsHt = () => {
-    if (updating) return false;
     if (flow.origin === "stock") return flow.route === "hacktribe" && !hasHt();
     return flow.origin === "hacktribe" && !hasHt();
   };
@@ -328,7 +321,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const afraid = el("button", { type: "button", className: "btn", id: "cee-patch-afraid", textContent: t("patcher.afraid"), disabled: true });
   // In the app: the Electribe card it finds mounted, with the full place of the file; the save dialog stays beside it.
   const cardLead = el("p", { id: "cee-patch-sd-lead" });
-  const cardPick = el("div", { className: "cee-patch-sd-pick", id: "cee-patch-sd-pick", role: "radiogroup", hidden: true });
+  const cardPick = el("ul", { className: "ui-card-grid", id: "cee-patch-sd-pick", role: "radiogroup", hidden: true });
   cardPick.setAttribute("aria-labelledby", "cee-patch-sd-lead");
   const cardPath = el("p", { className: "cee-patch-path", id: "cee-patch-sd-path", hidden: true });
   const cardOver = el("p", { className: "muted", id: "cee-patch-sd-over", textContent: t("patcher.card.overwrite"), hidden: true });
@@ -337,7 +330,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const cardSave = el("button", { type: "button", className: "btn lg cee-primary cee-patch-download", id: "cee-patch-sd-save", textContent: t("patcher.card.save"), hidden: true });
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
-  const done = el("section", { className: "cee-patch-done", id: "cee-patch-done", hidden: true });
+  const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-done", hidden: true });
   // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
   // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
   const bootName = el("input", { className: "input", id: "cee-patch-boot-name", type: "text", maxLength: 16, spellcheck: false, autocomplete: "off", placeholder: t("patcher.boot.placeholder") });
@@ -345,12 +338,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const bootPut = el("button", { type: "button", className: "btn", id: "cee-patch-boot-put", textContent: t("patcher.boot.put") });
   const bootLoad = el("button", { type: "button", className: "btn", id: "cee-patch-boot-load", textContent: t("patcher.boot.load") });
   const bootNote = el("p", { className: "muted", id: "cee-patch-boot-note", role: "status", hidden: true });
-  const bootList = el("ul", { className: "cee-patch-boot-list", id: "cee-patch-boot-list", hidden: true });
-  const bootBox = el("section", { className: "cee-patch-usb cee-patch-boot", id: "cee-patch-boot", hidden: true }, [
-    el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.boot.title") }),
+  const bootList = el("ul", { className: "ui-list", id: "cee-patch-boot-list", hidden: true });
+  const bootBox = el("section", { className: "ui-card ui-card--static", id: "cee-patch-boot", hidden: true }, [
+    el("h2", { className: "ui-card-title", textContent: t("patcher.boot.title") }),
     el("p", { className: "cee-patch-lead", textContent: t("patcher.boot.lead") }),
-    el("label", { className: "cee-patch-boot-field", htmlFor: "cee-patch-boot-name" }, [el("span", { textContent: t("patcher.boot.name") }), bootName]),
-    el("p", { className: "muted", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    el("div", { className: "ui-field cee-patch-boot-field" }, [
+      el("label", { className: "ui-field-label", htmlFor: "cee-patch-boot-name", textContent: t("patcher.boot.name") }), bootName,
+      el("p", { className: "ui-field-help", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    ]),
     el("div", { className: "actions" }, [bootPut, bootLoad]),
     bootNote,
     bootList,
@@ -417,16 +412,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** What the page of the wizard asks has an answer that can be taken. */
   const wizChosen = () => [wiz.device, wiz.firmware, wiz.goal][wiz.step] != null;
   const wizPanels = [
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.device") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
   sourceGroup.replaceChildren(
     card("cee-patch-source-original", "original", [originalOutline, el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: t("patcher.source.original") }), originalNote])], value => { source = value; }, { device: "red" }),
     card("cee-patch-source-own", "own", cardText("patcher.source.own", "patcher.source.own.note"), value => { source = value; }));
-  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
+  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "ui-section-title", textContent: t("patcher.source.ask") }), sourceGroup]);
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
   patchGroup.replaceChildren(...[["latest", "patcher.patch.latest", "patcher.patch.latest.note"], ["own", "patcher.patch.own", "patcher.patch.own.note"]]
@@ -435,7 +430,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       patchSource = value;
       if (value === "latest") ownPatch = null;
     })));
-  blechBox.prepend(el("h2", { className: "cee-patch-ask", textContent: t("patcher.patch.ask") }), patchGroup);
+  blechBox.prepend(el("h2", { className: "ui-section-title", textContent: t("patcher.patch.ask") }), patchGroup);
 
   // One panel per step of the way; Zurück and Weiter move between them, the flow decides how far Weiter may go.
   const panels = [
@@ -744,12 +739,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     planList.replaceChildren(...planItems().map(p => el("li", { textContent: t(p.label) })));
     blechInput.disabled = patchSource === "latest" || can.busy;
     blechDrop.hidden = patchSource === "latest";
-    const locked = !!updating?.present.includes("usb-name");
-    usbName.disabled = can.busy || locked;
-    usbNameNote.textContent = t(locked ? "patcher.update.locked" : "patcher.usbName.note");
-    const langLocked = !!updating?.present.includes("lang-de");
-    for (const radio of [langEn, langDe]) radio.disabled = can.busy || langLocked;
-    langNote.textContent = t(langLocked ? "patcher.update.locked" : "patcher.lang.note");
+    usbName.disabled = can.busy;
+    for (const radio of [langEn, langDe]) radio.disabled = can.busy;
     blechInfo.textContent = ownPatch ? t(ownPatch.label) : "";
     blechDrop.toggleAttribute("data-filled", !!ownPatch);
     // The field says which file it holds and what it is; pick() empties the input, so ui.js cannot show the name.
@@ -765,7 +756,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "info", { stay: true, ...toRescue("normal:patch") }) : () => {}; }
     toldVerdict = v?.text ?? "";
     // the goal decides whether Hacktribe goes on: then only the field for hacktribe-2.patch is left of the route
-    routeBox.hidden = flow.origin !== "stock" || !!updating || (!!goal && flow.route !== "hacktribe");
+    routeBox.hidden = flow.origin !== "stock" || (!!goal && flow.route !== "hacktribe");
     routePick.hidden = !!goal;
     routeNote.hidden = !!goal;
     htWarn.hidden = !installsHt();
@@ -903,35 +894,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     }
   }
 
-  /** The unpatched original of `patched`, rebuilt from Korg's file `korgBytes`; null when it is not made from it. */
-  async function restoreWith(patched, korgBytes) {
-    try {
-      const res = await restoreOriginal(patched, korgBytes, (await loadPatches(buildOf(korgBytes))).patches);
-      return res.ok ? res.bytes : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Without the accepted licence (or the app) the file waits in `pending` and the verdict asks for Korg's file. */
-  async function restoreFromKorg(patched) {
-    if (!licence.checked || !native()) { pending = { bytes: patched }; return null; }
-    const close = toast(t("patcher.korg.loading"), "info", { stay: true });
-    try {
-      const zip = new Uint8Array(await native()("korg_firmware", { device: hardwareOf(patched) }));
-      const entry = isZip(zip) ? await unzipEntry(zip) : null;
-      close();
-      return entry ? await restoreWith(patched, entry.bytes) : null;
-    } catch (e) {
-      close();
-      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
-      pending = { bytes: patched };
-      return null;
-    }
-  }
-
   /**
-   * A file of Korg's 2.02 that is not byte-identical to the one in Korg's zip (`kind.changed`, "stock" or "synth"): the app
+   * A file of Korg's 2.02 that is changed or has BLECH on it (`changed`, "stock" or "synth"): the app
    * loads Korg's own file for that Electribe and goes on with it. Hacktribe is never loaded. null without the app or the
    * licence (the file then waits in `pending` for the licence), or when what came is not Korg's original.
    */
@@ -954,59 +918,26 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     return null;
   }
 
-  async function loadKnown() {
-    if (knownReleases === undefined) {
-      try {
-        const res = await fetch("data/known-releases.json");
-        knownReleases = res.ok ? await res.json() : null;
-      } catch { knownReleases = null; }
-    }
-    return knownReleases;
-  }
-
   async function take(bytes) {
-    const waiting = pending;
     pending = null;
-    updating = null;
     let kind = await classifyFile(bytes);
-    let restored = null;
-    if (waiting && (kind.kind === "stock" || kind.kind === "synth")) {
-      restored = await restoreWith(waiting.bytes, bytes);
-    } else if (kind.kind === "blech" || kind.kind === "partial") {
-      const known = await recogniseBlech(bytes, await loadKnown());
-      if (known.ok) {
-        updating = known;
-        bytes = known.bytes;
-        kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
-        usbName.checked = usbName.checked || known.present.includes("usb-name");
-        // an update keeps the language the file has: German stays German
-        if (known.present.includes("lang-de")) langDe.checked = true;
-        toast(t("patcher.update.found"), "info");
-      } else if (canRestore(bytes)) {
-        restored = await restoreFromKorg(bytes);
-      } else if (kind.kind === "partial") {
-        // Hacktribe's original is in no file the app can load: the user's backup, or Korg's 2.02 with hacktribe-2.patch
-        kind = { ...kind, oldOnHacktribe: true };
-      }
-    }
-    if (kind.changed && !waiting) {
-      const fetched = await fetchOriginal(kind.changed, bytes);
+    // a patched file is no base: Korg's original takes its place, and a Hacktribe one waits for the user's own original
+    const patched = kind.kind === "blech" || kind.kind === "partial";
+    if (patched && buildOf(bytes) === "hacktribe") kind = { ...kind, onHacktribe: true };
+    const korgs = kind.changed ?? (patched && !kind.onHacktribe ? buildOf(bytes) : null);
+    if (korgs) {
+      const fetched = await fetchOriginal(korgs, bytes);
       if (fetched) {
         bytes = fetched.bytes;
         kind = fetched.kind;
         toast(t("patcher.korg.fetched"), "ok");
-      } else if (!native() || !licence.checked) {
+      } else if (kind.changed && (!native() || !licence.checked)) {
         kind = { ...kind, reasons: [t("patcher.reason.withFetch", { reason: kind.reasons[0] })] };
       }
     }
-    if (restored) {
-      bytes = restored;
-      kind = await classifyFile(bytes);
-      toast(t("patcher.restore.done"), "ok");
-    }
     input = bytes;
     original = bytes;
-    stockFile = kind.kind === "stock" && !updating ? { bytes, kind } : null;
+    stockFile = kind.kind === "stock" ? { bytes, kind } : null;
     passed = null;
     taken = kind;
     wiz.step = WAY;
@@ -1104,7 +1035,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // X on the three fields: each forgets only what its own file brought in
   dropzoneClear(fileInput, () => {
     if (allowed(flow).busy) { render(); return; }
-    pending = null; updating = null; input = null; original = null; stockFile = null; passed = null; taken = null;
+    pending = null; input = null; original = null; stockFile = null; passed = null; taken = null;
     fileName = ""; patchName = "";
     htAck.checked = false;
     dispatch({ type: "reset" });
@@ -1131,7 +1062,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       await tick();
       const from = base();
       const extra = await options();
-      let res = ownPatch ? await applyAnyPatch(from, ownPatch) : await applyPatches(from, [...(await loadPatches()).patches, ...extra], updating?.options);
+      let res = ownPatch ? await applyAnyPatch(from, ownPatch) : await applyPatches(from, [...(await loadPatches()).patches, ...extra]);
       // a BLECH.patch is checked against its own hashes first; the optional patches go on top of its result
       if (ownPatch && res.ok && extra.length) {
         const more = await applyPatches(res.bytes, extra);
@@ -1201,7 +1132,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       const reads = sampleFolder(hwOf() === "blue" ? "synth" : "stock");
       const from = wiz.firmware === "ht" ? sampleFolder("hacktribe") : `KORG/${BLECH_FOLDER}/`;
       done.replaceChildren(
-        el("h2", { textContent: t("patcher.done.original.title") }),
+        el("h2", { className: "ui-card-title", textContent: t("patcher.done.original.title") }),
         ...[saved].filter(Boolean),
         el("ol", { className: "cee-patch-guide" }, [
           backup,
@@ -1225,7 +1156,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       from: el("code", { textContent: old }), to: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }), reads: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }),
     }));
     done.replaceChildren(
-      el("h2", { textContent: t("patcher.done.title") }),
+      el("h2", { className: "ui-card-title", textContent: t("patcher.done.title") }),
       ...[saved].filter(Boolean),
       el("ol", { className: "cee-patch-guide" }, [
         backup,
@@ -1237,7 +1168,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         el("li", { textContent: t("patcher.done.power") }),
         asks ? copy("patcher.done.copy.asks") : null,
       ].filter(Boolean)),
-      el("p", { className: "cee-patch-exit" }, [el("strong", { textContent: t("patcher.done.exit.title") }), ...tNodes("patcher.done.exit", { rescue: el("a", { href: "#rescue", textContent: t("nav.rescue") }) })]),
+      el("p", { className: "cee-patch-exit" }, [el("strong", { textContent: t("patcher.done.exit.title") }), ...tNodes("patcher.done.exit", { rescue: el("a", { className: "cee-text-link", href: "#rescue", textContent: t("nav.rescue") }) })]),
     );
   }
 
@@ -1271,10 +1202,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         if (!yes) return;
         await bootRun(async s => { await deleteBootFile(s, f.name); toast(t("patcher.boot.deleted", { file: f.file }), "ok"); });
       });
-      return el("li", { className: "ui-row cee-patch-boot-row" }, [
-        el("strong", { textContent: f.file }),
-        el("span", { className: "muted", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
-        remove,
+      return el("li", { className: "ui-row" }, [
+        el("span", { className: "ui-row-text" }, [
+          el("strong", { className: "ui-row-title", textContent: f.file }),
+          el("span", { className: "ui-row-meta", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
+        ]),
+        el("div", { className: "ui-row-actions" }, [remove]),
       ]);
     }));
   }
@@ -1366,9 +1299,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function drawPick() {
     const card = cardOf();
     cardPick.replaceChildren(...(cards.length > 1 ? cards.map(c => {
-      const input = el("input", { type: "radio", name: "cee-patch-sd", value: c.root, checked: c === card });
+      const input = el("input", { type: "radio", name: "cee-patch-sd", value: c.root, checked: c === card, className: "ui-sr-only" });
       input.addEventListener("change", () => { chosenCard = c.root; renderCards(true); });
-      return el("label", { className: "cee-patch-sd-choice" }, [input, el("span", { textContent: c.path })]);
+      return choiceItem([el("label", { className: "ui-card ui-card--selected" }, [input, el("strong", { className: "ui-card-title", textContent: c.volume }), el("span", { className: "ui-break", textContent: c.path }), mark()])]);
     }) : []));
   }
 
@@ -1461,7 +1394,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function showHint(folder) {
     hint?.remove();
     const close = el("button", { type: "button", className: "btn icon", id: "cee-patch-hint-close", ariaLabel: t("patcher.hint.close"), title: t("patcher.hint.close") }, [icon("x")]);
-    hint = el("div", { className: "cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: hintFor(folder) }), close]);
+    hint = el("div", { className: "cee-note cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: hintFor(folder) }), close]);
     close.addEventListener("click", () => { hint.remove(); hint = null; });
     document.getElementById("cee-area-emu").prepend(hint);
   }

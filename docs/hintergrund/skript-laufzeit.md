@@ -50,6 +50,10 @@ Hochwassermarken aus dem RAM-Dump vom Gerät.
 | 9 | VoiceTask | 7 | 9216 B | `0xC002B220` | 2-kHz-Schleife, DSP-Briefkasten | 604 B |
 | 10 | SeqTask | 2 | 9216 B | `0xC002AACC` | Sequencer | 840 B |
 
+Die Schleife der CommandTask (`0xC002A61C`) ruft `0xC000085C` mit 4 auf (schlafen, mit Zeitgrenze in Ticks), dann `0xC002D844`, und
+beginnt von vorn. Ein Haken auf `0xC002A628` läuft deshalb ab dem Einschalten bei jedem Durchlauf und muss ohne Auftrag sofort
+zurückkehren (gelesen, Hacktribe 2.02).
+
 Folgen für Plugins (hergeleitet aus der Tabelle): **jeder Handler in der UiTask hält die VoiceTask (Prio 7) und die CommandTask (6) an**, solange er läuft; jeder Handler in CsTask oder SeqTask hält zusätzlich die UiTask an.
 Plugin-Code läuft deshalb nur in der UiTask, und die höher priorisierten Tasks reichen nur Daten weiter (Ring, siehe 1.3).
 
@@ -353,6 +357,7 @@ Die Aufrufe liefen im Emulator aus dem UI-Takt ohne Assertion (der Hilfsaufruf `
 | Was | Adresse | Einheit |
 |---|---|---|
 | Transport-Zustand (0 Stop, 1 Play, 2 Pause, 3 REC bereit, 4 Aufnahme) | `0xC06BC318` (T `0xC06BC010` + 0x308) | Wort |
+| Sperre des Transports: solange sie steht, wirken PLAY und ein MIDI-Start nicht; Korgs Stopp `0xC0082FE8` (blau `0xC00733A0`) setzt sie, 0 schreiben löst sie ([Kasten TRANSFER](usb.md#anzeige-transfer-beim-schreiben)) | T + 0x30E | Byte |
 | Sequencer verteilt Takt | `0xC068FC6C` | Byte |
 | Tempo | `0xC0691518`; Kopie im Pattern `0xC06B27BE` | Zehntel BPM (1600 = 160,0), 100 bis 3000 |
 | Schritt des Parts p | `0xC06904B0 + 0x48*p` | Wort 0..63 |

@@ -70,12 +70,10 @@ test("the loading bar has the v1 format, says what it replaces and names what ru
 });
 
 test("it is our code in five places, the default animation, the card picture and thirteen replaced words, each a branch into the code, and every hook is declared", () => {
-  assert.equal(PATCH.changes.length, 8 + WORDS.length);
+  assert.equal(PATCH.changes.length, 7 + WORDS.length);
   const [code, anim, card, look, animCode, media, ...rest] = PATCH.changes;
   const bar = rest.find(c => c.file === BAR);
-  const restored = rest.find(c => c.file === 0x2af64);
-  assert.equal(restored.bytes, "0040a0e1", "mov r4, r0, the firmware's own instruction where BLECH up to 1.4.11 had a hook");
-  const words = rest.filter(c => c !== bar && c !== restored);
+  const words = rest.filter(c => c !== bar);
   const b = fromHex(bar.bytes).length;
   assert.ok(bar.file + b <= BAR_END, `the bar section, ${b} bytes`);
   const n = fromHex(code.bytes).length, m = fromHex(animCode.bytes).length;

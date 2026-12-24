@@ -91,11 +91,12 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | TURN MONO | DATA UTILITY > SAMPLE EDIT gets a TURN MONO page for stereo samples: after Korg's `Are You Sure ?` the sample becomes (L + R) / 2, the points stay, the confirmation saves it to the card. Red, checked in the emulator; from 1.5 |
 | ONE SHOT | DATA UTILITY > SAMPLE EDIT gets a ONE SHOT page after PLAY LEVEL: ON puts LOOP START on END POINT, WRITE keeps it, EXIT without WRITE drops it. Red, checked in the emulator; from 1.5 |
 | Import onto factory slots | the target selector of IMPORT SAMPLE starts at the first slot the firmware accepts (19 on Korg's red, 275 with Hacktribe) and runs to 999, so a factory sample can be replaced. Red only; from 1.5 |
-| User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > SAMPLE > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
+| User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, slot 501 is always `[User]` 1, up to 64 samples, plus DATA UTILITY > SAMPLE > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
 | KNOB LEDS | BLECH menu CUSTOMIZATION > LED > KNOB LEDS turns off the LEDs behind the knobs. |
 | Patterns folder | EXPORT/IMPORT PATTERN and ALL PATTERN work in `KORG/blechtribe/Patterns/`; IMPORT SAMPLE keeps its own [WAV folder](messungen/2026-12-09-import-browser-pfad.md) (German); the start loads no pattern file, a backup comes back only through IMPORT ALL PATTERN. Red, from 1.5, no device test |
 | Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. With the Electribe on USB the app writes start images (`<name>.bmp`, picked on the device with SPLASH IMPORT) and `loading.blla` there without a card reader (INFO flag `0x8000`; the blue takes `loading.blla` when its firmware has the loading animation). Red and blue; from 1.5, USB checked in the emulator only |
-| Power-off animation | the device plays `KORG/blechtribe/Media/poweroff.blla` once when it is switched off, at most 3 seconds; without the file or without a card Blechy waves for 1 second. The app makes it under Design ([format, German](hintergrund/ladeanimation.md#ausschaltanimation)). Red and blue; from 1.5, no device test |
+| Power-off animation | the device plays `KORG/blechtribe/Media/poweroff.blla` once when it is switched off, at most 3 seconds; without the file or without a card Blechy waves for 1 second. The app makes it under Design ([format, German](hintergrund/ladeanimation.md#ausschaltanimation)). Red and blue; from 1.5, played on a red device, no device test on the blue |
+| IFX sleep | the sound chip does not compute silent parts and switched-off insert effects: a muted part rests after 5 seconds without a note and 5 seconds of full silence, the next note wakes it; with IFX ON off the insert effect is skipped and starts empty when switched on again. Two-stage effects and the limiter keep computing. From 1.5, heard on a red device, no device test on the blue |
 | Card folder `blechtribe` | the device reads `KORG/blechtribe/` instead of `KORG/hacktribe/` (or `KORG/electribe sampler/` on Korg's original) |
 | BLECHTRIBE start image | the BLECHTRIBE splash screen |
 | Theme | own fonts and symbols for the display ([background, German](hintergrund/blech-theme.md)); a data-only patch |
@@ -160,28 +161,21 @@ test (`test/anypatch.test.mjs`), open: patches from the scene.
 ### Menus in German
 
 Step 2 asks for the language of the menus on the device: English (chosen at first) or Deutsch. German adds the patch
-`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out. An update
-keeps the file's language and locks the choice when the file is German already.
+`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out.
 German is only available through the app; the files on the release page are English
 ([firmware language](firmware-sprache.md), German).
 
 ### A file that already has BLECHTRIBE
 
-A file with BLECHTRIBE of release 1.3.3 or later (dropped under "Eigene Firmware") gets the current set straight over it, no original
-needed, for Korg red, Korg blue and Hacktribe (red and blue head). `data/known-releases.json` (made by
-`tools/known-releases.mjs`, hashes and offsets only) lists every region those releases wrote. Each region must hold
-the original bytes or what a release wrote there, otherwise the file counts as unknown and nothing is patched. Free
-areas the current set no longer uses go back to FF, hook sites stay and are rewritten, effect presets of the catalog
-are written again (a preset of your own with the same name stays). Features whose hook sites are in the file cannot be
-removed this way (the device name and language options are locked). Run `tools/known-releases.mjs` with the tag of every release so
-its files can be updated later.
+Only an original file gets patched. A file that has all or part of BLECHTRIBE on it (dropped under "Eigene Firmware") is
+no base for the patcher:
 
-Only when that refuses the file: on Korg's build the app rebuilds the original from Korg's System Updater (the bytes
-the patches write are copied from Korg's file, used only on a hash match). Hacktribe has no such fallback, its own
-changes overlap BLECHTRIBE's places, so the unchanged file is needed. A partly patched Hacktribe file of no known release
-therefore names the two ways to it: the backup of your own Hacktribe file (SHA-256 `7cb4825c...`) or Korg's 2.02 with
-`hacktribe-2.patch`. Releases before 1.3.3 are left out of `known-releases.json` on purpose: with their regions a 1.3.7
-file would no longer be unambiguous (measured on Hacktribe 2.02 with the sets of 1.2.0 to 1.3.7).
+- **Korg red and blue:** the app loads Korg's original and takes it in place of the file once Korg's licence is
+  accepted. In the browser the message names Korg's unchanged `SYSTEM.VSB` 2.02 from Korg's zip.
+- **Hacktribe:** the message names the two ways to the original: your own Hacktribe file without BLECHTRIBE, or Korg's
+  2.02, which the app turns into Hacktribe with `hacktribe-2.patch`.
+
+A new version therefore always goes onto the original. You choose the device name and the language anew.
 
 **Why you bring `hacktribe-2.patch` yourself.** Hacktribe's README says that the contents of its `patch`
 directory are not open source and not covered by the GPL (checked 2026-10-14). The file is therefore neither
@@ -297,7 +291,7 @@ firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 
 `0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
 no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
 
-`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. From `0xC01D8800` sits the DSP program of IFX sleep (1228 bytes, bytes the `script-runtime` writes and uploads to the DSP at start). From `0xC01DC000` lies the DSP sender (`0xC01DC000` to `0xC01DC300`, `tools/patch/dsp_sender.py`). In front of `BOOT_AT` sits the code with which the SysEx commands read the recordings (`REC_AT`, `0xC01F5800` to `0xC01F5C00`). From `0xC01E0000` lies the third code section of the runtime, the native recording (up to `0xC01E4000`). The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and of the Media files, and FOLDER LIST (`tools/patch/blech_sysex.py`). Between them lies the loading animation's section for every build (`0xC01D8000` to `0xC01D8800`, `BAR_CODE` in `tools/patch/load_bar.py`) and the player of the power-off animation (`0xC01DE000` to `0xC01DE200`, `tools/patch/power_off.py`), the rest is free.
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. From `0xC01D8800` sits the DSP program of IFX sleep (1228 bytes, bytes the `script-runtime` writes and uploads to the DSP at start). From `0xC01DC000` lies the DSP sender (`0xC01DC000` to `0xC01DC300`, `tools/patch/dsp_sender.py`). In front of `BOOT_AT` sits the code with which the SysEx commands read the recordings (`REC_AT`, `0xC01F5800` to `0xC01F5C00`). From `0xC01E0000` lies the third code section of the runtime, the native recording (up to `0xC01E4000`). The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and of the Media files, and FOLDER LIST (`tools/patch/blech_sysex.py`). Between them lies the loading animation's section for every build (`0xC01D8000` to `0xC01D8800`, `BAR_CODE` in `tools/patch/load_bar.py`) and the player of the power-off animation (`0xC01DE000` to `0xC01DE200`, `tools/patch/power_off.py`), the rest is free. On the blue `user-samples` uses `0xC01E8000` to `0xC01F2B30` there: the A/B table per part for all oscillators including `[User]` 1 to 499.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not

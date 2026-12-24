@@ -2,7 +2,7 @@
 """Emulator checks for resampling on the blue (tools/patch/blue_resampling_dsp.py, user_samples.py us_rec_*) and for the change
 between it and the native recording, which share one DSP block, with Korg's own DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
 
-A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and goes to [User] 1. Checked: the take
+A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and written to [User] 1. Checked: the take
 equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
 [User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, its last
 spec.min_loop(pitch word) bytes as the loop and a 1:1 pitch to the voice, and the take sounds. A second take started close to the window's end stops there by itself
@@ -121,43 +121,53 @@ def rms(frames):
     return math.sqrt(sum(a * a + b * b for a, b in frames) / max(1, len(frames)))
 
 
+def is_kept(r):
+    """True while a take waits for WRITE or EXIT; it has no [User] number until then."""
+    return r.u32(spec.RT + spec.RT_TAKEK) == spec.TAKE_K
+
+
 def take(r, seconds=0.1):
-    """A take of `seconds` of the pad, kept as the next [User] number -> (stop's result, its address, bytes)."""
+    """A take of `seconds` of the pad, kept -> (stop's result, its address, bytes)."""
     call = r.dev.call
-    loaded = r.u32(spec.STATE)
     r.pad(True)
     call(START)
     r.run(seconds)
-    stopped = call(STOP, loaded + 1)
+    stopped = call(STOP, 1)
     r.pad(False)
     return stopped, r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB)
 
 
-def write_cases(r, payload, base, size):
-    """WRITE of the take kept as [User] 1, a second take thrown away, a third written over [User] 1, and a start from the card."""
-    be, call, out = r.port.backend, r.dev.call, []
+def write_first(r, base, size):
+    """WRITE of the kept take as [User] 1."""
+    be, call = r.port.backend, r.dev.call
     pcm = be.read(base, size)
     written = call(WRITE, 1)
     data = card_file(r.card, SAMPLE_PATH + "e2sSample.all")
     got = entry_of(data, FIRST_SLOT) if data else None
     u = user(r.dev, 1)
     name = got and got["esli"][2:18].split(b"\0")[0]
-    out.append(entry("write", written == spec.E_OK and got and got["pcm"] == pcm and got["fmt"][:3] == (1, 1, 48000)
-                     and name == b"RES0501" and u["slot"] == FIRST_SLOT and u["base"] == base and r.u32(spec.STATE) == 1
-                     and r.u32(spec.RT + spec.RT_TAKEK) == 0,
-                     f"WRITE {written}, slot {FIRST_SLOT + 1}: {got and len(got['pcm'])} bytes, same as the take "
-                     f"{bool(got and got['pcm'] == pcm)}, name {name}, [User] 1 slot {u['slot']} at {u['base']:#x}"))
-    # EXIT: the next take goes to [User] 2 and is thrown away; its room and its number are free again
+    return [entry("write", written == spec.E_OK and got and got["pcm"] == pcm and got["fmt"][:3] == (1, 1, 48000)
+                  and name == b"RES0501" and u["slot"] == FIRST_SLOT and u["base"] == base and r.u32(spec.STATE) == 1
+                  and r.u32(spec.RT + spec.RT_TAKEK) == 0,
+                  f"WRITE {written}, slot {FIRST_SLOT + 1}: {got and len(got['pcm'])} bytes, same as the take "
+                  f"{bool(got and got['pcm'] == pcm)}, name {name}, [User] 1 slot {u['slot']} at {u['base']:#x}")]
+
+
+def write_cases(r, payload):
+    """With [User] 1 written: a second take thrown away, a third written over [User] 1, and a start from the card."""
+    be, call, out = r.port.backend, r.dev.call, []
+    data = card_file(r.card, SAMPLE_PATH + "e2sSample.all")
+    # EXIT: the next take is thrown away; its room is free again
     nxt = r.u32(spec.STATE + 8)
     stopped, at, n = take(r)
-    kept = r.u32(spec.STATE)
+    kept = is_kept(r)
     dropped = call(WRITE, 0)
-    out.append(entry("exit_discards", stopped == spec.E_OK and kept == 2 and at == nxt and dropped == spec.E_OK
+    out.append(entry("exit_discards", stopped == spec.E_OK and kept and at == nxt and dropped == spec.E_OK
                      and r.u32(spec.STATE) == 1 and r.u32(spec.STATE + 8) == nxt and r.u32(spec.RT + spec.RT_TAKEK) == 0
                      and card_file(r.card, SAMPLE_PATH + "e2sSample.all") == data,
-                     f"take as [User] {kept} at {at:#x}, thrown away {dropped}: [User] {r.u32(spec.STATE)}, "
+                     f"take kept {kept} at {at:#x}, thrown away {dropped}: [User] {r.u32(spec.STATE)}, "
                      f"S_NEXT {r.u32(spec.STATE + 8):#x} (was {nxt:#x}), sample file unchanged"))
-    # a take written over [User] 1: the number plays the new one, the take's own number goes again
+    # a take written over [User] 1: the number plays the new one
     stopped, at, n = take(r, 0.2)
     third = be.read(at, n)
     over = call(WRITE, 1)
@@ -314,9 +324,9 @@ def ui_cases(r):
                      f"MENU after EXIT: screen {menu_after} (view {RS_SCREEN}, main {main})"))
     opened, running, kept = ui_take(r, 0.3)
     crowded = r.crowded
-    kept_as = r.u32(spec.STATE)
+    was_kept, during = is_kept(r), r.u32(spec.STATE)
     # the pads play the kept take; PLAY gives the parts their own oscillators back before the pattern runs, STOP the take again
-    base, size, osc = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB), spec.OSC_LAST + kept_as
+    base, size, osc = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB), spec.OSC_LAST + spec.TAKE_K
     before = pattern()
     r.run(0.1)
     listening = engine_oscs(r)
@@ -329,7 +339,7 @@ def ui_cases(r):
         entry("ui_preview", listening == [osc] * 16
               and all(h and h[2] == base and h[4] == spec.min_loop(h[5]) and h[3] == size - 2 - h[4] for h in heard)
               and heard[0] is not None and heard[0][5] == spec.ROOT_WORD,
-              f"kept take as [User] {kept_as} at {base:#x}, {size} bytes: parts play oscillator {sorted(set(listening))} "
+              f"kept take at {base:#x}, {size} bytes: parts play oscillator {sorted(set(listening))} "
               f"(the take's {osc}); pad 1 voice start {heard[0] and hex(heard[0][2])}, end {heard[0] and hex(heard[0][3])}, "
               f"pitch {heard[0] and hex(heard[0][5])}; pad 6 start {heard[1] and hex(heard[1][2])}"),
         entry("ui_preview_play", playing == (1, own) and again == (0, [osc] * 16),
@@ -347,8 +357,8 @@ def ui_cases(r):
         entry("ui_open", opened[0] == ("RESAMPLING", "PRESS PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
         entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
-              and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,
-              f"PLAY: {running}, STOP: {kept}, [User] {kept_as}"),
+              and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and was_kept and during == loaded,
+              f"PLAY: {running}, STOP: {kept}, kept {was_kept}, [User] {during}"),
         # the firmware draws the third line on the value's row: a text there runs into the value (the tester's photo)
         entry("ui_clean", crowded == [None] * 3, f"ready, running, kept: {crowded}"),
         entry("ui_dial_write", picked[1:] == ("1:RES0501", "") and dev.screen()["number"] == main and u["base"] == nxt
@@ -547,8 +557,8 @@ def cases(payload, worker=None):
             stopped = call(STOP, 1)
             last = r.frame()
             after = r.window()
-            raw = bytes(r.m.uc.mem_read(spec.UT, 64))
-            size, base = struct.unpack_from("<II", raw, 0x14)
+            base, size = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB)
+            name = bytes(r.m.uc.mem_read(spec.USER_OSC + (spec.TAKE_K - 1) * 32, 16)).split(b"\0")[0]
             nxt, loaded = r.u32(spec.STATE + 8), r.u32(spec.STATE)
             room = (size & ~31) + 0x80
             lo, hi = base - spec.DSP_BASE, base - spec.DSP_BASE + room
@@ -563,10 +573,10 @@ def cases(payload, worker=None):
                 entry("only_its_room", before[:lo] == after[:lo] and before[hi:] == after[hi:]
                       and after[lo + size:hi] == bytes(room - size),
                       f"window {spec.DSP_BASE:#x}..{spec.PCM_END:#x} unchanged outside {base:#x}..{base + room:#x}, zeros behind the take"),
-                entry("record", loaded == 1 and nxt == base + room and raw[:2] == b"\xff\xff"
-                      and bytes(r.m.uc.mem_read(spec.USER_OSC, 8)) == b"RESAMPLE",
-                      f"[User] {loaded}, S_NEXT {nxt:#x}, slot {raw[:2].hex()} (not in the file yet)"),
+                entry("record", loaded == 0 and is_kept(r) and nxt == base + room and name == b"RESAMPLE",
+                      f"[User] {loaded}, kept {is_kept(r)}, S_NEXT {nxt:#x}, the take's oscillator {name}"),
             ]
+            out += write_first(r, base, size)
             # the pad on [User] 1: what the ARM hands the voice
             calls = []
 
@@ -589,7 +599,7 @@ def cases(payload, worker=None):
             got = calls[0] if calls else None
             level, silence = rms(r.frames(first, last)), rms(r.frames(quiet, first))
             out += [
-                entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 - spec.min_loop(spec.ROOT_WORD)
+                entry("pad_plays_written", got and got[2] == base and got[3] == size - 2 - spec.min_loop(spec.ROOT_WORD)
                       and got[4] == spec.min_loop(spec.ROOT_WORD) and got[5] == spec.ROOT_WORD,
                       f"voice start {got and hex(got[2])}, loop {got and hex(got[3])} + {got and hex(got[4])}, "
                       f"pitch {got and hex(got[5])}; take at {base:#x}, {size} bytes"),
@@ -597,7 +607,7 @@ def cases(payload, worker=None):
                 entry("pad_sounds", level > 0.01 and level > 10 * silence,
                       f"output rms {level:.4f} while the pad plays the take, {silence:.4f} before"),
             ]
-            out += write_cases(r, payload, base, size)
+            out += write_cases(r, payload)
             # full: a take that starts 0x400 bytes before the end stops there
             kept_next = r.u32(spec.STATE + 8)
             r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
