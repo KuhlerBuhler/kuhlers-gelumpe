@@ -23,10 +23,11 @@ export function retryPlan(lines) {
   for (const line of lines) {
     if (!line.trim()) continue;
     const { file, name, kind, error } = JSON.parse(line);
-    if (!file) return null;
+    if (!file || file.includes("/e2e/support/")) return null;   // a support file has no tests of its own, running it always passes
     // A suite that failed because a test in it failed, and a test its failing parent cancelled, follow from another line.
     if (error === "subtestsFailed" || error === "cancelledByParent") continue;
-    if (kind === "test") {
+    // A file that failed as a whole comes as a test named after its path; as a name pattern that would match nothing.
+    if (kind === "test" && !name.endsWith(".mjs")) {
       if (!tests.has(file)) tests.set(file, new Set());
       tests.get(file).add(name);
     } else whole.add(file);   // a hook of a suite, or the file itself

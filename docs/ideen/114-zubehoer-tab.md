@@ -56,9 +56,9 @@ Beschreibung steht vor dem Link, damit die Hilfe auch funktioniert, wenn ein Ang
 
 - OTG-Kabel: ob die Electribe per USB am Handy läuft, ist am Gerät zu testen.
 - Ob die Electribe an einer Powerbank läuft, und eine Lösung für unterwegs.
-- Welche SD-Karten wir als getestet nennen können.
 - BLE-MIDI-Adapter: keiner getestet.
 - Ersatz-Drehknöpfe: Maß der Achse unbekannt.
-- Partner-Links: gewünscht, das Partnerkonto fehlt.
+- Partner-Links: zurückgestellt. Vorher braucht die Website ein Impressum, und Thomann muss sagen, ob die Links auch auf der
+  Website und in der App erlaubt sind.
 
 Stand: gebaut.
