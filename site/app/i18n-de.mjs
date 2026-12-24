@@ -774,6 +774,8 @@ export default {
   "features.tapMotion.text": "TAP schaltet die aufgenommene Motion Sequence des gewählten Parts an und aus. Die TAP-Lampe zeigt, ob sie läuft. Das Tap-Tempo fällt dafür weg.",
   "features.tapMotion.how": "TAP drücken. MASTER FX halten + TAP für die Master-FX-Gesten. Einstellen unter Menü -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
+  "features.buildMode.text": "Bau einen Klang Schicht für Schicht: Du baust etwas Kurzes, die Electribe nimmt es auf und legt es auf Part 1 eines leeren Patterns, darauf kommt die nächste Schicht, bis zu 16 Mal. Mit dem Drehrad gehst du zu früheren Schritten zurück. Am Ende speicherst du ein einziges Sample, dein Pattern bleibt unberührt.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE nimmt auf, bei CONTINUE? geht es mit WRITE weiter oder nach einem Dreh am Rad zum Speichern. EXIT auf der Seite BUILD beendet.",
   "features.patternSwitch.title": "Patternwechsel mit Bestätigung",
   "features.patternSwitch.text": "Beim Spielen blättert das Rad nur durch die Patterns. Gewechselt wird erst, wenn du bestätigst.",
   "features.patternSwitch.how": "Rad drehen, MENU bestätigt, EXIT nimmt zurück.",

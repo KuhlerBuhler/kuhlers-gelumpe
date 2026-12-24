@@ -237,6 +237,13 @@ const ART = {
     p.text("MyKick", 64, 23, { s: 2, align: "center", colour: null });
     p.text("FROM CARD AT START", 64, 48, { align: "center" });
   },
+  "build-mode": p => {
+    p.text("BUILD 3/3", 64, 4, { s: 2, align: "center" });
+    p.frame(14, 48, 100, 11);
+    p.frame(29, 35, 70, 11);
+    p.fill(44, 22, 40, 10);
+    p.text("WRITE", 64, 24, { align: "center", colour: null });
+  },
   "beat-eighth": p => {
     p.text("BEAT", 4, 3, { s: 2 });
     let x = 4;

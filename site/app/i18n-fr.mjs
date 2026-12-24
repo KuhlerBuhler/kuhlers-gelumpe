@@ -745,6 +745,8 @@ export default {
   "features.tapMotion.text": "TAP active et désactive la motion sequence enregistrée de la part choisie. Le voyant TAP indique si elle tourne. Le tap tempo disparaît pour ça.",
   "features.tapMotion.how": "Appuyer sur TAP. Maintenir MASTER FX + TAP pour les gestes Master FX. À régler sous Menu -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
+  "features.buildMode.text": "Construis un son couche par couche : tu crées quelque chose de court, l’Electribe l’enregistre et le place sur la part 1 d’un pattern vide, puis vient la couche suivante, jusqu’à 16 fois. La molette te ramène aux étapes précédentes. À la fin, tu sauvegardes un seul sample, ton pattern reste intact.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE enregistre ; à CONTINUE?, WRITE continue, ou tourne d’abord la molette pour sauvegarder. EXIT sur la page BUILD termine.",
   "features.patternSwitch.title": "Changement de pattern avec confirmation",
   "features.patternSwitch.text": "Pendant le jeu, la molette ne fait que parcourir les patterns. On ne change que quand tu confirmes.",
   "features.patternSwitch.how": "Tourner la molette, MENU confirme, EXIT annule.",

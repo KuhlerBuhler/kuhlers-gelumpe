@@ -745,6 +745,8 @@ export default {
   "features.tapMotion.text": "TAP zapíná a vypíná nahranou Motion Sequence vybraného partu. Kontrolka TAP ukazuje, jestli běží. Tap tempo tím odpadá.",
   "features.tapMotion.how": "Stiskni TAP. Drž MASTER FX + TAP pro gesta Master FX. Nastavení v Menu -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
+  "features.buildMode.text": "Stav zvuk vrstvu po vrstvě: vytvoříš něco krátkého, Electribe to nahraje a dá na part 1 prázdného patternu, na to přijde další vrstva, až 16krát. Otočným ovladačem se vrátíš k dřívějším krokům. Nakonec uložíš jediný sampl, tvůj pattern zůstane nedotčený.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE nahrává, u CONTINUE? jde WRITE dál, nebo nejdřív otoč ovladačem a ulož. EXIT na stránce BUILD končí.",
   "features.patternSwitch.title": "Přepnutí patternu s potvrzením",
   "features.patternSwitch.text": "Při hraní kolečko jen listuje patterny. Přepne se až po potvrzení.",
   "features.patternSwitch.how": "Otáčej kolečkem, MENU potvrdí, EXIT vrátí.",

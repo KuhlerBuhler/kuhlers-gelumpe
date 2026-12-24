@@ -745,6 +745,8 @@ export default {
   "features.tapMotion.text": "TAP zet de opgenomen Motion Sequence van de gekozen part aan en uit. Het TAP-lampje toont of hij loopt. De tap-tempofunctie vervalt daarvoor.",
   "features.tapMotion.how": "TAP indrukken. MASTER FX ingedrukt houden + TAP voor de Master-FX-gebaren. Instellen bij Menu -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
+  "features.buildMode.text": "Bouw een klank laag voor laag: je maakt iets korts, de Electribe neemt het op en zet het op part 1 van een leeg pattern, daarop komt de volgende laag, tot 16 keer. Met de draaiknop ga je terug naar eerdere stappen. Aan het eind bewaar je één sample, je pattern blijft onaangeroerd.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE neemt op, bij CONTINUE? gaat WRITE verder, of draai eerst aan de draaiknop om te bewaren. EXIT op de pagina BUILD stopt.",
   "features.patternSwitch.title": "Patternwissel met bevestiging",
   "features.patternSwitch.text": "Tijdens het spelen bladert het wiel alleen door de patterns. Er wordt pas gewisseld als je bevestigt.",
   "features.patternSwitch.how": "Wiel draaien, MENU bevestigt, EXIT maakt ongedaan.",
