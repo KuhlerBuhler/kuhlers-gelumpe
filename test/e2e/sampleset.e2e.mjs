@@ -43,12 +43,12 @@ test("the page starts with the upload field alone; an open file brings the tools
   await page.goto(`${h.url}#sampleset`);
   assert.equal(await page.locator("#cee-sampleset .ui-dropzone #cee-sf-file").count(), 1);
   assert.equal(await page.locator("#cee-sf-wav").isDisabled(), true, "WAVs only once a file is open");
-  for (const id of ["#cee-sf-loop", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open", "#cee-sf-list"]) assert.equal(await page.locator(id).isHidden(), true, id);
+  for (const id of ["#cee-sf-search", "#cee-sf-summary", "#cee-sf-open", "#cee-sf-list"]) assert.equal(await page.locator(id).isHidden(), true, id);
   assert.equal(await page.locator(".cee-sf-intro").evaluate(p => getComputedStyle(p).display), "block");
   await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file({ 500: "Kick" })));
   await page.locator(".cee-sf-row").first().waitFor();
   assert.equal(await page.locator("#cee-sampleset .ui-dropzone").isHidden(), true);
-  for (const id of ["#cee-sf-loop", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open"]) assert.equal(await page.locator(id).isVisible(), true, id);
+  for (const id of ["#cee-sf-search", "#cee-sf-summary", "#cee-sf-open"]) assert.equal(await page.locator(id).isVisible(), true, id);
 });
 
 test("a file that is no e2sSample.all is refused with a toast and the list stays empty", async () => {
@@ -218,7 +218,7 @@ test("on a phone a tap opens the values in a window, a long press picks samples 
   assert.equal(await detail.count(), 0);
   await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await page.click("#cee-sf-page-menu");
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Loop schneiden…", "Alle auswählen", "Änderungen verwerfen"]);
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Alle auswählen", "Änderungen verwerfen"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 

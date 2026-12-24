@@ -5081,7 +5081,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 @container (max-width: 520px) {
   #cee-sampleset > .actions { flex-flow: row nowrap; }
   #cee-sampleset > .actions > .btn:not(.icon) { flex: 1; }
-  #cee-sampleset > .actions > .btn[hidden], #cee-sf-loop, #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
+  #cee-sampleset > .actions > .btn[hidden], #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
   #cee-sampleset[data-attached] #cee-sf-open { display: none; }
   #cee-sampleset:not([data-attached]) > .actions:has(#cee-sf-open:not([hidden])) #cee-sf-device { display: none; }
   :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters) { display: inline-flex; }
@@ -5125,18 +5125,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-title-name { font-weight: 500; }
   .cee-sf-brief { color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
   .cee-sf-name:has(.cee-sf-note:not(:empty)) .cee-sf-brief { display: none; }
-}
-
-/* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */
-.cee-loop-wave {
-  display: block;
-  width: 100%;
-  height: calc(var(--space-16) * 2);
-  background: var(--color-surface-panel-alt);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  cursor: ew-resize;
-  touch-action: pan-y;
 }
 
 @media (min-width: 721px) {

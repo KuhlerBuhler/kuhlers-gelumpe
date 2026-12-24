@@ -16,7 +16,6 @@ import { zipFiles } from "../../src/zip.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { number } from "../../src/text.mjs";
-import { loopPanel } from "./loop-panel.mjs";
 import { peaksOf, samplePlayer } from "./sample-audio.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
@@ -127,7 +126,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   const pageMenu = iconButton("more", t("sampleset.actions"), { id: "cee-sf-page-menu", onclick: () => {
     const box = pageMenu.getBoundingClientRect();
     openMenu(box.right, box.bottom, [
-      ...[openFile, ...(session() ? [download] : []), loopButton].map(entryOf),
+      ...[openFile, ...(session() ? [download] : [])].map(entryOf),
       [t("sampleset.select.all"), () => all.click(), { disabled: busy }],
       entryOf(reset),
     ], pageMenu);
@@ -148,15 +147,6 @@ export function samplesFilePage(root, { device = null } = {}) {
   /** Where the next picked WAVs go: a slot, and whether they replace what is there. */
   let wavTarget = null;
   const pickWavs = target => { wavTarget = target; wavs.multiple = !target.replace; wavs.click(); };
-  // A track becomes a loop in the panel below; the loop is added like a WAV that was dropped.
-  const loopFile = el("input", { type: "file", id: "cee-sf-loop-file", accept: "audio/*", hidden: true });
-  const loopButton = el("button", { type: "button", className: "btn", id: "cee-sf-loop", textContent: t("loop.button"), onclick: () => loopFile.click() });
-  const loop = loopPanel({ onApply: (wav, name, optimize) => { if (addWavs([{ wav, name }], { optimize })) { render(); loop.close(); } } });
-  loopFile.addEventListener("change", () => {
-    const file = loopFile.files?.[0];
-    loopFile.value = "";
-    if (file) loop.open(file);
-  });
   const undo = iconButton("undo", t("sampleset.undo"), { id: "cee-sf-undo", onclick: () => { edits.undo(); render(); } });
   const redo = iconButton("redo", t("sampleset.redo"), { id: "cee-sf-redo", onclick: () => { edits.redo(); render(); } });
   const reset = el("button", { type: "button", className: "btn", id: "cee-sf-reset", textContent: t("sampleset.reset"), disabled: true, onclick: () => { edits.reset(); render(); } });
@@ -187,7 +177,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   ]);
   const filters = iconButton("slidersHorizontal", t("sampleset.filters"), { id: "cee-sf-filters", onclick: () => { filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true")); } });
   filters.setAttribute("aria-expanded", "false");
-  const changes = el("div", { className: "cee-sf-tool-row cee-sf-changes" }, [loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]);
+  const changes = el("div", { className: "cee-sf-tool-row cee-sf-changes" }, [el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]);
   const tools = el("div", { className: "cee-sf-tools" }, [
     changes,
     el("div", { className: "cee-sf-tool-row" }, [search, filters, categoryFilter, sort]),
@@ -213,13 +203,13 @@ export function samplesFilePage(root, { device = null } = {}) {
   const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", onclick: () => { shown += PAGE; render(); } });
   const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
 
-  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download, pageMenu]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none);
+  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download, pageMenu]), pickZone, intro, job, room, tools, wavs, table, none);
 
   /**
    * Adds WAVs from `slot` on (the first free user slot without one), each on the next free slot; `replace` puts the first one on `slot`
    * whatever is there. True when at least one went in.
    */
-  function addWavs(files, { slot = FIRST_USER, replace = false, optimize = false } = {}) {
+  function addWavs(files, { slot = FIRST_USER, replace = false } = {}) {
     const taken = edits.taken();
     if (replace) taken.delete(slot);
     const items = [];
@@ -228,8 +218,7 @@ export function samplesFilePage(root, { device = null } = {}) {
       while (taken.has(to)) to++;
       if (to > LAST_USER) { toast(t("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error"); break; }
       try {
-        const item = itemFromWav(wav, to, cleanSampleName(name.replace(/\.wav$/i, "")) || `Sample${to + 1}`, { optimize: optimize && !blue });
-        if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name }), "info");
+        const item = itemFromWav(wav, to, cleanSampleName(name.replace(/\.wav$/i, "")) || `Sample${to + 1}`);
         items.push(item);
         taken.add(to);
       } catch (e) {
@@ -406,9 +395,8 @@ export function samplesFilePage(root, { device = null } = {}) {
     download.hidden = !session();
     download.disabled = busy;
     pick.disabled = openFile.disabled = busy;
-    wavs.disabled = loopButton.disabled = !parsed || busy;
-    loop.blue(blue);
-    if (!parsed) { loop.close(); batch.hidden = true; return null; }
+    wavs.disabled = !parsed || busy;
+    if (!parsed) { batch.hidden = true; return null; }
     const dirty = edits.dirty();
     save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
     save.disabled = reset.disabled = !dirty || busy;
