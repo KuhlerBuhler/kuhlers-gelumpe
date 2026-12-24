@@ -14,6 +14,7 @@ der Lauf im Emulator (`tools/emu/build_mode_cases.py`) und am Gerät ist **offen
 2. Die Seiten wechselt EDIT◄/►: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, danach
    Korgs Seiten für den Part. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
 3. WRITE nimmt auf. Die Aufnahme endet nach den gewählten Steps, wird auf -0,3 dBFS gehoben und ausgeblendet und spielt dann auf Part 1.
+   Solange `CONTINUE?` oder die Namensseite steht, spielt jedes Pad das Ergebnis.
 4. `CONTINUE?` mit YES öffnet den nächsten Schritt: ein leeres Pattern, in dem Step 1 von Part 1 das Ergebnis spielt. Mit NO
    kommt die Namensseite, WRITE speichert dort ein einziges Sample auf die Karte und beendet Build Mode. EXIT verwirft die Aufnahme.
 5. Auf der Seite BUILD geht das Drehrad durch die Schritte. MENU lädt den Klang des gezeigten Schritts.
@@ -33,6 +34,10 @@ verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
 - **Zwischenschritte:** `0xC27A0000..0xC3FFD000`, ein Teil des oberen Caches, den der Swap für die Zeit in Build Mode abgibt. Dort
   liegen das vorige Pattern, je Schritt ein Pattern und ein Ergebnis und eine Tabelle dazu. Die Karte bekommt nur das Sample, das
   man speichert.
+- **Anhören:** `bld_hear` nimmt Korgs Weg aus SAMPLE EDIT, wie das Vorhören im [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4` sichert
+  das Pattern und legt das Ergebnis auf alle 16 Parts, `0xC007F130` holt das Pattern zurück (gelesen).
+- **Externe Clock:** Build Mode misst in der Aufnahme mit, wann der erste Step kam und wie weit der Sequencer ist. Danach richten sich
+  Anfang und Ende des Samples.
 - Der Patch braucht `sample-swap` und `pattern-switch`.
 
 ## Das Ende einer Aufnahme

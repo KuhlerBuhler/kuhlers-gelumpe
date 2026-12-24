@@ -402,7 +402,7 @@ Electribe, Karte mit eigenen Samples, vorher sichern.
 1. Ein Pattern mit eigenen Samples laden, etwas daran ändern, ohne WRITE. `BLECH > FEATURES > BUILD MODE`: Ein leeres Pattern öffnet sich.
    Zeit bis dahin notieren.
 2. Einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint. Der Klang auf Part 1
-   beginnt ohne Pause und ohne abgeschnittenen Anschlag.
+   beginnt ohne Pause und ohne abgeschnittenen Anschlag. Bei `CONTINUE?` spielt jedes Pad den Klang.
 3. GLOBAL PARAMETERS, METRONOME an, noch einmal aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
 4. YES, eine zweite und dritte Schicht aufnehmen. Drehrad auf Schritt 1, MENU: Der Klang von Schritt 1 spielt.
 5. In Schritt 1 etwas ändern, zurück zu Schritt 3: `RESAMPLE NEEDED`. WRITE nimmt die Schritte neu auf, die Änderung ist in Schritt 3 zu hören.

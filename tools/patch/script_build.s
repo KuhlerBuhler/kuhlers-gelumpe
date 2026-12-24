@@ -57,14 +57,14 @@ bld_present_end:
 .equ BLD_K_REC, 0x00
 .equ BLD_K_STOP, 0x01
 .equ BLD_K_BAR, 0x1C
-.equ EV_EXIT, 0                 ; the counters of EVIN and EVSEEN, in the order build_frame takes them
-.equ EV_STOP, 1
-.equ EV_MENU, 2
-.equ EV_WRITE, 3
-.equ EV_BACK, 4                 ; SHIFT + EDIT left
-.equ EV_LEFT, 5
-.equ EV_RIGHT, 6
-.equ EV_PLAY, 7
+.equ KEYS_EXIT, 0               ; the counters of EVIN and EVSEEN, in the order build_frame takes them
+.equ KEYS_STOP, 1
+.equ KEYS_MENU, 2
+.equ KEYS_WRITE, 3
+.equ KEYS_BACK, 4               ; SHIFT + EDIT left
+.equ KEYS_LEFT, 5
+.equ KEYS_RIGHT, 6
+.equ KEYS_PLAY, 7
 .equ PG_STEPS, 1
 .equ PG_LOOP, 2
 .equ PG_FINE, 3
@@ -186,10 +186,10 @@ bru_not_shift:
     cmp r0, #0xFF
     beq bru_idle
     cmp r2, #BLD_K_EXIT
-    moveq r0, #EV_EXIT
+    moveq r0, #KEYS_EXIT
     beq bru_count
     cmp r2, #BLD_K_STOP
-    moveq r0, #EV_STOP
+    moveq r0, #KEYS_STOP
     beq bru_count
     b bru_take
 bru_idle:
@@ -202,13 +202,13 @@ bru_idle:
     b bru_take
 bru_no_window:
     cmp r2, #BLD_K_EXIT
-    moveq r0, #EV_EXIT
+    moveq r0, #KEYS_EXIT
     beq bru_count
     cmp r2, #BLD_K_WRITE
     bne bru_menu
     cmp r3, #0
     bne bru_take
-    mov r0, #EV_WRITE
+    mov r0, #KEYS_WRITE
     b bru_count
 bru_menu:
     cmp r2, #BLD_K_MENU
@@ -217,7 +217,7 @@ bru_menu:
     cmpeq r6, #1
     bne bru_menu_other
 bru_menu_count:
-    mov r0, #EV_MENU
+    mov r0, #KEYS_MENU
     b bru_count
 bru_menu_other:
     cmp r8, #0
@@ -230,22 +230,28 @@ bru_modal:
     cmp r2, #BLD_K_LEFT
     bne bru_right
     cmp r3, #0
-    moveq r0, #EV_LEFT
-    movne r0, #EV_BACK
+    moveq r0, #KEYS_LEFT
+    movne r0, #KEYS_BACK
     b bru_count
 bru_right:
     cmp r2, #BLD_K_RIGHT
     bne bru_stop
     cmp r3, #0
     bne bru_take
-    mov r0, #EV_RIGHT
+    mov r0, #KEYS_RIGHT
     b bru_count
 bru_stop:
     cmp r2, #BLD_K_STOP
-    moveq r0, #EV_STOP
+    moveq r0, #KEYS_STOP
     beq bru_count_pass
+    cmp r8, #0                  ; on a question the pads play the result, the step's pattern is put aside (bld_hear)
+    beq bru_play
     cmp r2, #BLD_K_PLAY
-    moveq r0, #EV_PLAY
+    cmpne r2, #BLD_K_REC
+    beq bru_take
+bru_play:
+    cmp r2, #BLD_K_PLAY
+    moveq r0, #KEYS_PLAY
     beq bru_count_pass
     cmp r2, #BLD_K_REC
     bne bru_bar
@@ -390,6 +396,7 @@ bf_idle:
     cmp r0, #0
     blne bld_events
 bf_show:
+    bl bld_hear
     bl bld_show
     pop {r4-r11, pc}
 
@@ -882,6 +889,7 @@ bld_surface_closed:
 ; Ends Build Mode from wherever it is: the open order is called off, then the way out. Clobbers r0 to r3 and r12.
 bld_abort:
     push {lr}
+    bl bld_hear_end
     mov r0, #1
     strb r0, [r10, #BLD_CANCEL]
     strb r0, [r10, #BLD_BUSY]
@@ -1193,7 +1201,7 @@ bev_pad_hit:
     b bev_out
 bev_key_hit:
     strb r0, [r5, #BLD_EVSEEN]
-    cmp r4, #EV_BACK            ; every other key means the step that is shown
+    cmp r4, #KEYS_BACK            ; every other key means the step that is shown
     blne bld_settle_step
     ldrb r5, [r10, #BLD_PROMPT]
     ldr r1, =bld_key_table

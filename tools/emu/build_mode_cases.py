@@ -13,6 +13,7 @@ from pathlib import Path
 import build_mode_rig as rig
 import cardstore
 import fat32
+import import_preview_cases as pads
 import lifetime
 import parallel
 from tools.patch import build_mode as spec
@@ -381,6 +382,40 @@ def case_take(payload):
     return checks
 
 
+def case_audition(payload):
+    """On CONTINUE? and on the name page every pad plays the result; EXIT brings pattern, pad mode and selected part back."""
+    box = booted(payload, record_dsp=True)
+    checks = dict(entered=box.enter())
+    before = (box.live(), pads.pad_mode(box), pads.part(box))
+    checks["recorded"] = box.record() is not None
+    w = box.word("SLOT_W")
+    box.run(0.2)
+    samples = [int.from_bytes(box.live()[0x808 + 0x330 * n:0x80A + 0x330 * n], "little") for n in range(16)]
+    checks["all_parts"] = (box.word("PROMPT"), set(samples), pads.pad_mode(box)) == (2, {w}, 13) or (box.word("PROMPT"), samples, pads.pad_mode(box))
+    played = pads.notes(box)
+    for n in (0, 9):
+        pads.pad(box, n)
+        pads.release(box, n)
+    checks["pads_play"] = len(played) == 2 or played
+    box.tap("play", 0.3)
+    checks["play_taken"] = box.tword() == 0
+    box.dev.turn(1, 0.3)
+    box.tap("write", 0.5)
+    checks["name_page"] = box.word("PROMPT") == 3 and pads.pad_mode(box) == 13
+    pads.pad(box, 4)
+    pads.release(box, 4)
+    checks["pads_play_there"] = len(played) == 3 or played
+    box.tap("exit", 0.5)
+    checks["asks_again"] = box.word("PROMPT") == 2 and pads.pad_mode(box) == 13
+    box.tap("exit", 0.0)
+    checks["dropped"] = box.idle() and box.word("ACTIVE") == 1
+    checks["pattern_back"] = box.live() == before[0]
+    checks["pads_back"] = (pads.pad_mode(box), pads.part(box)) == before[1:] or (pads.pad_mode(box), pads.part(box), before[1:])
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 def case_take_stopped(payload):
     """STOP and EXIT in a take: the firmware's window closes, the step stays open, the next take works."""
     box = booted(payload, record_dsp=True)
@@ -475,7 +510,7 @@ def case_save(payload):
 
 
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
-          case_take_stopped, case_layers, case_save)
+          case_audition, case_take_stopped, case_layers, case_save)
 
 
 def group_entries(payload, i):

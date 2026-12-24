@@ -12,6 +12,7 @@ the emulator (`tools/emu/build_mode_cases.py`) and on the device is **open**.
 2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
    for the part. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
+   While `CONTINUE?` or the name page stands, every pad plays the result.
 4. `CONTINUE?` with YES opens the next step: an empty pattern in which step 1 of part 1 plays the result. NO brings the name page,
    where WRITE saves a single sample to the card and ends Build Mode. EXIT drops the recording.
 5. On the page BUILD the dial goes through the steps. MENU loads the sound of the step shown.
@@ -29,6 +30,10 @@ that the recording does not fit even then.
   `0xC018FCD0`, `build_orders.py` carries it out: read, install, delete, save, unload, lend memory and give it back, find a free slot.
 - **Steps in between:** `0xC27A0000..0xC3FFD000`, a part of the upper cache that the swap gives up while Build Mode is on. It holds
   the previous pattern, a pattern and a result per step, and a table of them. The card only gets the sample that is saved.
+- **Hearing the result:** `bld_hear` takes Korg's way from SAMPLE EDIT, like the preview in [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4`
+  keeps the pattern and puts the result on all 16 parts, `0xC007F130` brings the pattern back (read).
+- **External clock:** during the recording Build Mode notes when the first step came and how far the sequencer is. The start and the
+  end of the sample follow from that.
 - The patch needs `sample-swap` and `pattern-switch`.
 
 ## The end of a recording

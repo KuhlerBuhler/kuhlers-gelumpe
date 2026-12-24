@@ -57,7 +57,7 @@ WORDS = {
     "WHEELSEEN": (0xCC, 4), "AFTERLOAD": (0xD0, 1), "CANCEL": (0xD1, 1), "QUIET": (0xD2, 1), "ACKSEQ": (0xD3, 1),
     "PROMPTWAIT": (0xD4, 1), "OPHASE": (0xD5, 1), "SHIFT": (0xD6, 1), "LEDON": (0xD7, 1), "KEYS": (0xD8, 8), "DRAWKEY": (0xE0, 4),
     "LEDKEY": (0xE4, 4), "LASTDONE": (0xE8, 4), "PLAYED": (0xEC, 4), "WAITED": (0xF0, 2), "SWITCHING": (0xF2, 1),
-    "PUTROW": (0xF3, 1), "THEN": (0xF4, 1), "VERDICT": (0xF5, 1), "INW": (0xF6, 1), "FRAMES": (0xF8, 4),
+    "PUTROW": (0xF3, 1), "THEN": (0xF4, 1), "VERDICT": (0xF5, 1), "INW": (0xF6, 1), "HEAR": (0xF7, 1), "FRAMES": (0xF8, 4),
 }
 
 SWAP_STATE = 0xC0188800         # sample_swap.py:STATE and the words of it the runtime reads
@@ -72,7 +72,14 @@ FIRMWARE = {
     "SET_LENGTH": 0xC004A560,    # (r0 live pattern, r1 bars - 1, r2 1)
     "TEMPLATE": 0xC00CFF58,      # the pattern "init": what an empty slot is filled from
     "BEATS": 0xC00E2DDC,         # a byte per BEAT setting: the length of a step in 24ths of a quarter note
-    "SOURCE_MANAGER": 0xC0035AD8,  # -> r0 what a recording takes: +0x704 1 stereo, +0x708 1 the master
+    "SOURCE_MANAGER": 0xC0035AD8,  # -> r0 what a recording takes: +0x704 1 stereo, +0x708 1 the master; +0x3FC SAMPLE EDIT's slot
+    "BIND_PADS": 0xC007F2B4,     # (r0 that object, r1 slot): keeps the live pattern and puts the slot on all 16 parts
+    "UNBIND_PADS": 0xC007F130,   # (r0 that object): the pattern back
+    "PADS_OBJECT": 0xC0044C00,   # -> r0 the pads: +0x308 their mode
+    "PAD_MODE": 0xC0060A70,      # (r0 the pads, r1 mode), 13 in SAMPLE EDIT
+    "PLAY_PAD": 0xC0044874,      # (r0 pad, r1 1 on, r2 velocity, r3 1)
+    "SELECTION": 0xC0348880,     # pointer to the selected part's object: +0x14 the part
+    "SELECT_PART": 0xC0044E14,   # (r0 that object, r1 part)
     "START_TAKE": 0xC0082F1C,    # (r0 transport object, r1 1 with the sequencer) -> 1 when it records
     "DSP_READ": 0xC00141F8,      # (r0 DSP address, r1 buffer, r2 halfwords, r3 2)
     "DSP_WRITE": 0xC0014284,     # (r0 DSP address, r1 buffer, r2 halfwords, at least 16: fewer are not written)

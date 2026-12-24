@@ -50,8 +50,9 @@ test("the native runtime patch declares its actual hooks and composes with splas
   const registered = checkHooks(patches);
   assert.equal(registered.ok, true, registered.reasons.join(" "));
   // the splash editor's class of GLOBAL PARAMETERS keeps EDIT while its editor is open; only what it passes on reaches PLUGIN RUNTIME's edges
-  assert.equal(registered.dependencies.length, 3);
+  assert.equal(registered.dependencies.length, 4);
   assert.equal(registered.dependencies.filter(text => /mfx-switch.*script-runtime.*0xC002837C/.test(text)).length, 1);
+  assert.equal(registered.dependencies.filter(text => /mfx-switch.*0xC004C2BC.*script-runtime.*0xC004C28C/.test(text)).length, 1, "Build Mode refuses the pattern write while it is open");
   assert.equal(registered.dependencies.filter(text => /script-runtime.*0xC0064C2[08].*splash-editor.*0xC0064D3C/.test(text)).length, 2);
   if (process.env.E2_VSB) {
     const applied = await applyPatches(new Uint8Array(readFileSync(process.env.E2_VSB)), patches);

@@ -13,6 +13,8 @@
 .equ FO_P1, 12
 .equ FO_T2, 16
 .equ FO_P2, 20
+.equ HE_PART, 0x40              ; also at BLD_FOLLOW: what bld_hear puts back
+.equ HE_PAD_MODE, 0x44
 .equ TAKE_HEAD, 0x4A0           ; the descriptor in front of an entry's PCM
 .equ TAKE_DSP_END, 0xFF903208
 .equ TAKE_SILENCE, 33           ; -60 dBFS
@@ -1029,7 +1031,8 @@ bld_answer_exit:
     beq bld_ask_continue
     cmp r5, #PR_CLEAR
     beq bae_clear
-    mov r0, #0                  ; CONTINUE?: the take goes and the step stays open
+    bl bld_hear_end             ; CONTINUE?: the take goes and the step stays open
+    mov r0, #0
     strb r0, [r10, #BLD_PROMPT]
     ldrh r0, [r10, #BLD_STEP]
     bl bld_row
@@ -1067,6 +1070,7 @@ bld_answer_write:
     ldrb r0, [r10, #BLD_CHOICE]
     cmp r0, #0
     beq baw_name
+    bl bld_hear_end
     bl bld_continue
     pop {pc}
 baw_name:
@@ -1084,6 +1088,7 @@ baw_save:
     cmp r0, #0
     cmpne r0, #32
     popeq {pc}                  ; a sample needs a name that begins with a letter
+    bl bld_hear_end
     mov r0, #1
     strb r0, [r10, #BLD_BUSY]
     mov r0, #0
@@ -1096,6 +1101,90 @@ baw_clear:
     strb r0, [r10, #BLD_PROMPT]
     bl bld_clear
     pop {pc}
+
+; ---- hearing the result
+; Once per frame: while CONTINUE? or the name stands, every pad plays slot W, as in SAMPLE EDIT. The firmware keeps the live
+; pattern meanwhile, so whoever touches it calls bld_hear_end first. Keeps r10 only.
+bld_hear:
+    ldrb r0, [r10, #BLD_HEAR]
+    cmp r0, #1
+    bxeq lr
+    ldr r0, [r10, #BLD_ACTIVE]
+    cmp r0, #4
+    bxne lr
+    ldrb r0, [r10, #BLD_PROMPT]
+    cmp r0, #PR_CONTINUE
+    cmpne r0, #PR_NAME
+    ldreq r0, =HW_TRANSPORT
+    ldreq r0, [r0]
+    cmpeq r0, #0
+    ldrbeq r0, [r10, #BLD_WSTEP]
+    cmpeq r0, #0xFF
+    bxne lr
+    ldrb r0, [r10, #BLD_INW]    ; the result could not be loaded: slot W is empty
+    cmp r0, #0xFF
+    bxeq lr
+    push {r4, r5, lr}
+    mov r0, #1
+    strb r0, [r10, #BLD_HEAR]
+    ldr r5, =BLD_FOLLOW
+    ldr r0, =BLD_SELECTION
+    ldr r0, [r0]
+    ldrb r0, [r0, #0x14]
+    str r0, [r5, #HE_PART]
+    ldr r12, =BLD_PADS_OBJECT
+    blx r12
+    mov r4, r0
+    ldr r0, [r4, #0x308]
+    str r0, [r5, #HE_PAD_MODE]
+    ldr r12, =BLD_SOURCE_MANAGER
+    blx r12
+    ldr r1, [r0, #0x3FC]
+    strh r1, [r10, #BLD_EDITSLOT]
+    ldrh r1, [r10, #BLD_SLOT_W]
+    ldr r12, =BLD_BIND_PADS
+    blx r12
+    mov r0, r4
+    mov r1, #13
+    ldr r12, =BLD_PAD_MODE
+    blx r12
+    pop {r4, r5, pc}
+
+; The pads play the pattern again, and it is the live one again. Nothing to do when bld_hear did not run. Keeps r4 to r11.
+bld_hear_end:
+    ldrb r0, [r10, #BLD_HEAR]
+    cmp r0, #1
+    bxne lr
+    push {r4, r5, lr}
+    mov r0, #0
+    strb r0, [r10, #BLD_HEAR]
+    ldr r5, =BLD_FOLLOW
+    bl bld_stop_transport
+    mov r0, #0
+    mov r1, #0
+    mov r2, #0
+    mov r3, #1
+    ldr r12, =BLD_PLAY_PAD
+    blx r12
+    ldr r0, =BLD_SELECTION
+    ldr r0, [r0]
+    ldr r1, [r5, #HE_PART]
+    ldr r12, =BLD_SELECT_PART
+    blx r12
+    ldr r12, =BLD_SOURCE_MANAGER
+    blx r12
+    mov r4, r0
+    ldr r12, =BLD_UNBIND_PADS
+    blx r12
+    ldrh r0, [r10, #BLD_EDITSLOT]
+    str r0, [r4, #0x3FC]
+    ldr r12, =BLD_PADS_OBJECT
+    blx r12
+    ldr r1, [r5, #HE_PAD_MODE]
+    ldr r12, =BLD_PAD_MODE
+    blx r12
+    pop {r4, r5, pc}
+.pool
 
 ; ---- the next step
 ; CONTINUE? yes: the live pattern and the options stay in the step's row, and a new step opens on an empty pattern.

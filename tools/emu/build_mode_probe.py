@@ -190,8 +190,11 @@ def probe_resample_bf(payload):
             show()
 
             def steps(on):
-                for step in range(64):
-                    uc.mem_write(live + 0x830 + 12 * step, bytes([int(on and step == 0)]))
+                for part in range(16):
+                    for step in range(64):
+                        uc.mem_write(live + 0x830 + 0x330 * part + 12 * step, b"\0")
+                if on:
+                    uc.mem_write(live + 0x830, bytes([1, 96, 96, 0, 0x3D]))
                 box.dev.call(0xC004AB84, live - 4, live, 1)
                 box.run(0.1)
 
@@ -213,9 +216,9 @@ def probe_resample_bf(payload):
                 started = box.start_take(variant=1)
                 if limit and not before:
                     set_end()
-                row = dict(started=started, after_start=regs(), step=box.u32(0xC031668C))
+                row = dict(started=started, after_start=regs(), step=box.u32(0xC06904B0))
                 box.run(seconds)
-                row.update(running=regs(), tword=box.tword(), step_later=box.u32(0xC031668C))
+                row.update(running=regs(), tword=box.tword(), step_later=box.u32(0xC06904B0))
                 tx_end = dsp.sport_status()["tx_frames"]
                 box.dev.call(rig.STOP_TAKE, box.transport_at)
                 row["stopped"] = dict(regs=regs(), tword=box.tword(), bytes=box.u32(c.CURSOR) - start)

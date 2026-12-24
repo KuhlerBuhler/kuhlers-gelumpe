@@ -3,6 +3,7 @@
 import hashlib
 import re
 import struct
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -13,6 +14,7 @@ W, T = 998, 997
 LEAD = 48           # TAKE_LEAD
 DSP_TOP = 0x1C65EC0
 EXIT, STOP, MENU, WRITE, BACK, LEFT, RIGHT, PLAY = range(8)
+PADS = 0xC1030000
 LEAVE, CONTINUE, NAME, CLEAR = range(1, 5)
 NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7)
 IDLE = 0xFF
@@ -36,12 +38,17 @@ class Sampler:
         self.window = 0
         self.dsp = bytearray(struct.pack("<8I", DSP_TOP - 4, *range(1, 8)))       # what stands from 0xFF903208 on
         self.source = 0xC1020000
+        self.kept = None        # the live pattern while the pads play a slot
         stubs = {
             build_mode.FIRMWARE["TRANSPORT"]: lambda b, *_: b.symbols["HW_TRANSPORT"],
             build_mode.FIRMWARE["STOP"]: self.stop, build_mode.FIRMWARE["START_TAKE"]: self.start,
             build_mode.FIRMWARE["SOURCE_MANAGER"]: lambda b, *_: self.source,
             build_mode.FIRMWARE["DSP_READ"]: self.dsp_read, build_mode.FIRMWARE["DSP_WRITE"]: self.dsp_write,
             build_mode.FIRMWARE["FREE_NATIVE"]: lambda b, *_: self.free,
+            build_mode.FIRMWARE["BIND_PADS"]: self.bind_pads, build_mode.FIRMWARE["UNBIND_PADS"]: self.unbind_pads,
+            build_mode.FIRMWARE["PADS_OBJECT"]: lambda b, *_: PADS,
+            build_mode.FIRMWARE["PAD_MODE"]: lambda b, pads, mode, *_: b.write(pads + 0x308, mode),
+            build_mode.FIRMWARE["SELECT_PART"]: lambda b, selection, part, *_: b.write(selection + 0x14, part, 1),
             build_mode.FIRMWARE["SET_LENGTH"]: lambda b, pattern, bars, *_: b.write(pattern + 4 + 37, bars, 1),
             "SC_LOAD": lambda b, _, source, *__: b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, bytes(b.uc.mem_read(source, 0x4000))),
             "script_press_key_glue": self.press,
@@ -56,6 +63,10 @@ class Sampler:
         b.write(b.symbols["LM_OS_TICKS"], 1000)
         b.write(build_mode.FIRMWARE["CURSOR_AT"], 0x100000)
         b.write(build_mode.FIRMWARE["DSP_TOP"], DSP_TOP)
+        b.write(build_mode.FIRMWARE["SELECTION"], PADS + 0x400)
+        b.write(PADS + 0x414, 5, 1)
+        b.write(PADS + 0x308, 2)
+        b.write(self.source + 0x3FC, 501)
 
     # ---- the firmware
     def transport(self, value=None):
@@ -80,6 +91,16 @@ class Sampler:
     @property
     def limit(self):
         return struct.unpack_from("<I", self.dsp)[0]
+
+    def bind_pads(self, b, model, slot, *_):
+        assert model == self.source and slot in self.loaded and self.kept is None and self.transport() == 0
+        self.kept = bytes(b.uc.mem_read(build_bench.PATTERN_OBJECT + 4, 0x4000))
+        b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, b"\xEE" * 0x4000)
+        b.write(model + 0x3FC, slot)
+
+    def unbind_pads(self, b, model, *_):
+        b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, self.kept)
+        self.kept = None
 
     def start(self, b, transport, variant, *_):
         assert variant == 1 and b.read(self.source + 0x708) == 1
@@ -125,6 +146,7 @@ class Sampler:
             return
         if order in (2, 5) and self.window:
             return
+        assert order == 8 or self.kept is None, "the pads still play what the order changes"
         self.log.append((order, b.word("OSLOT")))
         if self.fail.get(order):
             self.fail[order] -= 1
@@ -324,6 +346,7 @@ class BuildFailures(unittest.TestCase):
         s.key(WRITE)
         self.assertEqual((s.b.word("PROMPT"), s.b.word("NOTE")), (CONTINUE, NOTES["NOTLOADED"]))
         self.assertIsNotNone(s.result(1))
+        self.assertIsNone(s.kept, "slot W is empty, the pads keep the pattern")
 
     def test_too_little_sample_memory_unloads_once(self):
         s = Sampler(free=1000)
@@ -528,6 +551,49 @@ class OutsideClock(Sampler):
 
 
 @unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildHearing(unittest.TestCase):
+    def after_a_take(self):
+        s = Sampler().settle()
+        s.edit(77)
+        before = bytes(s.b.uc.mem_read(build_bench.PATTERN_OBJECT + 4, 0x4000))
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.read(PADS + 0x308), s.b.read(s.source + 0x3FC)), (CONTINUE, 13, W))
+        self.assertEqual(s.kept, before)
+        s.b.write(PADS + 0x414, 9, 1)       # the pad that was played is selected
+        return s, before
+
+    def given_back(self, s):
+        self.assertIsNone(s.kept)
+        self.assertEqual((s.b.read(PADS + 0x308), s.b.read(PADS + 0x414, 1), s.b.read(s.source + 0x3FC)), (2, 5, 501))
+
+    def test_exit_gives_the_step_back_as_it_was(self):
+        s, before = self.after_a_take()
+        s.key(EXIT)
+        self.given_back(s)
+        self.assertEqual(bytes(s.b.uc.mem_read(build_bench.PATTERN_OBJECT + 4, 0x4000)), before)
+
+    def test_the_next_step_keeps_the_pattern_and_not_the_pads(self):
+        s, before = self.after_a_take()
+        s.key(WRITE)
+        self.given_back(s)
+        row = s.b.row(0)
+        self.assertEqual(bytes(s.b.uc.mem_read(row[2], 0x4000)), before)
+
+    def test_the_pads_play_on_the_name_page_until_it_is_saved(self):
+        s, _ = self.after_a_take()
+        s.turn(1)
+        s.key(WRITE)
+        self.assertEqual(s.b.word("PROMPT"), NAME)
+        self.assertIsNotNone(s.kept)
+        s.key(EXIT)
+        self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+        self.assertIsNotNone(s.kept)
+        s.turn(1)
+        s.key(WRITE)
+        s.key(WRITE)
+        self.assertEqual(len(s.saved), 1)
+
+
 class BuildOutsideClock(unittest.TestCase):
     def test_length_and_start_follow_the_sequencer(self):
         for bpm, steps, beat, pulse_ms in ((123.4, 16, 0, 13), (87, 4, 2, 0), (200, 1, 0, 9), (240, 7, 1, 5), (120, 16, 0, -14)):
@@ -566,6 +632,19 @@ class BuildWords(unittest.TestCase):
         self.assertEqual(int(re.search(r"^STATE, STATE_END = (\w+),", text, re.M)[1], 16), build_mode.SWAP_STATE)
         for name, offset in build_mode.SWAP_WORDS.items():
             self.assertEqual(4 * fields.index(name), offset, name)
+
+    def test_no_name_of_ours_is_anothers(self):
+        """The assembler lets a second .equ win without a word, for the files before it as well."""
+        root = Path(build_mode.__file__).parent
+        names = lambda text: {equ or label for equ, label in re.findall(r"^\s*\.equ\s+(\w+)|^(\w+):", text, re.M)}
+        contract = subprocess.check_output(["node", "--input-type=module", "-e",
+                                            "import {asmInclude} from './src/script/arm-tables.mjs'; console.log(asmInclude())"],
+                                           cwd=root.parents[1], text=True)
+        ours = {file: names(file.read_text()) for file in (root / "script_build.s", root / "script_build_take.s")}
+        others = names(contract).union(*(names(file.read_text()) for file in root.glob("script_*.s") if not file.name.startswith("script_build")))
+        for file, mine in ours.items():
+            self.assertEqual(mine & others, set(), file.name)
+        self.assertEqual(set.intersection(*ours.values()), set())
 
 
 if __name__ == "__main__":
