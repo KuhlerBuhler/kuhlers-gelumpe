@@ -28,6 +28,16 @@ const PAGES = [
   [/\/Plugin\/[^/]+$/i, "scripts", "nav.scripts"],
 ];
 
+/** The picture of a file by its name; anything else is a plain sheet. */
+const KINDS = [
+  [TEXT, "fileText"],
+  [/\.(wav|aif|aiff|all)$/i, "wave"],
+  [/\.(bmp|png|jpe?g|gif)$/i, "image"],
+  [/\.blla$/i, "film"],
+  [/\.(e2s?pat|e2s?allpat)$/i, "grid"],
+  [/\.(vsb|bin)$/i, "chip"],
+];
+
 const round = (value, unit) => `${number(value, { maximumFractionDigits: 1 })} ${unit}`;
 const size = bytes => (bytes >= 1 << 30 ? round(bytes / (1 << 30), "GB") : bytes >= 1 << 20 ? round(bytes / (1 << 20), "MB") : bytes >= 1024 ? round(bytes / 1024, "KB") : `${bytes} B`);
 
@@ -56,16 +66,26 @@ export function cardFilesPage(root, { device, web, go }) {
   const crumbs = el("nav", { className: "cee-card-path", id: "cee-card-path" });
   crumbs.setAttribute("aria-label", t("card.path"));
   const pick = el("input", { type: "file", id: "cee-card-file", multiple: true, hidden: true });
-  const upload = button("cee-card-upload", "plus", "card.upload", () => pick.click());
-  upload.classList.add("cee-primary");
-  const newFolder = button("cee-card-new-folder", "folder", "card.newFolder", () => makeFolder());
-  const newText = button("cee-card-new-text", "pencil", "card.newText", () => makeText());
-  const reload = button("cee-card-reload", "sdCard", "card.reload", () => refresh());
-  const actions = el("div", { className: "actions" }, [upload, newFolder, newText, reload, pick]);
+  const iconButton = (id, name, label, onclick) => {
+    const b = el("button", { type: "button", className: "btn icon", id, title: t(label), onclick }, [icon(name)]);
+    b.setAttribute("aria-label", t(label));
+    return b;
+  };
+  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => openFolder(path.up(path.parts.length - 1)));
+  const make = button("cee-card-new", "plus", "card.new", () => chooseNew());
+  make.setAttribute("aria-haspopup", "dialog");
+  const reload = iconButton("cee-card-reload", "refresh", "card.reload", () => refresh());
+  const upload = el("button", { type: "button", className: "ui-card-title ui-card-link", id: "cee-card-upload", textContent: t("card.upload"), onclick: () => pick.click() });
+  const uploadTile = el("li", { className: "ui-card ui-card--dashed cee-card-tile" }, [
+    el("span", { className: "cee-card-icon" }, [icon("upload")]),
+    upload,
+    el("span", { className: "cee-card-meta cee-card-drop", textContent: t("card.dropHint") }),
+  ]);
   const job = el("div", { className: "ui-job", id: "cee-card-job", hidden: true });
   const summary = el("p", { className: "muted", id: "cee-card-summary", role: "status" });
-  const list = el("ul", { className: "ui-list cee-card-list", id: "cee-card-list" });
-  const view = el("div", { className: "cee-card-view" }, [crumbs, actions, job, list, summary]);
+  const list = el("ul", { className: "ui-card-grid cee-card-tiles", id: "cee-card-list", tabIndex: -1 });
+  const bar = el("div", { className: "cee-card-bar" }, [back, el("div", { className: "cee-card-where" }, [crumbs, summary]), make, reload]);
+  const view = el("div", { className: "cee-card-view" }, [bar, job, list, pick]);
   root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, oldNote, hint, view);
 
   function progress(name, cancel) {
@@ -120,7 +140,7 @@ export function cardFilesPage(root, { device, web, go }) {
   };
   const refresh = () => run(s => readHere(s));
   async function openFolder(to) {
-    if (await run(async s => { await readHere(s, to); return true; })) crumbs.querySelector("[aria-current]")?.focus({ preventScroll: true });
+    if (await run(async s => { await readHere(s, to); return true; })) (crumbs.hidden ? list : crumbs.querySelector("[aria-current]"))?.focus({ preventScroll: true });
   }
 
   const ask = options => window.ui?.confirm(options);
@@ -269,36 +289,68 @@ export function cardFilesPage(root, { device, web, go }) {
     });
   }
 
-  function rowNode(row) {
-    const target = path.entry(row);
-    const locked = cardRole(target.text) === "samples" || (row.folder && /^KORG(\/blechtribe(\/Sample)?)?$/i.test(target.text));
-    const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
-    const act = (name, key, onclick) => {
-      const label = t(key, { file: row.name, name: row.name });
-      const b = el("button", { type: "button", className: "btn icon", title: label, disabled: busy, onclick }, [icon(name)]);
-      b.setAttribute("aria-label", label);
+  /** A small dialog of things to do, one worded button each: [name, icon, label, run, danger]. It closes before one of them runs. */
+  function choose(id, title, meta, entries) {
+    const close = el("button", { type: "button", className: "btn icon ui-dialog-close", title: t("common.close") }, [icon("x")]);
+    close.setAttribute("aria-label", t("common.close"));
+    close.setAttribute("data-ui-dialog-close", "");
+    const dialog = el("dialog", { className: "ui-dialog ui-dialog-narrow", id });
+    dialog.setAttribute("aria-labelledby", `${id}-title`);
+    const buttons = entries.filter(Boolean).map(([name, symbol, label, act, danger]) => {
+      const b = el("button", { type: "button", className: danger ? "btn danger" : "btn", onclick: () => { dialog.close(); void act(); } }, [icon(symbol), el("span", { textContent: label })]);
       b.dataset.act = name;
       return b;
-    };
-    const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "short" }).format(row.when) : null;
-    const name = row.folder
-      ? el("button", { type: "button", className: "cee-text-link cee-card-name", textContent: row.name, disabled: busy, onclick: () => openFolder(target) })
-      : el("span", { className: "cee-card-name", textContent: row.name });
-    const node = el("li", { className: "ui-row cee-card-row" }, [
-      el("span", { className: "ui-row-icon" }, [icon(row.folder ? "folder" : "archive")]),
-      el("span", { className: "ui-row-text" }, [
-        el("span", { className: "ui-row-title" }, [name]),
-        el("span", { className: "ui-row-meta", textContent: [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", ") }),
-        page && el("button", { type: "button", className: "cee-text-link cee-card-page", textContent: t("card.openPage", { page: t(page[2]) }), onclick: () => go(page[1]) }),
-      ]),
-      el("div", { className: "ui-row-actions" }, [
-        !row.folder && TEXT.test(row.name) && row.size <= TEXT_MAX ? act("pencil", "card.edit", () => editRow(row)) : null,
-        !row.folder ? act("download", "common.download", () => downloadRow(row)) : null,
-        locked ? null : act("type", "card.rename.title", () => renameRow(row)),
-        locked ? null : act("trash", "card.delete.label", () => deleteRow(row)),
-      ]),
+    });
+    dialog.append(el("div", { className: "ui-dialog-box" }, [
+      el("header", { className: "ui-dialog-head" }, [el("h2", { className: "ui-dialog-title cee-card-title", id: `${id}-title`, textContent: title }), close]),
+      el("div", { className: "ui-dialog-body" }, [meta && el("p", { className: "ui-dialog-text", textContent: meta }), el("div", { className: "cee-card-acts" }, buttons)]),
+    ]));
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
+  }
+
+  const chooseNew = () => choose("cee-card-make", t("card.new"), null, [
+    ["folder", "folder", t("card.newFolder"), makeFolder],
+    ["text", "fileText", t("card.newText"), makeText],
+  ]);
+
+  /** The samples have their own page, and the folders the device looks into keep their names. */
+  const locked = (row, target) => cardRole(target.text) === "samples" || (row.folder && /^KORG(\/blechtribe(\/Sample)?)?$/i.test(target.text));
+
+  function chooseFor(row) {
+    const target = path.entry(row);
+    const fixed = locked(row, target);
+    const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
+    const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
+    choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
+      !row.folder && TEXT.test(row.name) && row.size <= TEXT_MAX ? ["edit", "fileText", t("common.edit"), () => editRow(row)] : null,
+      page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
+      row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
+      fixed ? null : ["rename", "pencil", t("card.rename.confirm"), () => renameRow(row)],
+      fixed ? null : ["delete", "trash", t("card.delete.confirm"), () => deleteRow(row), true],
+    ]);
+  }
+
+  /** One folder or file: a click opens the folder, or what can be done with the file. */
+  function tile(row) {
+    const target = path.entry(row);
+    const name = el("button", { type: "button", className: "ui-card-title ui-card-link cee-card-name", textContent: row.name, disabled: busy, onclick: () => (row.folder ? openFolder(target) : chooseFor(row)) });
+    if (!row.folder) name.setAttribute("aria-haspopup", "dialog");
+    let more = null;
+    if (row.folder && !locked(row, target)) {
+      more = el("button", { type: "button", className: "btn icon cee-card-more", title: t("card.more", { name: row.name }), disabled: busy, onclick: () => chooseFor(row) }, [icon("dots")]);
+      more.setAttribute("aria-label", more.title);
+      more.setAttribute("aria-haspopup", "dialog");
+    }
+    const node = el("li", { className: "ui-card cee-card-tile" }, [
+      el("span", { className: "cee-card-icon" }, [icon(row.folder ? "folder" : KINDS.find(([pattern]) => pattern.test(row.name))?.[1] ?? "file")]),
+      name,
+      el("span", { className: "cee-card-meta", textContent: row.folder ? t("card.folder") : size(row.size) }),
+      more,
     ]);
     node.dataset.name = row.name;
+    node.dataset.kind = row.folder ? "folder" : "file";
     return node;
   }
 
@@ -310,8 +362,9 @@ export function cardFilesPage(root, { device, web, go }) {
     oldNote.hidden = onWebsite || !s || usable;
     hint.hidden = onWebsite || !!s;
     view.hidden = onWebsite || !usable;
-    for (const b of [upload, newFolder, newText]) b.disabled = busy || !rows;
-    reload.disabled = busy;
+    for (const b of [upload, make]) b.disabled = busy || !rows;
+    back.disabled = reload.disabled = busy;
+    back.hidden = crumbs.hidden = !path.parts.length;
     if (view.hidden) { list.replaceChildren(); return; }
     const parts = [t("card.root"), ...path.parts];
     crumbs.replaceChildren(...parts.map((name, i) => {
@@ -319,8 +372,8 @@ export function cardFilesPage(root, { device, web, go }) {
       if (i === parts.length - 1) b.setAttribute("aria-current", "location");
       return b;
     }));
-    list.hidden = !rows?.length;
-    list.replaceChildren(...(rows ?? []).map(rowNode));
+    list.hidden = !rows;
+    list.replaceChildren(uploadTile, ...(rows ?? []).map(tile));
     const left = space?.free != null ? ` ${t("card.space", { free: size(space.free), total: size(space.total) })}` : "";
     summary.textContent = rows ? (rows.length ? t("card.count", { count: rows.length }) : t("card.empty")) + left : busy ? t("card.loading") : "";
   }

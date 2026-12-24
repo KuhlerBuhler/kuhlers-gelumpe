@@ -16,8 +16,16 @@ const CARD = { [FIRMWARE]: text("firmware"), [SAMPLES]: text("samples"), "KORG/b
 
 const names = page => page.locator(".cee-card-name").allTextContents();
 const onCard = (page, path) => page.evaluate(p => { const f = window.__ceeFiles.get(p); return f ? Array.from(f) : null; }, path);
-const row = (page, name) => page.locator(`.cee-card-row[data-name="${name}"]`);
-const act = (page, name, what) => row(page, name).locator(`[data-act=${what}]`).click();
+const tile = (page, name) => page.locator(`.cee-card-tile[data-name="${name}"]`);
+const press = (page, name) => tile(page, name).locator("button.cee-card-name").click();
+/** What the page offers for a file or folder: its dialog, opened by the tile or by the dots of a folder. */
+const offers = async (page, name) => {
+  const dots = tile(page, name).locator(".cee-card-more");
+  if (await dots.count()) await dots.click(); else await press(page, name);
+  return page.locator("#cee-card-actions");
+};
+const act = async (page, name, what) => (await offers(page, name)).locator(`[data-act=${what}]`).click();
+const make = async (page, what) => { await page.click("#cee-card-new"); await page.locator(`#cee-card-make [data-act=${what}]`).click(); };
 const said = (page, part) => page.locator("#app-toasts .cee-toast", { hasText: part }).first().waitFor();
 const dialog = page => page.locator("dialog[open]").last();
 const answer = (page, label) => dialog(page).getByRole("button", { name: label, exact: true }).click();
@@ -31,7 +39,7 @@ async function open({ files = CARD, query = "cardfiles", folder = null } = {}) {
   await page.evaluate(all => { for (const [p, b] of Object.entries(all)) window.__ceeFiles?.put(p, b); }, files);
   await connectReal(page);
   await page.click("#cee-tab-card");
-  if (folder) { await row(page, folder).locator("button.cee-card-name").click(); await page.waitForFunction(f => document.querySelector("#cee-card-path [aria-current]").textContent === f, folder); }
+  if (folder) { await press(page, folder); await page.waitForFunction(f => document.querySelector("#cee-card-path [aria-current]").textContent === f, folder); }
   return page;
 }
 
@@ -62,13 +70,19 @@ test("without a device it says to connect one, with an older firmware where the 
 test("folders open by a click and by the path, with sizes and the room that is left", async () => {
   const page = await open();
   await listed(page, ["KORG", "Notes", "readme.txt"]);
-  assert.match(await row(page, "readme.txt").locator(".ui-row-meta").textContent(), /^2 B, /);
+  assert.match(await tile(page, "readme.txt").locator(".cee-card-meta").textContent(), /^2 B$/);
   assert.match(await page.locator("#cee-card-summary").textContent(), /^Einträge: 3\. Frei: /);
-  await row(page, "Notes").locator("button.cee-card-name").click();
+  await press(page, "Notes");
   await listed(page, ["Old", "set.txt", "take.wav"]);
   assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "Notes"]);
+  await press(page, "Old");
+  await page.locator("#cee-card-path button", { hasText: "Old" }).waitFor();
+  assert.equal(await page.locator("#cee-card-upload").isVisible(), true, "an empty folder takes files too");
+  await page.click("#cee-card-back");
+  await listed(page, ["Old", "set.txt", "take.wav"]);
   await page.locator("#cee-card-path button").first().click();
   await listed(page, ["KORG", "Notes", "readme.txt"]);
+  assert.equal(await page.locator("#cee-card-back").isVisible(), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -116,8 +130,9 @@ test("a stopped upload leaves the file that was there", async () => {
 
 test("a text file is edited in the page and keeps its line ends", async () => {
   const page = await open({ folder: "Notes" });
-  assert.equal(await row(page, "take.wav").locator("[data-act=pencil]").count(), 0);
-  await act(page, "set.txt", "pencil");
+  assert.deepEqual(await (await offers(page, "take.wav")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["download", "rename", "delete"]);
+  await page.keyboard.press("Escape");
+  await act(page, "set.txt", "edit");
   const area = page.locator("#cee-card-text");
   assert.equal(await area.inputValue(), "one\ntwo\n");
   await area.fill("one\nthree\n");
@@ -132,36 +147,36 @@ test("a text file is edited in the page and keeps its line ends", async () => {
 
 test("folders and text files are made, names changed, files deleted after the question", async () => {
   const page = await open({ folder: "Notes" });
-  await page.click("#cee-card-new-folder");
+  await make(page, "folder");
   await dialog(page).locator("input").fill("a:b");
   await answer(page, "Anlegen");
   await page.waitForFunction(() => /Zeichen :/.test([...document.querySelectorAll("dialog[open]")].at(-1)?.textContent ?? ""));
   await dialog(page).locator("input").fill("Live");
   await answer(page, "Anlegen");
   await listed(page, ["Live", "Old", "set.txt", "take.wav"]);
-  await page.click("#cee-card-new-text");
+  await make(page, "text");
   await dialog(page).locator("input").fill("list.txt");
   await answer(page, "Anlegen");
   await page.locator("#cee-card-text").fill("Kick");
   await page.click("#cee-card-editor-save");
   await listed(page, ["Live", "Old", "list.txt", "set.txt", "take.wav"]);
-  await act(page, "list.txt", "type");
+  await act(page, "list.txt", "rename");
   await dialog(page).locator("input").fill("set.txt");
   await answer(page, "Umbenennen");
   await said(page, "set.txt gibt es in diesem Ordner schon");
-  await act(page, "list.txt", "type");
+  await act(page, "list.txt", "rename");
   await dialog(page).locator("input").fill("order.txt");
   await answer(page, "Umbenennen");
   await listed(page, ["Live", "Old", "order.txt", "set.txt", "take.wav"]);
-  await act(page, "order.txt", "trash");
+  await act(page, "order.txt", "delete");
   await answer(page, "Abbrechen");
   assert.ok(await onCard(page, "Notes/order.txt"));
-  await act(page, "order.txt", "trash");
+  await act(page, "order.txt", "delete");
   await answer(page, "Löschen");
   await listed(page, ["Live", "Old", "set.txt", "take.wav"]);
   await page.locator("#cee-card-path button").first().click();
   await listed(page, ["KORG", "Notes", "readme.txt"]);
-  await act(page, "Notes", "trash");
+  await act(page, "Notes", "delete");
   await answer(page, "Löschen");
   await said(page, "Im Ordner Notes liegt noch etwas");
   assert.deepEqual(page.errors, []);
@@ -169,29 +184,30 @@ test("folders and text files are made, names changed, files deleted after the qu
 
 test("what the device lives from is guarded: samples have their page, a firmware file its size and a warning", async () => {
   const page = await open();
-  await row(page, "KORG").waitFor();
-  assert.equal(await row(page, "KORG").locator("[data-act]").count(), 0, "the folder of the device is neither renamed nor deleted");
-  for (const f of ["KORG", "blechtribe", "System"]) { await row(page, f).locator("button.cee-card-name").click(); await page.waitForFunction(n => document.querySelector("#cee-card-path [aria-current]").textContent === n, f); }
+  await tile(page, "KORG").waitFor();
+  assert.equal(await tile(page, "KORG").locator(".cee-card-more").count(), 0, "the folder of the device is neither renamed nor deleted");
+  for (const f of ["KORG", "blechtribe", "System"]) { await press(page, f); await page.waitForFunction(n => document.querySelector("#cee-card-path [aria-current]").textContent === n, f); }
   await page.setInputFiles("#cee-card-file", { name: "SYSTEM.VSB", mimeType: "application/octet-stream", buffer: Buffer.alloc(500) });
   assert.match(await dialog(page).textContent(), /SOFTWARE UPDATE/);
   await answer(page, "Ersetzen");
   await said(page, "Die Größe stimmt nicht");
   assert.deepEqual(await onCard(page, FIRMWARE), text("firmware"));
-  await act(page, "SYSTEM.VSB", "trash");
+  await act(page, "SYSTEM.VSB", "delete");
   assert.match(await dialog(page).textContent(), /SOFTWARE UPDATE/);
   await answer(page, "Abbrechen");
   await page.locator("#cee-card-path button").nth(2).click();
-  await row(page, "Sample").locator("button.cee-card-name").click();
-  await row(page, "e2sSample.all").waitFor();
-  assert.deepEqual(await row(page, "e2sSample.all").locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["download"]);
-  await row(page, "e2sSample.all").locator(".cee-card-page").click();
+  await press(page, "Sample");
+  await tile(page, "e2sSample.all").waitFor();
+  const samples = await offers(page, "e2sSample.all");
+  assert.deepEqual(await samples.locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["page", "download"]);
+  await samples.locator("[data-act=page]").click();
   assert.equal(await page.locator("#cee-area-sampleset").isVisible(), true);
 });
 
 test("a running recording, a full card and a pulled cable end in a message, not in a dead page", async () => {
   const page = await open({ folder: "Notes" });
   await page.evaluate(() => { window.__ceeFiles.busy = true; });
-  await act(page, "take.wav", "trash");
+  await act(page, "take.wav", "delete");
   await answer(page, "Löschen");
   await said(page, "nimmt gerade auf");
   await page.evaluate(() => { window.__ceeFiles.busy = false; window.__ceeFiles.free = 0; });

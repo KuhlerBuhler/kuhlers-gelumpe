@@ -4970,22 +4970,33 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   overflow-wrap: anywhere;
 }
 
-/* SD card page: the path as a row of links, one ui-row per folder or file. */
+/* SD card page: where one is and what to add on top, below it one tile per folder or file. */
 .cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
 .cee-card-view[hidden] { display: none; }
 .cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
+.cee-card-bar { display: flex; align-items: center; gap: var(--space-2); }
+.cee-card-where { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .cee-card-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-card-path[hidden] { display: none; }
 #cee-card-old button.cee-text-link,
-.cee-card-view button.cee-text-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; justify-content: flex-start; text-align: start; }
-.cee-card-path .cee-text-link:not(:last-child)::after { content: "/"; margin-inline-start: var(--space-2); color: var(--color-text-muted); }
+.cee-card-path button.cee-text-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
+.cee-card-path .cee-text-link:not(:last-child)::after { content: "/"; display: inline-block; color: var(--color-text-muted); }
 .cee-card-path [aria-current] { color: var(--color-text-primary); text-decoration: none; }
-.cee-card-name { overflow-wrap: anywhere; text-align: start; }
-.cee-card-view button.cee-card-page { align-self: flex-start; font-size: var(--text-sm); font-weight: 400; }
+.cee-card-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-16) * 2.25)), 1fr)); gap: var(--space-3); }
+.cee-card-tiles:focus { outline: none; }
+.cee-card-icon svg { display: block; width: var(--space-8); height: var(--space-8); color: var(--color-text-secondary); }
+.cee-card-tile[data-kind="folder"] .cee-card-icon svg { color: var(--color-accent-primary); }
+.cee-card-where p { margin: 0; padding: 0; }
+.cee-card-tile button.ui-card-title { justify-content: flex-start; color: var(--color-text-primary); font-size: var(--text-md); overflow-wrap: anywhere; }
+.cee-card-meta { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.cee-card-tile .cee-card-more { position: absolute; z-index: 1; top: var(--space-2); inset-inline-end: var(--space-2); border-color: transparent; background: none; }
+.cee-card-title { overflow-wrap: anywhere; }
+.cee-card-acts { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-card-acts .btn { justify-content: flex-start; text-align: start; }
 .cee-card-text { min-height: 50vh; font-family: var(--font-mono); resize: vertical; }
 
 @media (max-width: 720px) {
   .cee-card-view { gap: var(--space-3); }
-  .cee-card-view > .actions { flex-direction: row; align-items: center; }
-  .cee-card-row { flex-wrap: wrap; }
-  .cee-card-row .ui-row-actions { margin-inline-start: auto; }
+  .cee-card-drop,
+  .cee-card-path .cee-text-link:not([aria-current]) { display: none; }
 }
