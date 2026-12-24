@@ -2,6 +2,7 @@
 """The local emulator service, run against a stand-in machine (no firmware, no Unicorn)."""
 
 import base64
+import collections
 import contextlib
 import hashlib
 import http.client
@@ -478,6 +479,17 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual([kind for kind, _ in seen], ["status", "backlight", "display", "shade"])
         self.assertEqual(seen[1][1], [255, 255, 255])
         self.assertFalse(any(base64.b64decode(seen[2][1])), "empty")
+
+    def test_a_page_that_connects_while_the_start_plays_gets_the_leds_lit_so_far(self):
+        self.emu.start_events = collections.deque([
+            (1, "leds", {"7": 255}, None),
+            (2, "ledtrace", {"now": 0, "first": 1, "changes": []}, {"7": 255, "9": 40}),
+            (3, "display", "", None)])
+        self.emu._play(1)
+        self.assertEqual(dict(self.emu.greeting()).get("leds"), {"7": 255})
+        self.emu._play(2)
+        self.assertEqual(dict(self.emu.greeting()).get("leds"), {"7": 255, "9": 40})
+        self.assertIsNotNone(self.emu.start_events, "the start still plays")
 
     def test_a_missing_unicorn_is_named_instead_of_dropping_the_request(self):
         def missing(payload, flash):
