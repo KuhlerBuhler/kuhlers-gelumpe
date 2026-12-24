@@ -129,8 +129,8 @@ test("a name the card cannot hold is told apart, with one it can", () => {
   const key = n => nameProblem(n)?.text.key ?? null;
   assert.equal(key("Take 01 (final).wav"), null);
   assert.equal(key("Grüße.txt"), "card.name.foreign");
-  assert.equal(plainName("Grüße – é*ł.txt"), "Gruesse _ e__.txt");
-  assert.equal(key(plainName("Grüße – é*ł.txt")), null);
+  assert.equal(plainName("Grüße \u2013 é*ł.txt"), "Gruesse _ e__.txt");
+  assert.equal(key(plainName("Grüße \u2013 é*ł.txt")), null);
   for (const [name, want] of [["", "card.name.empty"], ["..", "card.name.empty"], ["a:b", "card.name.sign"], ["a/b", "card.name.sign"], ["a.", "card.name.edge"], [" a", "card.name.edge"], ["x".repeat(201), "card.name.long"]]) assert.equal(key(name), want, name);
 });
 
