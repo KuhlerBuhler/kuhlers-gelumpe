@@ -62,8 +62,8 @@ test("French renders device fields, effect metadata, accessible values and the p
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${h.url}#baukasten`);
-  await page.locator("#cee-bk-fx-catalog li").first().waitFor();
-  const shortDelay = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
+  await go(page, "mfx-presets");
+  const shortDelay = page.locator("#cee-bk-mfx-catalog li", { hasText: "Short Delay" });
   assert.match(await shortDelay.innerText(), /Un écho stéréo court/);
   await shortDelay.locator(".ui-card-link").click();
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();

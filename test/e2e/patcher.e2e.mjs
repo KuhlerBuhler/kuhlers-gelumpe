@@ -88,14 +88,12 @@ async function patcherPage() {
   return page;
 }
 
-/** The wizard in front of the way: which Electribe, which firmware runs on it, then what to do; a card chooses, Weiter goes on. */
+/** The wizard in front of the way: which Electribe, which firmware runs on it, then what to do; a card chooses and goes on. */
 async function wizard(page, device, goal, firmware = "korg") {
+  await page.click("#cee-patch-wiz-e2");
   await page.click(`#cee-patch-wiz-${device}`);
-  await page.click("#cee-patch-next");
   await page.click(`#cee-patch-wiz-fw-${firmware}`);
-  await page.click("#cee-patch-next");
   await page.click(`#cee-patch-wiz-${goal}`);
-  await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
 }
 
@@ -1023,11 +1021,14 @@ test("patcher: the test is a choice; no test needs the consent and goes straight
 test("patcher: the wizard asks for the Electribe and its firmware, then offers only what fits it, and step 1 shows only that path", async () => {
   const page = await patcherPage();
   assert.equal(await page.isVisible("#cee-patch-way"), false, "the way comes after the wizard");
-  assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Electribe hast du?");
+  assert.equal(await page.locator("#cee-patch-wiz-0 h2").textContent(), "Welche Electribe hast du?");
+  assert.deepEqual(await page.locator("#cee-patch-wiz-models .ui-card").evaluateAll(l => l.map(b => [b.id, b.getAttribute("role")])), [["cee-patch-wiz-e2", "radio"], ["cee-patch-wiz-esx", "radio"]], "first the model: the ESX-1 has its own way (test/e2e/patcher-esx.e2e.mjs)");
+  assert.equal(await page.locator("#cee-patch-nav").isVisible(), false, "neither Weiter nor Zurück before the first choice");
+  await page.click("#cee-patch-wiz-e2");
+  assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Farbe hat deine Electribe 2?", "one click, the next question");
   assert.deepEqual(await page.locator("#cee-patch-wiz-devices .ui-card").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
     ["cee-patch-wiz-blue", "blue", "radio"], ["cee-patch-wiz-red", "red", "radio"], ["cee-patch-wiz-grey", "grey", "radio"], ["cee-patch-wiz-black", "black", "radio"],
-    ["cee-patch-wiz-esx", "esx", "radio"],
-  ], "four Electribes and the ESX-1 (its own way, test/e2e/patcher-esx.e2e.mjs), each drawn in the colour of its case, one to choose");
+  ], "four Electribes, each drawn in the colour of its case, one to choose");
   assert.equal(await page.getAttribute("#cee-patch-wiz-devices", "role"), "radiogroup");
   assert.match(await page.locator("#cee-patch-wiz-grey").textContent(), /^Electribe \(grau\)Synth$/, "the first ones carry no extra line");
   assert.match(await page.locator("#cee-patch-wiz-black").textContent(), /^Electribe Sampler \(schwarz\)Sampler$/);
@@ -1036,12 +1037,17 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   const checked = group => page.locator(`#${group} [aria-checked=true]`).evaluateAll(l => l.map(b => b.id));
   const mark = id => page.locator(`#${id} .ui-card-mark`).isVisible();
 
-  // a card only chooses: Weiter goes on, and waits until something is chosen
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "nothing chosen yet");
-  assert.equal(await page.isVisible("#cee-patch-back"), false);
+  // the arrow keys only move the focus; Enter chooses and goes on, as a click does
   assert.deepEqual(await checked("cee-patch-wiz-devices"), []);
-  await page.click("#cee-patch-wiz-black");
-  assert.equal(await page.isVisible("#cee-patch-wiz-1"), true, "the click stays on the page");
+  assert.equal(await page.isVisible("#cee-patch-next"), false, "no Weiter: the cards go on");
+  await page.focus("#cee-patch-wiz-blue");
+  for (let n = 0; n < 3; n++) await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-patch-wiz-black");
+  assert.equal(await page.isVisible("#cee-patch-wiz-1"), true, "the arrow keys stay on the page");
+  await page.keyboard.press("Enter");
+  await page.locator("#cee-patch-wiz-2:not([hidden])").waitFor();
+  // back, the chosen card carries the check mark and Weiter keeps it
+  await page.click("#cee-patch-back");
   assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-black"]);
   assert.equal(await mark("cee-patch-wiz-black"), true, "the chosen card carries the check mark");
   assert.equal(await mark("cee-patch-wiz-red"), false);
@@ -1050,27 +1056,17 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".ui-card-mark")).backgroundColor]);
   const accent = await page.evaluate(() => { const s = document.createElement("span"); s.style.color = "var(--color-accent-primary)"; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
   assert.deepEqual(border, [accent, accent], "border and mark in the accent");
-  // the arrow keys move the choice inside the group
-  await page.focus("#cee-patch-wiz-black");
-  await page.keyboard.press("ArrowLeft");
-  assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-grey"]);
-  await page.keyboard.press("ArrowRight");
-  assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-black"]);
-  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-patch-wiz-black");
-  assert.equal(await page.isDisabled("#cee-patch-next"), false);
   await page.click("#cee-patch-next");
 
   assert.equal(await page.locator("#cee-patch-wiz-2 h2").textContent(), "Welche Firmware läuft drauf?");
   assert.deepEqual(await firmwares(), ["korg", "ht", "blech", "blechHt"]);
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "the next page waits for its own choice");
+  assert.equal(await page.isVisible("#cee-patch-next"), false, "the next page waits for its own choice");
   assert.equal(await page.isVisible("#cee-patch-back"), true);
   await page.click("#cee-patch-wiz-fw-ht");
-  await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blech", "blechHt", "original"], "from Hacktribe: BLECH alone, BLECH on Hacktribe, or back to Korg's");
   assert.match(await page.locator("#cee-patch-wiz-blech").textContent(), /Hacktribe kommt runter/);
-  assert.equal(await page.isDisabled("#cee-patch-next"), true);
+  assert.equal(await page.isVisible("#cee-patch-next"), false);
   await page.click("#cee-patch-wiz-blechHt");
-  await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "Hacktribe on it: its patch is loaded too");
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "the black sampler takes the red's file");
@@ -1080,49 +1076,41 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.deepEqual(await checked("cee-patch-wiz-goals"), ["cee-patch-wiz-blechHt"], "back keeps the choice");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-fw-blechHt");
-  await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blechHt", "blech", "original"], "the running BLECH + Hacktribe built anew first");
   assert.equal(await page.locator("#cee-patch-wiz-blechHt").textContent(), "BLECHTRIBE + HacktribeDie App lädt Korgs Firmware und baut BLECHTRIBE mit Hacktribe neu");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-blue");
-  await page.click("#cee-patch-next");
   assert.deepEqual(await checked("cee-patch-wiz-firmwares"), [], "another Electribe asks for its firmware anew");
   await page.click("#cee-patch-wiz-fw-korg");
-  await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blech", "blechHt"], "no way back without BLECH or Hacktribe on it");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-fw-ht");
-  await page.click("#cee-patch-next");
   assert.equal(await page.getAttribute("#cee-patch-wiz-blech", "aria-disabled"), "true", "the blue under Hacktribe reaches BLECH alone only over the original");
   assert.match(await page.locator("#cee-patch-wiz-blech").textContent(), /in zwei Schritten/);
   await page.locator("#cee-patch-wiz-blech").dispatchEvent("click");
   assert.deepEqual(await checked("cee-patch-wiz-goals"), [], "the locked card takes no click");
-  assert.equal(await page.isDisabled("#cee-patch-next"), true);
+  assert.equal(await page.isVisible("#cee-patch-next"), false);
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-fw-blech");
-  await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blech", "blechHt", "original"], "the running BLECH built anew first");
   assert.equal(await page.locator("#cee-patch-wiz-blech").textContent(), "BLECHTRIBEDie App lädt Korgs Firmware und baut BLECHTRIBE neu");
   assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^BLECHTRIBE \+ HacktribeWird BLECHTRIBE \(Hacktribe\)$/, "the other BLECH keeps its line");
 
   // BLECH that runs, built anew: Korg's firmware of this Electribe, as from the original
   await page.click("#cee-patch-wiz-blech");
-  await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-source-box"), true, "Korg's firmware or an own file, as from the original");
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "blue", "Korg's file of the blue");
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until an own file is chosen");
 
   await page.click("#cee-patch-back");
-  await page.click("#cee-patch-wiz-blechHt");
   assert.equal(await page.isVisible("#cee-patch-wiz-ht-warn"), true, "Hacktribe is not on it yet: the samples warning");
-  await page.click("#cee-patch-next");
+  await page.click("#cee-patch-wiz-blechHt");
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "Hacktribe is made from Korg's red file, also for the blue");
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "the target needs Hacktribe: its patch is loaded too");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-original");
-  await page.click("#cee-patch-next");
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "blue", "back to the blue's own firmware");
   assert.equal(await page.isVisible("#cee-patch-hacktribe-fetch-box"), false, "no Hacktribe on the way back");
   assert.equal(await page.locator("#cee-patch-way li").count(), 2, "the way back has two steps: the file and the card");
@@ -1194,19 +1182,15 @@ test("patcher: Hacktribe onto an Electribe that does not run it needs the box ab
   const page = await patcherPage();
   const vsb = withHacktribeRun(await makeFirmware());
   const warn = page.locator("#cee-patch-ht-warn");
-  // the wizard names Korg's firmware: the goal page warns only once BLECH + Hacktribe is selected
+  // the wizard names Korg's firmware: the goal page warns, as it offers to put Hacktribe on it
+  await page.click("#cee-patch-wiz-e2");
   await page.click("#cee-patch-wiz-red");
-  await page.click("#cee-patch-next");
+  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), false, "no warning before the goals are shown");
   await page.click("#cee-patch-wiz-fw-korg");
-  await page.click("#cee-patch-next");
   await page.locator("#cee-patch-wiz-blechHt").waitFor();
-  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), false, "no warning before a goal is chosen");
-  await page.click("#cee-patch-wiz-blech");
-  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), false, "BLECH alone keeps the samples");
-  await page.click("#cee-patch-wiz-blechHt");
-  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), true, "the warning follows the Hacktribe goal");
+  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), true);
   assert.match(await page.locator("#cee-patch-wiz-ht-warn").textContent(), /Plätze 1 bis 500.*e2sSample\.all/);
-  await page.click("#cee-patch-next");
+  await page.click("#cee-patch-wiz-blechHt");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   await drop(page, vsb);
   await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);

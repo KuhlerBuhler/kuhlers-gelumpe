@@ -177,8 +177,8 @@ test("declining is remembered and closing grants no consent", async () => {
 });
 
 for (const item of [
-  { feature: "effects", kind: "fx", name: "Big Hall", id: "mfx-big-hall", customName: "PRIVATE-FX" },
-  { feature: "modulations", kind: "mod", name: "Filter Wobble", id: "mod-filter-wobble", customName: "PRIVATE-MOD" },
+  { feature: "effects", kind: "fx", catalog: "mfx", name: "Big Hall", id: "mfx-big-hall", customName: "PRIVATE-FX" },
+  { feature: "modulations", kind: "mod", catalog: "mod", name: "Filter Wobble", id: "mod-filter-wobble", customName: "PRIVATE-MOD" },
 ]) {
   test(`Baukasten ${item.kind} views and downloads use public IDs while edited copies stay custom`, async () => {
     const { page, requests } = await configuredPage();
@@ -188,10 +188,9 @@ for (const item of [
     await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
     await page.click("#cee-analytics-choice-save");
     await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
-    await page.locator("#cee-bk-fx-catalog li").first().waitFor();
-    if (item.kind === "mod") await page.click("#cee-bk-tab-mod");
+    await go(page, `${item.catalog}-presets`);
     const viewRequest = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST" && request.postDataJSON()?.event === "catalog_item_viewed" && request.postDataJSON()?.properties.item_id === item.id);
-    await page.locator(`#cee-bk-${item.kind}-catalog li`, { hasText: item.name }).locator(".ui-card-link").click();
+    await page.locator(`#cee-bk-${item.catalog}-catalog li`, { hasText: item.name }).locator(".ui-card-link").click();
     const view = (await viewRequest).postDataJSON();
     assert.equal(view.properties.feature, item.feature);
     assert.equal(view.properties.item_id, item.id);
