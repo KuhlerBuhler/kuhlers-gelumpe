@@ -107,7 +107,6 @@ async function esxWay({ set = null, delayMs = 0, verified = null, kill = null, i
   await page.click("#cee-tab-patcher");
   await page.locator(".cee-patch-title").waitFor();
   await page.click("#cee-patch-wiz-esx");
-  await page.click("#cee-patch-next");
   await page.locator("#cee-patch-esx-goal:not([hidden])").waitFor();
   return page;
 }
@@ -115,7 +114,6 @@ async function esxWay({ set = null, delayMs = 0, verified = null, kill = null, i
 /** The goal `id` chosen, at step 1 with the field for the user's own files, or with Korg's firmware as it is chosen first. */
 async function goal(page, id, { source = "own" } = {}) {
   await page.click(`#cee-patch-esx-goal-${id}`);
-  await page.click("#cee-patch-esx-next");
   await page.locator("#cee-patch-esx-step-1:not([hidden])").waitFor();
   if (source === "own") await page.click("#cee-patch-esx-source-own");
 }
@@ -168,19 +166,19 @@ async function closeToasts(page) {
   while (await open.count()) await open.first().click();
 }
 
-test("patcher-esx: the wizard's fifth card is the ESX-1, its way has its own two goals, and Zurück goes back to the wizard", async () => {
+test("patcher-esx: the wizard's first question leads to the ESX-1, its way has its own two goals, and Zurück goes back to the wizard", async () => {
   const page = await esxWay();
   assert.equal(await page.locator("#cee-patch-wiz-esx").getAttribute("data-device"), "esx");
   assert.equal(await page.locator("#cee-patch-nav").isVisible(), false, "the Electribe 2's way is away");
   assert.equal(await page.locator("#cee-area-patcher h1").count(), 1, "one title for both ways");
   assert.deepEqual(await page.locator("#cee-patch-esx-goals [role=radio]").evaluateAll(l => l.map(b => b.id)), ["cee-patch-esx-goal-blech", "cee-patch-esx-goal-original"]);
   assert.match(await page.locator("#cee-patch-esx-goal-blech").textContent(), /^BLECH-ESX/);
-  assert.equal(await page.isDisabled("#cee-patch-esx-next"), true, "a goal first");
+  assert.equal(await page.isVisible("#cee-patch-esx-next"), false, "a goal first");
   assert.equal(await page.locator("#cee-patch-esx-way").isVisible(), false, "the way comes after the goal");
   const [nav, back] = await Promise.all(["#cee-patch-esx-nav", "#cee-patch-esx-back"].map(id => page.locator(id).boundingBox()));
   assert.equal(back.x, nav.x, "Zurück at the left of the row, as on the Electribe 2's way");
   await page.click("#cee-patch-esx-back");
-  await page.locator("#cee-patch-wiz-devices").waitFor();
+  await page.locator("#cee-patch-wiz-models").waitFor();
   assert.equal(await page.locator("#cee-patch-esx").isVisible(), false);
   assert.deepEqual(errors(page), []);
 });
