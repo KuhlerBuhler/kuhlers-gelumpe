@@ -190,6 +190,8 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
          # sample on 500 counts as empty there; the synth has none
          (0xC007DEAC,0xE1A01801,'se_has_sample'),
+         # SAMPLE EDIT (script_sample_edit.s): the last store of a sample's values as stored, strb r0, [r6, #0xD]; the synth has none
+         (0xC004CD40,0xE5C6000D,'se_stored_hook'),
          # DRAW WAVE (script_paint_osc.s): Korg's scan for the first loaded sample, ldr r3, [pc, #0x44]; the synth has none
          (0xC004E26C,0xE59F3044,'paint_first_sample'),
          # CUT GROUPS (script_cut.s): NOTE_ON's push, the Part menu's way to STEP EDIT from its last page, STEP EDIT's EDIT left
@@ -438,7 +440,7 @@ def runtime_profile(build):
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'se_stored_hook', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003
@@ -596,6 +598,7 @@ class BuiltHooks:
             ('battery_model','battery_put','Der Platz des Kartensymbols fragt beim ersten Wechsel zum Hauptbildschirm, ob die Akku-Zahl gezeigt wird: liest nur Menü-Schalter, Stromquelle, BATTERY TYPE und Korgs Schwellentabelle, prüft jeden Zeiger und schreibt nichts.'),
             ('batt_put_pool','card_widget','Literale der Akku-Abfrage, die der Bildschirmwechsel beim Start liest.'),
             ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, für 498, ob dort DRAWN WAVE liegt, sonst führt er den verdrängten Befehl aus.'),
+            ('se_stored_hook','se_stored_end','Die Firmware legt schon beim Laden der Samples je Platz die gespeicherten Werte ab (0xC004CC50): der Haken führt den verdrängten Befehl aus und schreibt Kategorie und Byte 15 der Spieltabelle in die zwei freien Byte des Eintrags.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
             ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),

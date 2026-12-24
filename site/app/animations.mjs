@@ -8,7 +8,7 @@ import { el } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
-import { iconButton, nameField, segmented, startCard, trashButton } from "./controls.mjs";
+import { iconButton, symbolButton, nameField, segmented, startCard, trashButton } from "./controls.mjs";
 import { pixelEditor, readPictures } from "./pixel-editor.mjs";
 import { packBits, paint, pixelsOf, switchOf, unpackBits } from "./splash.mjs";
 import { writeMedia, MEDIA_FOLDER } from "./card-access.mjs";
@@ -27,8 +27,8 @@ const OWN = "cee.anim.own";
 const NAME_MAX = 24;
 /** The two moments: the file in the Media folder and the texts about it. `kept` is where a browser may still hold a single animation. */
 const MOMENTS = {
-  load: { file: "loading.blla", item: "custom", title: "anim.when.load", once: "anim.run.load.once", circle: "anim.run.load.circle", written: "splash.anim.written", usbWritten: "splash.anim.usbWritten", kept: "cee.loading.anim" },
-  off: { file: "poweroff.blla", item: "custom-power-off", title: "anim.when.off", once: "anim.run.off.once", circle: "anim.run.off.circle", written: "splash.off.written", usbWritten: "splash.off.usbWritten", kept: "cee.poweroff.anim" },
+  load: { file: "loading.blla", item: "custom", title: "anim.when.load", written: "splash.anim.written", usbWritten: "splash.anim.usbWritten", kept: "cee.loading.anim" },
+  off: { file: "poweroff.blla", item: "custom-power-off", title: "anim.when.off", written: "splash.off.written", usbWritten: "splash.off.usbWritten", kept: "cee.poweroff.anim" },
 };
 
 const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
@@ -337,12 +337,11 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   const prev = iconButton("cee-anim-prev", "chevronLeft", t("anim.prev"));
   const next = iconButton("cee-anim-next", "chevronRight", t("anim.next"));
   const where = el("span", { className: "cee-anim-at", id: "cee-anim-at" });
-  const act = (id, glyph, text) => el("button", { type: "button", className: "btn", id }, [icon(glyph), text]);
-  const add = act("cee-anim-add", "plus", t("anim.add"));
-  const copy = act("cee-anim-copy", "layers", t("anim.copy"));
-  const cut = act("cee-anim-delete", "trash", t("anim.delete"));
-  const left = act("cee-anim-left", "arrowLeft", t("anim.left"));
-  const right = act("cee-anim-right", "arrowRight", t("anim.right"));
+  const add = symbolButton("cee-anim-add", "plus", t("anim.add"));
+  const copy = symbolButton("cee-anim-copy", "layers", t("anim.copy"));
+  const cut = symbolButton("cee-anim-delete", "trash", t("anim.delete"));
+  const left = iconButton("cee-anim-left", "arrowLeft", t("anim.left"));
+  const right = iconButton("cee-anim-right", "arrowRight", t("anim.right"));
   for (const [button, by] of [[prev, -1], [next, 1]]) button.addEventListener("click", () => { plays.stop(); if (items[at + by]) select(at + by); });
   add.addEventListener("click", () => insertAfter(blankPicture()));
   copy.addEventListener("click", () => insertAfter(items[at].pixels));
@@ -363,8 +362,6 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     el("div", { className: "ui-input cee-anim-number" }, [from]),
   ]);
   const secondsField = field(t("splash.off.duration"), seconds.node, "cee-anim-seconds-field");
-  const runHelp = el("p", { className: "ui-field-help", id: "cee-anim-run-help" });
-  run.node.setAttribute("aria-describedby", runHelp.id);
   for (const input of [...when.inputs, ...run.inputs, ...seconds.inputs, from]) input.addEventListener("change", settingsChanged);
 
   const threshold = el("input", { type: "range", className: "ui-range", id: "cee-anim-threshold", min: 1, max: 254, value: 128 });
@@ -398,9 +395,9 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     el("div", { className: "cee-anim-list" }, [
       el("div", { className: "cee-anim-pager" }, [play.node, prev, where, next]),
       strip,
-      el("div", { className: "cee-anim-tools" }, [add, copy, cut, left, right]),
+      el("div", { className: "cee-anim-tools" }, [add, copy, cut, el("span", { textContent: t("anim.move") }), left, right]),
     ]),
-    el("div", { className: "cee-anim-settings" }, [field(t("anim.when"), when.node), field(t("anim.run"), run.node), fromField, secondsField, runHelp]),
+    el("div", { className: "cee-anim-settings" }, [field(t("anim.when"), when.node), field(t("anim.run"), run.node), fromField, secondsField]),
     tune,
     tooBig,
     el("div", { className: "actions" }, [
@@ -514,7 +511,6 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     from.value = clip.from + 1;
     fromField.hidden = clip.run !== "circle" || items.length < 2;
     secondsField.hidden = clip.when !== "off";
-    runHelp.textContent = t(MOMENTS[clip.when][clip.run]);
     ways.render();
     if (plays.playing()) play.play();
     measureSoon();
