@@ -21,7 +21,7 @@ class SyncVoices(unittest.TestCase):
         for base, size in ((0xC0000000, 0x200000), (0xC0200000, 0xE00000)):
             uc.mem_map(base, size)
         uc.mem_write(at, code)
-        for address, data in tail.sections:
+        for address, data in tail.sections + spec.build_rec_code().sections:  # voice_end goes on in rec_resume
             uc.mem_write(address, data)
         panel, transport, live, stop = 0xC0500000, 0xC0501000, 0xC0502000, 0xC070F000
         source = symbols["BANK"] + 0x4000 if banked else 0xC0508000

@@ -49,4 +49,6 @@ test("a piece is cut out, scaled and laid over the picture, also over its edge",
   assert.deepEqual(show({ ...piece, x: 0, y: 2 }), ["........", "........", "####....", "####....", "..##....", "..######"], "light pixels cover");
   assert.deepEqual(show({ ...piece, x: 0, y: 2, see: true }).at(-1), "########", "or show what is below");
   assert.deepEqual(show({ ...piece, x: 0, y: 2, invert: true }), ["........", "........", "........", "........", "##......", "##..####"]);
+  const light = flatten([{ drawn: new Int8Array(ink.drawn.length).fill(1) }, { ...piece, x: 0, y: 0, invert: true, text: "x" }], area);
+  assert.equal(picture({ has: i => light[i] === 1 })[2], "##..####", "light letters on a dark picture, the ground stays");
 });

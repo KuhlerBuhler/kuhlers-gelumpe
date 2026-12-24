@@ -70,7 +70,7 @@ export function cutPixels(pixels, { x, y, width, height }, area) {
 /**
  * The layers from the bottom up as one picture. A layer is either `{ drawn }`, 0 or 1 per pixel and -1 where the one below
  * shows, or a piece `{ x, y, width, height, pixels, invert, see }` that may reach over the edges; with `see` its light pixels
- * show what is below.
+ * show what is below. Around the letters of a piece with `text` what is below always shows, whatever colour they have.
  */
 export function flatten(layers, area) {
   const out = new Uint8Array(area.width * area.height);
@@ -79,11 +79,12 @@ export function flatten(layers, area) {
       layer.drawn.forEach((v, i) => { if (v >= 0) out[i] = v; });
       continue;
     }
-    const { x, y, width, height, pixels, invert, see } = layer;
+    const { x, y, width, height, pixels, invert, see, text } = layer;
     for (let py = Math.max(0, y); py < Math.min(area.height, y + height); py++) {
       for (let px = Math.max(0, x); px < Math.min(area.width, x + width); px++) {
-        const v = pixels[(py - y) * width + px - x] ^ (invert ? 1 : 0);
-        if (v || !see) out[py * area.width + px] = v;
+        const set = pixels[(py - y) * width + px - x];
+        const v = set ^ (invert ? 1 : 0);
+        if (text ? set : v || !see) out[py * area.width + px] = v;
       }
     }
   }

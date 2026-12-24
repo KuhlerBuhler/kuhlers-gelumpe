@@ -8,11 +8,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { encodeAnimation, FRAME_BYTES, SLOTS } from "../src/loading-anim.mjs";
+import { encodeAnimation, FRAME_BYTES } from "../src/loading-anim.mjs";
 
 const OUT = new URL("../data/blechy-off.mjs", import.meta.url);
 const root = fileURLToPath(new URL("..", import.meta.url));
 const venv = fileURLToPath(new URL(process.platform === "win32" ? "emu/.venv/Scripts/python.exe" : "emu/.venv/bin/python", import.meta.url));
+const SLOTS = 100;   // one picture per percent of the power-off time
 
 /** The pictures of the patch, one Uint8Array per slot. */
 export function patchFrames() {

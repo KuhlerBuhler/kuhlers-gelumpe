@@ -94,7 +94,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await page.locator("#cee-tab-terminal").count(), 0);
     assert.equal(await page.locator("#cee-tab-fun").count(), 0);
     assert.equal(await page.locator("#cee-nav-title").textContent(), "PluginsKatalog", "Plugins, then the sub-page as a breadcrumb");
-    assert.deepEqual(await page.locator("#cee-scripts-pages button").allTextContents(), ["Katalog", "Editor"], "the pages are sub-items of the Plugins entry");
+    assert.deepEqual(await page.locator("#cee-scripts-pages button").allTextContents(), ["Katalog", "Editor", "Dokumentation"], "the pages are sub-items of the Plugins entry");
     assert.equal(await page.locator("#cee-scripts-page-catalog").getAttribute("aria-current"), "", "the catalog is the page that opens first");
     assert.equal(await page.locator("#cee-catalog").isVisible(), true);
     assert.equal(await page.locator("#cee-script-text").isVisible(), false);
@@ -732,7 +732,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(box.y + box.height > view.height - 200, `the editor reaches down the page: bottom ${box.y + box.height} of ${view.height}`);
     const area = await page.locator("#cee-area-scripts").boundingBox();
     assert.ok(Math.abs(box.width - area.width) < 2, `nothing beside the editor: ${box.width} of ${area.width}`);
-    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), ["Dokumentation", "Öffnen", "Speichern"], "the documentation and the file actions of the editor sit in the navbar");
+    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), ["Speichern"], "only what belongs to the open plugin sits in the navbar");
     assert.deepEqual(page.errors, []);
   });
 

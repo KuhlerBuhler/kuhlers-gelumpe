@@ -247,19 +247,22 @@ function versions(all, latest) {
 
 /**
  * @param {HTMLElement} root the page
- * @param {HTMLElement} tab the nav entry that gets the "!"
+ * @param {HTMLElement[]} navEntries the nav entries that get the "!": the page's own, and the one it is folded under
  * @returns {{ opened(): void }}
  */
-export function changelogPage(root, tab, fetchImpl = globalThis.fetch) {
+export function changelogPage(root, navEntries, fetchImpl = globalThis.fetch) {
   const list = el("div", { className: "cee-releases", "aria-live": "polite" }, [el("p", { className: "muted", textContent: t("changelog.loading") })]);
   const card = el("div", { className: "cee-get-slot" });
   root.append(el("h1", { className: "ui-sr-only", textContent: t("nav.changelog") }), card, list);
   let latest = null;
-  const badge = el("span", { className: "cee-nav-badge", textContent: "!", title: t("changelog.new") });
-  badge.setAttribute("aria-label", t("changelog.new"));
+  const badges = navEntries.map(entry => {
+    const badge = el("span", { className: "cee-nav-badge", textContent: "!", title: t("changelog.new") });
+    badge.setAttribute("aria-label", t("changelog.new"));
+    return [entry, badge];
+  });
   const mark = () => {
-    if (latest && latest !== read()) tab.append(badge);
-    else badge.remove();
+    const unseen = latest && latest !== read();
+    for (const [entry, badge] of badges) if (unseen) entry.append(badge); else badge.remove();
   };
   // The list loads at the start; that it could not is said once the page is opened, not on every start.
   let offline = false;

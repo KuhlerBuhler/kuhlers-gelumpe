@@ -13,6 +13,7 @@ from . import spectrum
 from . import lang_texts
 from . import synthaddr
 from . import ifx_quiet_dsp
+from . import rec_chain
 
 BLECHY_BLOCK = 0xC0184000
 BLECHY_BLOCK_END = 0xC0186800
@@ -414,7 +415,7 @@ def runtime_profile(build):
                                               HW_MUTE_OBJECT=0xC06CA798 if build == 'stock' else 0xC06CA760,
                                               POWER_HOLD_MASK=0x08000000, SHORTCUTS=1, REMOTE=1, HW_ENCODER=0xC00419B4,
                                               SC_LEDMGR=0xC0345A1C, SC_PLAYER=0xC002FAFC, SC_PLAYER_PTR=0xC034029C, SC_PATPTR=0xC033E6A4,
-                                              SC_BANK=0xC08B2940, SC_LOAD=0xC004AB84, SC_PART_OBJ=0xC009AF20, SC_PART_SOUND=0xC0099FFC, SC_SILENCE=0xC009B5D8, SC_LEDSEND=0xC00875F4,
+                                              SC_BANK=0xC08B2940, SC_MARKS=rec_chain.MARKS_AT, SC_LOAD=0xC004AB84, SC_PART_OBJ=0xC009AF20, SC_PART_SOUND=0xC0099FFC, SC_SILENCE=0xC009B5D8, SC_LEDSEND=0xC00875F4,
                                               MG_WORK=0xC0190100, MG_MKDIR=0xC009EB00, FS_UNLINK=0xC009E9B8, MG_GETFREE=0xC009E85C, MG_ALLOC=0xC0028DCC, MG_FREE=0xC0028DD4,
                                               MG_VRAM=0xC031B310, MG_MARK=0xC001531C, MG_BLUE=0, MG_LCD=0, MG_FLUSH=0, LCD_FLUSH_ALL=0, SYNC_GROUP_AT=0x3B80,
                                               # the collection on the card (fx_card.s): which build it is for, and the modulation table this build reads
@@ -472,7 +473,7 @@ def runtime_profile(build):
         HW_PART_EDIT=0xC0042700, HW_PART_EDITOR=0xC0348570, HW_PARAM_WINDOW=0xC0348500,
         POWER_HOLD_MASK=0, SHORTCUTS=1, REMOTE=1, HW_ENCODER=0,
         SC_LEDMGR=synthaddr.tr(0xC0345A1C), SC_PLAYER=synthaddr.tr(0xC002FAFC), SC_PLAYER_PTR=synthaddr.tr(0xC034029C), SC_PATPTR=synthaddr.tr(0xC033E6A4),
-        SC_BANK=synthaddr.tr(0xC08B2940), SC_LOAD=synthaddr.tr(0xC004AB84), SC_PART_OBJ=synthaddr.tr(0xC009AF20), SC_PART_SOUND=synthaddr.tr(0xC0099FFC), SC_SILENCE=synthaddr.tr(0xC009B5D8), SC_LEDSEND=synthaddr.tr(0xC00875F4),
+        SC_BANK=synthaddr.tr(0xC08B2940), SC_MARKS=rec_chain.MARKS_AT, SC_LOAD=synthaddr.tr(0xC004AB84), SC_PART_OBJ=synthaddr.tr(0xC009AF20), SC_PART_SOUND=synthaddr.tr(0xC0099FFC), SC_SILENCE=synthaddr.tr(0xC009B5D8), SC_LEDSEND=synthaddr.tr(0xC00875F4),
         # the folder copy of the first start: f_mkdir, f_getfree, new, delete and the mark of a changed region are the Sampler's
         # functions, 16 masked words equal (fwmap); the frame buffer has the same address; MG_FLUSH (MG_LCD, 2 or 3, 0) sends the
         # frame buffer, as Korg's PCM loader does for its bar (docs/messungen/2026-10-29-blau-ordner-uebernehmen.md)
@@ -634,6 +635,8 @@ class BuiltHooks:
                 'the pattern switch setting word the BLECH menu writes, in the state of the pattern switch','tools/patch/script_menu.s:PS_SETTING'),
                 share(self.symbols['HW_PS_STATE']+4,8,'pattern-switch',
                 'read only: the confirmed flag and number of the pattern switch, which korg.nextPattern reads','tools/patch/script_hw.s:HW_PS_STATE'),
+                share(rec_chain.MARKS_AT,rec_chain.MARKS_SIZE,'pattern-switch',
+                'read only: which patterns are newer in RAM than in the flash after a chain recording','tools/patch/rec_chain.py:MARKS_AT'),
                 share(self.symbols['TM_SETTING'],4,'tap-motion',
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',

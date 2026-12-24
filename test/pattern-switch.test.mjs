@@ -28,7 +28,10 @@ const WORDS = [[0x6523c, 0xea, 0xc006513c], [0x6eee4, 0xea, 0xc006ede4], [0x6ef0
   [0x79c90, 0xeb, 0xc0079b90], [0x45eac, 0xea, 0xc0045dac],
   [0x4a828, 0xeb, 0xc004a728], [0x4a8a8, 0xeb, 0xc004a7a8], [0x493f4, 0xeb, 0xc00492f4], [0x5a984, 0xeb, 0xc005a884], [0x8694c, 0xea, 0xc008684c],
   [0x48dfc, 0xea, 0xc0048cfc], [0x60e34, 0xeb, 0xc0060d34], [0x7052c, 0xea, 0xc007042c], [0x8784c, 0xeb, 0xc008774c],
-  [0x8473c, 0xea, 0xc008463c]];
+  [0x8473c, 0xea, 0xc008463c],
+  [0x79aa4, 0xea, 0xc00799a4], [0x79b78, 0xeb, 0xc0079a78], [0x5da38, 0xeb, 0xc005d938], [0x5ed58, 0xeb, 0xc005ec58], [0x5c640, 0xea, 0xc005c540],
+  [0x2a1f4, 0xea, 0xc002a0f4], [0x384e0, 0xeb, 0xc00383e0]];
+const REC_CODE = 0x1e0100;          // file offset of 0xC01E0000, the recording over a chain (tools/patch/rec_chain.py), up to 0xC01E0800
 const VIEW_CODE = 0x173580;         // file offset of 0xC0173480, the view's pads, up to the SysEx table at 0xC0173800
 const BLINK_CODE = 0x177b00;        // file offset of 0xC0177A00, the blink of the view's pads and the status bar's BPM, up to 0xC0178000
 const TEMPO_VIEW = 0x177e44;        // file offset of tempo_view in it, the part of the tempo widget's hook that runs at start
@@ -53,13 +56,13 @@ test("the pattern switch declares the observers and pattern load hooks that run 
     assert.equal(change.copy, undefined, "nothing of the firmware is copied");
   }
   const symbol = name => PATCH.startPhase.find(s => s.why.startsWith(name));
-  assert.deepEqual(PATCH.startPhase.map(s => s.file).filter(f => f < 0x180100), [0x79c90, 0x79ce0, 0x45eac, 0x4a828, 0x4a8a8, 0x493f4, 0x5a984, 0x79d2c, 0x98d84, 0x81f18, 0x4ad44, 0x2d91c, 0x8694c, 0x48dfc, 0x8784c, 0x8473c, TEMPO_VIEW, BLINK_CODE, VIEW_CODE]);
+  assert.deepEqual(PATCH.startPhase.map(s => s.file).filter(f => f < 0x180100), [0x5ed58, 0x79c90, 0x79ce0, 0x45eac, 0x4a828, 0x4a8a8, 0x493f4, 0x5a984, 0x79d2c, 0x98d84, 0x81f18, 0x4ad44, 0x2d91c, 0x8694c, 0x48dfc, 0x8784c, 0x8473c, TEMPO_VIEW, BLINK_CODE, VIEW_CODE]);
   assert.ok(PATCH.startPhase.some(s => s.why.includes("sync_hook")) && symbol("copy_hook") && symbol("pad_replay"), "the three code spans are declared (pad_replay and sync_hook as one)");
   assert.ok(PATCH.startPhase.every(s => s.why.length > 20));
 });
 
-test("four ARM code areas and twenty-seven declared hooks stay within their bounds", () => {
-  assert.equal(PATCH.changes.length, 4 + WORDS.length);
+test("five ARM code areas and thirty-four declared hooks stay within their bounds", () => {
+  assert.equal(PATCH.changes.length, 5 + WORDS.length);
   const view = PATCH.changes.find(c => c.file === VIEW_CODE);
   assert.ok(view && view.file + fromHex(view.bytes).length <= 0x173900);
   const blink = PATCH.changes.find(c => c.file === BLINK_CODE);
@@ -67,6 +70,8 @@ test("four ARM code areas and twenty-seven declared hooks stay within their boun
   const code = PATCH.changes.find(c => c.file === CODE);
   const tail = PATCH.changes.find(c => c.file === 0x181040);
   assert.ok(tail && tail.file + fromHex(tail.bytes).length <= 0x181100);
+  const rec = PATCH.changes.find(c => c.file === REC_CODE);
+  assert.ok(rec && rec.file + fromHex(rec.bytes).length <= 0x1e0900);
   const n = fromHex(code.bytes).length;
   assert.ok(code.file === CODE && code.file + n <= CODE_END, `${n} bytes`);
   for (const [file, opcode, address] of WORDS) {
@@ -75,7 +80,7 @@ test("four ARM code areas and twenty-seven declared hooks stay within their boun
     const word = Buffer.from(fromHex(change.bytes)).readUInt32LE(0);
     const target = opcode === null ? word : address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
     if (opcode !== null) assert.equal(word >>> 24, opcode, `0x${address.toString(16)} branches${opcode === 0xeb ? " and links" : ""}`);
-    assert.ok([code, tail, view, blink].some(c => target >= 0xc0000000 + c.file - 0x100
+    assert.ok([code, tail, view, blink, rec].some(c => target >= 0xc0000000 + c.file - 0x100
       && target < 0xc0000000 + c.file - 0x100 + fromHex(c.bytes).length), `0x${address.toString(16)} goes into our code`);
   }
   assert.deepEqual(PATCH.hooks.map(h => h.site).sort(), WORDS.map(([, , a]) => `0x${a.toString(16).toUpperCase()}`).sort());
