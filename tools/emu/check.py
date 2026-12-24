@@ -69,7 +69,7 @@ from fx_card_cases import GROUPS as FXCARD_GROUPS, has_hooks as has_fxcard
 from remote_cases import GROUPS as REMOTE_GROUPS, has_hooks as has_remote
 from swap_cases import GROUPS as SWAP_GROUPS, has_hooks as has_swap
 from blackfin_swap_cases import has_native_swap
-from blue_resampling_cases import has_resampling
+from blue_resampling_cases import GROUPS as RESAMPLING_GROUPS, has_resampling
 from last_pattern_cases import GROUPS as LASTPATTERN_GROUPS, has_hooks as has_lastpattern
 from card_error_cases import GROUPS as CARDERROR_GROUPS, has_hooks as has_carderror
 from init_pattern_cases import GROUPS as INITPATTERN_GROUPS, has_hooks as has_initpattern
@@ -332,7 +332,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     if want(has_usersamples):
         tasks += [("user_samples_cases", "cases_task", (i,)) for i in range(len(USERSAMPLES_GROUPS))]
     if want(has_resampling):
-        tasks.append(("blue_resampling_cases", "cases_task", ()))
+        tasks += [("blue_resampling_cases", "cases_task", (i,)) for i in range(len(RESAMPLING_GROUPS))]
     if want(has_devmode):
         tasks += [("dev_mode_cases", "cases_task", (i,)) for i in range(len(DEVMODE_GROUPS))]
     if want(has_lang):
@@ -426,7 +426,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     preview = [c for _ in range(len(PREVIEW_GROUPS) if want(has_preview) else 0) for c in done.pop(0)]
     updateguard = [c for _ in updateguard_groups for c in done.pop(0)]
     usersamples = [c for _ in range(len(USERSAMPLES_GROUPS) if want(has_usersamples) else 0) for c in done.pop(0)]
-    usersamples += done.pop(0) if want(has_resampling) else []
+    usersamples += [c for _ in range(len(RESAMPLING_GROUPS) if want(has_resampling) else 0) for c in done.pop(0)]
     devmode = [c for _ in range(len(DEVMODE_GROUPS) if want(has_devmode) else 0) for c in done.pop(0)]
     lang = [c for _ in range(len(LANG_GROUPS) if want(has_lang) else 0) for c in done.pop(0)]
     power_off_done = [done.pop(0) for _ in power_off]

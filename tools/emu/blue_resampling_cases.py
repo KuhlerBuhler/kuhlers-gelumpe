@@ -388,8 +388,8 @@ def ui_cases(r):
     return out
 
 
-def cases(payload, worker=None):
-    worker = str(blackfin_worker.find(worker))
+def take_cases(payload, worker):
+    """The first take, WRITE as [User] 1, the pad on it, and write_cases."""
     out = []
     with tempfile.TemporaryDirectory(prefix="blue-resampling-") as work:
         r = Rig(payload, worker, work)
@@ -459,35 +459,60 @@ def cases(payload, worker=None):
                       f"output rms {level:.4f} while the pad plays the take, {silence:.4f} before"),
             ]
             out += write_cases(r, payload)
-            # full: a take that starts 0x400 bytes before the end stops there
-            kept_next = r.u32(spec.STATE + 8)
-            r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
-            tail_before = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
-            full_start = call(START)
-            r.run(0.05)
-            pos = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_POS, 4))[0]
-            full_bytes = call(POS)
-            tail_after = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
-            thrown = call(STOP, 0)
-            out.append(entry("full_stops_at_end", full_start == spec.E_OK and pos == spec.REC_END and full_bytes == 0x400
-                             and tail_before == tail_after and thrown == spec.E_OK,
-                             f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
-            r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", kept_next))
-            # a voice plays at most VOICE_MAX bytes: with the whole window free a take still ends there
-            voice_start = call(START)
-            r.run(0.02)
-            voice_end = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_END_AT, 4))[0]
-            thrown = call(STOP, 0)
-            out.append(entry("take_ends_at_voice_max", voice_start == spec.E_OK and voice_end == kept_next + spec.VOICE_MAX
-                             and kept_next + spec.VOICE_MAX < spec.REC_END and thrown == spec.E_OK
-                             and r.u32(spec.STATE + 8) == kept_next,
-                             f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
-                             f"(window end {spec.REC_END:#x})"))
-            out.append(transfer_case(r))
-            out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:
             r.close()
     return out
+
+
+def with_first_user(payload, worker, run):
+    """run(r) on a device of its own that has a take written as [User] 1."""
+    with tempfile.TemporaryDirectory(prefix="blue-resampling-") as work:
+        r = Rig(payload, worker, work)
+        try:
+            stopped, _, size = take(r)
+            written = r.dev.call(WRITE, 1)
+            if (stopped, written, r.u32(spec.STATE)) != (spec.E_OK, spec.E_OK, 1):
+                raise BackendError(f"no [User] 1 to start from: stop {stopped}, {size} bytes, WRITE {written}, [User] {r.u32(spec.STATE)}")
+            return run(r)
+        finally:
+            r.close()
+
+
+def end_cases(payload, worker):
+    """What ends a take: the window's end, a voice's longest sample and a file transfer."""
+    def run(r):
+        be, call, out = r.port.backend, r.dev.call, []
+        # full: a take that starts 0x400 bytes before the end stops there
+        kept_next = r.u32(spec.STATE + 8)
+        r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
+        tail_before = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
+        full_start = call(START)
+        r.run(0.05)
+        pos = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_POS, 4))[0]
+        full_bytes = call(POS)
+        tail_after = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
+        thrown = call(STOP, 0)
+        out.append(entry("full_stops_at_end", full_start == spec.E_OK and pos == spec.REC_END and full_bytes == 0x400
+                         and tail_before == tail_after and thrown == spec.E_OK,
+                         f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
+        r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", kept_next))
+        # a voice plays at most VOICE_MAX bytes: with the whole window free a take still ends there
+        voice_start = call(START)
+        r.run(0.02)
+        voice_end = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_END_AT, 4))[0]
+        thrown = call(STOP, 0)
+        out.append(entry("take_ends_at_voice_max", voice_start == spec.E_OK and voice_end == kept_next + spec.VOICE_MAX
+                         and kept_next + spec.VOICE_MAX < spec.REC_END and thrown == spec.E_OK
+                         and r.u32(spec.STATE + 8) == kept_next,
+                         f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
+                         f"(window end {spec.REC_END:#x})"))
+        out.append(transfer_case(r))
+        return out
+    return with_first_user(payload, worker, run)
+
+
+def view_cases(payload, worker):
+    return with_first_user(payload, worker, ui_cases)
 
 
 HIGH_KEY = 127
@@ -561,13 +586,23 @@ def has_resampling(payload):
     return bool(blackfin_worker.find() or os.environ.get(REQUIRED))
 
 
-def cases_task():
-    if blackfin_worker.find() is None:
-        return [entry("worker", False, f"{REQUIRED} is set, but there is no Blackfin worker (tools/dsp/build_qemu.py, BFIN_WORKER)")]
+GROUPS = (take_cases, end_cases, view_cases, high_key_cases)
+
+
+def group_entries(payload, worker, i):
+    """check.py entries of case group i; each boots its own devices, so they can run side by side."""
     try:
-        return cases(parallel.shared["payload"]) + high_key_cases(parallel.shared["payload"], str(blackfin_worker.find()))
+        return GROUPS[i](payload, worker)
     except (OSError, BackendError, ValueError) as error:
-        return [entry("session", False, error)]
+        return [entry(GROUPS[i].__name__, False, error)]
+
+
+def cases_task(i):
+    """group_entries in a worker (parallel.py)."""
+    worker = blackfin_worker.find()
+    if worker is None:
+        return [entry(GROUPS[i].__name__, False, f"{REQUIRED} is set, but there is no Blackfin worker (tools/dsp/build_qemu.py, BFIN_WORKER)")]
+    return group_entries(parallel.shared["payload"], str(worker), i)
 
 
 def main():
@@ -577,9 +612,10 @@ def main():
     p.add_argument("what", choices=("cases",))
     p.add_argument("--patched", required=True, type=Path)
     p.add_argument("--worker", help="a Blackfin worker (default: blackfin_worker.find)")
+    p.add_argument("--only", type=int, choices=range(len(GROUPS)), help="run one group")
     a = p.parse_args()
-    payload = a.patched.read_bytes()[0x100:]
-    entries = cases(payload, a.worker) + high_key_cases(payload, str(blackfin_worker.find(a.worker)))
+    payload, worker = a.patched.read_bytes()[0x100:], str(blackfin_worker.find(a.worker))
+    entries = [e for i in (range(len(GROUPS)) if a.only is None else (a.only,)) for e in group_entries(payload, worker, i)]
     print(json.dumps(entries, indent=1))
     return 0 if all(e["ok"] for e in entries) else 1
 
