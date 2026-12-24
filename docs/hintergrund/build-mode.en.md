@@ -65,7 +65,9 @@ Source: measurement (`tools/emu/build_mode_probe.py`, `resample_bf`)
 The new step plays the result of the one before on part 1, step 1, with MIDI note 60 (the pattern holds the note plus 1, 0 means no
 note). At this note a recording made at 48 kHz keeps its pitch.
 
-- **Measured in the emulator** (Hacktribe): a step that plays nothing but the result of the one before records it again without an
-  offset and at the same pitch, correlation 0.997.
+- **Measured in the emulator**: a step that plays nothing but the result of the one before records it again at the same pitch
+  (correlation 0.997 on Hacktribe, 0.9996 on Korg red), without an offset on Hacktribe, 53 frames later on Korg red.
+- **Derived** from the start of the recording: every step moves the older layers back by 6 to 58 frames. Over 16 steps that is at
+  most about 19 ms.
 
 Source: measurement (`tools/emu/build_mode_probe.py`, `layers_bf`)

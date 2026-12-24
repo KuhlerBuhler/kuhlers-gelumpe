@@ -69,7 +69,9 @@ Quelle: Messung (`tools/emu/build_mode_probe.py`, `resample_bf`)
 Der neue Schritt spielt das Ergebnis des vorigen auf Part 1, Step 1, mit MIDI-Note 60 (im Pattern steht die Note plus 1, 0 heißt
 ohne Note). Bei dieser Note behält eine Aufnahme mit 48 kHz ihre Tonhöhe.
 
-- **Gemessen im Emulator** (Hacktribe): Ein Schritt, der nur das Ergebnis des vorigen spielt, nimmt es ohne Versatz und in
-  gleicher Tonhöhe wieder auf, Korrelation 0,997.
+- **Gemessen im Emulator**: Ein Schritt, der nur das Ergebnis des vorigen spielt, nimmt es in gleicher Tonhöhe wieder auf
+  (Korrelation 0,997 auf Hacktribe, 0,9996 auf Korg rot), auf Hacktribe ohne Versatz, auf Korg rot 53 Frames später.
+- **Hergeleitet** aus dem Anfang der Aufnahme: Jeder Schritt schiebt die älteren Ebenen um 6 bis 58 Frames nach hinten. Bei 16
+  Schritten sind das höchstens rund 19 ms.
 
 Quelle: Messung (`tools/emu/build_mode_probe.py`, `layers_bf`)

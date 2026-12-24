@@ -415,5 +415,7 @@ Electribe, Karte mit eigenen Samples, vorher sichern.
 8. Nach dem Verlassen ist das Pattern aus Schritt 1 samt Änderung wieder da und klingt wie vorher.
 9. Danach Korgs RESAMPLING (SHIFT + REC) länger als die letzte Build-Aufnahme laufen lassen: Es hält nicht von selbst an.
 10. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
+11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
+    Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
 
 Quelle: hergeleitet aus dem Bau, Emulator offen
