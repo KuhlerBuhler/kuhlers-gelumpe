@@ -227,6 +227,15 @@ bru_modal:
     cmp r8, #PR_LEAVE
     cmpne r8, #PR_CLEAR
     beq bru_take
+    cmp r8, #0                  ; behind STEP EDIT and PART UTILITY the arrows turn the firmware's own pages
+    bne bru_arrows
+    cmp r6, #20
+    cmpne r6, #22
+    bne bru_arrows
+    cmp r2, #BLD_K_LEFT
+    cmpne r2, #BLD_K_RIGHT
+    beq bru_pass
+bru_arrows:
     cmp r2, #BLD_K_LEFT
     bne bru_right
     cmp r3, #0
@@ -1055,9 +1064,9 @@ bld_keep_live:
 bld_ring:
     .byte 3, 0, 3, 1, 3, 2, 3, 4, 3, 5, 3, 6, 3, 7, 3, 8, 3, 9, 3, 10, 3, 11, 3, 12
     .byte 7, 0, 7, 1, 7, 2, 7, 3, 7, 4, 7, 5, 7, 6, 7, 7
-    .byte 19, 0, 21, 0, 21, 1, 21, 2, 21, 3
+    .byte 19, 0, 21, 0          ; STEP EDIT and PART UTILITY; ENTER opens the screens behind them, 20 and 22
 bld_ring_end:
-.equ PG_COUNT, 33
+.equ PG_COUNT, 30
 .align 4
 
 ; r0 the page of Build Mode to show. Clobbers r0 to r3 and r12.
@@ -1076,16 +1085,33 @@ bld_page_go:
     bl bld_switch_screen
     pop {r4, pc}
 
-; r0 screen, r1 page. SWITCH_SCREEN does nothing when the screen is already the one asked for, so another page of the same menu
-; goes the way behind that check. Clobbers r0 to r3 and r12.
+; r0 screen, r1 page. SWITCH_SCREEN does nothing when the screen is already the one asked for, and so does the receiver of its
+; message. Another page of the same menu goes behind the first check and names another menu as the one shown for the second.
+; The menus take their page from the object that remembers it, not from the message.
+; Clobbers r0 to r3 and r12.
 bld_switch_screen:
     push {r4-r6, lr}
     sub sp, sp, #24
     mov r4, r0
     mov r5, r1
+    cmp r4, #3
+    ldreq r12, =BLD_PATTERN_PAGES
+    ldreq r6, =BLD_PATTERN_PAGE
+    beq bss_page
+    cmp r4, #7
+    bne bss_switch
+    ldr r12, =BLD_PART_PAGES
+    ldr r6, =BLD_PART_PAGE
+bss_page:
+    blx r12
+    mov r1, r5
+    blx r6
+bss_switch:
     ldr r6, =SCREEN_MANAGER
     ldr r6, [r6]
     ldr r2, [r6, #0x2c]
+    mov r0, r4
+    mov r1, r5
     cmp r2, r4
     beq bss_same
     ldr r12, =SWITCH_SCREEN
@@ -1094,6 +1120,10 @@ bld_switch_screen:
 bss_same:
     cmp r4, #1
     beq bss_done
+    cmp r4, #3
+    movne r0, #3
+    moveq r0, #7
+    str r0, [r6, #0x2c]
     mov r0, #1
     strb r0, [r6, #0x28]
     mov r0, sp
@@ -1126,12 +1156,19 @@ bld_page_sync:
     strbhs r2, [r10, #BLD_PAGE]
     pop {r4, pc}
 bps_menu:
+    sub r1, r0, #19             ; 19 to 22 show no page of their own: 20 and 22 belong to the title before them
+    cmp r1, #3
+    andls r1, r1, #2
+    addls r0, r1, #19
+    movls r1, #0
+    bls bps_known
     ldr r1, =SCREEN_MANAGER
     ldr r1, [r1]
     ldr r1, [r1, #0x20]
     cmp r1, #0
     popeq {r4, pc}
     ldr r1, [r1, #0x2c]
+bps_known:
     ldr r3, =bld_ring
     mov r2, #PG_KORG
 bps_find:

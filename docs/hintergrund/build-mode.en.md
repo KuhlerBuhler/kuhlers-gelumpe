@@ -10,7 +10,8 @@ the emulator (`tools/emu/build_mode_cases.py`) and on the device is **open**.
 
 1. `BLECH > FEATURES > BUILD MODE` opens the workspace with an empty pattern. Samples that are not playing are unloaded first.
 2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
-   for the part. STEPS says how many steps are recorded (1 to 64, 4 at the start).
+   for pattern and part, STEP EDIT and PART UTILITY. In the last two MENU opens the functions, EDIT◄/► turns their pages and EXIT
+   leads back. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
    While `CONTINUE?` or the name page stands, every pad plays the result.
 4. `CONTINUE?` with YES opens the next step: an empty pattern in which step 1 of part 1 plays the result. NO brings the name page,
@@ -33,6 +34,9 @@ that the recording does not fit even then.
   the previous pattern, a pattern and a result per step, and a table of them. The card only gets the sample that is saved.
 - **Hearing the result:** `bld_hear` takes Korg's way from SAMPLE EDIT, like the preview in [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4`
   keeps the pattern and puts the result on all 16 parts, `0xC007F130` brings the pattern back (read).
+- **Korg's menus:** the pattern menu (screen 3) and the part menu (7) show the page their own object remembers. The page in the
+  message of `0xC0083D28` does not count. Build Mode sets it first with `0xC007D3C0` and `0xC007BFD0` (measured in the emulator,
+  case `pages`).
 - **External clock:** during the recording Build Mode notes when the first step came and how far the sequencer is. The start and the
   end of the sample follow from that.
 - The patch needs `sample-swap` and `pattern-switch`.

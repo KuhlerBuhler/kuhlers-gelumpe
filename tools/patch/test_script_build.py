@@ -766,6 +766,48 @@ class BuildOutsideClock(unittest.TestCase):
 
 
 @unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class MenuPages(unittest.TestCase):
+    """The firmware keeps the screen it shows at +0x2C and drops a message that names the same one."""
+
+    def shown_after(self, screen, wanted, page):
+        opened, kept = [], []
+
+        def message(b, at, kind, screen, page):
+            b.write(at, kind)
+            b.write(at + 4, screen)
+            b.write(at + 8, page)
+            return at
+
+        def remember(menu):
+            return lambda b, at, page, *_: kept.append((menu, at, page))
+
+        def receive(b, at, *_):
+            shown = b.read(build_bench.SCREENS + 0x2C)
+            if b.read(at + 4) != shown:
+                self.assertNotEqual(shown, 1, "the object of the menu shown until now is only given back for another menu")
+                opened.append((b.read(at + 4), b.read(at + 8)))
+                b.write(build_bench.SCREENS + 0x2C, b.read(at + 4))
+            b.write(build_bench.SCREENS + 0x28, 0, 1)
+        b = build_bench.Bench(assembled(), stubs={build_mode.FIRMWARE["UI_MESSAGE"]: message, build_mode.FIRMWARE["UI_POST"]: receive,
+                                                       build_mode.FIRMWARE["PATTERN_PAGES"]: lambda b, *_: 0xC1050000, build_mode.FIRMWARE["PATTERN_PAGE"]: remember(3),
+                                                       build_mode.FIRMWARE["PART_PAGES"]: lambda b, *_: 0xC1060000, build_mode.FIRMWARE["PART_PAGE"]: remember(7)})
+        b.write(build_bench.SCREENS + 0x2C, screen)
+        b.call("bld_switch_screen", wanted, page)
+        self.assertEqual(kept, {3: [(3, 0xC1050000, page)], 7: [(7, 0xC1060000, page)]}.get(wanted, []))
+        return opened, b
+
+    def test_another_page_of_the_same_menu_opens(self):
+        for screen in (3, 7, 19, 21):
+            opened, b = self.shown_after(screen, screen, 2)
+            self.assertEqual(opened, [(screen, 2)])
+            self.assertEqual(b.read(build_bench.SCREENS + 0x2C), screen)
+
+    def test_another_menu_goes_the_firmwares_way(self):
+        opened, b = self.shown_after(3, 7, 1)
+        self.assertEqual((opened, b.called("SWITCH_SCREEN")[0][:2]), ([], [7, 1]))
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
 class KeyLights(unittest.TestCase):
     """WRITE and MENU blink while they wait to be pressed; everywhere else they show what the firmware wants."""
     MANAGER, WRITE_LED, MENU_LED, OWN = 0xC1040000, 0x0B, 0x07, 34
