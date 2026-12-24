@@ -127,24 +127,19 @@ cu_next:
     bne cu_next
     pop {r5, r8, pc}
 
-; r1 = the wave's top row: WAVE with MARKS, in the layout's half height. A note that plays backwards is drawn as it sounds: DECAY
-; turns the whole picture round, OSC EDIT the wave only, its marker goes with the knob.
+; r1 = the wave's top row: WAVE with MARKS, in the layout's half height. A note that plays backwards is drawn as it sounds, the
+; whole picture turned round.
 sw_wave:
     push {r5, r7-r11, lr}
     sub sp, sp, #8
     ldr r0, [r4, #MODE]
-    ands r0, r0, #BACKWARDS
-    ldrne r0, [r4, #VIEW]           ; 0, 5 or 6
+    and r0, r0, #BACKWARDS
     stmia sp, {r0, r1}
     add r7, r4, #WAVE
     ldrb r11, [r6, #5]              ; half the height
     mov r5, #0                      ; the column
 wv_column:
-    ldr r1, [sp]
-    mov r0, r5
-    cmp r1, #5
-    rsbeq r0, r5, #COLUMNS-1
-    ldr r0, [r7, r0, lsl #2]
+    ldr r0, [r7, r5, lsl #2]
     mov r10, #0                     ; the column's pixels, bit 0 the top row
     mov r1, r0, asr #16             ; highest
     mov r0, r0, lsl #16
@@ -198,9 +193,9 @@ wv_marks:
     cmp r0, #1
     moveq r10, #0                   ; dark beside the marker
     ldmia sp, {r0, r1}
-    cmp r0, #6
-    addne r0, r5, #LEFT
-    rsbeq r0, r5, #LEFT+COLUMNS-1
+    cmp r0, #0
+    addeq r0, r5, #LEFT
+    rsbne r0, r5, #LEFT+COLUMNS-1
     mov r2, r10
     bl sw_put
     add r5, r5, #1

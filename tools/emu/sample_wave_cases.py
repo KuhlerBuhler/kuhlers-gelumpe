@@ -170,7 +170,7 @@ class Edit(sc.Edit):
         start, end, loop = self.points()[:3]
         return start, end, loop
 
-    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=None):
+    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=False):
         """Pixels of the display that are not as the reference has them."""
         want = picture(self.bodies[slot], marker, points, layout, number, orig, level, turned)
         return differs(self.dev.m.shown(), want, layout)
@@ -205,10 +205,10 @@ def section(start, end, frames):
     return (first, last - first) if last > first else (0, frames)
 
 
-def picture(sample, marker, points, layout, number, orig, level=None, turned=None):
+def picture(sample, marker, points, layout, number, orig, level=None, turned=False):
     """The rows of the display's columns as the patch has to draw them: a list of 128 columns, bit 0 the top row;
-    `level`: how loud the note is (0 to 1) that many frames after its start, points[2]; `turned`: a note that plays backwards has its
-    "wave" the other way round and the points where they are, or "all" of it."""
+    `level`: how loud the note is (0 to 1) that many frames after its start, points[2]; `turned`: the picture of a note that plays
+    backwards, the other way round."""
     _, _, _, _, top, half, text = layout
     first, span = section(points[0], points[1], sample.frames)
     if number is None:              # the main screen: its section comes from the stored points, not from OSC EDIT
@@ -222,8 +222,8 @@ def picture(sample, marker, points, layout, number, orig, level=None, turned=Non
     if level:
         level = [level(abs(a - points[2])) if points[0] <= a < points[1] else 1 for a in at]
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
-    columns = drawn(peaks[::-1] if turned == "wave" else peaks, marks, marker, layout, level)
-    if turned == "all":
+    columns = drawn(peaks, marks, marker, layout, level)
+    if turned:
         columns[LEFT:LEFT + COLUMNS] = columns[LEFT:LEFT + COLUMNS][::-1]
     if number is not None:
         put(columns, LEFT, text, ("START", "END", "LOOP")[marker])
@@ -534,7 +534,7 @@ def case_main(payload, flash):
                 e.dev.m.send([2, hc.OSC_KNOB, 0, turned, 0])
                 e.dev.run(0.1)
         done = e.read_whole()
-        seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT, turned="wave" if back else None)))
+        seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT, turned=back)))
     e.dev.run(3)
     closed = e.view()
     e.dev.m.send([2, KNOB_CUTOFF, 0, 90, 0])
@@ -655,7 +655,7 @@ def case_decay_gate(payload, flash):
         gate = d.note - frames if d.back else d.note + frames
         points = d.shown_points()
         line = points[0 if d.back else 1]
-        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT, turned="all" if d.back else None)
+        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT, turned=d.back)
         seen.append((value, put, d.view(), round(gate), line, points[2] == d.note, wrong))
     ok = all(view == 6 and abs(gate - line) < 60 and start < line < end and note and wrong == 0 for _, _, view, gate, line, note, wrong in seen)
     out = [entry("gate_line", ok and not d.asserts(), seen)]

@@ -12,8 +12,8 @@ in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.
   Der Punkt, der gerade gestellt wird, ist eine durchgezogene Linie, die anderen sind gestrichelt. Was vor START oder hinter
   END liegt, ist nur in jedem zweiten Pixel gezeichnet.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Sample: im Fenster SAMPLE START derselbe Ausschnitt, die Linie steht, wo
-  die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist die Welle gespiegelt. Das Bild bleibt so lange wie das
-  Fenster der Firmware.
+  die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist das ganze Bild samt Linie gespiegelt. Das Bild
+  bleibt so lange wie das Fenster der Firmware.
 - **Hauptbildschirm**, DECAY/RELEASE:
 
   | Part | AMP EG | Bild |

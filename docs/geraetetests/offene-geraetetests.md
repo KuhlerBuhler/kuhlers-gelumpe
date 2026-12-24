@@ -357,7 +357,8 @@ abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. 
 5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
 6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
 7. Hauptbildschirm, ein Part mit diesem Sample, OSC EDIT drehen: das Fenster SAMPLE START zeigt die Wellenform, die Linie
-   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und die Welle ist gespiegelt.
+   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und das ganze Bild ist gespiegelt: der Ton läuft im Bild von
+   der Linie nach rechts.
 8. Dasselbe, während ein volles Pattern spielt: kein Aussetzer, kein Knacken.
 9. Mit EXIT einschalten: SAMPLE EDIT sieht aus wie bei Korg.
 
