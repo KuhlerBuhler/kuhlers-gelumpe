@@ -2457,6 +2457,8 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(symbols["rec_keep"]), "length": symbols["rec_keep_go"] - symbols["rec_keep"], "why": "rec_keep from copy_hook: the note of the chain step read (FF at start: none), then the way back; no literal"},
             {"file": file_offset(symbols["rec_resume"]), "length": symbols["rec_resume_go"] - symbols["rec_resume"], "why": "rec_resume from voice_end: the pause mark read (FF at start: none), then the way back; no literal"},
             {"file": file_offset(symbols["rec_copy"]), "length": symbols["rec_copy_go"] - symbols["rec_copy"], "why": "copy_hook's memcpy, then the recording flag read (FF at start: none) and the way back; no literal"},
+            {"file": file_offset(symbols["rec_step_end"]), "length": symbols["rec_step"] - symbols["rec_step_end"], "why": "rec_step_end: the step counter after a chain step read (FF at start: below 0, nothing written), the replaced instruction, the way back; no literal"},
+            {"file": file_offset(rec_chain.STEP_END_HOOK), "length": 4, "why": "the sequencer's end of a step runs during the start, through rec_step_end"},
             {"file": file_offset(VOICE_BEGIN_CALL), "length": 4, "why": "the first pattern load goes through the voice guard; stopped, the original initializer runs"},
             {"file": file_offset(VOICE_SILENCE_CALL), "length": 4, "why": "the first pattern load retains the pre-copy silencing"},
             {"file": file_offset(NOTE_CLEAR_HOOK), "length": 4, "why": "note source cleanup also runs during startup, without group protection"},

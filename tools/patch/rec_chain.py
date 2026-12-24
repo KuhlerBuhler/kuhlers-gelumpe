@@ -144,9 +144,13 @@ rec_on:
     str r4, [r12, #RC_ENDS]     ; 1: a recording started after a STOP has no note of the pattern before
     bx lr
 
-; The end of a step, before the notes are written. The firmware's r0 to r3 and r12 are free here.
+; The end of a step, before the notes are written. The firmware's r0 to r3 and r12 are free here. It also runs during the start: no
+; literal is read, and RC_ENDS is FF there, below 0.
 rec_step_end:
-    ldr r2, =RC
+    mov r2, #(RC & 0xFF000000)
+    orr r2, r2, #(RC & 0x00FF0000)
+    orr r2, r2, #(RC & 0x0000FF00)
+    orr r2, r2, #(RC & 0x000000FF)
     ldr r1, [r2, #RC_ENDS]
     cmp r1, #0
     subgt r1, r1, #1

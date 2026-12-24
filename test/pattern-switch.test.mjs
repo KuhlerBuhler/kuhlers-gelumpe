@@ -56,7 +56,7 @@ test("the pattern switch declares the observers and pattern load hooks that run 
     assert.equal(change.copy, undefined, "nothing of the firmware is copied");
   }
   const symbol = name => PATCH.startPhase.find(s => s.why.startsWith(name));
-  assert.deepEqual(PATCH.startPhase.map(s => s.file).filter(f => f < 0x180100), [0x79c90, 0x79ce0, 0x45eac, 0x4a828, 0x4a8a8, 0x493f4, 0x5a984, 0x79d2c, 0x98d84, 0x81f18, 0x4ad44, 0x2d91c, 0x8694c, 0x48dfc, 0x8784c, 0x8473c, TEMPO_VIEW, BLINK_CODE, VIEW_CODE]);
+  assert.deepEqual(PATCH.startPhase.map(s => s.file).filter(f => f < 0x180100), [0x5ed58, 0x79c90, 0x79ce0, 0x45eac, 0x4a828, 0x4a8a8, 0x493f4, 0x5a984, 0x79d2c, 0x98d84, 0x81f18, 0x4ad44, 0x2d91c, 0x8694c, 0x48dfc, 0x8784c, 0x8473c, TEMPO_VIEW, BLINK_CODE, VIEW_CODE]);
   assert.ok(PATCH.startPhase.some(s => s.why.includes("sync_hook")) && symbol("copy_hook") && symbol("pad_replay"), "the three code spans are declared (pad_replay and sync_hook as one)");
   assert.ok(PATCH.startPhase.every(s => s.why.length > 20));
 });
