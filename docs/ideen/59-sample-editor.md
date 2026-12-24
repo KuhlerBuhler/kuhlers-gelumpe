@@ -34,8 +34,8 @@ ist damit eine Kopie.
 ## Wellenform beim Schneiden (rot)
 
 Gebaut für die rote (Korg und [Hacktribe](../glossary.md#hacktribe)), im Emulator gemessen, am Gerät offen: SAMPLE EDIT zeigt auf START POINT, END POINT
-und LOOP START POINT das Sample mit Markern, OSC EDIT zeigt auf dem Hauptbildschirm, wo das Sample einsetzt. Das Bild zoomt
-mit START und END mit. DECAY/RELEASE zeigt, wie der Ton ausklingt, auf der roten und an Oszillatoren der blauen. Aufbau und Zahlen: [Wellenform beim Schneiden](../messungen/2026-12-24-sample-wellenform.md).
+und LOOP START POINT das Sample mit Markern, auf dem Hauptbildschirm zeigt das Fenster SAMPLE START, wo das Sample einsetzt. Das Bild zoomt
+mit START und END mit. DECAY/RELEASE zeigt, wie der Ton ausklingt, auf der roten und an Oszillatoren der blauen. OSC EDIT zeigt an einer Welle ihre Form, auf beiden. Aufbau und Zahlen: [Wellenform beim Schneiden](../messungen/2026-12-24-sample-wellenform.md).
 
 Für die eigenen Samples der blauen fehlt:
 
