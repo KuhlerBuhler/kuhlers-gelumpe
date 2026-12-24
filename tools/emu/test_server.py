@@ -329,9 +329,9 @@ class ServiceTest(unittest.TestCase):
 
         self.emu.factory = factory
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
-        self.request("POST", "/start", body=b"{}")
-        seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []))
-        self.assertEqual(seen["backlight"][0], [255, 255, 255], "lit by the bootloader")
+        seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []), then=lambda: self.request("POST", "/start", body=b"{}"))
+        lit = [light for light in seen["backlight"] if light is not None]      # None: the stream opens before the machine is there
+        self.assertEqual(lit[0], [255, 255, 255], "lit by the bootloader")
         self.assertIn([80, 0, 0], seen["backlight"])
         self.emu.inputs.put([6, 0, 0, 0, 0])        # the firmware lets go of the power hold
         seen = self.events(lambda s: s.get("backlight", [None])[-1] == [0, 0, 0])

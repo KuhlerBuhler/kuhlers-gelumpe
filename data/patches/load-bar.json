@@ -51,12 +51,6 @@
    "note": "the question whether e2sSample.all exists goes through the hook"
   },
   {
-   "file": 175972,
-   "bytes": "0040a0e1",
-   "expect": "57d3d243cf42496cc7747b91e991c67cbffe9f6f2bf2e0a198f5f0f1d443bd35",
-   "note": "the instruction as the firmware has it: BLECH up to 1.4.11 jumped to its hook from here, and an update over such a file (src/blech-update.mjs) keeps a hook site the set does not write"
-  },
-  {
    "file": 223188,
    "bytes": "692a05eb",
    "expect": "bcb0dd74238b6f311e08bb52185b395e0e686db5d7b9417eb52905524b05eb39",

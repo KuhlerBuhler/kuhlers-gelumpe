@@ -2,7 +2,7 @@
  * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the first sentence when
  * the app opens and the next one each time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
- * only while he falls. Another Blechy dances on the drawn Electribe's display, its power key switches him off and on, and links marked
+ * only while he falls. Another Blechy dances on the drawn Electribe's display, for a few seconds after its power key was pressed, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
  * the CSS stops every animation, the title's sentence shows without its intro and Blechy falls without
  * spinning.
@@ -17,6 +17,8 @@ export const RELEASE_PAGE = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/rel
 const API_LATEST = "https://api.github.com/repos/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
 /** The BLECHTRIBE version this app installs, short: "1.5" for 1.5.0 and its betas, "1.4.11" as it is. */
 export const shortVersion = version => version.replace(/-.*$/, "").replace(/\.0$/, "");
+/** How long Blechy stays on the drawn display after the power key, in ms. */
+const DISPLAY_ON = 5000;
 const FETCHED = ["windows", "linux", "android"];
 
 /**
@@ -227,7 +229,12 @@ export function startHero(page) {
   frame();
 
   const display = page.querySelector(".cee-start-dev-display");
-  page.querySelector("#cee-start-power")?.addEventListener("click", () => display?.classList.toggle("is-on"));
+  let displayTimer = 0;
+  page.querySelector("#cee-start-power")?.addEventListener("click", () => {
+    display?.classList.add("is-on");
+    clearTimeout(displayTimer);
+    displayTimer = setTimeout(() => display?.classList.remove("is-on"), DISPLAY_ON);
+  });
 
   page.addEventListener("click", event => {
     const link = event.target.closest?.("a[data-scroll]");

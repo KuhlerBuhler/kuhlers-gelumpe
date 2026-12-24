@@ -248,7 +248,7 @@ geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und 
 
 ## In der App
 
-`Gerät -> Design`, Tab Ladeanimation:
+`Design your Device -> Animationen -> Loading`:
 
 - **Galerie:** 100 Plätze, Platz n für n % (die App schreibt immer 100 Fortschrittsbilder, `progressIndex(100, ...)`), immer ein
   Platz zu sehen, mit Pfeilen, Regler und Abspielen. Ein leerer Platz zeigt ein Plus, nimmt ein einzelnes Bild per Ziehen oder

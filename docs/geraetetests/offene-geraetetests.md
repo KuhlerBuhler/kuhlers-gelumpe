@@ -227,7 +227,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 1. DATA UTILITY bis IMPORT SAMPLE, ENTER: die Liste zeigt die Kartenwurzel, erst die Ordner mit Ordner-Icon, dann die WAV aus
    der Wurzel ohne `.wav`. `KORG`, `blechtribe`, `Sample` je mit ENTER öffnen: oben steht Upper Folder mit Pfeil, darunter die
    WAV aus Schritt 3. ENTER auf Upper Folder geht eine Ebene hoch.
-2. Eine wählen, ENTER: `1:(new)`. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
+2. Eine wählen, ENTER: `1:(new)`, die erste freie Nummer. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
    Sample klingt, ohne Neustart.
 3. Noch eine WAV auf `[User] 2`, dann eine dritte auf `[User] 1` (ersetzt): beide klingen richtig. Die WAV aus der Wurzel auf
    `[User] 3`: klingt, der Name stimmt.
@@ -239,16 +239,18 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
-10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `BLECHTRIBE -> Samples`, oder Kartenleser).
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Dateien`, oder Kartenleser).
     SAMPLE EDIT, SELECT SAMPLE auf `[User] 2`, Seite DELETE SAMPLE (10/10): zeigt `2:` und den Namen. ENTER: "Are You Sure ?".
     EXIT: die Frage ist weg, nichts gelöscht.
-11. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`
-    und `[User] 2`: klingen wie vorher `[User] 1` und `[User] 3`.
-12. Aus und wieder an: dieselben Samples auf denselben Nummern. Die Datei ist so groß wie vorher (das Sample ist nur als gelöscht
+11. Vorher ein Pattern mit Part 1 auf `[User] 3` speichern. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite
+    zeigt das nächste Sample, `3:` und seinen Namen. Pad auf `[User] 1` und `[User] 3`: klingen wie vorher. Der OSC-Regler geht von
+    `[User] 1` direkt auf `[User] 3`, `[User] 2` kommt nicht mehr vor.
+12. Aus und wieder an: dieselben Samples auf denselben Nummern 1 und 3, das Pattern aus Schritt 11 spielt dasselbe Sample. Die Datei ist so groß wie vorher (das Sample ist nur als gelöscht
     markiert). Die Datei in der App öffnen und speichern: jetzt ist sie um die Größe des Samples kleiner, die Electribe lädt
     danach dieselben Samples.
 13. Ein Pattern mit Part 1 auf dem letzten `[User]`-Sample speichern, dieses Sample löschen, Neustart: das Pattern lädt, Part 1
-    spielt SAW, nichts hängt.
+    ist still, nichts hängt. IMPORT SAMPLE auf `[User] 20`, Neustart: das Sample ist wieder `[User] 20`, IMPORT SAMPLE schlägt die
+    erste freie Nummer vor.
 14. IMPORT SAMPLE, ENTER, in den Ordner mit den WAVs, Cursor auf eine kurze WAV. Einen Pad drücken: noch kein Ton. Nochmal und
     andere Pads: die WAV spielt. Cursor eine Zeile weiter: die Pads spielen wieder ihre eigenen Klänge. EXIT: ebenso.
 15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste

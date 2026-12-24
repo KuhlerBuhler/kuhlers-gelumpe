@@ -210,6 +210,7 @@ export const CHAINS = {
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)
   "import-destination": [{ id: "range", sites: [0xC006A23C] }],
   "osc-next-group": [{ id: "scan", sites: [0xC003B93C] }],          // the synth's oscillator list: next group, previous group, the knob's step
+  "osc-group-start": [{ id: "first", sites: [0xC003B958] }],       // the first oscillator of the group the next-group step found
   "osc-prev-group": [{ id: "wrap", sites: [0xC003BA3C] }],
   "osc-step": [{ id: "wrap", sites: [0xC003BB3C] }],
   "pattern-write": [

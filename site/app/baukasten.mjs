@@ -12,6 +12,7 @@ import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
+import { catalogBrowse } from "./catalog-browse.mjs";
 import { creatorLine, creatorName, metaFields, metaProblem } from "./creator.mjs";
 import { clamp } from "./dials.mjs";
 import { parseUnits } from "../../src/units.mjs";
@@ -106,17 +107,24 @@ const MAP_META = BLOCKS.get("fxRecord").meta;
 const PARAM_ORDER = ["mix", "filter", "delay", "mod", "dyn", "room", "tone", "eq", "other"];
 const KIND_WORD = { mfx: "bk.kind.mfx", ifx: "bk.kind.ifx", mod: "bk.kind.mod" };
 const SLOT_COUNT_FX = 100;
-const PAGES = [["catalog", "plugins.page.catalog", "grid"], ["editor", "bk.page.editor", "sliders"], ["mine", "bk.mine.fx", "folder"], ["mine-mod", "bk.mine.mod", "folder"], ["export", "bk.page.export", "download"]];
+/** The sub-items in the sidebar. The catalog opens with the entry itself, the own pieces from the catalog and the account menu. */
+const PAGES = [["editor", "bk.page.editor", "sliders"], ["editor-mod", "bk.page.editorMod", "wave"], ["export", "bk.page.export", "download"]];
 
-/** The word on a card under the title: the group of the first block, or what a modulation moves first. */
-function tagOf(preset) {
+/** The groups of the blocks (data/fx/labels.mjs) in the page's language, as keys the i18n check can see. */
+const GROUP_WORD = { Hall: "bk.group.reverb", Echo: "bk.group.echo", Filter: "bk.group.filter", Bewegung: "bk.group.movement", Distortion: "bk.group.distortion", Dynamik: "bk.group.dynamics", Klang: "bk.group.tone", Spezial: "bk.group.special" };
+const groupLabel = group => t(GROUP_WORD[group]);
+
+/** The category of a piece, the word on its card under the title: the group of the first block, or what a modulation moves first. */
+function categoryOf(preset) {
   if (preset.kind === "mod") {
     const slot = preset.slots.find(s => s.source !== 2 && s.target !== 0);
-    const label = slot ? TARGETS.find(([v]) => v === slot.target)?.[1] : null;
-    return t(label ?? "bk.movement");
+    const key = (slot ? TARGETS.find(([v]) => v === slot.target)?.[1] : null) ?? "bk.movement";
+    return { key, label: t(key) };
   }
   const s = preset.stages.find(x => x.unit);
-  return s ? unitLabel(s.stage === "mfx" ? "mfx" : "ifx", s.unit, s.unitName)[1] : "";
+  if (!s) return { key: "", label: "" };
+  const key = unitLabel(s.stage === "mfx" ? "mfx" : "ifx", s.unit, s.unitName)[1];
+  return { key, label: groupLabel(key) };
 }
 
 /** Which slot holds which own effect in the export, per kind: {ifx: {"42": id}, mfx: {...}, mod: {...}}. */
@@ -176,7 +184,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   function card(preset, { creator = preset.creator, onOpen, extra = null, id = null }) {
     return el("li", { className: "ui-card", id }, [
       el("h3", {}, el("button", { type: "button", className: "ui-card-link", textContent: preset.name, onclick: onOpen })),
-      el("p", { className: "cee-catalog-category", textContent: localize(tagOf(preset)) }),
+      el("p", { className: "cee-catalog-category", textContent: categoryOf(preset).label }),
       el("p", { className: "muted", textContent: preset.description ? t("bk.card.desc", { kind: t(KIND_WORD[preset.kind]), description: localize(preset.description) }) : t(KIND_WORD[preset.kind]) }),
       creatorLine(creator, preset.creatorUrl),
       extra,
@@ -184,8 +192,13 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Katalog ----------------------------------------------------------------------
-  const fxCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
-  const modCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
+  const browse = (id, items, order, words) => catalogBrowse({
+    id, items, categoryOf, order, words,
+    textOf: item => [item.name, localize(item.description), creatorName(item.creator), t(KIND_WORD[item.kind])],
+    card: item => card(item, { creator: item.creator, onOpen: () => openDetail(item) }),
+  });
+  const fxCatalog = browse("cee-bk-fx-catalog", FX_CATALOG, GROUPS, { searchLabel: t("bk.catalog.searchLabel.fx"), all: t("bk.catalog.all.fx"), none: t("bk.catalog.none.fx") });
+  const modCatalog = browse("cee-bk-mod-catalog", MOD_CATALOG, TARGETS.map(([, key]) => key), { searchLabel: t("bk.catalog.searchLabel.mod"), all: t("bk.catalog.all.mod"), none: t("bk.catalog.none.mod") });
   const catalogTitle = el("h1", { className: "cee-home-title", textContent: t("bk.fx") });
   const catalogPage = el("div", { className: "cee-home", id: "cee-bk-page-catalog" }, [
     el("div", { className: "cee-sec" }, [catalogTitle, el("p", {}, tNodes("bk.lead", { editor: editorLink() })), fxCatalog, modCatalog]),
@@ -258,7 +271,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       const here = all.filter(u => unitLabel(kind, u.id, u.unit)[1] === group);
       if (!here.length) return null;
       return el("section", { className: "cee-bk-group" }, [
-        el("h3", { textContent: localize(group) }),
+        el("h3", { textContent: groupLabel(group) }),
         el("div", { className: "cee-bk-units" }, here.map(u => el("button", { type: "button", className: `btn cee-bk-unit${barred(u) ? " cee-bk-unit-risky" : ""}`, disabled: !!barred(u) && !risk.checked, title: barred(u) ?? "", onclick: () => {
           const s = fx.stages.find(x => x.stage === stage);
           Object.assign(s, { unit: u.id, unitName: u.unit, params: defaultsOf(kind, u.id) });
@@ -494,7 +507,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       const card = el("div", { className: `ui-card ui-card--static${s.unit ? "" : " cee-bk-block-empty"}`, id: `${pre}-block-${i + 1}` }, s.unit ? [
         el("div", { className: "cee-bk-block-head" }, [
           el("h4", { textContent: localize(label) }),
-          group ? el("span", { className: "cee-bk-group-name", textContent: localize(group) }) : null,
+          group ? el("span", { className: "cee-bk-group-name", textContent: groupLabel(group) }) : null,
           readOnly ? null : el("div", { className: "actions" }, [
             pick,
             fx.stages.length > 1 ? el("button", { type: "button", className: "btn sm", textContent: t("common.remove"), onclick: () => { Object.assign(s, { unit: 0, unitName: "nofx_thru", params: {} }); renderFx(); } }) : null,
@@ -639,7 +652,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       view.description ? el("p", { textContent: localize(view.description) }) : null,
       el("dl", { className: "cee-detail-facts" }, [
         el("dt", { textContent: t("levels.kind") }), el("dd", { textContent: t(KIND_WORD[view.kind]) }),
-        el("dt", { textContent: t("samples.fact.category") }), el("dd", { textContent: localize(tagOf(view)) }),
+        el("dt", { textContent: t("samples.fact.category") }), el("dd", { textContent: categoryOf(view).label }),
         el("dt", { textContent: t("plugins.by") }), el("dd", {}, creatorName(view.creator, view.creatorUrl) ?? "?"),
       ]),
       el("div", { className: "actions" }, [download, usb, own]),
@@ -1244,7 +1257,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
 
   // ---- pages ------------------------------------------------------------------------
   const tabs = [["fx", t("bk.fx")], ["mod", t("bk.plural.mod")]].map(([id, text]) => {
-    const input = el("input", { type: "radio", name: "cee-bk-shelf", value: id, onchange: () => shelf(id) });
+    const input = el("input", { type: "radio", name: "cee-bk-shelf", value: id, onchange: () => (shown in MINE ? page(id === "mod" ? "mine-mod" : "mine") : shelf(id)) });
     return el("label", { className: "ui-segmented-option", id: `cee-bk-tab-${id}` }, [input, el("span", { textContent: text })]);
   });
   const tabRow = el("div", { className: "ui-segmented cee-shelf-tabs", role: "radiogroup" }, tabs);
@@ -1255,10 +1268,11 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     fxCatalog.hidden = id !== "fx";
     modCatalog.hidden = id !== "mod";
     catalogTitle.textContent = id === "mod" ? t("bk.plural.mod") : t("bk.fx");
-    mineTitle.textContent = id === "mod" ? t("bk.mine.mod") : t("bk.mine.fx");
+    mineTitle.textContent = mineNav.lastChild.textContent = id === "mod" ? t("bk.mine.mod") : t("bk.mine.fx");
     renderEditor();
     renderMine();
     renderExport();
+    markPage();
     updateTrail();
   }
   function renderEditor() {
@@ -1269,20 +1283,27 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     modEditor.hidden = isFx || !mod;
     switchRow();
   }
-  /** Effekte or Modulationen is a choice for the catalog and a new piece; with one open it stays as it is. */
+  /** Effekte or Modulationen is a choice for the catalog and the own pieces; the editor has an entry for each. */
   function switchRow() {
-    tabRow.hidden = shown === "detail" || shown === "export" || shown in MINE || (shown === "editor" && !!(shelfKind === "fx" ? fx : mod));
+    tabRow.hidden = !(shown === "catalog" || shown in MINE);
   }
 
   // Meine Effekte and Meine Modulationen are two pages of their own, each one shelf; they share the list and its buttons.
   const MINE = { mine: "fx", "mine-mod": "mod" };
   const PAGE_NODES = { catalog: catalogPage, editor: editorPage, mine: minePage, "mine-mod": minePage, export: exportPage, detail: detailPage };
-  const subPages = sub?.pages("baukasten", { id: "cee-baukasten-pages", label: t("bk.pages"), items: PAGES.map(([id, title, ic]) => ({ id, title: t(title), icon: ic })), pick: id => page(id) });
+  const subPages = sub?.pages("baukasten", { id: "cee-baukasten-pages", label: t("bk.pages"), items: PAGES.map(([id, title, ic]) => ({ id, title: t(title), icon: ic })), pick: id => create(id) });
+  const mineNav = el("button", { type: "button", className: "btn", id: "cee-bk-mine", onclick: () => page(shelfKind === "mod" ? "mine-mod" : "mine") }, [icon("folder"), el("span", {})]);
+  /** The two creators are the one editor page on the shelf of effects or of modulations. */
+  function create(id) {
+    if (id !== "export") shelf(id === "editor-mod" ? "mod" : "fx");
+    page(id === "export" ? id : "editor");
+  }
+  function markPage() { subPages?.select(shown === "editor" && shelfKind === "mod" ? "editor-mod" : shown); }
   function updateTrail() {
     if (!shown) return;
     const name = shelfKind === "mod" ? mod?.name : fx?.name;
     if (shown === "detail") { trail([{ text: t("plugins.page.catalog"), go: () => page("catalog") }, view.name]); return; }
-    trail(shown === "editor" ? [t("bk.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(PAGES.find(p => p[0] === shown)[1])]);
+    trail(shown === "editor" ? [t(shelfKind === "mod" ? "bk.page.editorMod" : "bk.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(shown === "export" ? "bk.page.export" : "plugins.page.catalog")]);
   }
   /** The word "editor" inside a sentence, opening the same page as the sidebar entry. */
   function editorLink() {
@@ -1293,9 +1314,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     shown = id;
     if (id in MINE && shelfKind !== MINE[id]) shelf(MINE[id]);
     for (const node of new Set(Object.values(PAGE_NODES))) node.hidden = node !== PAGE_NODES[id];
-    subPages?.select(id === "detail" ? "catalog" : id);
+    markPage();
     switchRow();
-    navbar(id === "export" ? [writeButton, exportButton] : []);
+    navbar(id === "export" ? [writeButton, exportButton] : id === "catalog" ? [mineNav] : []);
     updateTrail();
     root.closest(".cee-main")?.scrollTo?.({ top: 0 });
   }

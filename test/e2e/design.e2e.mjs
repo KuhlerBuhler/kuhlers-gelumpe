@@ -24,7 +24,7 @@ const PAGES = [
   })],
   ["emu", page => page.click("#cee-tab-emu")],
   ["device", page => go(page, "device")],
-  ["console", page => page.click("#cee-tab-console")],
+  ["console", page => go(page, "console")],
   ["features", page => page.click("#cee-tab-features")],
   ["accessories", page => page.click("#cee-tab-accessories")],
   ["rescue", page => page.click("#cee-tab-rescue")],
@@ -38,11 +38,11 @@ const PAGES = [
   ["scripts catalog", async page => { await page.click("#cee-tab-scripts"); await page.click("#cee-scripts-page-catalog"); }],
   ["scripts editor", page => page.click("#cee-scripts-page-editor")],
   ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .ui-card-link"); }],
-  ["scripts docs", page => page.click("#cee-scripts-page-docs")],
-  ["changelog", page => page.click("#cee-tab-changelog")],
-  ["settings", page => page.click("#cee-settings-button")],
-  ["support", async page => { await page.click("#cee-tab-start"); await page.click("#cee-start-page-support"); }],
-  ["about", page => page.click("#cee-start-page-about")],
+  ["scripts docs", page => go(page, "plugin-docs")],
+  ["changelog", page => go(page, "changelog")],
+  ["settings", page => go(page, "settings")],
+  ["support", async page => { await page.click("#cee-tab-start"); await page.click("#cee-tab-support"); }],
+  ["about", page => page.evaluate(() => { location.hash = "about"; })],
 ];
 
 let h;

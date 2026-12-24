@@ -18,9 +18,11 @@ The main processor of the Electribe (TI AM180x). It runs the panel controller li
 
 See: [patcher.md](patcher.md) ("Was in der VSB steckt")
 
-## Baukasten
+<a id="baukasten"></a>
 
-The editor area (`BLECHTRIBE -> Baukasten`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
+## Studio
+
+The editor area (`Gerät -> Studio`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
 
 See: [effekt-katalog.md](effekt-katalog.md), `README.md`
 

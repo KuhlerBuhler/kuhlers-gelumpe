@@ -1,7 +1,7 @@
 import { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setUp } from "../harness.mjs";
+import { setUp, go } from "../harness.mjs";
 import { parseAll, parseBlech, packBlech } from "../../../src/script/archive.mjs";
 import { compile } from "../../../src/script/compiler.mjs";
 import { PRESETS } from "../../../data/script/presets.mjs";
@@ -56,13 +56,13 @@ export function scriptsSuite(index, parts) {
   const newPlugin = async page => {
     if (await page.locator("#cee-plugin-run").isVisible()) await closeRun(page);
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     await page.click("#cee-script-new");
   };
 
   const ownNames = async page => {
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     const names = await page.locator("#cee-script-own .cee-own-name").allTextContents();
     await onEditor(page);
     return names;
@@ -74,7 +74,7 @@ export function scriptsSuite(index, parts) {
   /** A card of the catalog that sits under Mehr anzeigen is not in the page yet: open the groups until it is. */
   async function reveal(page, id) {
     const card = page.locator(`#cee-catalog-${id}`);
-    while (await card.count() === 0) await page.locator(".cee-catalog-more").first().click();
+    while (await card.count() === 0) await page.locator("#cee-catalog .cee-catalog-more").first().click();
   }
 
   /** A plugin of the catalog taken as an own one, the way a person does it: its page, then Als eigenes Plugin öffnen. */
@@ -94,7 +94,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await page.locator("#cee-tab-terminal").count(), 0);
     assert.equal(await page.locator("#cee-tab-fun").count(), 0);
     assert.equal(await page.locator("#cee-nav-title").textContent(), "PluginsKatalog", "Plugins, then the sub-page as a breadcrumb");
-    assert.deepEqual(await page.locator("#cee-scripts-pages button").allTextContents(), ["Katalog", "Meine Plugins", "Editor", "Dokumentation"], "the pages are sub-items of the Plugins entry");
+    assert.deepEqual(await page.locator("#cee-scripts-pages button").allTextContents(), ["Katalog", "Editor"], "the pages are sub-items of the Plugins entry");
     assert.equal(await page.locator("#cee-scripts-page-catalog").getAttribute("aria-current"), "", "the catalog is the page that opens first");
     assert.equal(await page.locator("#cee-catalog").isVisible(), true);
     assert.equal(await page.locator("#cee-script-text").isVisible(), false);
@@ -106,7 +106,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await page.locator("#cee-script-text").isVisible(), true, "the editor, once a plugin is open");
     assert.equal(await page.locator("#cee-term-input").isVisible(), false, "the console is a page of its own");
     assert.equal(await page.locator("#cee-script-run").isVisible(), false, "so is the run area");
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     assert.equal(await page.locator("#cee-term-input").isVisible(), true);
     assert.equal(await page.locator("#cee-script-text").isVisible(), false, "the editor gives way to the page that is open");
     await page.click("#cee-tab-scripts");
@@ -145,7 +145,7 @@ export function scriptsSuite(index, parts) {
     await onEditor(page);
     assert.equal(await page.locator("#cee-editor-empty").isVisible(), true, "after a reload the editor starts empty");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     assert.deepEqual(await page.locator("#cee-script-own .cee-own-name").allTextContents(), ["snake"]);
     await page.click("#cee-own-snake .ui-card-link");
     await page.locator("#cee-script-text").waitFor();
@@ -307,7 +307,7 @@ export function scriptsSuite(index, parts) {
     await page.locator("#app-toasts .cee-toast", { hasText: "Probe über" }).last().waitFor();
     await closeRun(page);
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     const bytes = await h.download(page, async () => {
       await page.click("#cee-script-export-all");
       const dialog = page.locator("dialog.ui-dialog[open]");
@@ -331,13 +331,13 @@ export function scriptsSuite(index, parts) {
 
   test("the console runs a saved script by name and a line of script language on the simulated device", async () => {
     const page = await open();
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     await page.fill("#cee-term-input", 'run("snake")');
     await page.press("#cee-term-input", "Enter");
     await page.locator("#cee-sim-state", { hasText: "Lauf: snake" }).waitFor();
     assert.equal(await page.locator("#cee-plugin-run").isVisible(), true, "a run from the console shows the preview");
     await closeRun(page);
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     await page.locator(".cee-term-line", { hasText: "„snake“ läuft" }).waitFor();
     await page.fill("#cee-term-input", 'run("gibtsnicht")');
     await page.press("#cee-term-input", "Enter");
@@ -453,7 +453,7 @@ export function scriptsSuite(index, parts) {
     assert.match(await page.locator("#cee-script-hint").textContent(), /korg\.led\.TAP/);
     await setSource(page, "const K = ");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.click("#cee-scripts-page-docs");
+    await go(page, "plugin-docs");
     await page.locator("#cee-names-body").waitFor();
     await page.fill("#cee-names-filter", "pad 3");
     assert.deepEqual(await page.locator("#cee-names-body td:nth-child(2)").allTextContents(), ["48", "49"]);
@@ -616,8 +616,8 @@ export function scriptsSuite(index, parts) {
   test("the catalog shows each plugin as a card with its category and maker, a picture of its display and a .blech to download; its page shows details, a preview and the code", async () => {
     const page = await open(undefined, { plugin: false });
     await page.click("#cee-scripts-page-catalog");
-    await page.locator(".cee-catalog-more").evaluateAll(list => list.forEach(b => b.click()));
-    await page.waitForFunction(() => !document.querySelector(".cee-catalog-more"));
+    await page.locator("#cee-catalog .cee-catalog-more").evaluateAll(list => list.forEach(b => b.click()));
+    await page.waitForFunction(() => !document.querySelector("#cee-catalog .cee-catalog-more"));
     const cards = page.locator("#cee-catalog .ui-card");
     assert.deepEqual((await cards.locator("h3").allTextContents()).sort(), [...TITLES].sort());
     assert.equal(await cards.locator("p.muted:not(.cee-catalog-creator)").count(), TITLES.length, "one short description each");
@@ -665,7 +665,7 @@ export function scriptsSuite(index, parts) {
     const page = await open({ width: 375, height: 812 }, { plugin: false });
     await page.locator("#cee-scripts-page-catalog").evaluate(n => n.click());
     const total = PRESETS.length;
-    const groups = page.locator(".cee-catalog-group");
+    const groups = page.locator("#cee-catalog .cee-catalog-group");
     assert.ok(await groups.count() >= 2, "one group per category of the data");
     for (const n of await groups.evaluateAll(list => list.map(g => g.querySelectorAll(".ui-card").length))) assert.ok(n <= 5, `a group shows at most five plugins: ${n}`);
     const built = await page.locator("#cee-catalog .ui-card").count();
@@ -674,7 +674,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(drawnNow < built, `pictures far below the screen are not drawn yet: ${drawnNow} of ${built}`);
     await page.locator("#cee-catalog .ui-card").last().scrollIntoViewIfNeeded();
     await page.waitForFunction(() => { const c = [...document.querySelectorAll("#cee-catalog .cee-catalog-thumb")].at(-1); return c.getContext("2d").getImageData(0, 0, 128, 64).data.some((v, i) => i % 4 === 3 && v); });
-    const more = page.locator(".cee-catalog-more").first();
+    const more = page.locator("#cee-catalog .cee-catalog-more").first();
     const before = await page.locator("#cee-catalog .ui-card").count();
     assert.equal(await more.getAttribute("aria-expanded"), "false");
     await more.click();
@@ -688,7 +688,7 @@ export function scriptsSuite(index, parts) {
     const cards = page.locator("#cee-catalog .ui-card");
     await page.fill("#cee-catalog-search", "snake");
     assert.deepEqual(await cards.locator("h3").allTextContents(), ["Snake"]);
-    assert.equal(await page.locator(".cee-catalog-more").count(), 0, "a search shows every match, flat");
+    assert.equal(await page.locator("#cee-catalog .cee-catalog-more").count(), 0, "a search shows every match, flat");
     await page.fill("#cee-catalog-search", "kuhler");
     assert.ok(await cards.count() > 5, "the maker is searched, and all matches show");
     await page.fill("#cee-catalog-search", "licht");
@@ -699,7 +699,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await page.locator("#cee-catalog-none").isVisible(), true);
     await page.fill("#cee-catalog-search", "");
     assert.equal(await page.locator("#cee-catalog-none").isVisible(), false);
-    const chips = page.locator(".cee-catalog-chip");
+    const chips = page.locator("#cee-catalog .cee-catalog-chip");
     assert.equal(await chips.first().textContent(), "Alle");
     assert.equal(await chips.first().getAttribute("aria-pressed"), "true");
     await chips.filter({ hasText: "Werkzeuge" }).click();
@@ -707,21 +707,21 @@ export function scriptsSuite(index, parts) {
     assert.equal(await chips.first().getAttribute("aria-pressed"), "false");
     assert.ok(await cards.count() > 5, "one category shows all its plugins");
     assert.deepEqual([...new Set(await cards.locator(".cee-catalog-category").allTextContents())], ["Werkzeuge"]);
-    assert.equal(await page.locator(".cee-catalog-group").count(), 0, "flat, not grouped");
+    assert.equal(await page.locator("#cee-catalog .cee-catalog-group").count(), 0, "flat, not grouped");
     await chips.first().click();
-    assert.ok(await page.locator(".cee-catalog-group").count() >= 2, "Alle goes back to the groups");
+    assert.ok(await page.locator("#cee-catalog .cee-catalog-group").count() >= 2, "Alle goes back to the groups");
     assert.deepEqual(page.errors, []);
   });
 
-  test("Meine Plugins is a sub-page of its own: empty it says so as a plain line; the editor takes the whole page", async () => {
+  test("Meine Plugins is a page of its own: empty it says so as a plain line; the editor takes the whole page", async () => {
     const page = await open(undefined, { plugin: false });
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     assert.equal(await page.locator("#cee-catalog").isVisible(), false);
     assert.match(await page.locator("#cee-script-own-empty").textContent(), /^Noch keine eigenen Plugins/);
     await makeOwn(page);
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     assert.equal(await page.locator("#cee-script-own-empty").isVisible(), false);
     assert.deepEqual(await page.locator("#cee-script-own .cee-own-name").allTextContents(), ["snake"]);
     assert.equal(await page.locator("#cee-own-snake .cee-catalog-thumb").count(), 1, "an own plugin's card looks like the catalog's");
@@ -732,7 +732,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(box.y + box.height > view.height - 200, `the editor reaches down the page: bottom ${box.y + box.height} of ${view.height}`);
     const area = await page.locator("#cee-area-scripts").boundingBox();
     assert.ok(Math.abs(box.width - area.width) < 2, `nothing beside the editor: ${box.width} of ${area.width}`);
-    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").allTextContents(), ["Öffnen", "Speichern"], "the file actions of the editor sit in the navbar");
+    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), ["Dokumentation", "Öffnen", "Speichern"], "the documentation and the file actions of the editor sit in the navbar");
     assert.deepEqual(page.errors, []);
   });
 
@@ -752,7 +752,7 @@ export function scriptsSuite(index, parts) {
     await page.fill("#cee-script-creator", "Jemand");
     await page.fill("#cee-script-creatorUrl", "https://example.org/jemand");
     await page.locator("#cee-script-words .ui-dialog-foot .btn").click();
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     const card = page.locator("#cee-own-snake");
     assert.match(await card.textContent(), /Eine Schlange\./);
     assert.equal(await card.locator(".cee-creator-link").getAttribute("href"), "https://example.org/jemand");

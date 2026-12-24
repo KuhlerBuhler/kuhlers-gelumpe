@@ -98,7 +98,7 @@ test("t() fills in values, falls back to German and then to the key", () => {
 });
 
 test("t() renders a text from src/ or data/, also one nested in a value, and an error's message follows the language", () => {
-  assert.equal(t(text("settings.version", { version: text("nav.start") })), "App-Version Start");
+  assert.equal(t(text("settings.version", { version: text("nav.start") })), "App-Version Startseite");
   assert.equal(render("schon fertig"), "schon fertig");
   const error = new TextError("settings.version", { version: "1.3.3" });
   assert.equal(error.message, "App-Version 1.3.3");

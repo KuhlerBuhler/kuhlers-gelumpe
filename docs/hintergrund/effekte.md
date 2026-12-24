@@ -32,7 +32,7 @@ Quelle: Messung 2026-11-14/fx-datei-lesen
 
 ## Freier Effektplatz hinter dem Menü (FX SLOT)
 
-Der Baukasten lädt einen Effekt live auf einen Platz des Insert- oder Master-Menüs oder auf einen freien Platz dahinter, bis 100. Die
+Das Studio lädt einen Effekt live auf einen Platz des Insert- oder Master-Menüs oder auf einen freien Platz dahinter, bis 100. Die
 App schreibt dort nicht einfach hin, sondern fragt erst: SysEx FX SLOT (`0x76`, Antwort `0x7E`) mit Art und Platz. Die Electribe macht
 den Platz frei und sagt ok, erst dann geht der Datensatz raus (`writeRecord` in `site/app/fx.mjs`, `requestFxSlot` in `src/device-fx.mjs`).
 
@@ -69,7 +69,7 @@ Mit gleichem Wert und ohne Meldung schickt die Firmware nichts.
 
 Quelle: Messung 2026-11-05/effekte-start-splash-liste (Fälle `splash_menu_cases` in `tools/emu/menu_cases.py`)
 
-## Pegel: Gain-Staging im Baukasten
+## Pegel: Gain-Staging im Studio
 
 Der Linter und die Pegel-Ansicht (Regeln in [Linter](../linter.md)) beruhen auf diesen Entscheidungen:
 

@@ -4,7 +4,7 @@ Shared instructions for every agent working in this repository (Claude, Codex, o
 Kuhler's GELUMPE is the app for BLECHTRIBE, a firmware patch for the Korg Electribe 2 (red
 Sampler and blue Synth, firmware 2.02, Korg's original or Hacktribe). It patches the user's own
 `SYSTEM.VSB` (Firmware Patcher), runs it in an emulator, brings a device back (the Blechy page, `#rescue`), edits effects
-(Baukasten), writes plugins for the device and puts changes on the device only after a linter and the
+(Studio), writes plugins for the device and puts changes on the device only after a linter and the
 emulator have checked them. What it does and why is in [README.md](README.md) and
 [docs/README.md](docs/README.md). Read the page that matches your task before you start; do not
 duplicate its content here.
@@ -123,8 +123,11 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
+  The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
+  `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
+  names what is missing.
 - Device menu paths are written as `Menü -> BLECH -> CUSTOMIZATION`, app paths by the sidebar group:
-  `BLECHTRIBE -> Baukasten`.
+  `Gerät -> Studio`.
 - The firmware writes its settings to the SD card (`KORG/blechtribe/`). The one exception are the BLECH
   settings: the flash is their main store (two sectors `0x7FD000` and `0x7FE000`), every save goes there, with a card
   in as well (only when the values differ from what the flash holds); a card settings file wins at start, and a card
