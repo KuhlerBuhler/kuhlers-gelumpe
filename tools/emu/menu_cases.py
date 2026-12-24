@@ -958,9 +958,9 @@ def orig_shown(dev):
 
 
 def orig_pages():
-    """(name, how to reach it) of every page of the BLECH menu that shows a setting."""
+    """(name, how to reach it) of every page of the BLECH menu that shows a setting (BUILD MODE, the last of FEATURES, shows none)."""
     pages = [("PLUGIN RUNTIME", lambda dev: goto_global(dev))]
-    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count())):
+    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count() - BUILD_PAGE)):
         pages += [(f"{group}:{page}", lambda dev, group=group, page=page: goto_group(dev, group, page)) for page in range(count)]
     return pages
 
