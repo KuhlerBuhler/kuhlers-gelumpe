@@ -63,31 +63,36 @@ Danach steht die Verbindung, bis der Rechner das Gerät neu anmeldet (Kabel neu 
 
 Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdessen `INTCLRR = gelesen | ~INTMSKR`. Ein freigeschalteter Interrupt, den der Handler nicht gelesen hat, bleibt stehen, und das folgende `EOIR` löst ihn neu aus. Maskierte Quellen löscht er wie Korgs Code. Der Fall `usb_interrupt_cases` in `tools/emu/sysex_cases.py` legt je ein Paket genau in die Lücke. Am Gerät **offen**: wie oft es dort vorkommt und der Patch selbst.
 
-## Was eine zweite Schnittstelle bräuchte
+## <a id="usb-audio"></a>Die zweite Schnittstelle: USB AUDIO
 
-Ziel wäre ein Bulk-Kanal für Samples neben MIDI, zum Beispiel Schnittstelle 1, Klasse `0xFF` (Vendor), EP2 OUT/IN Bulk
-512 Byte. Alles hier ist **hergeleitet**, nichts gebaut oder ausgeführt.
+FEATURES > USB AUDIO im BLECH-Menü (ab Werk OFF) meldet das Gerät mit einer zweiten Schnittstelle an: Klasse `0xFF`, EP2 IN Bulk, 512 Byte
+(Full Speed 64). Die App findet sie über die GUID in `ua_ms_guid`. Darüber geht Stereo mit 16 Bit und 48000 Frames je Sekunde (192 KB/s)
+an die GELUMPE-App, MIDI bleibt auf Schnittstelle 0. Für andere Programme ist das keine Soundkarte. Der Code liegt in
+`tools/patch/script_usb_audio.s`. Er sendet einen Testton: links ein Sägezahn mit 440 Hz, rechts die Nummer des Frames.
 
-1. **Deskriptoren:** zwei neue Konfigurationen (FS und HS) mit `bNumInterfaces` 2 und neuer `wTotalLength` im
-   Patch-Bereich, die Zeiger in der Tabelle `0xC00A40B4` auf sie umbiegen. Die Strings können bleiben.
-2. **Endpunkt einrichten:** in oder nach `0xC0019990` Index 2 setzen, FIFO-Adressen hinter die von EP1 legen, Paketgrößen
-   und Bulk-Modus in die CSR-Register. Platz im FIFO-RAM sollte reichen (offen, siehe oben).
-3. **Interrupts:** die Endpunkt-Interrupts für EP2 freischalten und im Handler von `AM180xUSB.cpp` an eigenen Code geben.
-   Ob der Handler nur EP0 und EP1 kennt, ist offen.
-4. **Standardanfragen:** `SET_INTERFACE`/`GET_INTERFACE` und `CLEAR_FEATURE(HALT)` für Schnittstelle 1 und EP2 beantworten
-   statt abweisen (`cusbreq.cpp`, offen).
-5. **Wohin mit den Daten:** in den Arbeitspuffer, dann über die Dateifunktionen der Firmware auf die Karte
-   ([Virtuelle SD-Karte](virtuelle-sd.md)). Der Empfang läuft im Interrupt, das Schreiben auf die Karte muss in eine Task.
-6. **Rechner:** Linux und macOS lassen eine Vendor-Schnittstelle frei, libusb (im Browser WebUSB) kann sie öffnen, während
-   `snd-usb-audio` Schnittstelle 0 behält. Windows braucht WinUSB, also MS-OS-Deskriptoren (BOS, `bcdUSB` 2.01) oder einen
-   von Hand gebundenen Treiber.
+| Stelle | Haken | Aufgabe |
+|---|---|---|
+| Endpunkte nach einem Bus-Reset (`0xC0019970`) | `ua_ep_hook` | EP2: FIFO hinter EP1 (Adresse 1088, 2 x 512 Byte), Paketgröße, Interrupt |
+| Interrupt-Handler hinter `EOIR` (`0xC0020114`) | `ua_irq_hook` | Paket gesendet: das nächste einlegen |
+| Anfragen ohne Antwort (`0xC00231E8`) | `ua_setup_hook` | `SET_CONFIGURATION` startet den Ton, `SET_INTERFACE` 0, Halt von EP2 |
+| Anfragen mit Antwort (`0xC00234A0`) | `ua_answer_hook` | Konfiguration mit zwei Schnittstellen, Status, Microsofts Deskriptoren (`WINUSB`) |
+| 2-ms-Tick von PeriodicTask (`0xC002A824`) | `ua_tick_hook` | Frames zählen, neu anmelden |
 
-**Risiko:** Jede Änderung an den Deskriptoren ändert, was alle Rechner sehen. Ein Fehler kann die MIDI-Verbindung kosten,
-und die ist auch der Weg für Updates über USB. Der Weg über die Karte (SOFTWARE UPDATE) bleibt, solange die Firmware
-startet. macOS und Windows nehmen das Gerät heute trotz fehlender AudioControl-Schnittstelle an; ob das mit zwei
-Schnittstellen so bleibt, ist offen.
+- **Anmeldung:** Die Firmware meldet sich rund 145 ms nach dem Einschalten am Bus, die Einstellungen liest BLECH erst rund 240 ms später.
+  Mit der Einstellung nimmt `ua_start` das Gerät deshalb für 200 ms vom Bus, danach fragt der Rechner die zwei Schnittstellen ab.
+  **im Emulator gemessen**
+- **Aus:** Jeder Haken gibt nach dem Blick auf `UA_ON` an Korgs Code zurück, der Rechner sieht Korgs Deskriptoren unverändert. Das gilt auch
+  mit EXIT beim Einschalten.
+- **Kein Warten:** Holt der Rechner nichts ab, lässt der Sender die ältesten Frames aus und zählt sie (`UA_LOST`). MIDI läuft weiter.
+- **Einstellung:** Sie wirkt ab dem nächsten Einschalten und steht als Version 7 in der Einstellungsdatei (`script_menu.s`).
+- **Erkennen:** INFO meldet mit Bit 20, dass die Firmware USB AUDIO kennt. Ob es an ist, zeigt die zweite Schnittstelle.
+- **Rechner:** libusb und WebUSB können die Schnittstelle öffnen, Windows lädt WinUSB über die MS-OS-Deskriptoren. **hergeleitet**, am Gerät und an
+  einem echten Rechner offen.
 
-**Ohne neue Schnittstelle:** Die vorhandenen Bulk-Endpunkte haben bei High Speed schon 512 Byte. Der Engpass beim SysEx-Weg
+Die Fälle in `tools/emu/usb_audio_cases.py` vergleichen jeden Frame, während MIDI-Clock, Noten und eine Datei über Schnittstelle 0 gehen, und
+lassen SOFTWARE UPDATE von der Karte mit eingeschaltetem Ton laufen. **im Emulator gemessen** auf Hacktribe, Korg rot und blau.
+
+**Dateien über MIDI:** Die vorhandenen Bulk-Endpunkte haben bei High Speed schon 512 Byte. Der Engpass beim SysEx-Weg
 ist eher die Arbeit im Gerät (7-Bit-Packen, ein Block unterwegs) als der Bus: gemessen sind 152 bis 200 KiB/s beim
 Flash-Lesen ([Ganzer Flash](../messungen/2026-10-09-flash-dump.md)). Größere Blöcke und mehrere Blöcke unterwegs im
 bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, ist nicht gemessen. **hergeleitet**
@@ -98,7 +103,8 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 Register des TI-Rahmens und des Mentor-Kerns, das INDEX-Fenster, CSR0 sowie `TXCSR`/`RXCSR` von EP1 mit AUTOSET,
 AUTOCLEAR und UNDERRUN, die FIFOs. Der Rechner wartet nach SOFTCONN 100 ms, setzt den Bus zurück (High Speed, weil die
 Firmware HSEN setzt) und meldet das Gerät an wie Linux: Gerätedeskriptor, Adresse, Konfiguration, Strings,
-`SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. `Machine.usb_connect()`,
+`SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. EP2 IN liest er nach
+`usb.read_sound()`, mit doppelt gepuffertem FIFO; `usb.faults` nennt, woran der Chip scheitern würde (kein Platz im FIFO-RAM, falsche Paketgröße). `Machine.usb_connect()`,
 `usb_midi()` und `usb_midi_out()` stehen neben den DIN-Aufrufen; `tools/emu/usb_link.py` gibt `tools/device/usbfile.py`
 seine Ports, die Testgruppe `usb_file_cases` in `sysex_cases.py` lässt `sizes`, `get` und `put` damit laufen.
 

@@ -180,7 +180,7 @@ REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT, REPLY_TRANSFER = 0x79, 0x7A, 0x7B, 0x7D, 0x7E, 0x7F
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0xBFBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
+FLAGS = 0x1BFBFF                # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER, bit 20 USB AUDIO (bit 10 is FLAG_DEV_ON)
 FLAG_FX_READ = 0x100            # FILE READ knows bit 29 (FILE_FX); the blue Electribe 2 does not set it, its FLAG_FX_WRITE says the same
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
@@ -191,6 +191,7 @@ FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on reque
 FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
 FLAG_STUB = 0x10000             # WRITE and EXEC reach the stub buffer (EXEC_START): the keys from the computer; set on every build, missing in a synth BLECH from before, whose table opened nothing there
 FLAG_TRANSFER = 0x20000         # TRANSFER (0x77) takes the total of a file write, for the percent of the box on the display (tools/patch/script_transfer.s)
+FLAG_USB_AUDIO = 0x100000       # FEATURES > USB AUDIO is there (tools/patch/script_usb_audio.s); on or off shows in the USB descriptors
 FLAG_CARD = card_files.FLAG_CARD   # CARD (0x78) lists, reads and changes every file of the card (tools/patch/card_files.py)
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out

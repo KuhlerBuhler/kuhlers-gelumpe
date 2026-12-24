@@ -93,8 +93,10 @@ PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
 PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
 IFX_QUIET = MORE_END - 12 - 160  # IFX sleep's state (script_ifx_quiet.s:IQ_BYTES), the end of the reserve, right before WRITE_CLOCK
+USB_AUDIO = IFX_QUIET - 0xC0      # USB AUDIO (script_usb_audio.s:UA_*): what runs, the setting, the frames, the descriptor sent; FF at
+USB_AUDIO_END = IFX_QUIET         # power-on is off
 WRITE_CLOCK = MORE_END - 12       # the firmware write time left out of the frame budget in this frame (script_media.s:write_timed); FF at
-WRITE_CLOCK_END = MORE_END - 8    # power-on is the whole allowance used. The reserve behind PAINT_END (PREVIEW_END on the synth) ends at IFX_QUIET
+WRITE_CLOCK_END = MORE_END - 8    # power-on is the whole allowance used. The reserve behind PAINT_END (PREVIEW_END on the synth) ends at USB_AUDIO
 CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
 CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
@@ -170,6 +172,13 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0083D7C,0xEBFEA4B1,'autosave_switch_hook'),
          # korg.midi (script_midi.s): the MIDI receive loop's call of the handler of a channel message
          (0xC002B2D8,0xEB004208,'script_midi_in_hook'),
+         # USB AUDIO (script_usb_audio.s): PeriodicTask's bl 0xC0025568 (every 2 ms), and in Korg's USB driver the interrupt handler
+         # behind EOIR (mov r3, #0) and the entries (push {fp, lr}) of the endpoint setup and of the two dispatchers of control requests
+         (0xC002A824,0xEBFFEB4F,'ua_tick_hook'),
+         (0xC0020114,0xE3A03000,'ua_irq_hook'),
+         (0xC0019970,0xE92D4800,'ua_ep_hook'),
+         (0xC00231E8,0xE92D4800,'ua_setup_hook'),
+         (0xC00234A0,0xE92D4800,'ua_answer_hook'),
          # korg.audio (script_audio_service.s): CommandTask's call of its command handler, bl 0xC002D844; the synth has no capture
          (0xC002A628,0xEB000C85,'audio_command_hook'),
          # the Patterns folder (script_patterns.s): EXPORT PATTERN's and EXPORT ALL PATTERN's bl 0xC0035720 (the folder string)
@@ -454,6 +463,8 @@ def runtime_profile(build):
             address, expected = synthaddr.tr(address), 0xEBFED795   # bl 0xC002A1AC, the synth's screen manager getter
         elif name == 'script_midi_in_hook':
             address, expected = synthaddr.tr(address), 0xEB00383F   # bl 0xC0036540, the synth's handler of a channel message
+        elif name == 'ua_tick_hook':
+            address, expected = synthaddr.tr(address), 0xEBFFE4FE   # bl 0xC0020E90
         elif name == 'ifx_quiet_note_hook':
             address = 0xC0085B80
         elif name in KEY_PADS_SYNTH_WORDS:
@@ -601,6 +612,7 @@ class BuiltHooks:
             ('se_stored_hook','se_stored_end','Die Firmware legt schon beim Laden der Samples je Platz die gespeicherten Werte ab (0xC004CC50): der Haken führt den verdrängten Befehl aus und schreibt Kategorie und Byte 15 der Spieltabelle in die zwei freien Byte des Eintrags.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
+            ('ua_start','ua_end','USB AUDIO: der 2-ms-Tick von PeriodicTask und der USB-Treiber laufen ab dem Einschalten durch die Haken; ohne die Einstellung (oder mit EXIT) geben sie nach dem Blick auf UA_ON sofort zurück, mit ihr meldet ua_start das Gerät einmal neu an und der Testton läuft an.'),
             ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
             ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch.'),
         ]:
@@ -682,6 +694,7 @@ class BuiltHooks:
             area(MEDIA_LIST,MEDIA_END-MEDIA_LIST,'korg.file.count, name and picture: the list of the start images and of the loading animations in Media/ (64 entries of 32 bytes each), the picture being built, the buffers of the two readers of a .blla, the counts and the header of the checked .blla','tools/patch/script_media.s:MS_COUNT'),
             area(CARD_CLOCK,CARD_CLOCK_END-CARD_CLOCK,'the card time left out of the frame budget in this frame (CARD_READS in data/script/contract.mjs)','tools/patch/script_media.s:card_timed'),
             area(BATT,BATT_END-BATT,'BATTERY %: the smoothed battery reading, the tick of its last step, the percent shown and the percent drawn, whether a reading is held, the card symbol\'s columns and card flag as last drawn on the main screen','tools/patch/script_battery.s:BP_AVG'),
+            area(USB_AUDIO,USB_AUDIO_END-USB_AUDIO,'USB AUDIO: whether interface 1 is there, the setting, the frames made, sent and left out, the configuration descriptor as sent','tools/patch/script_usb_audio.s:UA_ON'),
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
             *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, the milliseconds "saved" of SAMPLE EDIT\'s pages started at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
               if self.profile.build != 'synth' else []),
@@ -692,9 +705,9 @@ class BuiltHooks:
               if self.profile.build != 'synth' else
               [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
             *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients, the PCM of the wave and the state of its random waves','tools/patch/script_paint_render.s:PO_STATE'),
-               area(PAINT_END,IFX_QUIET-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
+               area(PAINT_END,USB_AUDIO-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
               if self.profile.build != 'synth' else
-              [area(PREVIEW_END,IFX_QUIET-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+              [area(PREVIEW_END,USB_AUDIO-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
             area(WRITE_CLOCK,WRITE_CLOCK_END-WRITE_CLOCK,'the firmware write time left out of the frame budget in this frame (FIRMWARE_WRITES in data/script/contract.mjs)','tools/patch/script_media.s:write_timed'),
             area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(self.symbols['IFX_QUIET'],self.symbols['IQ_BYTES'],'IFX sleep: note timestamps, pattern, sleep mask and host read buffer','tools/patch/script_ifx_quiet.s:IQ_BYTES'),
@@ -803,7 +816,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += '\n'+ '\n'.join(f'.equ VM_{name.upper()}, {vm.symbols[name]}' for name in ['script_run_event','script_runtime_init','script_load_block','script_load_block_ex'])
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
-    constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
+    constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ USB_AUDIO, {USB_AUDIO}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
     constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
@@ -811,7 +824,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s','script_usb_audio.s']
     files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s','script_card_error.s']

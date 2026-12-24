@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Emulator cases of USB AUDIO (FEATURES of the BLECH menu, tools/patch/script_usb_audio.s): with the setting on the device enrols with a
+second USB interface, whose endpoint 2 sends sound to the GELUMPE app next to MIDI on Korg's interface 0.
+
+Off (the default, and with EXIT held at power-on) the computer sees Korg's device: one interface, one enrolment, no answer to the
+requests of the second interface. The setting is kept as version 7 of the settings file and works from the next start.
+
+The sound is a test tone, frame n: left (n * 601 as int16) >> 3, right n as uint16. The host (musb.py) reads it over the emulated
+controller, so every frame can be compared; `faults` holds what the controller would not get along with.
+
+    python3 tools/emu/usb_audio_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
+"""
+import argparse
+import contextlib
+import json
+import random
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+for folder in ("", "tools/patch", "tools/device", "tools/emu"):
+    sys.path.insert(0, str(ROOT / folder))
+
+import blech_sysex as spec  # noqa: E402
+import cardstore  # noqa: E402
+import fat32  # noqa: E402
+import menu_cases as mc  # noqa: E402
+import musb  # noqa: E402
+import synth_update_probe  # noqa: E402
+import synthaddr  # noqa: E402
+import update_guard_cases  # noqa: E402
+import usbfile  # noqa: E402
+from machine import load_flash  # noqa: E402
+from sdcard import MemoryMedium, SDCard  # noqa: E402
+from splash_cases import Dev  # noqa: E402
+from tools.patch import script_hooks  # noqa: E402
+from usb_link import Line  # noqa: E402
+
+UA = script_hooks.USB_AUDIO
+UA_ON, UA_SET, UA_LOST = UA, UA + 4, UA + 28     # script_usb_audio.s
+CONFIG_TABLE = 0xC00A40B4                        # Korg's descriptors: +0xC the High Speed configuration
+TITLE = "USB AUDIO"
+BLECH_FILE = "/KORG/blechtribe/Sample/placeholder"
+GET_MS_STRING = bytes.fromhex("8006ee0300001200")
+GET_MS_COMPAT = bytes.fromhex("c022000004002800")
+GET_MS_GUID = bytes.fromhex("c122010005009200")
+FRAMES_A_SECOND = 48000
+TRANSFER_BYTES = 300_000                         # a file read and written while the sound runs, about 15 s of device time
+
+
+def entry(name, ok, detail):
+    return {"id": f"sysex:usb_audio_{name}", "ok": bool(ok), "detail": str(detail)}
+
+
+def settings_file(version, generation=1):
+    """A settings file with everything at its default but IDLE SAVE, which is ON; version 7 has USB AUDIO on."""
+    head = struct.pack("<IBBBBIII", 0x54455347, version, 0, 0, 0, generation, 2, mc.look_word())
+    return head + struct.pack("<I", zlib.crc32(head) & 0xFFFFFFFF)
+
+
+def card(files):
+    image = fat32.format_image(64 * 1024 * 1024)
+    volume = fat32.Volume(image)
+    for path, data in files.items():
+        volume.write(path, data)
+    volume.close()
+    return SDCard(MemoryMedium(bytearray(image)))
+
+
+def start(payload, flash, version, held=0, files=None):
+    """A device started on mains with a settings file of `version` on its card, on a computer since before power-on."""
+    dev = Dev(payload, flash, held, adapter=True)
+    dev.m.insert_card(card({BLECH_FILE: b"1", mc.SETTINGS_PATHS[0]: settings_file(version), **(files or {})}))
+    line = Line.__new__(Line)
+    line.dev, line.m, line.transport, line.queue = dev, dev.m, "usb", []
+    dev.m.usb_connect()
+    dev.run(start_seconds(payload))
+    return dev, line
+
+
+def start_seconds(payload):
+    return 10.0 if synthaddr.is_synth(payload) else 2.0
+
+
+def ask(dev, setup):
+    """The end of one more control request: (data, stalled), None when the device did not answer."""
+    usb = dev.m.usb
+    before = len(usb.requests)
+    usb.request(setup, int.from_bytes(setup[6:8], "little"), dev.m.time_ns)
+    dev.run(0.05)
+    return usb.requests[before][1:] if len(usb.requests) > before else None
+
+
+def enrolments(usb):
+    """How often the host configured the device."""
+    return sum(1 for setup, _, stalled in usb.requests if setup[:2] == b"\x00\x09" and not stalled)
+
+
+def interfaces(config):
+    return [bytes(config[at:at + config[at]]) for at in musb.descriptors(config or b"") if config[at + 1] == 4]
+
+
+def korg_config(dev):
+    """The High Speed configuration in the firmware's own table."""
+    return dev.read(dev.u32(dev.a(CONFIG_TABLE) + 0xC), 83)
+
+
+def tone(first, count):
+    return b"".join(struct.pack("<hH", struct.unpack("<h", struct.pack("<H", n * 601 & 0xFFFF))[0] >> 3, n & 0xFFFF)
+                    for n in range(first, first + count))
+
+
+def off_cases(payload, flash):
+    """Off and EXIT held at power-on: Korg's descriptors, one enrolment, no second interface to ask."""
+    out = []
+    for name, version, held in (("off", 3, 0), ("exit_held", 7, spec.KILL_SWITCH)):
+        dev, _ = start(payload, flash, version, held)
+        usb = dev.m.usb
+        korg = korg_config(dev)
+        first = bytes(usb.config_desc or b"")
+        extra = [ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID)]
+        usb.read_sound(True, dev.m.time_ns)
+        dev.run(0.2)
+        out.append(entry(name, usb.phase == "configured" and first == korg and enrolments(usb) == 1 and len(interfaces(first)) == 1
+                         and all(e == (b"", True) for e in extra) and not usb.sound and not any(ep == 2 for ep, _ in usb.fifo_place)
+                         and dev.u32(UA_ON) != 1 and not dev.m.asserts,
+                         f"Korg's configuration unchanged {first == korg}, enrolled {enrolments(usb)} time(s), requests of the second "
+                         f"interface {extra}, {len(usb.sound)} bytes of sound, asserts {dev.m.asserts}"))
+    return out
+
+
+def on_cases(payload, flash):
+    """On: both interfaces, the requests of the second one, Windows' driver description, a halt and its end."""
+    out = []
+    dev, _ = start(payload, flash, 7)
+    usb = dev.m.usb
+    korg = korg_config(dev)
+    config = bytes(usb.config_desc or b"")
+    want = korg[:2] + struct.pack("<HB", 99, 2) + korg[5:] + bytes.fromhex("0904010001ff000000" "07058202000200")
+    out.append(entry("two_interfaces", usb.phase == "configured" and config == want and enrolments(usb) == 2 and not dev.m.asserts,
+                     f"enrolled {enrolments(usb)} time(s), configuration {config.hex()}, asserts {dev.m.asserts}"))
+    string, compat, guid = (ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID))
+    named = guid and guid[0][10 + 10 + 42 + 4:].decode("utf-16-le", "replace").rstrip("\0")
+    out.append(entry("windows_driver", string == (b"\x12\x03" + "MSFT100".encode("utf-16-le") + b"\x22\x00", False)
+                     and compat and len(compat[0]) == 40 and compat[0][16] == 1 and compat[0][18:24] == b"WINUSB"
+                     and guid and len(guid[0]) == 146 == int.from_bytes(guid[0][:4], "little") and named[:1] == "{" and named[-1:] == "}"
+                     and not dev.m.asserts, f"string {string}, compatible ID {compat}, interface GUID {named}"))
+    halted = [ask(dev, bytes.fromhex(s)) for s in ("0203000082000000", "8200000082000200", "0201000082000000", "8200000082000200",
+                                                   "010b000001000000", "810a000001000100", "010b010001000000")]
+    out.append(entry("requests", halted == [(b"", False), (b"\1\0", False), (b"", False), (b"\0\0", False), (b"", False), (b"\0", False), (b"", True)]
+                     and not dev.m.asserts, f"halt, status, clear, status, alternate 0, get, alternate 1: {halted}"))
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.5)
+    sound = bytes(usb.sound)
+    out.append(entry("sound_after_halt", len(sound) > 40000 and not usb.faults and not dev.m.asserts, f"{len(sound)} bytes, faults {usb.faults}"))
+    return out
+
+
+class Traffic:
+    """MIDI clock at 120 BPM and notes from the computer while `dev` runs: the next note 100 ms after the last, once the firmware
+    heard that one (a card write holds MIDI back for a moment). A note not heard within 2 s counts as missed."""
+
+    def __init__(self, dev, channel):
+        self.dev, self.channel, self.sent, self.missed, self.clocks = dev, channel, 0, 0, 0
+        self.next_clock = self.next_note = dev.m.time_ns
+        self.late_at = float("inf")
+        self.plain, dev.run = dev.run, self.run
+
+    def run(self, seconds):
+        end = self.dev.m.time_ns + seconds * 1e9
+        while self.dev.m.time_ns < end:
+            now = self.dev.m.time_ns + 1000      # a rest below run_until's float step lets no time pass
+            if now >= self.next_clock:
+                self.dev.m.usb_midi(b"\xf8")
+                self.clocks, self.next_clock = self.clocks + 1, self.next_clock + 60e9 / 120 / 24
+            if now >= self.next_note:
+                self.note(now)
+            self.plain(max(1e-6, (min(end, self.next_clock, self.next_note) - self.dev.m.time_ns) / 1e9))
+
+    def heard(self):
+        """A note is a touch for IDLE SAVE: its last touch moves on from the minute ago written before the note."""
+        return self.dev.u32(mc.OS_TICKS) - self.dev.u32(script_hooks.IDLE) & 0xFFFFFFFF < 30000
+
+    def note(self, now):
+        if self.sent and not self.heard():
+            if now < self.late_at:
+                self.next_note = now + 5e6
+                return
+            self.missed += 1
+        self.dev.m.uc.mem_write(script_hooks.IDLE, struct.pack("<I", self.dev.u32(mc.OS_TICKS) - 60000 & 0xFFFFFFFF))
+        note = 0x3C + self.sent % 12
+        self.dev.m.usb_midi(bytes([0x90 | self.channel, note, 100, 0x80 | self.channel, note, 0]))
+        self.sent, self.next_note, self.late_at = self.sent + 1, now + 100e6, now + 2e9
+
+
+def tone_cases(payload, flash):
+    """Every frame of the sound arrives while MIDI clock, notes and a file go over interface 0; a computer that reads no sound costs MIDI nothing."""
+    out = []
+    folder = cardstore.card_folder(bytes(payload))
+    path = f"KORG/{folder}/System/SYSTEM.VSB"
+    old = random.Random(20261224).randbytes(TRANSFER_BYTES)
+    dev, line = start(payload, flash, 7, files={path: old})
+    usb = dev.m.usb
+    link = usbfile.Link(line.ask, line.pipe())
+    unread = usbfile.size(link, 0)
+    out.append(entry("midi_without_a_reader", unread == len(old) and link.flags & spec.FLAG_USB_AUDIO and not usb.sound and not dev.m.asserts,
+                     f"nothing reads the sound: usbfile.py sizes says {unread}, INFO flags {link.flags:#x}"))
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.1)
+    skipped, lost = len(usb.sound), dev.u32(UA_LOST)      # packets from before the computer read
+    skipped -= skipped % 4
+    del usb.sound[:skipped]
+    traffic, begun = Traffic(dev, link.channel), dev.m.time_ns
+    got = usbfile.read(link, 0, len(old))
+    replaced = None
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            usbfile.put(link, 0, old[::-1])
+        except SystemExit as e:
+            replaced = str(e)
+    during = f"{traffic.missed} of {traffic.sent}"
+    dev.run(2.5)
+    traffic.sent = traffic.missed = 0
+    dev.run(2.0)
+    seconds = (dev.m.time_ns - begun) / 1e9
+    sound = bytes(usb.sound[:len(usb.sound) // 4 * 4])
+    first = struct.unpack_from("<H", sound, 2)[0] if sound else 0
+    count = len(sound) // 4
+    same = sound == tone(first, count)
+    rate = count / seconds
+    written = fat32.Volume(dev.m.mmc.card.medium.data).read(path) == old[::-1]
+    out.append(entry("tone_bit_exact", same and abs(rate - FRAMES_A_SECOND) < 200 and dev.u32(UA_LOST) == lost and not usb.faults and not dev.m.asserts,
+                     f"{count} frames in {seconds:.1f} s of device time, {rate:.0f} a second, all as sent {same}, left out {dev.u32(UA_LOST) - lost}, "
+                     f"faults {usb.faults}, asserts {dev.m.asserts}"))
+    out.append(entry("files_and_notes_meanwhile", got == old and replaced is None and written and not traffic.missed and traffic.sent > 15,
+                     f"read {len(got)} bytes right {got == old}, SYSTEM.VSB written {written} ({replaced or 'no error'}), "
+                     f"{during} notes missed during the files (with USB AUDIO off as well), {traffic.missed} of {traffic.sent} after, {traffic.clocks} clocks sent"))
+    return out
+
+
+def page_cases(payload, flash):
+    """The page USB AUDIO, last of FEATURES: OFF by default, WRITE keeps ON as version 7, the next start enrols with it, OFF writes an older version again."""
+    out = []
+    wait = 10.0 if synthaddr.is_synth(payload) else 1.2
+    dev = mc.boot(payload, flash, files=mc.CARD_FOLDER, adapter=True, seconds=wait)
+    last = mc.feature_count() - 1
+
+    def show(d):
+        mc.goto_group(d, mc.GROUP_FEATURES, last)
+        return mc.texts_of(d)[:2]
+
+    def newest(d):
+        return max(mc.settings_raw(d.m.mmc.card.medium.data).values(), key=lambda r: struct.unpack_from("<I", r, 8)[0], default=b"")
+
+    default = show(dev)
+    dev.turn(1, wait=0.4)
+    turned = mc.texts_of(dev)[:2]
+    mc.press(dev, "write", wait=0.6)
+    dev.run(3.0)
+    record = newest(dev)
+    out.append(entry("page", default == (TITLE, "OFF") and turned[0] == TITLE and turned[1].startswith("ON") and turned[1] != "ON" and dev.u32(UA_ON) != 1
+                     and record[4:5] == b"\x07" and not dev.m.asserts,
+                     f"{default}, turned up {turned}, still off in this run, file version {record[4:5].hex()}"))
+    image = bytes(dev.m.mmc.card.medium.data)
+    again = Dev(payload, bytes(dev.m.flash.mem), 0, adapter=True)
+    again.m.insert_card(SDCard(MemoryMedium(bytearray(image))))
+    again.run(wait)
+    mc.keep_awake(again)
+    again.m.usb_connect()
+    again.run(0.6)
+    both = len(interfaces(again.m.usb.config_desc))
+    shown = show(again)
+    again.turn(-1, wait=0.4)
+    down = mc.texts_of(again)[:2]
+    mc.press(again, "write", wait=0.6)
+    again.run(3.0)
+    record = newest(again)
+    out.append(entry("next_start", both == 2 and shown == (TITLE, "ON") and down[1].startswith("OFF") and down[1] != "OFF" and record[4] & 0x1F < 7 and not again.m.asserts,
+                     f"{both} interfaces, {shown}, turned down {down}, file version {record[4:5].hex()}"))
+    newer = Dev(payload, flash, 0, adapter=True)
+    newer.m.insert_card(card({BLECH_FILE: b"1", mc.SETTINGS_PATHS[0]: settings_file(8)}))
+    newer.run(wait)
+    out.append(entry("newer_file_is_off", newer.u32(UA_SET) == 0 and newer.u32(mc.STATE + mc.S_GEN) == 1 and not newer.m.asserts,
+                     f"version 8: setting {newer.u32(UA_SET)}, generation read {newer.u32(mc.STATE + mc.S_GEN)}"))
+    return out
+
+
+def update_cases(payload, flash):
+    """SOFTWARE UPDATE from the card with USB AUDIO on, a computer reading the sound: the whole image is written."""
+    update_guard_cases.for_build(payload)
+    image = update_guard_cases.whole(payload)
+    files = {f"/KORG/{f}/System/SYSTEM.VSB": update_guard_cases.header(payload) + image for f in update_guard_cases.FOLDERS}
+    files[mc.SETTINGS_PATHS[0]] = settings_file(7)
+    rig = synth_update_probe.Rig(payload, update_guard_cases.start_flash(payload, None), files, None, "ua")
+    m, usb = rig.m, rig.m.usb
+    m.usb_connect()
+    main = synth_update_probe.boot_to_main(rig)
+    usb.read_sound(True, m.time_ns)
+    rig.run(0.5)
+    heard = len(usb.sound)
+    rig.to_software_update([])
+    base, begun, presses = rig.flash_busy(), m.time_ns, 0
+    low, high = synth_update_probe.FIRMWARE
+    while m.time_ns - begun < 120e9 and m.powered and not m.asserts:
+        if rig.flash_busy() == base and presses < 5:
+            rig.press("menu", 1.5)
+            presses += 1
+        rig.run(0.5)
+        if rig.flash_busy()[0] > base[0] + 100 and bytes(m.flash.mem[low:high]) == image:
+            break
+    done = bytes(m.flash.mem[low:high]) == image
+    return [entry("software_update", main and heard > 40000 and done and not m.asserts,
+                  f"{heard} bytes of sound before, {rig.flash_busy()[0] - base[0]} erases, the new image is in the flash {done}, "
+                  f"{(m.time_ns - begun) / 1e9:.0f} s, asserts {m.asserts}")]
+
+
+GROUPS = (off_cases, on_cases, tone_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--vsb", required=True)
+    parser.add_argument("--flash")
+    parser.add_argument("--group", choices=[g.__name__ for g in GROUPS])
+    args = parser.parse_args()
+    raw = Path(args.vsb).read_bytes()
+    payload = raw[0x100:] if len(raw) == 0x200100 else raw
+    flash = load_flash(args.flash) if args.flash else None
+    mc.for_build(payload)
+    out = [e for g in GROUPS if args.group in (None, g.__name__) for e in g(payload, flash)]
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0 if all(e["ok"] for e in out) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
