@@ -12,7 +12,6 @@ import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FOLDER } from "..
 import { splashFileName } from "../../src/usb-update.mjs";
 import { BLECH } from "../../src/protocol.mjs";
 import { t, tNodes } from "./i18n.mjs";
-import { loadingAnimSection, POWER_OFF } from "./loading-anim.mjs";
 import { icon } from "./icons.mjs";
 import { nameField, startCard, trashButton } from "./controls.mjs";
 import { pixelEditor, readPictures } from "./pixel-editor.mjs";
@@ -44,11 +43,13 @@ export const GALLERY = [
   { id: "rules-for-terror", title: "Rules for Terror", creator: "VenganceTerror", src: "img/splash/rules-for-terror.png" },
 ];
 const OWN = "cee.splash.own";
-const ANIM_KEY = "cee.anim.page";
 
 /** 0/1 per pixel to base64 of 1024 bytes and back: how an own picture is kept in this browser. */
 export const packBits = pixels => btoa(String.fromCharCode(...Array.from({ length: pixels.length / 8 }, (_, i) => pixels.slice(i * 8, i * 8 + 8).reduce((b, p, k) => b | (p ? 0x80 >> k : 0), 0))));
-export const unpackBits = text => Uint8Array.from({ length: SPLASH_W * SPLASH_H }, (_, i) => (atob(text).charCodeAt(i >> 3) >> (7 - (i & 7))) & 1);
+export const unpackBits = text => {
+  const bytes = atob(text);
+  return Uint8Array.from({ length: SPLASH_W * SPLASH_H }, (_, i) => (bytes.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1);
+};
 
 const readOwn = () => { try { return JSON.parse(localStorage.getItem(OWN) ?? "[]"); } catch { return []; } };
 const writeOwn = list => { try { localStorage.setItem(OWN, JSON.stringify(list)); return true; } catch { return false; } };
@@ -112,8 +113,8 @@ export function switchOf(id, text) {
   return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]) };
 }
 
-/** Splash Screen in `root`, Animationen in `animRoot`: two pages that share the pictures and the way to the device. */
-export function splashPage(root, animRoot, { sub = null, trail: setTrail = () => {}, animTrail = () => {}, device = null } = {}) {
+/** The page Splash Screen in `root`. */
+export function splashPage(root, { trail: setTrail = () => {}, device = null } = {}) {
   const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   if (!document.querySelector("link[data-cee-splash]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
@@ -349,36 +350,10 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
   renderMine();
   show("start");
 
-  // ---- Animationen ------------------------------------------------------------------------
-  const panels = ["anim", "off"].map(id => el("div", { className: "cee-design-panel", id: `cee-design-panel-${id}`, hidden: id === "off" }));
-  const anim = loadingAnimSection({ session });
-  panels[0].append(anim);
-  const off = loadingAnimSection({ session, target: POWER_OFF });
-  panels[1].append(off);
-  animRoot.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.anim") }), ...panels);
-
-  const ANIM = [
-    { id: "anim", title: t("splash.anim.page"), icon: "film" },
-    { id: "off", title: t("splash.off.page"), icon: "power" },
-  ];
-  const animPages = sub?.pages("anim", { id: "cee-anim-pages", label: t("splash.animPages"), items: ANIM, pick: id => animPage(id) });
-  function animPage(id, { scroll = true } = {}) {
-    const at = ANIM.find(p => p.id === id) ?? ANIM[0];
-    panels[0].hidden = at.id !== "anim";
-    panels[1].hidden = at.id !== "off";
-    animPages?.select(at.id);
-    animTrail([at.title]);
-    try { localStorage.setItem(ANIM_KEY, at.id); } catch {}
-    if (scroll) window.scrollTo?.({ top: 0, behavior: "instant" });
-  }
-  let savedAnim = null;
-  try { savedAnim = localStorage.getItem(ANIM_KEY); } catch {}
-  animPage(savedAnim, { scroll: false });
-
   return {
     /** The start of the page; a picture with unsaved changes stays open. */
     home() { show(unsaved() ? "editor" : "start"); },
     /** The USB buttons follow the connected Electribe. */
-    sessionChanged() { usb.render(); detailUsb?.render(); anim.sessionChanged(); off.sessionChanged(); },
+    sessionChanged() { usb.render(); detailUsb?.render(); },
   };
 }

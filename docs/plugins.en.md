@@ -1563,8 +1563,8 @@ example of the timers. Checked in the simulator (`test/script-play-takt.test.mjs
 
 ## The Plugins page in the editor
 
-The Plugins entry has four pages: Katalog (catalog), Meine Plugins (my plugins), Editor and Dokumentation
-(documentation). The title in the breadcrumb always leads back to the catalog.
+The Plugins entry in the sidebar holds Katalog (catalog), Editor and Dokumentation (documentation); the button in the
+catalog opens Meine Plugins (my plugins). The title in the breadcrumb always leads back to the catalog.
 
 **Catalog:** the plugins of the app as cards (apps under GAMES and TOOLS and background plugins; source `data/script/presets.mjs`, the list is under "The example plugins"). Each card shows the plugin's display after a few frames, below it title, category,
 description and maker. The whole card leads to the plugin's page: the picture top left, beside it title, description and details (category, maker, date, controls), with

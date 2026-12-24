@@ -199,8 +199,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   exportAll.title = t("plugins.saveAll.title", { file: ARCHIVE.file });
   const open = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-script-open", accept: ".blech" });
   const openLabel = el("label", { className: "btn sm", htmlFor: "cee-script-open" }, [t("common.open")]);
-  // The editor's file actions sit in the navbar: Öffnen a .blech from this computer, Speichern the one in the editor.
-  const openNav = button("cee-script-open-nav", t("common.open"), () => open.click(), "sm");
+  // Speichern in the navbar: the plugin in the editor.
   const saveNav = button("cee-script-save", t("common.save"), () => exportOne(), "sm cee-primary");
   const inputsInfo = el("p", { className: "muted", id: "cee-script-inputs" });
   const probeInfo = el("p", { id: "cee-script-probe-info", role: "status" });
@@ -320,6 +319,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     exportButton.disabled = !ok || !gate?.ok;
     usbButton.disabled = exportButton.disabled;
     // Speichern in the navbar is the same export: a plugin of the catalog is read only, an own one needs its probe first
+    saveNav.hidden = !current;
     saveNav.disabled = !isOwn || exportButton.disabled;
     saveNav.title = !isOwn ? t("plugins.readOnlyHint") : exportButton.disabled ? t("plugins.probeFirst") : "";
   }
@@ -749,7 +749,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     const text = at?.textContent ?? null;
     // The section you read stands out in the table of contents.
     for (const b of docsToc.querySelectorAll("button[data-target]")) b.toggleAttribute("aria-current", !!at && b.dataset.target === at.id);
-    if (text !== reading) { reading = text; trail([editorCrumb, { text: t("plugins.page.docs"), go: () => { docsPage.scrollTo({ top: 0 }); } }, ...(text ? [text] : [])]); }
+    if (text !== reading) { reading = text; trail([{ text: t("plugins.page.docs"), go: () => { docsPage.scrollTo({ top: 0 }); } }, ...(text ? [text] : [])]); }
   }, { passive: true });
   let docSections = [];
   let docsLoaded = false;
@@ -912,7 +912,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     detailView("preview");
   }
 
-  // Meine Plugins opens from the catalog (and the account menu), the documentation from the editor.
+  // Meine Plugins opens from the catalog and the account menu.
   const mineNav = el("button", { type: "button", className: "btn", id: "cee-plugins-mine", onclick: () => page("mine") }, [icon("folder"), t("plugins.page.mine")]);
   const PAGES = [
     { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
@@ -923,17 +923,14 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf, hidden: true },
     { id: "editor", title: t("plugins.page.editor"), node: split },
-    { id: "docs", title: t("plugins.page.docs"), node: docsPage, hidden: true },
+    { id: "docs", title: t("plugins.page.docs"), node: docsPage },
     { id: "detail", title: t("plugins.fault.plugin"), node: detailPage, hidden: true },
   ];
   for (const p of PAGES) { p.node.id ||= `cee-plugin-${p.id}`; p.node.hidden = true; p.node.dataset.page = p.id; }
   root.replaceChildren(...PAGES.map(p => p.node));
 
   let shown = null;
-  const PAGE_ICONS = { catalog: "grid", editor: "code" };
-  const docsNav = el("button", { type: "button", className: "btn icon", id: "cee-docs-open", title: t("plugins.page.docs"), onclick: () => page("docs") }, [icon("book")]);
-  docsNav.setAttribute("aria-label", t("plugins.page.docs"));
-  const editorCrumb = { text: t("plugins.page.editor"), go: () => page("editor") };
+  const PAGE_ICONS = { catalog: "grid", editor: "code", docs: "book" };
   const subPages = sub?.pages("scripts", { id: "cee-scripts-pages", label: t("plugins.pages"), items: PAGES.filter(p => !p.hidden).map(({ id, title }) => ({ id, title, icon: PAGE_ICONS[id] })), pick: id => page(id) });
   /** Opens one of the pages of Plugins: the catalog, a plugin's page, the editor, the documentation. */
   function page(id) {
@@ -942,13 +939,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (shown === "detail") { stop(); probeButton.hidden = false; runTarget.textContent = current ? t("plugins.target", { name: current.id }) : ""; }
     shown = id;
     for (const p of PAGES) p.node.hidden = p.id !== id;
-    subPages?.select({ detail: "catalog", docs: "editor" }[id] ?? id);
+    subPages?.select(id === "detail" ? "catalog" : id);
     reading = null;
-    trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [...(id === "docs" ? [editorCrumb] : []), PAGES.find(p => p.id === id).title]);
+    trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [PAGES.find(p => p.id === id).title]);
     // Meine Plugins and the editor keep their file actions in the navbar; the file input goes along, so Öffnen works on both.
-    // In the editor the Öffnen button clicks it, so there it stays out of view and out of the accessibility tree.
+    // In the editor a button of the empty page clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
-    navbar(id === "editor" ? [docsNav, openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
+    navbar(id === "editor" ? [saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
     if (id === "docs") loadDocs();
   }
 

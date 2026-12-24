@@ -1816,6 +1816,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   font-weight: 700;
 }
 
+/* While an entry shows its sub-items, the "!" stands on the sub-item it is about. */
+.cee-nav-item:is([aria-selected="true"], [data-active]) > .cee-nav-badge {
+  display: none;
+}
+
 .cee-releases {
   display: grid;
   gap: var(--space-6);
@@ -2943,8 +2948,27 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
 }
 
 @media (max-width: 40rem) {
+  .cee-navbar {
+    column-gap: var(--space-3);
+  }
+
+  /* A long breadcrumb wraps in its own column, the plug and the account keep their place beside it. */
+  .cee-nav-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .cee-nav-end {
     gap: var(--space-1);
+  }
+
+  /* The page's buttons get one row of their own below. */
+  .cee-nav-state:has(.btn:not([hidden])) {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    gap: var(--space-2);
   }
 
   .cee-mode-button {

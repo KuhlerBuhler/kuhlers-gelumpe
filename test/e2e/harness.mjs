@@ -132,7 +132,7 @@ const WAYS = {
   changelog: ["#cee-tab-patcher", "#cee-patcher-page-changelog"],
   settings: ["#cee-account-button", "#cee-account-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
-  "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-editor", "#cee-docs-open"],
+  "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-docs"],
   splash: ["#cee-tab-baukasten", "#cee-baukasten-page-splash"],
   anim: ["#cee-tab-baukasten", "#cee-baukasten-page-anim"],
   "own-ifx": ["#cee-tab-baukasten", "#cee-studio-card-ifx .ui-card-link"],

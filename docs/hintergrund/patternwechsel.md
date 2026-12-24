@@ -1,6 +1,6 @@
 # Patternwechsel: Bestätigung vor dem Wechsel und die Lücke beim Wechsel
 
-Hintergrund zu zwei Fragen: Lässt sich der Patternwechsel beim Spielen erst nach einer Bestätigung ausführen (gebaut als Patch
+Hintergrund zu vier Fragen, die ersten zwei: Lässt sich der Patternwechsel beim Spielen erst nach einer Bestätigung ausführen (gebaut als Patch
 `data/patches/pattern-switch.json`, Menü BLECH > FEATURES > PATTERN CONFIRM), und woher kommt die hörbare Lücke von etwa 100 ms
 beim Wechsel? Alle Adressen gelten für Korg electribe sampler, Firmware 2.02 mit [Hacktribe](../glossary.md#hacktribe). Die
 Prüfungen und Zahlen des Patches stehen in [Patternwechsel gebaut](../messungen/2026-10-15-patternwechsel.md).
@@ -320,6 +320,75 @@ Wort bei `0x3C` alles außer dem MFX-Typ (`0x3D`) aus: `pc_dirty` des Patternwec
   bleibt dunkel, Hacktribe). Nachgestellt durch Schreiben ins RAM, nicht durch einen Druck aufs Pad im Emulator.
 
 Quelle: Messung 2026-10-25/sync-sample-und-pad-xy
+
+---
+
+## Frage 4: Aufnahme über eine Kette
+
+### 4.1 Was die Firmware macht
+
+Eine Aufnahme (REC und PLAY) bleibt in ihrem Pattern. CHAIN TO wirkt erst wieder, wenn die Aufnahme aus ist.
+
+- **gemessen (Emulator, Hacktribe, Korg rot und blau ohne Patch):** mit Kette und gleicher Sync Group nimmt die Firmware Pads auf und
+  wiederholt dasselbe Pattern. Die Aufnahme bricht am Ende nicht ab, der Transport bleibt in Zustand 4. Nur mit Kette und nur mit
+  Gruppe ist es dasselbe (Hacktribe).
+- **gemessen, Motion (Hacktribe und blau):** der erste Reglerdreh startet einen Durchgang (Transport 5). Nach einer Pattern-Länge schaltet
+  die Firmware die Aufnahme selbst aus (Transport 1). Am nächsten Ende wechselt die Kette, und die Motion des alten Patterns ist
+  verloren: sie stand nur im Live-Pattern.
+- **gemessen, Step-Aufnahme (Hacktribe und blau):** einen eigenen Zustand dafür gibt es nicht. REC allein macht bereit (3), der erste
+  Pad-Druck startet die gewöhnliche Aufnahme (4).
+- **gemessen, Quantisierung (Hacktribe, 120 BPM):** ein Pad 110 bis 70 ms vor dem Ende landet auf dem letzten Step, 50 bis 10 ms vor dem
+  Ende auf dem ersten. Den schreibt die Firmware erst am Ende dieses Steps, also im neuen Durchgang.
+- **gemessen, wann eine Note ins Pattern kommt (Hacktribe):** jede Note schreibt die Firmware am Ende ihres Steps (`0xC005EC58`, dann
+  `0xC005C084` je Part). Der Kettenschritt läuft rund 30 ms vor dem Ende des letzten Steps. Dessen Note entsteht also erst, wenn das
+  nächste Pattern schon geladen ist.
+- **offline und gemessen, wo es entschieden wird:** der Kettenschritt `0xC00799A4` läuft am Ende jeder Sequenz. REC setzt am Player das
+  Byte `+0x321` (`0xC0079784`), damit kehrt der Schritt sofort um. Danach fragt er noch den Transport und geht nur in Zustand 1 und 7
+  weiter.
+
+| Zustand (`Transport + 0x308`) | Bedeutung |
+|---|---|
+| 0 | gestoppt |
+| 1 | spielt |
+| 3 | REC bereit |
+| 4 | Aufnahme |
+| 5 | Durchgang einer Motion-Aufnahme |
+
+### 4.2 Was der Patch macht
+
+`tools/patch/rec_chain.py`, ein Teil von `pattern-switch`. Er gilt, wenn CHAIN TO auf ein anderes Pattern zeigt und beide in derselben
+Sync Group sind (nicht OFF). Sonst, und mit dem [Notschalter](../glossary.md#notschalter), entscheidet die Firmware.
+
+1. **Kettenschritt** (`rec_gate`, `0xC00799A4`): geht auch in Zustand 4 und 5 weiter. CHAIN REPEAT zählt wie beim Abspielen.
+2. **Vor dem Laden** (`rec_keep`, vor der Kopie der Sync Group): das Live-Pattern kommt zurück in seinen Platz der Pattern-Bank im RAM. Werte,
+   die nur die Sync Group mitgebracht hat, bleiben im Platz, wie sie waren. Läuft MFX 2, bekommt der Platz den eigenen MFX-Typ des
+   Patterns, nicht den von MFX 2.
+3. **Beim Laden** (`rec_copy`, `rec_resume`): die Aufnahme der Engine (`0xC06900A4`) ruht, bis das Pattern geladen ist. Das Laden setzt für
+   jeden Part den Mute; eine laufende Aufnahme hält das für gedrehte Regler und legt 17 Motion-Spuren an (gemessen).
+4. **Note auf dem letzten Step** (`rec_step_end`, `rec_step`, `0xC005C540`): was die Firmware am ersten Step-Ende nach dem Kettenschritt
+   schreibt, kommt in den Platz des alten Patterns. Das neue bekommt seinen eigenen Step zurück. Eine gehaltene Note klingt im neuen
+   Pattern weiter und steht in beiden.
+5. **Motion:** ein Durchgang endet mit dem Wechsel, die Aufnahme bleibt an (Zustand 4). Der nächste Reglerdreh beginnt einen neuen.
+6. **Aufnahme schon aus** (REC noch einmal gedrückt, Motion-Durchgang fertig): auch dann bleibt das Aufgenommene im alten Pattern.
+
+Die Pattern-Bank im RAM teilt sich der Patch mit niemandem: der Sample Swap liest dort nur Sample-Nummern und schreibt nie hinein
+(offline, alle fünf Stellen in `tools/patch/sample_swap.py`).
+
+### 4.3 Nur im RAM, noch nicht gespeichert
+
+Beim Wechsel schreibt der Patch nichts in den Flash. Eine Merkliste (32 Byte ab `MARKS_AT`, ein Bit je Pattern, 0 heißt: im RAM neuer als im Flash) hält
+fest, welche Patterns ohne WRITE beim Ausschalten verloren gehen. Sie steht nach dem Start auf FF, also leer.
+
+- Ein WRITE speichert erst das laufende Pattern, dann jedes offene (`rec_write`, am Aufruf `0xC00383E0` im WRITE-Befehl). Schlägt eins
+  fehl, meldet die Electribe den Fehler wie bei jedem WRITE, und die restlichen bleiben offen.
+- Die WRITE-LED atmet, solange ein Bit offen ist, auch wenn gerade ein anderes Pattern läuft (`sc_unsaved`).
+- Läuft gestoppt ein solches Pattern, blättert das Rad nur (`VIEW:`), wie bei jeder ungespeicherten Änderung (`pc_dirty`).
+- Schreibt die Firmware ein Pattern in den Flash, löscht `rec_saved` das Bit, am gemeinsamen Ende aller Pattern-Schreibwege
+  (`0xC002A0F4`) und nur nach Erfolg.
+
+Fälle: `tools/emu/rec_chain_cases.py`. Am Gerät nicht geprüft.
+
+Quelle: Messung im Emulator 2026-12-24
 
 ---
 

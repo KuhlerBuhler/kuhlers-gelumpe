@@ -64,7 +64,7 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **TAP-Taste frei belegbar.** | untersucht ([Idee 34](ideen/34-tap-shortcut.md)) |
 | **Gate Arp: Y wählt den Rhythmus.** | Wunsch ([Idee 102](ideen/102-gate-arp-y-rhythmus.md)) |
 | **Gate Arp: Start auf dem Raster** statt im Moment der Berührung. | Meldung ([Idee 79](ideen/79-gate-arp-takt-start.md)) |
-| **Aufnahme läuft über eine Kette in einer [Sync Group](glossary.md#sync-group) weiter.** | Wunsch ([Idee 112](ideen/112-aufnahme-ueber-kette.md)) |
+| **Aufnahme läuft über eine Kette in einer [Sync Group](glossary.md#sync-group) weiter.** | gebaut, offen: der Gerätetest ([Idee 112](ideen/112-aufnahme-ueber-kette.md)) |
 | **Zweiter IFX-Parameter:** SHIFT + IFX EDIT steuert einen zweiten Effektparameter, auch als Reglertausch (IFX EDIT wird Resonance). Der Reglertausch wurde verworfen, weil der IFX nur einen Wert hat; mehrere Nutzer wünschen es erneut, und der IFX hat laut Entwickler ein X und ein Y, Korg nutzt nur X. Das ist neu zu prüfen. | offen |
 | **Einheitliches, scrollbares Kontextmenü für [Plugins](glossary.md#plugin)** mit MENU und ENTER. | Wunsch aus der Community |
 | **MIDI-CC je Regler umlegen** (Plugin), mit Presets für externe Geräte. | aufgeschrieben ([Idee 78](ideen/78-midi-cc-umlegen.md)) |

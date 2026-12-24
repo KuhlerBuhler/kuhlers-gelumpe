@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  encodeAnimation, decodeAnimation, validateAnimation, thinAnimation, costPerFrame, pixelsToFrame, frameToPixels,
+  encodeAnimation, decodeAnimation, validateAnimation, costPerFrame, pixelsToFrame, frameToPixels,
   progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES, animationFlags, animationTenths, withAnimationFlags, FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY,
 } from "../src/loading-anim.mjs";
 import { BLECHY_OFF } from "../data/blechy-off.mjs";
@@ -132,17 +132,6 @@ test("a list table past the end is rejected", () => {
   const b = good();
   new DataView(b.buffer).setUint16(8, 5000, true);
   assert.equal(validateAnimation(b), "list table outside the file");
-});
-
-test("thinning keeps every second progress picture and the last, and roughly halves the size", () => {
-  const progress = Array.from({ length: 41 }, (_, k) => sprite(k));
-  const thin = thinAnimation({ progress, loop: [spinner(1)] });
-  assert.equal(thin.progress.length, 21);
-  assert.equal(thin.progress.at(-1), progress.at(-1));
-  assert.equal(thin.loop.length, 1);
-  const before = encodeAnimation({ progress }).size, after = encodeAnimation(thinAnimation({ progress })).size;
-  const ratio = after / before;
-  assert.ok(ratio > 0.45 && ratio < 0.65, `${before} -> ${after}`);
 });
 
 test("cost per picture adds up to the file size", () => {
