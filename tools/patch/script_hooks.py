@@ -93,6 +93,8 @@ PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its s
 PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
 NATIVE_RECORDING = PAINT_END     # native recording (recording_runtime.s:NR_*): requests, phase, time, byte and gap counts, name, source;
 NATIVE_RECORDING_END = NATIVE_RECORDING + 152  # 72 bytes of context (NR_SIZE), then an unused byte, NR_PLAY_BOUND and NR_PLAY_INJECT
+PLAYER = NATIVE_RECORDING_END     # the WAV player (player.s): what UiTask and CommandTask share
+PLAYER_END = PLAYER + 112
                                  # (recording_runtime.s), then the reader faults from 76 (recording_runtime.py NR_FAULTS). The same address on every build
 IFX_QUIET = MORE_END - 12 - 160  # IFX sleep's state (script_ifx_quiet.s:IQ_BYTES), the end of the reserve, right before WRITE_CLOCK
 WRITE_CLOCK = MORE_END - 12       # the firmware write time left out of the frame budget in this frame (script_media.s:write_timed); FF at
@@ -607,6 +609,8 @@ class BuiltHooks:
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
             ('load_idle_hook','load_meter_frame','Die zwei Haken der Lastanzeige (Leerlaufschleife vor wfi, IRQ-Eingang) laufen vom ersten IRQ an: sie merken sich nur Timer3 und zählen den Schlaf, gezeichnet wird erst im Rahmenhaken mit dem Schalter.'),
             ('rec_writer_open','nr_runtime_end','Der native Aufnahmedienst prüft seinen Schalter in CommandTask, besitzt Ring und Datei und veröffentlicht nur Zustand und Zähler.'),
+            ('pl_init','pl_step','Der WAV-Player hängt hinter der Aufnahme an CommandTask: er legt beim ersten Aufruf seinen Zustand an und kehrt ohne Startwunsch und ohne laufende Wiedergabe zurück.'),
+            ('player_none','player_none_end','Der leere WAV-Player der blauen: der Haken an CommandTask ruft ihn ab dem Start und er kehrt sofort zurück.'),
             ('nr_format','nr_format_end','Der Aufnahmebildschirm liest Dateinummer, Laufzeit und Fehler aus dem öffentlichen Zustand.'),
             ('nr_requires_capture','nr_capture_apps_end','Plugins mit eigener Erfassung geben den Erfassungskanal während der Aufnahme frei.'),
             ('nr_input','nr_blue_ui_end','Die blaue Electribe öffnet ihre Aufnahmeansicht über SHIFT und REC; PLAY startet die Aufnahme mit dem Pattern, STOP beendet sie.'),
@@ -717,7 +721,8 @@ class BuiltHooks:
               if self.profile.build != 'synth' else
               [area(PREVIEW_END,NATIVE_RECORDING-PREVIEW_END,'the DRAW WAVE state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
             area(NATIVE_RECORDING,NATIVE_RECORDING_END-NATIVE_RECORDING,'native recording: public requests, resource phase, elapsed time, byte and gap counts, filename and source selection, the PLAY bytes, the reader faults','tools/patch/recording_runtime.s:NR_CONTEXT'),
-            area(NATIVE_RECORDING_END,IFX_QUIET-NATIVE_RECORDING_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:NATIVE_RECORDING_END'),
+            area(PLAYER,PLAYER_END-PLAYER,'the WAV player: request, phase, error, the heap context, frames played and in all, level, path of the file','tools/patch/player.s:PL_MAGIC'),
+            area(PLAYER_END,IFX_QUIET-PLAYER_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PLAYER_END'),
             area(WRITE_CLOCK,WRITE_CLOCK_END-WRITE_CLOCK,'the firmware write time left out of the frame budget in this frame (FIRMWARE_WRITES in data/script/contract.mjs)','tools/patch/script_media.s:write_timed'),
             area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(self.symbols['IFX_QUIET'],self.symbols['IQ_BYTES'],'IFX sleep: note timestamps, pattern, sleep mask and host read buffer','tools/patch/script_ifx_quiet.s:IQ_BYTES'),
@@ -829,7 +834,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
     constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
-    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n'
+    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n.equ PLAYER, {PLAYER}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
@@ -848,11 +853,11 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
     # The native recording has a third code section of its own (MORE5_START)
     code3_files = ['recording_card.s','recording_format.s','recording_capture_apps.s','recording_command.s','recording_ui_synth.s' if build == 'synth' else 'recording_ui.s']
-    from . import recording_runtime
+    from . import player, recording_runtime
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n' + spectrum.source()
-    source += f'\n.org {MORE5_START:#x}\n'+read(code3_files)+'\n'+recording_runtime.source(build, retarget=False)
+    source += f'\n.org {MORE5_START:#x}\n'+read(code3_files)+'\n'+recording_runtime.source(build, retarget=False)+'\n'+player.source(build)
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)

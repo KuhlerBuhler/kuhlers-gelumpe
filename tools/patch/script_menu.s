@@ -65,7 +65,7 @@
 .equ M_IS_STEP, 0xDC          ; byte: IMPORT SAMPLE (kind 68, the blue): 0 the browser of the .wav files, 1 the [User] number the file goes to
 .equ M_IS_K, 0xDD             ; byte: that number, 1 to one behind the last [User] sample (at most US_MAX)
 .equ M_UE, 0xDF              ; byte: SAMPLE EDIT (kind 69, the blue): bits 0 to 6 the [User] sample it edits, bit 7 set while a point or TUNE changed since the file has it
-.equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
+.equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE, 2 the takes of PLAY WAV (menu_brw_mode)
 .equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
 .equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe/Media
@@ -3075,6 +3075,7 @@ menu_brw_fill:
     b menu_brw_off
 menu_brw_not_splash:
     cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files (ENTER opened it, M_SPLASH_OPEN)
+    cmpne r0, #77               ; PLAY WAV while it lists the takes
     bne menu_brw_off
     ldrb r0, [r5, #M_SPLASH_OPEN]
     cmp r0, #0
@@ -3082,7 +3083,7 @@ menu_brw_not_splash:
     ldrb r0, [r5, #M_IS_STEP]
     cmp r0, #0
     beq menu_brw_splash
-    b menu_brw_off_keep         ; on the number the browser stays open behind it
+    b menu_brw_off_keep         ; on the number, or in the view of the player, the browser stays open behind it
 menu_brw_off:
     mov r0, #0
     strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes the browser of SPLASH IMPORT and IMPORT SAMPLE
@@ -3574,6 +3575,8 @@ menu_texts_clear:
     cmp r0, #76
     beq nr_menu_text
     mov r7, r1
+    cmp r0, #77
+    beq pl_text
     cmp r0, #71
     beq dug_text
     cmp r0, #0
@@ -3792,7 +3795,7 @@ menu_us_info:
     add r12, r12, #16
     blx r12
     pop {r4, pc}
-; r0 = 1 for the .wav files of IMPORT SAMPLE, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
+; r0 = 1 for the .wav files of IMPORT SAMPLE, 2 for the takes of PLAY WAV, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
 ; splash_cache); a change drops the names kept. Clobbers r1.
 menu_brw_mode:
     ldr r1, =MENU_STATE
@@ -5149,10 +5152,20 @@ menu_kind:
     beq menu_kind_done
     sub r0, r0, #1              ; DEV MODE (the Sampler) in front of it
     cmp r5, r0
-    bne menu_kind_rows
+    bne menu_kind_player
     bl menu_dev_on
     cmp r0, #0
     movne r0, #56
+    movne r1, #0
+    bne menu_kind_done
+    b menu_kind_rows
+menu_kind_player:               ; PLAY WAV (the Sampler with the recording) in front of DEV MODE
+    sub r0, r0, #1
+    cmp r5, r0
+    bne menu_kind_rows
+    bl pl_row
+    cmp r0, #0
+    movne r0, #77
     movne r1, #0
     bne menu_kind_done
 menu_kind_rows:
@@ -5493,6 +5506,8 @@ menu_count_level1:
     cmp r0, #0
     addne r4, r4, #1
     bl menu_dev_on              ; and DEV MODE on the Sampler
+    add r4, r4, r0
+    bl pl_row                   ; and PLAY WAV
     add r4, r4, r0
     mov r0, r4
     pop {r4, pc}
@@ -6301,9 +6316,16 @@ splash_open:
     ldrb r0, [r0, #M_BRW_WAV]
     cmp r0, #0
     beq splash_open_bmp
+    cmp r0, #2                  ; PLAY WAV: Recordings at the root of the card
+    beq splash_open_takes
     ldr r0, =sample_folder      ; IMPORT SAMPLE: KORG/blechtribe/Sample
     bl menu_dir_open
     ldr r1, =sample_prefix
+    pop {pc}
+splash_open_takes:
+    ldr r0, =pl_str_folder
+    bl menu_dir_open
+    ldr r1, =pl_str_prefix
     pop {pc}
 splash_open_bmp:
     ldr r0, =splash_media
@@ -6312,11 +6334,15 @@ splash_open_bmp:
     pop {pc}
 
 ; -> r0 = the next .bmp file of the folder open at LIST_DIR (menu_dir_next), 0 at its end. splash.bmp is left out: it is the card's copy
-; of the start image in use (splash_editor.py, media_write). Clobbers r1 to r3 and r12.
+; of the start image in use (splash_editor.py, media_write). For PLAY WAV (M_BRW_WAV 2) the next .wav file. Clobbers r1 to r3 and r12.
 splash_dir_next:
     push {lr}
 splash_dir_next_entry:
-    ldr r0, =str_bmp
+    ldr r0, =MENU_STATE
+    ldrb r0, [r0, #M_BRW_WAV]
+    cmp r0, #2
+    ldreq r0, =str_wav
+    ldrne r0, =str_bmp
     bl menu_dir_next
     cmp r0, #0
     popeq {pc}
@@ -6339,12 +6365,12 @@ splash_dir_next_end:
 
 ; r0 = a place among the .bmp files of SPLASH IMPORT's folder (splash_open), in the order of the folder -> r0 = how many there are,
 ; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file,
-; r3 = 0. For IMPORT SAMPLE (M_BRW_WAV) it is wav_walk's list: folders and .wav files. Clobbers r12.
+; r3 = 0. For IMPORT SAMPLE (M_BRW_WAV 1) it is wav_walk's list: folders and .wav files. Clobbers r12.
 splash_pick:
     ldr r12, =MENU_STATE
     ldrb r12, [r12, #M_BRW_WAV]
-    cmp r12, #0
-    bne wav_walk
+    cmp r12, #1
+    beq wav_walk
     push {r4, r5, r6, lr}
     mov r4, r0
     mov r5, #0
@@ -6394,8 +6420,8 @@ splash_cache:
     ldrne r0, [r4, #M_BRW_N]
     popne {r4, r5, pc}
     ldrb r0, [r4, #M_BRW_WAV]
-    cmp r0, #0
-    beq splash_cache_bmp
+    cmp r0, #1
+    bne splash_cache_bmp
     bl wav_walk                 ; r0 = 0: the first entry's path, the one ENTER would take on an empty list
     mov r5, r0
     b splash_cache_done
@@ -7715,6 +7741,8 @@ menu_value_not_dug:
     beq menu_value_ue
     cmp r0, #72
     beq menu_value_rs
+    cmp r0, #77
+    beq pl_value
     cmp r0, #20
     beq menu_value_tm
     cmp r0, #21
@@ -8477,6 +8505,8 @@ menu_slot_keys:
     beq menu_keys_ue_delete
     cmp r0, #72
     beq menu_keys_rs
+    cmp r0, #77
+    beq pl_keys
     cmp r0, #23
     beq menu_keys_splash_draw
     cmp r0, #35
@@ -8863,6 +8893,10 @@ menu_exit_se_not:
     beq menu_exit_psub
     cmp r3, #M_LEVEL_PLUGIN
     beq menu_exit_plugin
+    cmp r3, #1                  ; the view of the player (PLAY WAV): back to the files
+    ldrbeq r12, [r2, #M_SPLASH_OPEN]
+    cmpeq r12, #1
+    beq menu_exit_import_step
     cmp r3, #2
     bne menu_exit_up
     ldr r12, [r2, #M_GROUP]

@@ -662,6 +662,7 @@ frame_gate_open:
     bl preview_frame             ; IMPORT SAMPLE: the preview's slot, binding and pad colours (script_preview.s)
     bl paint_frame               ; DRAW WAVE: the wave, the SHIFT LED and the picture (script_paint_osc.s)
     bl nr_status_frame           ; NATIVE RECORDING: the blinking dot while a recording runs
+    bl player_frame              ; PLAY WAV: the time and the rest in the view of the player (player.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]
     cmp r1, #0

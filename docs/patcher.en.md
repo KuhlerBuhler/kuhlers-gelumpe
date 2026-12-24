@@ -31,6 +31,10 @@ a blue-device tester is available, with the hardware report still pending. The [
 [measurement record](messungen/2026-11-17-native-aufnahme.md) are in German. In the blue set,
 `blue-resampling-dsp` carries the tap for resampling and recording in one block.
 
+On the red, PLAY WAV in the BLECH menu plays a WAV from `Recordings` next to the pattern (48 kHz, 16 bit, mono or stereo). It is added
+behind the master effect and the tube, and a recording that runs at the same time contains it. The mixer in the DSP belongs to
+`native-recording-dsp`, the rest is code of the `script-runtime`. Not tested on the device.
+
 - The patch format (version 1) with field, raw and copy changes, the hook registry, and the start-phase
   exceptions (see below).
 - The **BLECHTRIBE set** of many patches (next section) and the page "Patcher" with check, download, the choice

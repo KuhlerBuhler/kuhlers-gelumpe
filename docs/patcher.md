@@ -36,6 +36,10 @@ Die Aufnahme ist ohne Einstellung immer da, sobald der Satz ihren DSP-Abgriff en
 offline geprüft; Gerätezeiten, endgültige Ringwahl und Langzeitabnahme sind offen. Für blau ist ein Tester vorhanden; der Gerätebericht steht aus. Im blauen Satz bringt
 `blue-resampling-dsp` den Abgriff für Resampling und Aufnahme in einem Block.
 
+Auf rot spielt PLAY WAV im BLECH-Menü eine WAV aus `Recordings` neben dem Pattern ab (48 kHz, 16 Bit, mono oder stereo;
+[Bedienung](native-aufnahme.md#eine-wav-abspielen)). Der Mischer im DSP gehört zu `native-recording-dsp`, der Rest ist Code der
+`script-runtime`. Ohne Gerätetest.
+
 ### Patches mit eigener Datei in `data/patches/`
 
 | Patch (`id`) | Wirkung | Build | Beleg |

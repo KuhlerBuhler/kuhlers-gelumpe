@@ -12,6 +12,7 @@ audio_command_hook:
     bl audio_service
     bl preview_command           ; IMPORT SAMPLE: loads or deletes the preview's WAV (script_preview.s)
     bl nr_service
+    bl player_service            ; the WAV player: opens its file, fills the DSP ring (player.s)
     pop {r12, lr}
     .word 0xE128F00C                 ; msr cpsr_f, r12
     pop {r0-r12, lr}

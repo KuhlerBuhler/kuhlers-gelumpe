@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
-from tools.patch import load_bar, script_hooks
+from tools.patch import load_bar, recording_dsp, script_hooks
 from machine import load_flash
 from sdcard import MemoryMedium, SDCard
 import fat32
@@ -62,13 +62,21 @@ def has_menu(payload):
     return struct.unpack_from("<I", payload, literal - IMAGE)[0] == script_hooks.MENU_TABLE
 
 
+def has_recording_tap(payload):
+    """True when the Sampler's DSP program carries the recording and the player (recording_runtime.s:nr_enabled asks the same word)."""
+    at = recording_dsp.configuration()["final"] + 16 + recording_dsp.MAGIC_ADDRESS - recording_dsp.CODE - IMAGE
+    return payload[at:at + 4] == struct.pack("<I", recording_dsp.MAGIC)
+
+
 def for_build(payload):
-    global MENU, RING, BASE_RING, SYNC_GROUP, DU_FUNCS, FX_EXPORT, US_PAGE, PCM_PAGE, LIST_DEV, LIST_VERSION, LIST_COUNT
+    global MENU, RING, BASE_RING, SYNC_GROUP, DU_FUNCS, FX_EXPORT, US_PAGE, PCM_PAGE, LIST_PLAYER, LIST_DEV, LIST_VERSION, LIST_COUNT
     synth = synthaddr.is_synth(payload)
     US_PAGE = synth and payload[US_MAGIC_AT - IMAGE:US_MAGIC_AT - IMAGE + 4] == b"BLUS"   # IMPORT SAMPLE comes with the user samples (user_samples.py)
     PCM_PAGE = synth and b"EXPORT PCM\0" in payload
-    LIST_DEV = None if synth else len(LIST_PAGES)   # DEV MODE (BLECH's SysEx may write the image) is a Sampler row
-    LIST_VERSION = len(LIST_PAGES) + (0 if synth else 1)
+    LIST_PLAYER = len(LIST_PAGES) if not synth and has_recording_tap(payload) else None    # PLAY WAV comes with the recording's DSP patch
+    rows = len(LIST_PAGES) + (LIST_PLAYER is not None)
+    LIST_DEV = None if synth else rows              # DEV MODE (BLECH's SysEx may write the image) is a Sampler row
+    LIST_VERSION = rows + (0 if synth else 1)
     LIST_COUNT = LIST_VERSION + 1
     FX_EXPORT = b"SD:KORG/blechtribe/Presets/e2sFx.all" in payload   # EXPORT ALL EFFECTS comes with the loader of the collection (fx_card.s)
     DU_FUNCS = 11 if synth else 14     # the functions of DATA UTILITY's list (screen 15), the blue has no sample functions
@@ -208,6 +216,7 @@ def has_tube(payload):
 
 
 VERSION_TEXT = 0xC014FCF0                                            # the patch blech-version (tools/patch/blech_version.mjs): the title of VERSION
+LIST_PLAYER = None                                                   # PLAY WAV, in front of DEV MODE on a Sampler with the recording (for_build)
 LIST_DEV = len(LIST_PAGES)                                           # DEV MODE, in front of VERSION on the Sampler (for_build sets None on the synth)
 LIST_VERSION = LIST_DEV + 1                                          # VERSION, the last row of the list (behind GAMES and TOOLS where an app is declared)
 LIST_COUNT = LIST_VERSION + 1
@@ -770,6 +779,8 @@ def list_cases(payload, flash=None):
         press(dev, "edit_next")
     wrapped = (dev.screen()["number"], state(dev, S_PAGE))
     want = [(MENU, 1, page, (page, LIST_COUNT), (title, "", PRESS), "BLECH") for page, title in enumerate(LIST_PAGES)]
+    if LIST_PLAYER is not None:
+        want.append((MENU, 1, LIST_PLAYER, (LIST_PLAYER, LIST_COUNT), ("PLAY WAV", "", PRESS), "BLECH"))
     if LIST_DEV is not None:
         want.append((MENU, 1, LIST_DEV, (LIST_DEV, LIST_COUNT), ("DEV MODE", "OFF", ""), "BLECH"))
     want.append((MENU, 1, LIST_VERSION, (LIST_VERSION, LIST_COUNT), (*version_texts(payload), ""), "BLECH"))
