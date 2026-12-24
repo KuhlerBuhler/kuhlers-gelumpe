@@ -24,11 +24,13 @@ const NOT_EMPTY = 7;                 // FatFs FR_DENIED, what f_unlink says to a
 /** What a file is edited with elsewhere in the app: its path on the card, the page's tab and its name. */
 const PAGES = [
   [/^KORG\/[^/]+\/System\/SYSTEM\.VSB$/i, "patcher", "nav.patcher"],
-  [/\/e2sSample\.all$/i, "sampleset", "nav.groupSamples"],
   [/\/Media\/[^/]+\.bmp$/i, "splash", "nav.splash"],
   [/\.blla$/i, "anim", "nav.anim"],
   [/\/Plugin\/[^/]+$/i, "scripts", "nav.scripts"],
 ];
+
+/** A sample file: the one the device reads, or a copy of it in another folder or under a longer name. */
+const SAMPLE_FILE = /e2sSample[^/]*\.all$/i;
 
 /** The picture of a file by its name; anything else is a plain sheet. */
 const KINDS = [
@@ -43,7 +45,7 @@ const KINDS = [
 const round = (value, unit) => `${number(value, { maximumFractionDigits: 1 })} ${unit}`;
 const size = bytes => (bytes >= 1 << 30 ? round(bytes / (1 << 30), "GB") : bytes >= 1 << 20 ? round(bytes / (1 << 20), "MB") : bytes >= 1024 ? round(bytes / 1024, "KB") : `${bytes} B`);
 
-/** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page, `openSamples()` the sample file on its page. */
+/** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page, `openSamples(copy)` a sample file on its page. */
 export function cardFilesPage(root, { device, web, go, openSamples }) {
   let onWebsite = false;
   let shown = false;
@@ -231,6 +233,20 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     if (bytes) await openCopy(target, bytes);
   }
 
+  /** The Samples page shows the file the device reads through its own commands, a copy of it as `{ path, read, write }`. */
+  function openSampleFile(row) {
+    const target = path.entry(row);
+    return openSamples(cardRole(target.text) === "samples" ? null : {
+      path: target.text,
+      read: () => run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name })),
+      write: async (s, bytes, onProgress, signal) => {
+        await writeCardFile(s, target, bytes, { replace: true, onProgress, signal });
+        await readHere(s);
+        render();
+      },
+    });
+  }
+
   /** Opens `bytes` in a program; what the program saves goes to `target` on the card after a question. */
   async function openCopy(target, bytes) {
     try {
@@ -368,11 +384,11 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   function chooseFor(row) {
     const target = path.entry(row);
     const fixed = locked(row, target);
-    const samples = cardRole(target.text) === "samples";
-    const page = row.folder || samples ? null : PAGES.find(([pattern]) => pattern.test(target.text));
+    const samples = !row.folder && SAMPLE_FILE.test(row.name);
+    const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
     const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
     choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
-      samples ? ["open", "popout", t("common.open"), openSamples] : row.folder ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
+      samples ? ["open", "popout", t("common.open"), () => openSampleFile(row)] : row.folder ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
         : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
       page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
       row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],

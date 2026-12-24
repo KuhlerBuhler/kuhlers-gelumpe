@@ -926,7 +926,7 @@ function boot() {
     // As on the emulator page: a page with neither the app nor `npm start` behind it is the website.
     web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
     go: id => areas?.select(id),
-    openSamples: () => { areas?.select("sampleset"); sampleset.openFromDevice(); },
+    openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
   });
   card.select(areas?.current === "card");
   splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: parts => nav.trail("splash", parts), animTrail: parts => nav.trail("anim", parts), device });

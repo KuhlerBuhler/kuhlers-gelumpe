@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { setUp, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { file } from "../support/sample-file.mjs";
+import { parseSampleFile } from "../../src/sample-file.mjs";
 
 // The page SD-Karte (site/app/card-files.mjs) in Chrome against the simulated device (src/card-sim.mjs).
 let h;
@@ -265,6 +266,45 @@ test("what the device lives from is guarded: samples have their page, a firmware
   await act(page, "e2sSample.all", "open");
   assert.equal(await page.locator("#cee-sf-job").isVisible(), false);
   assert.equal(await page.locator(".cee-sf-row[data-state=removed]").count(), 1, "a change that is not written yet stays");
+});
+
+test("a copy of the sample file opens on the Samples page and is written back to its own place", async () => {
+  const COPY = "Backup/e2sSample alt.all";
+  const page = await open({ files: { [SAMPLES]: text("samples"), [COPY]: Array.from(file({ 500: "Kick", 501: "Snare" })), "Backup/e2sSample leer.all": text("nothing") }, folder: "Backup" });
+  await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Hat" })));
+  const shown = () => page.locator(".cee-sf-row .cee-sf-name").allTextContents();
+  assert.deepEqual(await (await offers(page, "e2sSample alt.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
+  await page.locator("#cee-card-actions [data-act=open]").click();
+  await page.locator("#cee-area-sampleset .cee-sf-row").first().waitFor();
+  assert.deepEqual(await shown(), ["Kick", "Snare"]);
+  assert.match(await page.locator("#cee-sf-summary").textContent(), /^Backup\/e2sSample alt\.all: 2 Samples/);
+  await page.click("[data-slot='501']");
+  await page.click("#cee-sf-save");
+  assert.match(await dialog(page).textContent(), /Backup\/e2sSample alt\.all auf der Karte speichern/);
+  await answer(page, "Schreiben");
+  await said(page, "Backup/e2sSample alt.all ist auf der Karte");
+  assert.deepEqual(parseSampleFile(Uint8Array.from(await onCard(page, COPY))).samples.map(s => s.name), ["Snare"]);
+  assert.equal(await page.evaluate(() => window.__ceeCard.get("e2sSample.all").length), file({ 500: "Hat" }).length, "the file of the device is left alone");
+
+  await page.click("[data-slot='502']");
+  await page.click("#cee-tab-card");
+  await page.locator("#cee-card-path button").first().click();
+  for (const f of ["KORG", "blechtribe", "Sample"]) await press(page, f);
+  await act(page, "e2sSample.all", "open");
+  await answer(page, "Abbrechen");
+  assert.equal(await page.locator("#cee-area-card").isVisible(), true, "a change to the copy is not lost without a question");
+  await act(page, "e2sSample.all", "open");
+  await answer(page, "Verwerfen");
+  await page.waitForFunction(() => [...document.querySelectorAll(".cee-sf-name")].map(n => n.textContent).join() === "Hat");
+  await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
+
+  await page.click("#cee-tab-card");
+  await page.locator("#cee-card-path button").first().click();
+  await press(page, "Backup");
+  await act(page, "e2sSample leer.all", "open");
+  await said(page, "Kopf");
+  assert.equal(await page.locator("#cee-area-card").isVisible(), true);
+  assert.deepEqual(page.errors, []);
 });
 
 test("a running recording, a full card and a pulled cable end in a message, not in a dead page", async () => {

@@ -33,7 +33,8 @@ const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.fo
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
 
 export function samplesFilePage(root, { device = null } = {}) {
-  let source = "file";
+  let source = "file";               // "file" on the computer, "device" the one the Electribe reads, "card" a copy of it on the card
+  let copy = null;                   // that copy: { path, read, write }
   let busy = false;
   let base = null;
   let parsed = null;
@@ -143,13 +144,14 @@ export function samplesFilePage(root, { device = null } = {}) {
     optimize.blue(blue);
     loop.blue(blue);
     if (!parsed) loop.close();
-    save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
+    save.textContent = source === "file" ? t("common.save") : t("sampleset.device.write");
     save.disabled = reset.disabled = !dirty() || busy;
     list.hidden = !parsed?.samples.length && !added.length;
     if (!parsed) { summary.textContent = ""; return; }
     const kept = parsed.samples.filter(s => !removed.has(s.slot));
     const plan = planChange(base, parsed, { remove: removed, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) });
     summary.textContent = (dirty() ? t("sampleset.summary.changed", { count: kept.length + added.length, size: size(plan.size), before: size(parsed.size) }) : t("sampleset.summary", { count: kept.length + added.length, size: size(plan.size) }));
+    if (copy) summary.textContent = `${copy.path}: ${summary.textContent}`;
     const rows = [
       ...parsed.samples.map(s => ({ ...s, state: removed.has(s.slot) ? "removed" : "kept" })),
       ...added.map(a => ({ slot: a.slot, name: a.name, rate: a.rate, bits: a.bits, channels: a.channels, frames: a.frames, tagNo: a.tagNo, layout: a.layout, dataSize: a.dataSize, length: a.bytes.length, problem: null, state: "new" })),
@@ -180,10 +182,11 @@ export function samplesFilePage(root, { device = null } = {}) {
     }
   }
 
-  function load(bytes) {
-    source = "file";
-    base = bytes;
+  function load(bytes, from = null) {
     parsed = parseSampleFile(bytes);
+    source = from ? "card" : "file";
+    copy = from;
+    base = bytes;
     removed = new Set();
     added = [];
     render();
@@ -247,6 +250,7 @@ export function samplesFilePage(root, { device = null } = {}) {
         }
       }
       source = "device";
+      copy = null;
       base = got.header;
       parsed = got.parsed;
       removed = new Set();
@@ -291,6 +295,41 @@ export function samplesFilePage(root, { device = null } = {}) {
     } else if (session()) await loadFromDevice();
   }
 
+  /** Writes the changed copy back to its place on the card. */
+  async function saveToCard() {
+    if (!session()) { toast(t("sampleset.device.gone"), "error"); return; }
+    const to = copy;
+    const out = applyPlan(base, planChange(base, parsed, { remove: removed, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) }));
+    if (!(await window.ui?.confirm({ title: t("card.changed.title", { name: to.path }), text: t("card.replace.text"), confirmLabel: t("sampleset.device.confirm.label") }))) return;
+    const stop = new AbortController();
+    const ok = await busyWith(t("sampleset.device.write"), async p => {
+      await to.write(session(), out, (done, total) => p.step(t("card.step", { done: size(done), total: size(total) }), done, total), stop.signal);
+      return true;
+    }, stop);
+    if (!ok) return;
+    load(out, to);
+    toast(t("card.written", { name: to.path }), "ok");
+  }
+
+  /**
+   * Shows a sample file of the card: `from` is a copy, null the file the device reads. Asks before changes to another file are lost.
+   * @returns {Promise<boolean>} whether this page has something to show for it
+   */
+  async function openFromCard(from) {
+    if (busy) return true;
+    if (dirty()) {
+      if (from ? copy?.path === from.path : source === "device") return true;
+      if (!(await window.ui?.confirm({ title: t("card.discard.title"), text: t("card.discard.text"), confirmLabel: t("card.discard.confirm"), danger: true }))) return false;
+    }
+    if (!from) { void loadFromDevice(); return true; }
+    const bytes = await from.read();
+    if (!bytes) return false;
+    try { load(bytes, from); }
+    catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
+    toast(t("sampleset.read", { name: from.path, count: parsed.samples.length }), "ok");
+    return true;
+  }
+
   pick.addEventListener("change", async () => {
     const file = pick.files?.[0];
     pick.value = "";
@@ -314,6 +353,7 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   save.addEventListener("click", () => {
     if (source === "device") { saveToDevice(); return; }
+    if (source === "card") { saveToCard(); return; }
     const plan = planChange(base, parsed, { remove: removed, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) });
     const out = applyPlan(base, plan);
     saveFile(out, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
@@ -327,11 +367,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     else render();
   };
   sessionChanged();
-  return {
-    sessionChanged,
-    /** Shows the samples of the card; changes that are not written yet stay as they are. */
-    openFromDevice: () => { if (!busy && !dirty()) loadFromDevice(); },
-  };
+  return { sessionChanged, openFromCard };
 }
 
 /** One entry as a file of its own, so the parser can read its facts. */
