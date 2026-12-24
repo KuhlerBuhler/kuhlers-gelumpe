@@ -27,7 +27,11 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
   überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
 - **Entfernen** lässt keine Lücke: die Einträge dahinter rücken auf, der Kopf bekommt die neuen Offsets, die Datei endet beim
   letzten Eintrag. Es gibt keinen Knopf zum Aufräumen. Ein neuer Eintrag kommt ans Ende.
-- Änderungen stehen erst als Vorschlag da (`wird entfernt`, `neu`) und lassen sich zurücknehmen. **Speichern** schreibt alles
+- **Verschieben** legt ein Sample auf einen anderen freien Platz von 501 bis 999, vorgeschlagen ist der erste freie. So kommt auch ein Sample von
+  einem Platz unter 501 auf die blaue. Der Ton bleibt, wo er in der Datei liegt: neu sind die Offsets im Kopf und im `esli`-Satz der Platz
+  (Byte 0 und 78) und die Importnummer (Byte 20, Platz + 50 wie in den Dateien einer roten, siehe [Sample-Swap](sample-swap.md#werks-plätze-aus-der-datei)).
+  Patterns behalten ihre Nummer, die Seite sagt es in der Zeile. Ein Eintrag ohne `esli`-Satz lässt sich nicht verschieben.
+- Änderungen stehen erst als Vorschlag da (`wird entfernt`, `verschoben`, `neu`) und lassen sich zurücknehmen. **Speichern** schreibt alles
   auf einmal.
 - Die Electribe liest `e2sSample.all` nur beim Start. Die Seite sagt es vor dem Speichern und im Hinweis danach.
 - **Als Datei speichern** holt die ganze Datei der Karte über USB auf den Rechner, mit Audio, als Sicherung oder zum Bearbeiten

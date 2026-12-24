@@ -11,6 +11,8 @@ export const HEADER = 4096;
 export const FIRST_USER = 500;                  // zero-based slots 500 to 998 are shown as 501 to 999
 export const LAST_USER = 998;
 export const ESLI = 1172;
+/** The start of the esli record that holds its slot twice (bytes 0 and 78) and its import number (byte 20). */
+const RECORD_HEAD = 80;
 /** TUNE in the esli record: int8, one unit per semitone (hardtekkhub reference-data.js, sampleTune 0x04D; the emulator case in
  * tools/emu/user_samples_cases.py stores tune 12 at byte 77). -12 is 0xF4. */
 export const ESLI_TUNE = 0x4d;
@@ -68,11 +70,12 @@ function describe(bytes, start, limit) {
   if (c.korg && c.korg.size >= 4 + 4 + 18 && tag(bytes, c.korg.at) === "esli") name = ascii(bytes, c.korg.at + 8 + 2, 16);
   // the layout the firmware writes and the blue's loader reads: fmt of 16 bytes first, data right behind it
   const layout = tag(bytes, start + 12) === "fmt " && u32(bytes, start + 16) === 16 && tag(bytes, start + 36) === "data";
-  return { tagNo, channels, rate, bits, frames, name, layout, dataSize: c.data.size, esli: c.korg && tag(bytes, c.korg.at) === "esli" ? c.korg.at + 8 : null };
+  return { tagNo, channels, rate, bits, frames, name, layout, dataSize: c.data.size, esli: c.korg && tag(bytes, c.korg.at) === "esli" ? c.korg.at + 8 : null, esliSize: c.korg ? c.korg.size - 8 : 0 };
 }
 
 /**
- * The samples of a sample file, in slot order. `problem` is finished text in the page's language.
+ * The samples of a sample file, in slot order. `problem` is finished text in the page's language; `record` is the start of the
+ * sample's esli record and where it lies in the entry, null without one.
  * @returns {{ size: number, samples: { slot: number, offset: number, length: number, name: string, rate: number, channels: number, bits: number, frames: number, problem: string|null }[] }}
  */
 export function parseSampleFile(bytes) {
@@ -93,7 +96,7 @@ export function parseSampleFile(bytes) {
       const length = 8 + u32(bytes, e.offset + 4);
       if (e.offset + length > bytes.length) return { ...base, length: bytes.length - e.offset, problem: render(text("samplefile.cut")) };
       const d = describe(bytes, e.offset, e.offset + length);
-      return { ...base, length: Math.min(length, next - e.offset), name: d.name, rate: d.rate, channels: d.channels, bits: d.bits, frames: d.frames, tagNo: d.tagNo, layout: d.layout, dataSize: d.dataSize, problem: null };
+      return { ...base, length: Math.min(length, next - e.offset), name: d.name, rate: d.rate, channels: d.channels, bits: d.bits, frames: d.frames, tagNo: d.tagNo, layout: d.layout, dataSize: d.dataSize, record: d.esli !== null && d.esliSize >= RECORD_HEAD ? { at: d.esli - e.offset, bytes: bytes.slice(d.esli, d.esli + RECORD_HEAD) } : null, problem: null };
     } catch (error) { return { ...base, length: Math.max(0, next - e.offset), problem: error.message }; }
   });
   return { size: bytes.length, samples };
@@ -141,11 +144,15 @@ export async function parseRemote(read, size, onProgress) {
     const dataSize = u32(head, 40);
     const korgAt = e.offset + 44 + dataSize + (dataSize & 1);
     let name = "";
-    if (korgAt + 8 + 8 + 18 <= e.offset + length) {
-      const record = await read(korgAt, 8 + 8 + 18);
-      if (tag(record, 0) === "korg" && tag(record, 8) === "esli") name = ascii(record, 8 + 8 + 2, 16);
+    let record = null;
+    if (korgAt + 16 + RECORD_HEAD <= e.offset + length) {
+      const korg = await read(korgAt, 16 + RECORD_HEAD);
+      if (tag(korg, 0) === "korg" && tag(korg, 8) === "esli") {
+        name = ascii(korg, 16 + 2, 16);
+        record = { at: korgAt + 16 - e.offset, bytes: korg.slice(16) };
+      }
     }
-    samples.push({ ...base, length, name, rate: u32(head, 24), channels, bits, frames: Math.floor(dataSize / Math.max(1, channels * (bits >> 3))), tagNo: u16(head, 20), layout, dataSize, problem: null });
+    samples.push({ ...base, length, name, rate: u32(head, 24), channels, bits, frames: Math.floor(dataSize / Math.max(1, channels * (bits >> 3))), tagNo: u16(head, 20), layout, dataSize, record, problem: null });
   }
   onProgress?.(entries.length, entries.length);
   return { size, samples, header };
@@ -216,29 +223,48 @@ export function entryFromWav(wav, slot, name, { tune } = {}) {
   return out;
 }
 
+/** The start of a record for another user slot; the firmware's import number of a user slot is the slot + 50. */
+function recordForSlot(head, slot) {
+  const out = Uint8Array.from(head);
+  put16(out, 0, slot);
+  put16(out, 20, slot + 50);
+  put16(out, 78, slot);
+  return out;
+}
+
 /**
  * What a change to the file comes to, as little as possible to move: the new header, the entries that stay and where they
- * go (compacted, in the order they lie in the file), and the new entries appended behind them. Removing leaves no gap.
+ * go (compacted, in the order they lie in the file), and the new entries appended behind them. Removing leaves no gap. A sample
+ * that gets another slot keeps its place in the file: the header and the start of its record change (`patches`).
  * @param {Uint8Array} header the first 4096 bytes of the old file (or the whole file)
  * @param {{ samples: { slot: number, offset: number, length: number }[], size: number }} parsed
- * @param {{ remove?: Iterable<number>, add?: { slot: number, bytes: Uint8Array }[] }} change
- * @returns {{ header: Uint8Array, keeps: { from: number, to: number, length: number }[], moves: { from: number, to: number, length: number }[], appends: { at: number, bytes: Uint8Array }[], size: number }}
+ * @param {{ remove?: Iterable<number>, renumber?: Iterable<[number, number]>, add?: { slot: number, bytes: Uint8Array }[] }} change `renumber`: old slot, new slot
+ * @returns {{ header: Uint8Array, keeps: { from: number, to: number, length: number }[], moves: { from: number, to: number, length: number }[], patches: { at: number, bytes: Uint8Array }[], appends: { at: number, bytes: Uint8Array }[], size: number }}
  */
-export function planChange(header, parsed, { remove = [], add = [] } = {}) {
+export function planChange(header, parsed, { remove = [], renumber = [], add = [] } = {}) {
   const gone = new Set(remove);
-  const slots = new Set(parsed.samples.map(s => s.slot).filter(s => !gone.has(s)));
-  for (const a of add) {
-    if (slots.has(a.slot)) throw new SampleFileError("samplefile.slotTaken", { slot: a.slot + 1 });
-    if (a.slot < FIRST_USER || a.slot > LAST_USER) throw new SampleFileError("samplefile.slotRange", { slot: a.slot + 1 });
-    slots.add(a.slot);
-  }
+  const target = new Map(renumber);
+  const slots = new Set(parsed.samples.map(s => s.slot).filter(s => !gone.has(s) && !target.has(s)));
+  const claim = slot => {
+    if (slots.has(slot)) throw new SampleFileError("samplefile.slotTaken", { slot: slot + 1 });
+    if (slot < FIRST_USER || slot > LAST_USER) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
+    slots.add(slot);
+  };
+  for (const [from, to] of target) if (!gone.has(from)) claim(to);
+  for (const a of add) claim(a.slot);
   const out = new Uint8Array(HEADER);
   out.set(header.subarray(0, 16));
   const keeps = [];
   const moves = [];
+  const patches = [];
   let end = HEADER;
   for (const s of [...parsed.samples].filter(x => !gone.has(x.slot)).sort((a, b) => a.offset - b.offset)) {
-    put32(out, 16 + 4 * s.slot, end);
+    const slot = target.get(s.slot) ?? s.slot;
+    put32(out, 16 + 4 * slot, end);
+    if (slot !== s.slot) {
+      if (!s.record) throw new SampleFileError("samplefile.layout");
+      patches.push({ at: end + s.record.at, bytes: recordForSlot(s.record.bytes, slot) });
+    }
     keeps.push({ from: s.offset, to: end, length: s.length });
     if (s.offset !== end) moves.push({ from: s.offset, to: end, length: s.length });
     end += s.length;
@@ -249,7 +275,7 @@ export function planChange(header, parsed, { remove = [], add = [] } = {}) {
     appends.push({ at: end, bytes: a.bytes });
     end += a.bytes.length;
   }
-  return { header: out, keeps, moves, appends, size: end };
+  return { header: out, keeps, moves, patches, appends, size: end };
 }
 
 /** Runs a plan on the whole old file in memory (the card reader path); the device runs the same plan on the card. */
@@ -257,7 +283,7 @@ export function applyPlan(file, plan) {
   const out = new Uint8Array(plan.size);
   out.set(plan.header, 0);
   for (const k of plan.keeps) out.set(file.subarray(k.from, k.from + k.length), k.to);
-  for (const a of plan.appends) out.set(a.bytes, a.at);
+  for (const p of [...plan.patches, ...plan.appends]) out.set(p.bytes, p.at);
   return out;
 }
 

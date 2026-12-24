@@ -137,7 +137,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **Vorhören beim Import (neu in 1.5, rot):** Im Dateibrowser von DATA UTILITY > IMPORT SAMPLE spielt jedes Pad die WAV unter dem Cursor, solange der Sequencer steht. Rote Pads: noch nicht geladen, blaue Pads: geladen. Längere Dateien klingen höchstens 5 Sekunden. Erst ein Pad-Druck lädt, dreht man vorher weiter, bricht das Laden ab. Ist der Sample-Speicher voll, macht der Sample-Swap Platz und lädt das Verdrängte später wieder. DSP FULL steht nur da, wenn alles Geladene zum laufenden Pattern gehört. Pattern, Part-Auswahl und Karte bleiben, wie sie waren.
 - **Eigene Samples auf der blauen (neu in 1.5):** Die blaue Electribe lädt deine Samples beim Einschalten aus der Sample-Datei auf der Karte, sie erscheinen als Oszillatorgruppe `[User]`. Bis zu 64 Samples, zusammen etwa eine Minute. Du legst sie in der App auf der Seite Samples auf die Karte (Schalter auf blau) oder holst eine WAV direkt am Gerät mit DATA UTILITY > IMPORT SAMPLE, sie spielt dann sofort. DATA UTILITY > SAMPLE EDIT stellt Start, Loop, Ende, Tune, Pegel und neu REVERSE ein. Nur im Emulator geprüft.
 - **Stereo-Samples:** Ein Stereo-Sample belegt nur noch ein Pad, das Pad daneben spielt wieder sein eigenes Sample (rot, abschaltbar unter BLECH > FEATURES > STEREO 1 PAD).
-- **Samples in der App:** Auf der Seite Samples siehst du die Samples deiner Electribe, fügst WAV-Dateien hinzu und entfernst Samples, per Kartenleser oder direkt über das USB-Kabel.
+- **Samples in der App:** Auf der Seite Samples siehst du die Samples deiner Electribe, fügst WAV-Dateien hinzu, verschiebst Samples auf einen anderen Platz und entfernst sie, per Kartenleser oder direkt über das USB-Kabel.
 
 **Patterns**
 

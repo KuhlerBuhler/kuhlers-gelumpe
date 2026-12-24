@@ -78,6 +78,33 @@ test("removing and adding in one change gives one plan with both", () => {
   assert.deepEqual(next.samples.map(s => [s.slot, s.name]), [[500, "New"], [501, "B"], [502, "C"]]);
 });
 
+test("moving a sample to another slot changes the header and its record, the audio and the other samples stay", async () => {
+  const old = file({ 11: "Alt", 500: "Kick", 502: "Snare" });
+  const parsed = parseSampleFile(old);
+  const remote = await parseRemote(async (at, n) => old.slice(at, at + n), old.length);
+  const plan = planChange(old, parsed, { renumber: [[11, 501]] });
+  assert.deepEqual(planChange(old, remote, { renumber: [[11, 501]] }), plan, "the same plan from the card");
+  assert.deepEqual([plan.moves, plan.appends, plan.size], [[], [], old.length]);
+  const out = applyPlan(old, plan);
+  const next = parseSampleFile(out);
+  assert.deepEqual(next.samples.map(s => [s.slot, s.name, s.offset]), [[500, "Kick", parsed.samples[1].offset], [501, "Alt", parsed.samples[0].offset], [502, "Snare", parsed.samples[2].offset]]);
+  const record = next.samples[1].record.bytes;
+  assert.deepEqual([record[0] | record[1] << 8, record[78] | record[79] << 8, record[20] | record[21] << 8], [501, 501, 551], "slot, slot, import number");
+  const changed = [...out.keys()].filter(i => i >= HEADER && out[i] !== old[i]);
+  const at = parsed.samples[0].offset + parsed.samples[0].record.at;
+  assert.ok(changed.every(i => [0, 1, 20, 21, 78, 79].includes(i - at)), "nothing else in the entries");
+});
+
+test("a move goes to a free user slot only; two samples can trade slots, a removed one frees its slot", () => {
+  const old = file({ 11: "Alt", 500: "Kick", 502: "Snare" });
+  const parsed = parseSampleFile(old);
+  assert.throws(() => planChange(old, parsed, { renumber: [[11, 500]] }), /Platz 501 ist belegt/);
+  assert.throws(() => planChange(old, parsed, { renumber: [[500, 12]] }), /501 bis 999/);
+  const slots = change => parseSampleFile(applyPlan(old, planChange(old, parsed, change))).samples.map(s => [s.slot, s.name]);
+  assert.deepEqual(slots({ renumber: [[500, 502], [502, 500]] }), [[11, "Alt"], [500, "Snare"], [502, "Kick"]]);
+  assert.deepEqual(slots({ remove: [500], renumber: [[11, 500]] }), [[500, "Alt"], [502, "Snare"]]);
+});
+
 test("an occupied or a factory slot is refused", () => {
   const old = file({ 500: "A" });
   const bytes = entryFromWav(wav(), 500, "X");

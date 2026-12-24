@@ -107,7 +107,7 @@ test("removing a new row drops it; remove one and add one in a single save", asy
   const page = await open();
   await page.setInputFiles("#cee-sf-wav", h.file("N.wav", wav()));
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
-  await page.click(".cee-sf-row[data-state=new] button");
+  await page.click(".cee-sf-row[data-state=new] [data-slot]");
   assert.equal(await page.locator(".cee-sf-row[data-state=new]").count(), 0);
   await page.click("[data-slot='501']");
   await page.setInputFiles("#cee-sf-wav", h.file("N2.wav", wav()));
@@ -120,6 +120,30 @@ test("the page has no a11y blockers of its own: buttons are named, rows are a li
   const page = await open();
   assert.equal(await page.locator("#cee-sf-list").evaluate(l => l.tagName), "UL");
   for (const b of await page.locator("#cee-sampleset button").all()) assert.ok(((await b.textContent()).trim() || await b.getAttribute("aria-label") || "").length > 0);
+});
+
+test("a sample below 501 moves to a free slot and back; a taken slot is refused", async () => {
+  const page = await open({ 11: "Alt", 500: "Kick", 502: "Snare" });
+  await page.click("[data-move='12']");
+  const field = page.locator(".cee-sf-move input");
+  assert.equal(await field.inputValue(), "502", "the first free slot");
+  await field.fill("501");
+  await field.press("Enter");
+  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "Platz 501 ist belegt" }).waitFor();
+  await field.fill("502");
+  await field.press("Enter");
+  const moved = page.locator(".cee-sf-row[data-state=moved]");
+  await moved.waitFor();
+  assert.deepEqual(await rows(page), ["Kick", "Alt", "Snare"]);
+  assert.match(await moved.textContent(), /Patterns, die 12 spielen, stellst du danach auf 502 um/);
+  await moved.locator("[data-move]").click();
+  assert.deepEqual(await rows(page), ["Alt", "Kick", "Snare"]);
+  assert.equal(await page.locator("#cee-sf-save").isDisabled(), true);
+  await page.click("[data-move='12']");
+  await field.press("Enter");
+  const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
+  assert.deepEqual(next.samples.map(s => [s.slot, s.name]), [[500, "Kick"], [501, "Alt"], [502, "Snare"]]);
+  assert.deepEqual(page.errors, []);
 });
 
 test("one list for red and blue: a 24-bit stereo WAV becomes 16-bit stereo, optimized too, and no Electribe has to be chosen", async () => {

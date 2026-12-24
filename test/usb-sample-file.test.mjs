@@ -126,6 +126,28 @@ test("removing the last sample and removing all shrink the file too", async () =
   assert.equal(parseSampleFile(card.get(SAMPLE_FILE)).samples.length, 0);
 });
 
+test("moving a sample writes its record and the header, without a temp file", async () => {
+  const old = file({ 11: "Alt", 500: "A", 501: "B" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const plan = planChange(parsed.header, parsed, { renumber: [[11, 502]] });
+  assert.equal(needsCompaction(parsed, plan), false);
+  await writeDeviceChange(session, parsed, plan);
+  assert.deepEqual(card.get(SAMPLE_FILE), applyPlan(old, plan));
+  assert.equal(card.log.some(([, key]) => key === SAMPLE_TEMP), false);
+});
+
+test("move, remove and add in one change", async () => {
+  const old = file({ 11: "Alt", 500: "A", 501: "B", 502: "C" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const bytes = entryFromWav(wav({ frames: 90 }), 510, "New");
+  const plan = planChange(parsed.header, parsed, { remove: [500], renumber: [[11, 500], [502, 503]], add: [{ slot: 510, bytes }] });
+  await writeDeviceChange(session, parsed, plan);
+  assert.deepEqual(card.get(SAMPLE_FILE), applyPlan(old, plan));
+  assert.deepEqual(names(parseSampleFile(card.get(SAMPLE_FILE))), [[500, "Alt"], [501, "B"], [503, "C"], [510, "New"]]);
+});
+
 test("remove and add in one change", async () => {
   const old = file({ 500: "A", 501: "B", 502: "C" });
   const { session, card } = await device({ [SAMPLE_FILE]: old });
