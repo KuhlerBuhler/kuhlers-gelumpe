@@ -176,9 +176,10 @@ test("Animationen: the arrows beside the number open another picture, a part goe
   assert.deepEqual(await saved(), before, "the order stays");
   await page.click("#cee-anim-prev");
 
-  // Without a selection the scissors take up the selection tool; a click on the picture takes all of it.
-  await page.click("#cee-anim-cut");
-  assert.equal(await page.locator("#cee-anim-tool-select").isChecked(), true);
+  // The scissors belong to the selection tool; a click on the picture takes all of it.
+  assert.equal(await page.locator("#cee-anim-cut").isVisible(), false);
+  await page.locator("#cee-anim-tool-select").check({ force: true });
+  assert.equal(await page.locator("#cee-anim-cut").isDisabled(), true);
   assert.equal(await page.locator("#cee-anim-select-help").isVisible(), true);
   await page.locator("#cee-anim-board").click({ position: { x: 60, y: 60 } });
   await page.click("#cee-anim-cut");

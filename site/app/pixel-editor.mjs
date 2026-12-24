@@ -2,7 +2,7 @@
 import { el } from "./fields.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
-import { segmented, iconButton } from "./controls.mjs";
+import { segmented, iconButton, symbolButton } from "./controls.mjs";
 import { paint, piecePixels, loadImage, switchOf } from "./splash.mjs";
 import { pixelText } from "../../src/pixel-text.mjs";
 import { linePixels, rectPixels, fillPixels, scalePixels, cutPixels, flatten } from "../../src/pixel-draw.mjs";
@@ -105,9 +105,9 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   const cutOut = iconButton(`${id}-cut`, "scissors", t("draw.cut"));
   const copy = iconButton(`${id}-copy-part`, "copy", t("draw.copy"));
   const paste = iconButton(`${id}-paste`, "clipboard", t("draw.paste"));
-  paste.disabled = !clipboard;
+  paste.hidden = !clipboard;
   pasteButtons.push(paste);
-  const button = (name, text, onclick, glyph = null) => el("button", { type: "button", className: "btn", id: `${id}-${name}`, onclick }, [glyph ? icon(glyph) : null, text]);
+  const button = (name, textContent, onclick) => el("button", { type: "button", className: "btn", id: `${id}-${name}`, textContent, onclick });
   const files = el("input", { type: "file", id: `${id}-insert-file`, accept: "image/*", multiple: true, hidden: true });
   const board = el("canvas", { className: "cee-splash-preview cee-draw-board", id: `${id}-board`, width: SPLASH_W, height: SPLASH_H, tabIndex: 0 });
   board.setAttribute("role", "img");
@@ -130,18 +130,16 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   const wordsNode = el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: words.id, textContent: t("draw.text.label") }), el("div", { className: "ui-input" }, [words])]);
   const font = segmented(`${id}-font`, [["pixel", t("draw.text.pixel")], ["smooth", t("draw.text.smooth")]], t("draw.text.font"));
   const fontNode = el("div", { className: "ui-field cee-draw-font" }, [el("span", { className: "ui-field-label", textContent: t("draw.text.font") }), font.node]);
+  const fits = [button("piece-contain", t("splash.fit.contain"), () => fit(false)), button("piece-cover", t("splash.fit.cover"), () => fit(true))];
   const settings = el("div", { className: "cee-draw-piece", id: `${id}-piece`, hidden: true }, [
     wordsNode, fontNode, scale.node, threshold.node, dither.node, see.node,
     el("div", { className: "actions" }, [
-      button("piece-contain", t("splash.fit.contain"), () => fit(false)),
-      button("piece-cover", t("splash.fit.cover"), () => fit(true)),
+      ...fits,
       button("piece-remove", t("common.remove"), removeSelected),
       button("piece-done", t("draw.done"), () => { if (tool.value() === "text") pick("select"); select(null); }),
     ]),
   ]);
   const help = el("p", { className: "ui-field-help", id: `${id}-select-help`, textContent: t("draw.select.help"), hidden: true });
-
-  const zoomHelp = el("p", { className: "ui-field-help", id: `${id}-zoom-help`, textContent: t("draw.zoom.help"), hidden: true });
 
   // ---- layers and undo -------------------------------------------------------------------
   const pixels = () => flatten(layers, AREA);
@@ -161,13 +159,15 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
     }
     const writing = tool.value() === "text";
     settings.hidden = !(box || writing) || drag?.kind === "frame";
-    help.hidden = tool.value() !== "select" || !!box;
+    const selecting = tool.value() === "select";
+    help.hidden = !selecting || !!box;
+    for (const b of [cutOut, copy]) { b.hidden = !selecting && !box; b.disabled = !box; }
     wordsNode.hidden = fontNode.hidden = !(writing && !box) && !piece?.text;
     if (words.value !== (piece?.text ?? "")) words.value = piece?.text ?? "";
     if (piece?.text) choice(font, piece.font);
     size.node.hidden = !["pen", "eraser", "line", "rect"].includes(tool.value());
     for (const part of [scale.node, threshold.node, dither.node, settings.lastChild]) part.hidden = !box;
-    see.node.hidden = !box || !!piece?.text;
+    for (const part of [see.node, ...fits]) part.hidden = !box || !!piece?.text;
     if (!box) return;
     const whole = !!piece?.text && !!piece.bits;
     Object.assign(scale.input, whole ? { min: 50, max: 400, step: 50 } : { min: 5, max: 300, step: 1 });
@@ -278,11 +278,9 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   const pick = value => choice(tool, value);
 
   // ---- cut, copy, paste ------------------------------------------------------------------
-  /** Without a selection both take up the selection tool, whose help says how to go on. */
   function pickUp(out) {
-    if (!selected) { pick("select"); render(); return; }
     clipboard = { piece: pieceOf(selected) ?? framed(), home: out ? null : opened };
-    for (const b of pasteButtons) b.disabled = false;
+    for (const b of pasteButtons) b.hidden = false;
     if (out) removeSelected();
   }
   /** Lands where it was taken, in another picture too; beside it while the original is still there. */
@@ -516,7 +514,6 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
     view = { zoom: z, x, y };
     Object.assign(sheet.style, { width: `${z * 100}%`, left: `${-x * 100}%`, top: `${-y * 100}%` });
     const near = z > 1;
-    zoomHelp.hidden = !near;
     zoomer.replaceChildren(icon(near ? "zoomOut" : "zoomIn"));
     zoomer.title = t(near ? "draw.zoomOut" : "draw.zoomIn");
     zoomer.setAttribute("aria-label", zoomer.title);
@@ -548,13 +545,17 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   cutOut.addEventListener("click", () => pickUp(true));
   copy.addEventListener("click", () => pickUp(false));
   paste.addEventListener("click", putIn);
-  const invert = button("flip", t("splash.invert"), () => {
+  const invert = symbolButton(`${id}-flip`, "contrast", t("splash.invert"));
+  invert.addEventListener("click", () => {
     if (selected) { edit(piece => ({ invert: !piece.invert })); return; }
     step();
     layers = [{ drawn: Int8Array.from(pixels(), v => v ^ 1) }];
     render();
   });
-  const clear = button("clear", t("splash.anim.reset"), () => { step(); layers = []; select(null); });
+  const clear = symbolButton(`${id}-clear`, "empty", t("splash.anim.reset"));
+  clear.addEventListener("click", () => { step(); layers = []; select(null); });
+  const add = symbolButton(`${id}-insert`, "image", t("draw.picture"));
+  add.addEventListener("click", () => files.click());
   const insertFiles = async list => insert(await readPictures(list, toast));
   files.addEventListener("change", () => { void insertFiles([...files.files]).finally(() => { files.value = ""; }); });
   const sheet = el("div", { className: "cee-draw-sheet" }, [board, frame]);
@@ -588,13 +589,12 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   });
 
   const node = el("div", { className: "cee-draw", id: `${id}-draw` }, [
-    el("div", { className: "cee-draw-bar" }, [undo, redo, zoomer, cutOut, copy, paste]),
+    el("div", { className: "cee-draw-bar" }, [undo, redo, cutOut, copy, paste, zoomer]),
     stage,
     tool.node,
-    zoomHelp,
     help,
     settings,
-    el("div", { className: "cee-draw-tools" }, [size.node, button("insert", t("draw.picture"), () => files.click(), "image"), invert, clear, files]),
+    el("div", { className: "cee-draw-tools" }, [size.node, add, invert, clear, files]),
   ]);
 
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
