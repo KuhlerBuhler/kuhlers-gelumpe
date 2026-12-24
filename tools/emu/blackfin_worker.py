@@ -21,16 +21,28 @@ def home():
     return Path(os.environ.get('GELUMPE_DSP') or Path.home() / 'gelumpe-dsp')
 
 
+def _runnable(path):
+    """taskcache.py ties a kept result to the files its task opened, and starting a program opens none. The open here ties
+    it to this build of the worker; a result found without a worker is not kept."""
+    try:
+        with open(path, 'rb'):
+            pass
+    except OSError:
+        return False
+    return os.access(path, os.X_OK)
+
+
 def find(chosen=None):
     """Path of the worker to run, or None when none is chosen or built."""
     global _warned
     chosen = chosen or os.environ.get('BFIN_WORKER')
     if chosen:
+        _runnable(chosen)
         return str(chosen)
     qemu, gnu = home() / QEMU, home() / GNU
-    if os.access(qemu, os.X_OK):
+    if _runnable(qemu):
         return str(qemu)
-    if os.access(gnu, os.X_OK):
+    if _runnable(gnu):
         if not _warned:
             print(f'Blackfin: no QEMU worker at {qemu}, running the GNU worker {gnu} '
                   '(tools/dsp/build_qemu.py builds QEMU)', file=sys.stderr)
