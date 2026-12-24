@@ -19,7 +19,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
-| [native-aufnahme.md](native-aufnahme.md) | Native Aufnahme für 1.6: Bedienung, WAV-Dateien, Abbruchmeldungen und offene Geräteabnahme |
+| [native-aufnahme.md](native-aufnahme.md) | Native Aufnahme und Abspielen einer WAV für 1.6: Bedienung, WAV-Dateien, Abbruchmeldungen und offene Geräteabnahme |
 | [geraetetests/](geraetetests/README.md) | Schritt-für-Schritt-Anleitungen, um BLECHTRIBE und die Kartenfunktionen am eigenen Gerät zu testen |
 
 ## Wie es gebaut ist

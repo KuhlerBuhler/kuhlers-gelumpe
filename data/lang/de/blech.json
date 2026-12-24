@@ -988,6 +988,51 @@
   },
   "transfer_vsb": {
    "keep": "Dateiendung"
+  },
+  "pl_str_page": {
+   "text": "WAV ABSPIELEN"
+  },
+  "pl_str_level": {
+   "text": "PEGEL "
+  },
+  "pl_str_opening": {
+   "text": "Öffne..."
+  },
+  "pl_str_stop": {
+   "text": "Stopp "
+  },
+  "pl_str_card": {
+   "text": "Kartenfehler"
+  },
+  "pl_str_no_card": {
+   "text": "keine Karte"
+  },
+  "pl_str_not_wav": {
+   "text": "keine WAV"
+  },
+  "pl_str_rate": {
+   "text": "nur 48 kHz"
+  },
+  "pl_str_bits": {
+   "text": "nur 16 Bit"
+  },
+  "pl_str_channels": {
+   "text": "Mono/Stereo"
+  },
+  "pl_str_empty": {
+   "text": "Datei leer"
+  },
+  "pl_str_memory": {
+   "text": "kein Speicher"
+  },
+  "pl_str_dsp": {
+   "text": "kein DSP-Teil"
+  },
+  "pl_str_folder": {
+   "keep": "Dateipfad"
+  },
+  "pl_str_prefix": {
+   "keep": "Dateipfad"
   }
  }
 }

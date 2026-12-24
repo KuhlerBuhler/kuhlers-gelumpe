@@ -50,6 +50,39 @@ Während der Aufnahme sind SAMPLING, RESAMPLING und Apps mit eigener Audioerfass
 Gepufferte Plugin-Daten und Einstellungen warten bis zum Abschluss. Dateiaktionen wie Plugin-Import und -Export
 zeigen währenddessen `recording`; ein wartendes Speichern zeigt `after recording`.
 
+## Eine WAV abspielen
+
+Der electribe sampler (Korgs rote Firmware und Hacktribe) spielt eine WAV aus `Recordings` neben dem Pattern ab: im
+BLECH-Menü die Zeile **PLAY WAV**, vor DEV MODE. Das Pattern läuft dabei weiter.
+
+1. ENTER auf PLAY WAV zeigt die WAV-Dateien aus `Recordings`. Mit dem Drehrad eine wählen, ENTER startet sie.
+2. Das Display zeigt den Namen, die gespielte und die restliche Zeit. ENTER stoppt, ENTER nochmal startet von vorn.
+3. Das Drehrad stellt LEVEL von 0 bis 100. Bei 100 kommt die Datei unverändert dazu.
+4. EXIT führt zurück zu den Dateien und aus dem Menü. Die WAV spielt weiter; ENTER auf PLAY WAV zeigt sie wieder.
+
+Die Datei braucht 48 kHz und 16 Bit, mono oder stereo, so wie die eigenen Aufnahmen. Sie kommt nach MFX und Röhre dazu, MFX und
+Röhre verändern sie also nicht. Eine Aufnahme, die gleichzeitig läuft, enthält Pattern und WAV zusammen. Beim Öffnen von DATA UTILITY
+endet die Wiedergabe.
+
+| Anzeige | Bedeutung |
+|---|---|
+| No card | Es steckt keine Karte. |
+| Card error | Das Lesen ist fehlgeschlagen oder die Karte wurde gezogen. Die Wiedergabe endet; nach dem Ziehen erscheint die Meldung nach etwa 4 Sekunden. |
+| Not a WAV | Die Datei hat keinen gültigen WAV-Kopf. |
+| 48 kHz only, 16 bit only, Mono/stereo | Das Format passt nicht. Die Datei am Rechner umwandeln. |
+| Empty file | In der Datei steht kein Ton. |
+| No memory | Es war kein Speicherblock frei. |
+| No DSP player | Der DSP hat den Player nicht geladen. |
+
+Der electribe synth (blau) hat PLAY WAV nicht: sein DSP-Block `blue-resampling-dsp` enthält keinen Mischer für eine WAV, und im
+DSP-Speicher ist dafür kein Ring belegt.
+
+So arbeitet der Player: der CommandTask liest die Datei in Blöcken von 16 KiB und füllt damit einen Ring von 384 KiB (2 Sekunden)
+im DSP-Speicher (`tools/patch/player.s`). Der DSP addiert daraus bei jedem Sample ein Stereo-Wort zum Ausgang, vor dem Abgriff der
+Aufnahme (`tools/patch/recording_dsp.s`). Kommt der Nachschub zu spät, spielt er Stille, bis wieder Daten da sind.
+
+Im Emulator geprüft (`tools/emu/player_cases.py`), am Gerät noch nicht.
+
 ## Wenn etwas abbricht
 
 | Anzeige | Bedeutung |
@@ -80,7 +113,7 @@ die 400 ms hängt (`native_stall_*`). Korgs Kartentreiber schläft dabei, statt 
 bei einer angehaltenen Task liegen und beide Leser warteten auf sie
 ([SDCardDriverTask](hintergrund/skript-laufzeit.md), "Warten auf die Karte"). Am Gerät ist das noch nicht geprüft. Die Kartenzugriffe von Sample Swap werden nach
 dessen Integration geprüft. Plugins lesen den Stand der Aufnahme über `korg.record` (läuft, Sekunden, Lücken, API 42);
-starten oder stoppen können sie sie nicht. Der spätere WAV-Player gehört nicht zu diesem Aufnahmestand. Die geplante neue Röhrenkurve ist ebenfalls noch nicht enthalten.
+starten oder stoppen können sie sie nicht. Den Player können sie weder lesen noch steuern. Die geplante neue Röhrenkurve ist ebenfalls noch nicht enthalten.
 
 Belege und offene Messwerte: [native Aufnahme](messungen/2026-11-17-native-aufnahme.md).
 

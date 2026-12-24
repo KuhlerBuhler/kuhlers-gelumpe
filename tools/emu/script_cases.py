@@ -466,7 +466,7 @@ def menu_script_cases(programs, built, patched, flash, check):
     for _ in range(menu_cases.LIST_COUNT):
         titles.append(menu_cases.text(dev, menu_cases.S_TITLE))
         menu_cases.press(dev, "edit_next")
-    check("menu-liste-ohne-about", titles == menu_cases.LIST_PAGES + ([] if menu_cases.LIST_DEV is None else ["DEV MODE"]) + [menu_cases.version_texts(patched)[0]] and "ABOUT" not in titles and menu_cases.text(dev, menu_cases.S_TITLE) == "FEATURES", titles)
+    check("menu-liste-ohne-about", titles == menu_cases.LIST_PAGES + ([] if menu_cases.LIST_PLAYER is None else ["PLAY WAV"]) + ([] if menu_cases.LIST_DEV is None else ["DEV MODE"]) + [menu_cases.version_texts(patched)[0]] and "ABOUT" not in titles and menu_cases.text(dev, menu_cases.S_TITLE) == "FEATURES", titles)
     check("menu-blechy-keine-plugin-seite", dev.u32(menu_cases.STATE + 40) == 2 and plugin_entry(dev, runtime, 2) == 0, dict(count=dev.u32(menu_cases.STATE + 40)))
     menu_cases.goto_plugin(dev, 0)
 
@@ -1227,7 +1227,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
         top.append(menu_cases.text(apps, menu_cases.S_TITLE))
         menu_cases.press(apps, "edit_next")
     check("app-gruppen-im-menue", pages["games"] == (("Snake", "", menu_cases.PRESS), "Games", (0, 1), None) and pages["tools"] == (("Klicker", "", menu_cases.PRESS), "Tools", (0, 1), None)
-          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", "DEV MODE" if menu_cases.LIST_DEV is not None else menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
+          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", "PLAY WAV" if menu_cases.LIST_PLAYER is not None else "DEV MODE" if menu_cases.LIST_DEV is not None else menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
 
     open_app(apps, menu_cases.GROUP_TOOLS)
     check("app-oeffnet-aus-dem-menue", apps.screen()["number"] == 1 and shows(apps, "klickerReady") and control(apps, "READY") == 1 and not apps.m.asserts,

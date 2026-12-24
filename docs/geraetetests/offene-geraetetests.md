@@ -392,4 +392,21 @@ Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`)
 7. Mit Batterien statt Netzteil ausschalten: die Animation läuft bis zum Ende.
 8. Gefallen 3 Sekunden, oder ist das zu lang?
 
+## 8. WAV abspielen (PLAY WAV)
+
+Nur rot (Korg oder Hacktribe), 1.6. Emulator: `tools/emu/player_cases.py`. Karte mit mindestens einer Aufnahme in `Recordings`
+(SHIFT+REC, RECORD), dazu eine WAV mit 44,1 kHz.
+
+1. Ein volles Pattern starten (alle Parts, IFX und MFX an). BLECH > PLAY WAV, ENTER: die Dateien stehen in der Liste, das Pattern
+   läuft ohne Aussetzer weiter.
+2. Eine Aufnahme wählen, ENTER: sie ist neben dem Pattern zu hören, ohne Knacken und in richtiger Geschwindigkeit. Die Zeit läuft.
+3. **10 Minuten** laufen lassen (lange Aufnahme): kein Aussetzer in der WAV, kein Aussetzer im Pattern. LOAD METER ablesen.
+4. Drehrad: LEVEL ändert die Lautstärke der WAV ohne Knacken, das Pattern bleibt gleich laut.
+5. ENTER stoppt sofort, ENTER nochmal startet von vorn. EXIT bis zum Hauptbildschirm: die WAV spielt weiter.
+6. Dabei Patterns wechseln, auch als Kette, und die Pads spielen: kein Aussetzer.
+7. SHIFT+REC, RECORD, PLAY: eine Aufnahme starten, während die WAV spielt. Nach STOP enthält die neue Datei Pattern und WAV, kein `#`
+   hinter dem Titel.
+8. Die 44,1-kHz-Datei wählen: `48 kHz only`, kein Ton.
+9. Karte während der Wiedergabe ziehen: nach etwa 4 Sekunden `Card error`, die Electribe läuft weiter. Karte stecken: die nächste WAV spielt.
+
 Quelle: Emulator 2026-12-23
