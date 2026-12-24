@@ -862,7 +862,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     return true;
   }
 
-  // What starts a device that has no firmware; the emulator's own window in the app may not load Korg's (korg.rs).
+  // What starts a device that has no firmware; the emulator's own window in the app opens no outside page (desktop.rs).
   const firmwareAsk = firmwareDialog({
     take: takeFiles, start: () => boot(), pick: () => vsbInput.click(),
     korg: document.documentElement.dataset.ceeView !== "emulator" || !window.__GELUMPE_APP,
