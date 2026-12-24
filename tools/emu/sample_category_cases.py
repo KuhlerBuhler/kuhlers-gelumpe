@@ -66,6 +66,7 @@ TRANSPORT = 0xC06BC318            # the firmware's transport word, 0 stopped (sc
 META, FREE = 0xC036AD88, 0xC00F9C80   # its metadata (0x45C a physical index: +0 DSP offset, +4 PCM bytes, +9 stereo), its DSP allocation pointer
 SAMPLE_INDEX, START_SET, END_SET, LOOP_SET, ONE_SHOT_GET = 0xC004E4EC, 0xC004E63C, 0xC004E710, 0xC004E7E8, 0xC004EA38
 NOTE_ON = 0xC0099BCC              # the voice start behind DECLICK's hook: r7 the physical index, r6 start, r3 loop and r2 end from it
+PAGES_BADGE, PAGES_BADGE_SHOWN = 0x2C, 0x48     # in the object of Korg's SAMPLE EDIT pages: the ORIG badge's widget; in that, not 0 while it shows
 DECLICK_AT, DECLICK_WIN = 53, 128 # esli: the byte DECLICK keeps in bit 0 (play table +15); the search window, frames either side
 SAVE_REQUESTS = 0xC2767E20       # the sample swap's save requests, a bit a slot (sample_swap.SAVE_REQUESTS)
 NO_SAVE = 0xC2767EC0             # slots the swap never auto-saves, a bit a slot (sample_swap.NO_SAVE)
@@ -837,7 +838,7 @@ def case_look(payload, flash):
 def case_orig_other_sample(payload, flash):
     """The ORIG badge for a sample SELECT SAMPLE's dial picks after SAMPLE EDIT was opened with another one: CATEGORY, ONE SHOT,
     REVERSE and DECLICK compare with what that sample holds as stored. The third sample is not loaded at the start, the sample
-    swap brings it in; for it Korg's own page START POINT has the badge too."""
+    swap brings it in; for it Korg's own page START POINT has the badge too (its flag: the waveform draws the badge elsewhere)."""
     others = (USER + 1, USER + 2)
     data = bytearray(looped(hc.bank([USER, *others]), USER))
     for slot in others:
@@ -859,7 +860,7 @@ def case_orig_other_sample(payload, flash):
         e.key("edit_next")
         look(e.key("edit_next"), 1)
         e.key("edit_next")
-        start[slot] = (e.page(), len(mc.orig_pixels(e.dev)) > 20)
+        start[slot] = (e.page(), e.dev.read(e.dev.u32(mc.screen_object(e.dev) + PAGES_BADGE) + PAGES_BADGE_SHOWN, 1)[0] != 0)
         for _ in range(3):
             e.key("edit_prev")
         e.key("edit_prev")
