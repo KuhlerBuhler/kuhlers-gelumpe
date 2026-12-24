@@ -37,6 +37,7 @@
   "data/patches/value-popup.json",
   "data/patches/stage2-memory.json",
   "data/patches/voice-refresh.json",
+  "data/patches/sample-wave.json",
   "data/patches/update-guard.json",
   "data/patches/usb-interrupts.json",
   "data/patches/event-queue.json",

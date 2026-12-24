@@ -46,6 +46,7 @@ NAMES = {
     "touch_scale_zero_cases": "Touch Scale 0",
     "value_popup_cases": "Value window keys",
     "voice_refresh_cases": "Ruhe-Takt",
+    "sample_wave_cases": "Sample-Wellenform",
     "import_slots_cases": "Import auf Werks-Slots",
     "paint_osc_cases": "DRAW WAVE",
     "import_preview_cases": "Vorhören beim Import",

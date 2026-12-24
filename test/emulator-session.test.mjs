@@ -170,6 +170,19 @@ test("emulator session: the LEDs read from RAM are the ones the firmware sent th
   assert.notEqual(s.ledAt, null, "the table address is kept for the next read");
 });
 
+test("emulator session: the knobs turned on the panel are read from RAM, each turn once", { skip }, async () => {
+  const { s } = await session();
+  const read = async () => { const all = {}; for (let i = 0; i < 16; i++) Object.assign(all, await s.readInputs()); return all; };
+  await read();
+  await emu.input({ kind: "knob", index: 3, value: 200 });
+  await emu.input({ kind: "knob", index: 10, value: 7 });
+  await settle(100);
+  assert.deepEqual(await read(), { 3: 200, 10: 7 });
+  assert.deepEqual(await read(), {}, "each turn is read once");
+  await press(0x0d);
+  assert.deepEqual(await read(), {}, "a key turns no knob");
+});
+
 test("terminal: code is rehearsed in the real emulator, and the recorded frames then go to a stand-in device", { skip }, async () => {
   const { Terminal } = await import("../src/terminal.mjs");
   const { simPort } = await import("./helpers.mjs");

@@ -1936,6 +1936,7 @@ export default {
   "patcher.patch.valuePopup": "Tlačítka zavřou okno hodnoty",
   "patcher.patch.stage2Memory": "Paměť pro 2. stupeň insert efektu",
   "patcher.patch.voiceRefresh": "Menší zátěž procesoru, když zní hodně partů",
+  "patcher.patch.sampleWave": "Vlnový průběh při stříhání samplu",
   "patcher.patch.eggSample": "Sample 500 z velikonočního vajíčka",
   "patcher.patch.tubeCurve": "Elektronková křivka na výstupu",
   "patcher.patch.ifxQuiet": "Odpočinek DSP pro tiché party a vypnutý IFX",

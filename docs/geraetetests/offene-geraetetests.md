@@ -342,6 +342,25 @@ aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher 
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_reverse`)
 
+### 3.6 Wellenform beim Schneiden auf der roten
+
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Vorher Patterns und Karte sichern (Abschnitt 3).
+
+1. Ein eigenes Sample mit mehreren Schlägen, SAMPLE EDIT, mit EDIT rechts bis START POINT: die Wellenform steht sofort da,
+   START ist die durchgezogene Linie.
+2. Am Rad drehen, auch schnell: Linie und Zahl laufen mit, nichts flackert, und beim Anhalten ist das Bild sofort genau. Mit ENTER und
+   EDIT an einzelnen Stellen drehen: ebenso.
+3. END POINT weit nach vorn drehen: das Bild zoomt auf den Teil zwischen START und END. Wieder ans Ende: das ganze Sample.
+4. LOOP START POINT: die Linie steht dort, wo die Schleife hörbar beginnt.
+5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
+6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
+7. Hauptbildschirm, ein Part mit diesem Sample, OSC EDIT drehen: das Fenster SAMPLE START zeigt die Wellenform, die Linie
+   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts.
+8. Dasselbe, während ein volles Pattern spielt: kein Aussetzer, kein Knacken.
+9. Mit EXIT einschalten: SAMPLE EDIT sieht aus wie bei Korg.
+
+Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
+
 ## 4. Gerätename über USB
 
 Der Patch `usb-name` ändert den USB-Gerätenamen auf "Electribe 3" (nicht im BLECH-Satz, ein Häkchen im Patcher). Im

@@ -1139,5 +1139,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     drawBytes: bytes => drawDisplay(canvas, bytes),
     /** The lit LEDs of a real device, number to brightness; the ones not listed go dark. */
     drawLeds: leds => { if (external) device.showLeds(leds, true); },
+    /** The knobs turned on a real device (DeviceSession.readInputs). */
+    turnKnobs: knobs => { if (external) device.turnKnobs(knobs); },
   };
 }

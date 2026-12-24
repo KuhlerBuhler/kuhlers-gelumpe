@@ -24,6 +24,7 @@ import KNOWN_DEVICES from "../data/devices.mjs";
 import { tableEntry, RAM_BASE } from "./map/address.mjs";
 import { BLOCKS } from "./map/index.mjs";
 import { readContext } from "./screen.mjs";
+import { readInputs } from "./inputs.mjs";
 import { readLeds } from "./leds.mjs";
 import { readSampleNames, readSample } from "./samples.mjs";
 import { FLASH_END, BLECH } from "./protocol.mjs";
@@ -123,6 +124,7 @@ export class DeviceSession {
     this.rehearsal = null;
     this.requireRehearsal = false;
     this.ledAt = null;
+    this.inputsAt = 0;
     // The listener is kept so that a second session on the same port can be told from this one.
     this.listener = e => this.sender.receive(e.data);
     this.listen();
@@ -576,6 +578,15 @@ export class DeviceSession {
       }, this.ledAt, this.device.build);
       this.ledAt = res.at;
       return res.leds;
+    });
+  }
+
+  /** The knobs turned on the device since the last call, number to raw value (src/inputs.mjs). */
+  readInputs() {
+    return this.exclusive(async () => {
+      const { at, knobs } = await readInputs(this.ramReader(), this.inputsAt);
+      this.inputsAt = at;
+      return knobs;
     });
   }
 
