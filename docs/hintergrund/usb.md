@@ -142,6 +142,41 @@ ein rechteckiger Balken und die Prozent (`tools/patch/script_transfer.s`, rot, H
 
 Quelle: Messung 2026-12-23 (`tools/emu/transfer_cases.py`, mit `--speed` für die Zeit)
 
+## <a id="ganze-karte"></a>Die ganze Karte: CARD
+
+Die Seite `Gerät -> SD-Karte` der App zeigt alle Ordner und Dateien der Karte und kann sie herunterladen, hochladen,
+bearbeiten, umbenennen, löschen und anlegen. Dafür gibt es einen SysEx-Befehl, CARD (`0x78`, Antwort `0x7C`,
+`tools/patch/card_files.py`, rot, Hacktribe und blau); INFO meldet ihn mit Bit 19. Eine Anfrage ist immer 512 Byte lang: vier
+Worte (Vorgang, a, b, c) und ein Pfad ab der Wurzel der Karte in Codepage 932.
+
+| Vorgang | Was er tut |
+|---|---|
+| LIST (0) | Einträge eines Ordners ab Nummer a, bis 8 KiB je Antwort: Größe, Datum, Attribut, Name |
+| READ (1) | bis zu acht Blöcke einer Datei je Anfrage, jeder mit CRC und der Dateigröße |
+| SPACE (2) | freie und alle Cluster; -1, wenn die Karte die Zahl nicht führt |
+| BEGIN (3) | ein Block für die Hilfsdatei `KORG/blechtribe/upload.tmp`, danach WRITE DATA wie bei FILE BEGIN |
+| COMMIT (4) | die Hilfsdatei wird die Datei am Pfad; eine vorhandene nur mit c = 1 |
+| RENAME (5) | neuer Name im selben Ordner |
+| DELETE (6) | eine Datei oder ein leerer Ordner |
+| MKDIR (7) | ein Ordner |
+
+- **Keine halbe Datei:** kein Vorgang schreibt unter dem Namen, den eine Datei hat. Das Gerät liest jeden Block zurück; COMMIT
+  prüft die Größe. Bricht die Übertragung ab, bleibt die alte Datei, wie sie war. Eine `.VSB` oder `.BIN` liest die App vor COMMIT
+  ganz zurück und vergleicht sie, und `SYSTEM.VSB` nimmt sie nur mit der Größe einer Firmware.
+- **Gesperrt:** `KORG/blechtribe/Sample/e2sSample.all` und die Ordner auf dem Weg dorthin (Status 2), weil der Sample-Swap die Datei
+  offen hält. Verglichen wird der Eintrag auf der Karte, auch ein kurzer Name (`E2SSAM~1.ALL`) kommt nicht vorbei. Samples ändert die
+  Seite `Sample Manager -> Dateien`.
+- **Aufnahme:** solange eine Aufnahme auf die Karte läuft, antworten alle ändernden Vorgänge mit Status 7.
+- **Stromausfall:** COMMIT nimmt zuerst den Eintrag der Hilfsdatei weg und schreibt dann den am Ziel, so zeigen nie zwei Einträge auf
+  dieselben Cluster. Fällt der Strom dazwischen aus, fehlt die neue Datei, die alte ist ganz. RENAME legt den neuen Eintrag zuerst an.
+  **hergeleitet** aus der Reihenfolge der Schreibzugriffe.
+- **Gleichzeitig am Gerät:** FatFs der Firmware kennt keine Sperre zwischen Tasks. Auf rot und Hacktribe hält CARD die Sperren von
+  Sample-Swap und Menü ein, auf der blauen gibt es keine. Während einer Übertragung am Gerät nichts laden oder speichern.
+- **Namen:** die Codepage hat keine Umlaute; die App schlägt eine Schreibweise ohne sie vor.
+
+Quelle: Emulator 2026-12-24 (`tools/emu/card_file_cases.py`), am Gerät offen
+([Schritte](../geraetetests/offene-geraetetests.md#9-sd-karte-in-der-app)).
+
 ## Treiber am Rechner
 
 | System und Treiber | Was der Rechner sieht | SysEx-Antworten | Stand |

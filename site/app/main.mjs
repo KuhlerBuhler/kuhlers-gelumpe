@@ -19,7 +19,7 @@ import { samplesFilePage } from "./sampleset.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
-import { emulatorPanel, takeLink, findLink } from "./emulator.mjs";
+import { emulatorPanel, takeLink, findLink, served } from "./emulator.mjs";
 import { followDevice } from "./follow.mjs";
 import { emulatorWindow } from "./emu-window.mjs";
 import { subnav } from "./subnav.mjs";
@@ -40,6 +40,7 @@ import { animationsPage } from "./animations.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
+import { cardFilesPage } from "./card-files.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -723,6 +724,7 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
+  let card = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -736,7 +738,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -799,6 +801,7 @@ function boot() {
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
       if (id === "start") start?.opened();
+      card?.select(id === "card");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -929,6 +932,14 @@ function boot() {
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
   accessoriesPage($("#cee-accessories"));
+  card = cardFilesPage($("#cee-card"), {
+    device,
+    // As on the emulator page: a page with neither the app nor `npm start` behind it is the website.
+    web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
+    go: id => areas?.select(id),
+    openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
+  });
+  card.select(areas?.current === "card");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

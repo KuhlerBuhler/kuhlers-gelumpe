@@ -112,6 +112,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import card_files  # noqa: E402
 import ramdecl  # noqa: E402
 import fwmap  # noqa: E402
 
@@ -179,7 +180,7 @@ REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT, REPLY_TRANSFER = 0x79, 0x7A, 0x7B, 0x7D, 0x7E, 0x7F
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0x3FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
+FLAGS = 0xBFBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
 FLAG_FX_READ = 0x100            # FILE READ knows bit 29 (FILE_FX); the blue Electribe 2 does not set it, its FLAG_FX_WRITE says the same
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
@@ -190,6 +191,7 @@ FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on reque
 FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
 FLAG_STUB = 0x10000             # WRITE and EXEC reach the stub buffer (EXEC_START): the keys from the computer; set on every build, missing in a synth BLECH from before, whose table opened nothing there
 FLAG_TRANSFER = 0x20000         # TRANSFER (0x77) takes the total of a file write, for the percent of the box on the display (tools/patch/script_transfer.s)
+FLAG_CARD = card_files.FLAG_CARD   # CARD (0x78) lists, reads and changes every file of the card (tools/patch/card_files.py)
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
 DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image holds FF there, so every start begins with it off
@@ -233,6 +235,7 @@ FOLDER = 0xC0035720             # (string object, id): the card folder the updat
 FOLDER_ID = 0x124               # the id the update passes (0x123 in the synth)
 STRING_FREE = 0xC00A21D4        # frees such a string object, as the update does after reading it
 FIL_SIZE = 0x0C                 # the file size in a FatFs file object (measured on both builds)
+FAT = dict(card_files.FAT_PLACES)   # FatFs' own building blocks, for the folder entries CARD changes
 WINDOW = (0xC0000000, 0xC8000000)
 MIRROR = 0x4000000
 
@@ -746,7 +749,7 @@ classify_hook:
     cmp r1, #{FUNC_EXEC}
     beq classify_ours
     sub r2, r1, #{FUNC_COPY}
-    cmp r2, #7
+    cmp r2, #8
     blo classify_ours
     sub r2, r1, #HT_FIRST
     cmp r2, #6
@@ -802,7 +805,7 @@ classify_ours:
     moveq r2, #4
     cmp r1, #{FUNC_CRC}
     moveq r2, #8
-    b classify_receive
+    b card_classify
 classify_data:
     ldr r2, [r12]
     ldr r0, =MAGIC
@@ -861,7 +864,7 @@ process_hook:
     cmp r12, #{FUNC_EXEC}
     beq process_ours
     sub r12, r12, #{FUNC_COPY}
-    cmp r12, #7
+    cmp r12, #8
     blo process_ours
     add r12, r12, #{FUNC_COPY - 0x60}
     cmp r12, #8
@@ -920,7 +923,7 @@ process_ours:
     beq do_fxslot
     cmp r5, #{FUNC_TRANSFER}
     beq do_transfer
-    b do_data
+    b card_command
 process_done:
     pop {{r3, r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 .pool
@@ -1144,7 +1147,7 @@ do_data:
     bne data_reply
     ldr r0, [r6, #S_MODE]
     sub r0, r0, #1
-    cmp r0, #{MEDIA_BLLA + 1}                 ; a file of file_path (0 to {MEDIA_BLLA}); S_MODE 0 (a RAM write) makes it -1
+    cmp r0, #{card_files.UPLOAD_FILE + 1}                 ; a file of file_path (0 to {card_files.UPLOAD_FILE}); S_MODE 0 (a RAM write) makes it -1
     blo data_file
     mov r0, r8
     mov r1, r9
@@ -2114,7 +2117,7 @@ file_path:
     cmp r0, #2
     beq plugin_path
     cmp r0, #5
-    bhs path_high
+    bhs card_path
     push {{r4, r5, lr}}
     mov r4, r0
     sub sp, sp, #0x10
@@ -2203,6 +2206,7 @@ sample_tmp_name:
 .pool
 {fast_code()}
 {boot_code()}
+{card_files.code(FAT, not DEV)}
 """
 
 
@@ -2234,6 +2238,10 @@ def use_build(build, ref=None, vsb=None):
         except fwmap.Unmapped as error:
             raise SystemExit(f"{name}: {error}")
     globals().update(found)
+    for name, at in card_files.FAT_PLACES.items():
+        FAT[name] = mapped.at(at)
+        if not mapped.same_code(at):
+            raise SystemExit(f"{name}: the code at {at:#x} is not the same in the synth")
     try:
         found["FS_UNLINK"] = globals()["FS_UNLINK"] = mapped.at(FS_UNLINK)
         if not mapped.same_code(FS_UNLINK):
@@ -2245,28 +2253,35 @@ def use_build(build, ref=None, vsb=None):
 
 def build_code():
     code = arm.assemble(source())
-    (at, data), _, _, _ = code.sections
+    (at, data), _, _, _, _ = code.sections
     return at, data, code.symbols
 
 
 def build_sample_code():
     """The second section: the sample file commands."""
     code = arm.assemble(source())
-    _, (at, data), _, _ = code.sections
+    _, (at, data), _, _, _ = code.sections
     return at, data
 
 
 def build_fast_code():
     """The third section: the 7-bit packing and the CRC-32."""
     code = arm.assemble(source())
-    _, _, (at, data), _ = code.sections
+    _, _, (at, data), _, _ = code.sections
     return at, data
 
 
 def build_boot_code():
     """The fourth section: the firmware files of the boot menu."""
     code = arm.assemble(source())
-    _, _, _, (at, data) = code.sections
+    _, _, _, (at, data), _ = code.sections
+    return at, data
+
+
+def build_card_code():
+    """The fifth section: CARD, every file of the card."""
+    code = arm.assemble(source())
+    _, _, _, _, (at, data) = code.sections
     return at, data
 
 
@@ -2292,6 +2307,9 @@ def build_patch(vsb, table, build):
     boot_at, boot_bytes = build_boot_code()
     if boot_at != BOOT_AT or boot_at + len(boot_bytes) > BOOT_END:
         raise SystemExit(f"the firmware files of the boot menu are {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
+    card_at, card_bytes = build_card_code()
+    if card_at != card_files.CARD_AT or card_at + len(card_bytes) > card_files.CARD_END:
+        raise SystemExit(f"CARD is {len(card_bytes):#x} bytes, room for {card_files.CARD_END - card_files.CARD_AT:#x}")
     if len(table) % 4 or TABLE_AT + len(table) > CODE3_AT:
         raise SystemExit(f"the table is {len(table)} bytes, room for {CODE3_AT - TABLE_AT}")
     if BUF_END - BUF < BUFFER_REQUIRED:
@@ -2327,6 +2345,8 @@ def build_patch(vsb, table, build):
              "note": "BLECH SysEx: the 7-bit packing and the CRC-32, in the tail of the table's room"},
             {"file": file_offset(BOOT_AT), "bytes": boot_bytes.hex(), "expect": free(BOOT_AT, len(boot_bytes)),
              "note": "BLECH SysEx: the firmware files of the boot menu (KORG/blechtribe/System/<name>.VSB written, deleted and listed), at the end of the 128 KiB kept for code"},
+            {"file": file_offset(card_at), "bytes": card_bytes.hex(), "expect": free(card_at, len(card_bytes)),
+             "note": "BLECH SysEx: CARD lists, reads, writes, renames and deletes every file of the card"},
             {"file": file_offset(CLASSIFY_HOOK), "bytes": classify.hex(), "expect": sha(was(CLASSIFY_HOOK, 4)),
              "note": "the first instruction of the function that sorts a SysEx function byte jumps to the hook"},
             {"file": file_offset(PROCESS_HOOK), "bytes": process.hex(), "expect": sha(was(PROCESS_HOOK, 4)),
@@ -2335,15 +2355,16 @@ def build_patch(vsb, table, build):
         "hooks": [
             {"site": f"0x{CLASSIFY_HOOK:08X}", "kind": "instruction", "chain": "sysex-request",
              "position": "before", "swallow": True,
-             "note": "the function bytes 0x60 to 0x67 and 0x6F are taken here, Hacktribe's 0x52 to 0x57 are dropped, every other byte goes on to the original; with EXIT held at power-on ours are dropped and Hacktribe's but 0x56 go on"},
+             "note": "the function bytes 0x60 to 0x67, 0x6F and 0x71 to 0x78 are taken here, Hacktribe's 0x52 to 0x57 are dropped, every other byte goes on to the original; with EXIT held at power-on ours are dropped and Hacktribe's but 0x56 go on"},
             {"site": f"0x{PROCESS_HOOK:08X}", "kind": "instruction", "chain": "sysex-request",
              "position": "before", "swallow": True,
-             "note": "a received message with function 0x60 to 0x67 or 0x6F is run here, Hacktribe's 0x52 to 0x57 are dropped, every other goes on to the original; with EXIT held at power-on ours are dropped and Hacktribe's but 0x56 go on"},
+             "note": "a received message with function 0x60 to 0x67, 0x6F or 0x71 to 0x78 is run here, Hacktribe's 0x52 to 0x57 are dropped, every other goes on to the original; with EXIT held at power-on ours are dropped and Hacktribe's but 0x56 go on"},
         ],
         "ram": [
             ramdecl.area(STATE, STATE_END - STATE, "run time state: the declared write, the request as decoded, the words and the packed bytes of a short reply", "tools/patch/blech_sysex.py:STATE"),
             ramdecl.area(BUF, BUF_END - BUF, "the buffer a message is decoded into and a reply is packed in, up to MAX_BLOCK bytes of data", "tools/patch/blech_sysex.py:BUF"),
             ramdecl.area(FILE_AREA, FILE_AREA_END - FILE_AREA, "the FatFs file object, the byte count, the FatFs result, the path of the FILE commands and the CRC-32 table", "tools/patch/blech_sysex.py:FILE_AREA"),
+            ramdecl.area(card_files.CARD_RAM, card_files.CARD_RAM_END - card_files.CARD_RAM, "CARD: the request and its copy, three FatFs folder objects, a long name, a folder entry, a path", "tools/patch/card_files.py:CARD_RAM"),
         ],
         "shares": [ramdecl.share(OFF_FILE, 4, "power-off", "set when a .blla in Media was written or deleted: the runtime reads poweroff.blla again", "tools/patch/blech_sysex.py:OFF_FILE")],
     }
@@ -2375,6 +2396,8 @@ def main():
         print(f"section {fast_at:#x} + {len(fast_bytes):#x} bytes, room for {CODE3_END - CODE3_AT:#x}")
         boot_at, boot_bytes = build_boot_code()
         print(f"section {boot_at:#x} + {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
+        card_at, card_bytes = build_card_code()
+        print(f"section {card_at:#x} + {len(card_bytes):#x} bytes, room for {card_files.CARD_END - card_files.CARD_AT:#x}")
         for name, addr in sorted(symbols.items(), key=lambda kv: kv[1]):
             print(f"  {addr:#010x} {name}")
     text = json.dumps(patch, indent=1) + "\n"

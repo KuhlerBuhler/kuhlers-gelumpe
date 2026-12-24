@@ -446,6 +446,31 @@ Emulator: `tools/emu/rec_chain_cases.py`, Hacktribe, Korg rot und blau. Rot und 
 
 Quelle: Emulator 2026-12-24
 
+## 10. SD-Karte in der App
+
+Emulator auf Hacktribe, Korg rot und blau (`tools/emu/card_file_cases.py`). Vorher die Karte am Rechner komplett sichern. Rot und blau,
+jeweils mit der App am USB-Kabel, Seite `Gerät -> SD-Karte`:
+
+1. Seite öffnen: Die Ordner der Karte erscheinen als Kacheln, darüber steht der freie Platz. Mit der Karte am Rechner vergleichen: gleiche
+   Dateien, gleiche Größen.
+2. Eine WAV herunterladen und abspielen. Bei 10 MB und mehr die Zeit notieren.
+3. Über `Neu` einen Ordner anlegen, hineingehen, eine Textdatei anlegen, speichern, wieder öffnen, ändern, speichern. Am Rechner geht die
+   Datei im Textprogramm auf und die App fragt nach dem Speichern, ob die Änderung auf die Karte soll. Auf dem Handy ist der Editor in der App.
+   Am Rechner auch eine WAV, ein Bild und eine Datei ohne passendes Programm öffnen, einmal auf Mac, Windows und Linux.
+   `e2sSample.all` öffnen: Die Seite für Samples geht auf und zeigt die Samples der Karte.
+   Eine Kopie davon in einem anderen Ordner öffnen, ein Sample entfernen, schreiben: Nur die Kopie ist geändert.
+4. Eine Datei von 1 bis 5 MB hochladen: Auf dem Gerät steht der Kasten TRANSFER mit ihrem Namen, die Prozent laufen bis 100. Zeit notieren.
+   Danach herunterladen und mit dem Original vergleichen.
+5. Dieselbe Datei noch einmal hochladen und bei der Hälfte abbrechen: Die alte Datei ist noch da und ganz, `upload.tmp` ist weg.
+6. Noch einmal hochladen und bei der Hälfte das USB-Kabel ziehen: Nach dem Einstecken ist die alte Datei noch da und ganz.
+7. Datei (Kachel antippen) und Ordner (drei Punkte) umbenennen, Datei löschen, vollen Ordner löschen (die App sagt, dass noch etwas darin liegt), leeren Ordner löschen.
+8. Am Gerät ein Pattern laden und speichern, dann in `KORG/blechtribe` nachsehen, ob alles da ist. Rot: ein Pattern mit
+   nachgeladenen Samples spielen und dabei den Ordner neu einlesen.
+9. Karte herausnehmen und neu einlesen: Die App meldet einen Kartenfehler, das Gerät läuft weiter. Karte einstecken, neu einlesen: Die Liste ist wieder da.
+10. Zum Schluss die Karte am Rechner prüfen (Datenträgerprüfung): keine Fehler, keine verlorenen Cluster.
+
+Quelle: Emulator 2026-12-24
+
 ## 11. Start am Netzteil mit Samples auf der Karte
 
 Ohne den Patch `event-queue` kann der Start im Startbild stehen bleiben: der Balken ist durch, der Hauptbildschirm kommt nicht, und

@@ -56,7 +56,7 @@ transfer_arm:
 .pool
 transfer_arm_end:
 
-; CommandTask. r0 = 0xFF: the host announced r1 bytes (0: it is done or gives up). r0 = 1 to 11: file r0 - 1 is being written, r1
+; CommandTask. r0 = 0xFF: the host announced r1 bytes (0: it is done or gives up). r0 = 1 to 14: file r0 - 1 is being written, r1
 ; more bytes of it are on the card (0 at a BEGIN, which waits here until the sequencer stands). r0 = 0: a sign of life only. Clobbers r0 to r3 and r12.
 transfer_note:
     ldr r2, =TR_AT
@@ -114,7 +114,7 @@ transfer_frame:
     ldr r4, =TR_AT
     ldr r0, [r4, #TR_KIND]
     sub r0, r0, #1
-    cmp r0, #11
+    cmp r0, #14
     bhs transfer_hide
     ldr r7, =LM_OS_TICKS
     ldr r7, [r7]
@@ -373,7 +373,7 @@ transfer_name:
     push {r5, lr}
     ldr r5, [r4, #TR_KIND]
     sub r5, r5, #1
-    cmp r5, #11
+    cmp r5, #14
     movhs r5, #0
     ldr r3, =transfer_names
     ldr r0, [r3, r5, lsl #3]
@@ -416,9 +416,10 @@ transfer_blank:
     b transfer_char
 .pool
 .align 4
-transfer_names:                 ; by the file's number (blech_sysex.py file_path): the name, what comes behind it; 5 and 6 are no file
+transfer_names:                 ; by the file's number (blech_sysex.py file_path): the name, what comes behind it; 5 and 6 are no file, 11 and 12 are never written
     .word transfer_system, 0, transfer_original, 0, TR_NAME, transfer_blech, transfer_sample, 0, transfer_sample, 0
     .word 0, 0, 0, 0, TR_NAME, transfer_vsb, transfer_fx, 0, TR_NAME, transfer_bmp, TR_NAME, transfer_blla
+    .word 0, 0, 0, 0, TR_NAME, 0      ; 13: a file for anywhere on the card, the name CARD's BEGIN gives (card_files.py)
 str_transfer:
     .asciz "TRANSFER:"
 transfer_system:

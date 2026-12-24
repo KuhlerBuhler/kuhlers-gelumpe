@@ -1,0 +1,472 @@
+/**
+ * The whole card of the connected Electribe as folders and files, over USB (src/card-files.mjs). Works in the app only; the website
+ * shows a sentence with the way to the app instead. Not the emulator's virtual card (site/app/sdcard.mjs).
+ */
+import { el } from "./fields.mjs";
+import { icon } from "./icons.mjs";
+import { toastFor } from "./toast.mjs";
+import { saveFile } from "./save-file.mjs";
+import { canOpen, openedState, openFile, readOpened } from "./open-file.mjs";
+import { DOWNLOAD } from "./emulator.mjs";
+import { locale, t } from "./i18n.mjs";
+import { number } from "../../src/text.mjs";
+import { SendError } from "../../src/sender.mjs";
+import { CardPath, cardRole, cardUsable, deleteCard, makeCardFolder, MAX_FILE, nameProblem, readCardFile, readFolder, readSpace, renameCard, writeCardFile } from "../../src/card-files.mjs";
+
+const toast = toastFor("app");
+/** Files the page opens in its own editor where no program of the computer can (open-file.mjs), up to this size. */
+const TEXT = /\.(txt|md|json|csv|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
+const TEXT_MAX = 0x10000;
+const LOOK_MS = 1000;                // how often the opened copies are looked at
+const EXISTS = 8;                    // FatFs FR_EXIST
+const NOT_EMPTY = 7;                 // FatFs FR_DENIED, what f_unlink says to a folder that holds something
+
+/** What a file is edited with elsewhere in the app: its path on the card, the page's tab and its name. */
+const PAGES = [
+  [/^KORG\/[^/]+\/System\/SYSTEM\.VSB$/i, "patcher", "nav.patcher"],
+  [/\/Media\/[^/]+\.bmp$/i, "splash", "nav.splash"],
+  [/\.blla$/i, "anim", "nav.anim"],
+  [/\/Plugin\/[^/]+$/i, "scripts", "nav.scripts"],
+];
+
+/** A sample file: the one the device reads, or a copy of it in another folder or under a longer name. */
+const SAMPLE_FILE = /e2sSample[^/]*\.all$/i;
+
+/** The picture of a file by its name; anything else is a plain sheet. */
+const KINDS = [
+  [TEXT, "fileText"],
+  [/\.(wav|aif|aiff|all)$/i, "wave"],
+  [/\.(bmp|png|jpe?g|gif)$/i, "image"],
+  [/\.blla$/i, "film"],
+  [/\.(e2s?pat|e2s?allpat)$/i, "grid"],
+  [/\.(vsb|bin)$/i, "chip"],
+];
+
+const round = (value, unit) => `${number(value, { maximumFractionDigits: 1 })} ${unit}`;
+const size = bytes => (bytes >= 1 << 30 ? round(bytes / (1 << 30), "GB") : bytes >= 1 << 20 ? round(bytes / (1 << 20), "MB") : bytes >= 1024 ? round(bytes / 1024, "KB") : `${bytes} B`);
+
+/** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page, `openSamples(copy)` a sample file on its page. */
+export function cardFilesPage(root, { device, web, go, openSamples }) {
+  let onWebsite = false;
+  let shown = false;
+  let busy = false;
+  let path = new CardPath();
+  let rows = null;
+  let space = null;
+  let readFrom = null;
+  const opened = [];                 // the copies a program has open: { id, target, bytes, last, done }
+  let looking = false;
+
+  const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
+  const button = (id, name, label, onclick) => el("button", { type: "button", className: "btn", id, onclick }, [icon(name), el("span", { textContent: t(label) })]);
+
+  const webNote = el("p", { className: "cee-note", id: "cee-card-web", hidden: true }, [
+    `${t("card.web.text")} `,
+    el("a", { className: "cee-text-link", href: DOWNLOAD, target: "_blank", rel: "noopener", textContent: t("emu.web.link") }),
+  ]);
+  const oldNote = el("p", { className: "cee-note", id: "cee-card-old", hidden: true }, [
+    `${t("card.old.text")} `,
+    el("button", { type: "button", className: "cee-text-link", textContent: t("nav.patcher"), onclick: () => go("patcher") }),
+  ]);
+  const hint = el("p", { className: "muted", id: "cee-card-connect", textContent: t("card.connect") });
+  const crumbs = el("nav", { className: "cee-card-path", id: "cee-card-path" });
+  crumbs.setAttribute("aria-label", t("card.path"));
+  const pick = el("input", { type: "file", id: "cee-card-file", multiple: true, hidden: true });
+  const iconButton = (id, name, label, onclick) => {
+    const b = el("button", { type: "button", className: "btn icon", id, title: t(label), onclick }, [icon(name)]);
+    b.setAttribute("aria-label", t(label));
+    return b;
+  };
+  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => openFolder(path.up(path.parts.length - 1)));
+  const make = button("cee-card-new", "plus", "card.new", () => chooseNew());
+  make.setAttribute("aria-haspopup", "dialog");
+  const reload = iconButton("cee-card-reload", "refresh", "card.reload", () => refresh());
+  const upload = el("button", { type: "button", className: "ui-card-title ui-card-link", id: "cee-card-upload", textContent: t("card.upload"), onclick: () => pick.click() });
+  const uploadTile = el("li", { className: "ui-card ui-card--dashed cee-card-tile" }, [
+    el("span", { className: "cee-card-icon" }, [icon("upload")]),
+    upload,
+    el("span", { className: "cee-card-meta cee-card-drop", textContent: t("card.dropHint") }),
+  ]);
+  const job = el("div", { className: "ui-job", id: "cee-card-job", hidden: true });
+  const summary = el("p", { className: "muted", id: "cee-card-summary", role: "status" });
+  const list = el("ul", { className: "ui-card-grid cee-card-tiles", id: "cee-card-list", tabIndex: -1 });
+  const bar = el("div", { className: "cee-card-bar" }, [back, el("div", { className: "cee-card-where" }, [crumbs, summary]), make, reload]);
+  const view = el("div", { className: "cee-card-view" }, [bar, job, list, pick]);
+  root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, oldNote, hint, view);
+
+  function progress(name, cancel) {
+    job.hidden = false;
+    const bar = el("div", { className: "ui-progress", role: "progressbar" }, [el("span", { className: "ui-progress-bar" })]);
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", "100");
+    const meta = el("span", { className: "ui-job-meta" });
+    const stop = el("div", { className: "ui-job-actions" }, el("button", { type: "button", className: "btn", id: "cee-card-cancel", textContent: t("common.cancel"), onclick: cancel }));
+    job.replaceChildren(el("div", { className: "ui-job-head" }, [el("span", { className: "ui-job-name", textContent: name }), stop]), bar, meta);
+    const begun = performance.now();
+    return (done, total) => {
+      window.ui?.setProgress(bar, total ? Math.round((done / total) * 100) : 0, name);
+      const passed = (performance.now() - begun) / 1000;
+      const left = passed > 3 && done ? Math.ceil((passed / done) * (total - done)) : 0;
+      const vars = { done: size(done), total: size(total) };
+      meta.textContent = left > 90 ? t("card.stepMinutes", { ...vars, minutes: Math.ceil(left / 60) }) : left > 0 ? t("card.stepSeconds", { ...vars, seconds: left }) : t("card.step", vars);
+    };
+  }
+
+  /**
+   * Runs `work(session, step, signal)` with the page held; with a `name` it shows its progress and can be stopped. The session is
+   * reserved meanwhile, as on the Samples page, so the sidebar's reads keep away. Resolves to undefined after an error, which became a toast.
+   */
+  async function run(work, name = null) {
+    const s = session();
+    if (busy || !s) return undefined;
+    busy = true;
+    const stop = new AbortController();
+    const release = s.reserve({ wait: true }) ?? (() => {});
+    const step = name ? progress(name, () => stop.abort()) : null;
+    render();
+    try { return await work(s, step, stop.signal); }
+    catch (e) {
+      if (stop.signal.aborted) toast(t("common.aborted"), "info");
+      else toast(t("card.failed", { error: e.message }), "error");
+      return undefined;
+    } finally {
+      release();
+      job.hidden = true;
+      job.replaceChildren();
+      busy = false;
+      render();
+    }
+  }
+
+  const readHere = async (s, to = path) => {
+    rows = await readFolder(s, to);
+    path = to;
+    readFrom = s;
+    try { space = await readSpace(s); } catch { space = null; }
+  };
+  const refresh = () => run(s => readHere(s));
+  async function openFolder(to) {
+    if (await run(async s => { await readHere(s, to); return true; })) (crumbs.hidden ? list : crumbs.querySelector("[aria-current]"))?.focus({ preventScroll: true });
+  }
+
+  const ask = options => window.ui?.confirm(options);
+  const found = name => rows?.find(r => r.name.toLowerCase() === name.toLowerCase());
+
+  /** Asks for a name until the card can hold it; null when it is called off. */
+  async function askName({ title, value, confirmLabel, text }) {
+    let note = text;
+    for (let name = value; ;) {
+      name = (await window.ui?.prompt({ title, label: t("card.name"), value: name, text: note, confirmLabel }))?.trim();
+      if (name === undefined || name === null) return null;
+      const problem = nameProblem(name);
+      if (!problem) return name;
+      note = problem.message;
+    }
+  }
+
+  async function makeFolder() {
+    const name = await askName({ title: t("card.newFolder"), value: "", confirmLabel: t("card.create") });
+    if (name === null) return;
+    await run(async s => { await makeCardFolder(s, path, name); await readHere(s); toast(t("card.folderMade", { name }), "ok"); });
+  }
+
+  async function makeText() {
+    const name = await askName({ title: t("card.newText"), value: t("card.newTextName"), confirmLabel: t("card.create") });
+    if (name === null) return;
+    if (found(name)) { toast(t("card.nameTaken", { name }), "error"); return; }
+    const target = path.named(name);
+    if (canOpen()) { await openCopy(target, new Uint8Array()); return; }
+    editText(name, "", text => store(target, new TextEncoder().encode(text), new Date(), false));
+  }
+
+  /** The question before a file changes that the device needs, or null when it is an ordinary one. */
+  function roleText(target) {
+    const role = cardRole(target.text);
+    return role === "firmware" ? t("card.role.firmware") : role ? t("card.role.device") : null;
+  }
+
+  async function store(target, bytes, when, replace) {
+    const done = await run(async (s, step, signal) => {
+      await writeCardFile(s, target, bytes, { replace, when, onProgress: step, signal });
+      await readHere(s);
+      return true;
+    }, t("card.writing", { name: target.name }));
+    if (done) toast(t("card.written", { name: target.name }), "ok");
+    return !!done;
+  }
+
+  /** One dropped or picked file; false stops the rest. */
+  async function uploadOne(file) {
+    let name = file.name;
+    if (nameProblem(name)) {
+      name = await askName({ title: t("card.upload"), value: name, confirmLabel: t("card.upload"), text: nameProblem(name).message });
+      if (name === null) return false;
+    }
+    const target = path.named(name);
+    const role = cardRole(target.text);
+    if (role === "samples") { toast(t("card.role.samples", { page: t("nav.groupSamples") }), "error"); return true; }
+    if (file.size > MAX_FILE) { toast(t("card.tooLarge"), "error"); return true; }
+    if (space?.free != null && file.size > space.free) { toast(t("card.noRoom", { name, size: size(file.size), free: size(space.free) }), "error"); return false; }
+    const there = found(name);
+    if (there?.folder) { toast(t("card.nameTaken", { name }), "error"); return true; }
+    if ((there || role === "firmware") && !(await ask({
+      title: there ? t("card.replace.title", { name }) : t("card.upload"),
+      text: [there ? t("card.replace.text") : null, roleText(target)].filter(Boolean).join(" "),
+      confirmLabel: there ? t("card.replace.confirm") : t("card.upload"),
+      danger: true,
+    }))) return true;
+    return store(target, new Uint8Array(await file.arrayBuffer()), new Date(file.lastModified), !!there);
+  }
+
+  async function uploadAll(files) {
+    for (const file of files) if (!(await uploadOne(file))) break;
+  }
+
+  async function downloadRow(row) {
+    const bytes = await run((s, step, signal) => readCardFile(s, path.entry(row), { onProgress: step, signal }), t("card.reading", { name: row.name }));
+    if (bytes) saveFile(bytes, row.name);
+  }
+
+  async function openRow(row) {
+    const target = path.entry(row);
+    const bytes = await run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name }));
+    if (bytes) await openCopy(target, bytes);
+  }
+
+  /** The Samples page shows the file the device reads through its own commands, a copy of it as `{ path, read, write }`. */
+  function openSampleFile(row) {
+    const target = path.entry(row);
+    return openSamples(cardRole(target.text) === "samples" ? null : {
+      path: target.text,
+      read: () => run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name })),
+      write: async (s, bytes, onProgress, signal) => {
+        await writeCardFile(s, target, bytes, { replace: true, onProgress, signal });
+        await readHere(s);
+        render();
+      },
+    });
+  }
+
+  /** Opens `bytes` in a program; what the program saves goes to `target` on the card after a question. */
+  async function openCopy(target, bytes) {
+    try {
+      const id = await openFile(target.name, bytes);
+      const state = await openedState(id);
+      opened.push({ id, target, bytes, last: state, done: state });
+    } catch (e) { toast(t("card.openFailed", { name: target.name, error: e?.message ?? String(e) }), "error"); return; }
+    toast(t("card.opened", { name: target.name }), "info");
+    if (opened.length === 1) setInterval(look, LOOK_MS);
+  }
+
+  /** Asks about each copy that was saved and is the same for two looks. One that did not reach the card is asked about again. */
+  async function look() {
+    if (looking || busy || !cardUsable(session()) || document.querySelector("dialog[open]")) return;
+    looking = true;
+    try {
+      for (const copy of opened) {
+        const state = await openedState(copy.id);
+        const settled = state !== null && state === copy.last;
+        copy.last = state;
+        if (!settled || state === copy.done) continue;
+        const bytes = await readOpened(copy.id);
+        if (!(bytes.length === copy.bytes.length && bytes.every((b, i) => b === copy.bytes[i])) && await ask({
+          title: t("card.changed.title", { name: copy.target.name }),
+          text: [t("card.changed.text", { path: copy.target.text }), roleText(copy.target)].filter(Boolean).join(" "),
+          confirmLabel: t("common.save"),
+        })) {
+          if (!(await store(copy.target, bytes, new Date(), true))) return;
+          copy.bytes = bytes;
+        }
+        copy.done = state;
+      }
+    } catch { /* the program has the file locked: the next look reads it */ }
+    finally { looking = false; }
+  }
+
+  async function editRow(row) {
+    const target = path.entry(row);
+    const bytes = await run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name }));
+    if (!bytes) return;
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
+    catch { toast(t("card.notText", { name: row.name }), "error"); return; }
+    const windows = text.includes("\r\n");       // a textarea keeps "\n" only
+    editText(row.name, text, next => store(target, new TextEncoder().encode(windows ? next.replaceAll("\n", "\r\n") : next), new Date(), true), roleText(target));
+  }
+
+  /** The text editor; `save(text)` resolves to true once the file is on the card, until then the dialog keeps what was typed. */
+  function editText(name, text, save, warning = null) {
+    const area = el("textarea", { className: "input cee-card-text", id: "cee-card-text", spellcheck: false, value: text });
+    area.setAttribute("aria-label", name);
+    const before = area.value;
+    const dialog = el("dialog", { className: "ui-dialog ui-dialog-wide", id: "cee-card-editor" });
+    dialog.setAttribute("aria-labelledby", "cee-card-editor-title");
+    dialog.setAttribute("data-ui-static", "");
+    const close = async () => {
+      if (area.value === before || await ask({ title: t("card.discard.title"), text: t("card.discard.text"), confirmLabel: t("card.discard.confirm"), danger: true })) dialog.close();
+    };
+    const ok = el("button", { type: "button", className: "btn primary", id: "cee-card-editor-save", textContent: t("common.save") });
+    const cancel = el("button", { type: "button", className: "btn", textContent: t("common.cancel"), onclick: close });
+    ok.addEventListener("click", async () => {
+      ok.disabled = cancel.disabled = area.readOnly = true;
+      if (await save(area.value)) dialog.close();
+      ok.disabled = cancel.disabled = area.readOnly = false;
+    });
+    dialog.addEventListener("cancel", e => { e.preventDefault(); if (!cancel.disabled) void close(); });
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.append(el("div", { className: "ui-dialog-box" }, [
+      el("header", { className: "ui-dialog-head" }, el("h2", { className: "ui-dialog-title", id: "cee-card-editor-title", textContent: name })),
+      el("div", { className: "ui-dialog-body" }, [warning && el("p", { className: "ui-dialog-text", textContent: warning }), area]),
+      el("footer", { className: "ui-dialog-foot" }, [cancel, ok]),
+    ]));
+    document.body.append(dialog);
+    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
+    area.focus();
+  }
+
+  async function renameRow(row) {
+    const target = path.entry(row);
+    const name = await askName({ title: t("card.rename.title", { name: row.name }), value: row.name, confirmLabel: t("card.rename.confirm"), text: roleText(target) ?? undefined });
+    if (name === null || name === row.name) return;
+    await run(async s => {
+      try { await renameCard(s, target, name); }
+      catch (e) { if (e instanceof SendError && e.code === EXISTS) { toast(t("card.nameTaken", { name }), "error"); return; } throw e; }
+      await readHere(s);
+      toast(t("card.renamed", { name }), "ok");
+    });
+  }
+
+  async function deleteRow(row) {
+    const target = path.entry(row);
+    if (!(await ask({
+      title: t("card.delete.title", { name: row.name }),
+      text: [t(row.folder ? "card.delete.folder" : "card.delete.file"), roleText(target)].filter(Boolean).join(" "),
+      confirmLabel: t("card.delete.confirm"),
+      danger: true,
+    }))) return;
+    await run(async s => {
+      try { await deleteCard(s, target); }
+      catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(t("card.folderFull", { name: row.name }), "error"); return; } throw e; }
+      await readHere(s);
+      toast(t("card.deleted", { name: row.name }), "ok");
+    });
+  }
+
+  /** A small dialog of things to do, one worded button each: [name, icon, label, run, danger]. It closes before one of them runs. */
+  function choose(id, title, meta, entries) {
+    const close = el("button", { type: "button", className: "btn icon ui-dialog-close", title: t("common.close") }, [icon("x")]);
+    close.setAttribute("aria-label", t("common.close"));
+    close.setAttribute("data-ui-dialog-close", "");
+    const dialog = el("dialog", { className: "ui-dialog ui-dialog-narrow", id });
+    dialog.setAttribute("aria-labelledby", `${id}-title`);
+    const buttons = entries.filter(Boolean).map(([name, symbol, label, act, danger]) => {
+      const b = el("button", { type: "button", className: danger ? "btn danger" : "btn", onclick: () => { dialog.close(); void act(); } }, [icon(symbol), el("span", { textContent: label })]);
+      b.dataset.act = name;
+      return b;
+    });
+    dialog.append(el("div", { className: "ui-dialog-box" }, [
+      el("header", { className: "ui-dialog-head" }, [el("h2", { className: "ui-dialog-title cee-card-title", id: `${id}-title`, textContent: title }), close]),
+      el("div", { className: "ui-dialog-body" }, [meta && el("p", { className: "ui-dialog-text", textContent: meta }), el("div", { className: "cee-card-acts" }, buttons)]),
+    ]));
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
+  }
+
+  const chooseNew = () => choose("cee-card-make", t("card.new"), null, [
+    ["folder", "folder", t("card.newFolder"), makeFolder],
+    ["text", "fileText", t("card.newText"), makeText],
+  ]);
+
+  /** The samples have their own page, and the folders the device looks into keep their names. */
+  const locked = (row, target) => cardRole(target.text) === "samples" || (row.folder && /^KORG(\/blechtribe(\/Sample)?)?$/i.test(target.text));
+
+  function chooseFor(row) {
+    const target = path.entry(row);
+    const fixed = locked(row, target);
+    const samples = !row.folder && SAMPLE_FILE.test(row.name);
+    const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
+    const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
+    choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
+      samples ? ["open", "popout", t("common.open"), () => openSampleFile(row)] : row.folder ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
+        : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
+      page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
+      row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
+      fixed ? null : ["rename", "pencil", t("card.rename.confirm"), () => renameRow(row)],
+      fixed ? null : ["delete", "trash", t("card.delete.confirm"), () => deleteRow(row), true],
+    ]);
+  }
+
+  /** One folder or file: a click opens the folder, or what can be done with the file. */
+  function tile(row) {
+    const target = path.entry(row);
+    const name = el("button", { type: "button", className: "ui-card-title ui-card-link cee-card-name", textContent: row.name, disabled: busy, onclick: () => (row.folder ? openFolder(target) : chooseFor(row)) });
+    if (!row.folder) name.setAttribute("aria-haspopup", "dialog");
+    let more = null;
+    if (row.folder && !locked(row, target)) {
+      more = el("button", { type: "button", className: "btn icon cee-card-more", title: t("card.more", { name: row.name }), disabled: busy, onclick: () => chooseFor(row) }, [icon("dots")]);
+      more.setAttribute("aria-label", more.title);
+      more.setAttribute("aria-haspopup", "dialog");
+    }
+    const node = el("li", { className: "ui-card cee-card-tile" }, [
+      el("span", { className: "cee-card-icon" }, [icon(row.folder ? "folder" : KINDS.find(([pattern]) => pattern.test(row.name))?.[1] ?? "file")]),
+      name,
+      el("span", { className: "cee-card-meta", textContent: row.folder ? t("card.folder") : size(row.size) }),
+      more,
+    ]);
+    node.dataset.name = row.name;
+    node.dataset.kind = row.folder ? "folder" : "file";
+    return node;
+  }
+
+  function render() {
+    const s = session();
+    const usable = cardUsable(s);
+    if (readFrom && readFrom !== s) { rows = space = readFrom = null; path = new CardPath(); }
+    webNote.hidden = !onWebsite;
+    oldNote.hidden = onWebsite || !s || usable;
+    hint.hidden = onWebsite || !!s;
+    view.hidden = onWebsite || !usable;
+    for (const b of [upload, make]) b.disabled = busy || !rows;
+    back.disabled = reload.disabled = busy;
+    back.hidden = crumbs.hidden = !path.parts.length;
+    if (view.hidden) { list.replaceChildren(); return; }
+    const parts = [t("card.root"), ...path.parts];
+    crumbs.replaceChildren(...parts.map((name, i) => {
+      const b = el("button", { type: "button", className: "cee-text-link", textContent: name, disabled: busy, onclick: () => openFolder(path.up(i)) });
+      if (i === parts.length - 1) b.setAttribute("aria-current", "location");
+      return b;
+    }));
+    list.hidden = !rows;
+    list.replaceChildren(uploadTile, ...(rows ?? []).map(tile));
+    const left = space?.free != null ? ` ${t("card.space", { free: size(space.free), total: size(space.total) })}` : "";
+    summary.textContent = rows ? (rows.length ? t("card.count", { count: rows.length }) : t("card.empty")) + left : busy ? t("card.loading") : "";
+  }
+
+  const readIfShown = () => { if (shown && !onWebsite && !busy && !rows && cardUsable(session())) void refresh(); };
+
+  pick.addEventListener("change", () => {
+    const files = [...(pick.files ?? [])];
+    pick.value = "";
+    void uploadAll(files);
+  });
+  view.addEventListener("dragover", e => { if (!busy && rows && e.dataTransfer?.types.includes("Files")) { e.preventDefault(); view.dataset.drag = ""; } });
+  view.addEventListener("dragleave", e => { if (!view.contains(e.relatedTarget)) delete view.dataset.drag; });
+  view.addEventListener("drop", e => {
+    delete view.dataset.drag;
+    if (busy || !rows || !e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    const folders = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()?.isDirectory);
+    const files = [...e.dataTransfer.files].filter((_, i) => !folders[i]);
+    if (folders.some(Boolean)) toast(t("card.noFolders"), "info");
+    void uploadAll(files);
+  });
+
+  render();
+  web().then(yes => { onWebsite = yes; render(); });
+  return {
+    sessionChanged() { render(); readIfShown(); },
+    /** The page is open now, or another one is. */
+    select(open) { shown = open; readIfShown(); },
+  };
+}
