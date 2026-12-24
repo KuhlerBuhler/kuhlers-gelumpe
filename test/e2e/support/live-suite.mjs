@@ -102,7 +102,7 @@ export function liveSuite(index, parts) {
     assert.equal(await page.locator(".ui-job .cee-state").textContent(), "Fertig");
     assert.equal((await peek(page, SLOT50 + 0x135))[0], before[0] + 1);
     await page.click("#cee-live-undo");
-    await page.locator(".ui-job-meta").filter({ hasText: "Alter Stand" }).waitFor();
+    await page.locator(".ui-job-meta:visible").filter({ hasText: "Alter Stand" }).waitFor();
     assert.deepEqual(await peek(page, SLOT50 + 0x135), before);
   });
 
@@ -157,7 +157,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor({ timeout: 15000 });
-    const meta = await page.locator(".ui-job-meta").textContent();
+    const meta = await page.locator(".ui-job-meta:visible").textContent();
     assert.match(meta, /Keine Antwort/);
     assert.match(meta, /Stand/, "what the read-back found is said");
     await decideRestore(page);
@@ -173,7 +173,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor();
-    assert.match(await page.locator(".ui-job-meta").textContent(), /Zurückgelesen passt nicht/);
+    assert.match(await page.locator(".ui-job-meta:visible").textContent(), /Zurückgelesen passt nicht/);
     await page.click("#cee-send");
     await page.locator("#cee-blocked").waitFor();
     assert.match(await page.locator("#cee-blocked").textContent(), /nichts mehr/);
@@ -189,7 +189,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor();
-    assert.match(await page.locator(".ui-job-meta").textContent(), /abgezogen/);
+    assert.match(await page.locator(".ui-job-meta:visible").textContent(), /abgezogen/);
     await page.locator("#cee-blocked").waitFor();
     assert.match(await page.locator("#cee-blocked").textContent(), /geht an dieses Gerät nichts mehr/);
   });
