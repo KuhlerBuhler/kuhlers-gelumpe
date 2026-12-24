@@ -166,5 +166,47 @@ class Bulk(unittest.TestCase):
         self.assertEqual(copy.out, fw.u.out)
 
 
+class SoundEndpoint(unittest.TestCase):
+    """Endpoint 2 IN, as script_usb_audio.s sets it up."""
+
+    CONFIG = bytes.fromhex("09021900010100c000" "0904000001ff000000" "07058202000200")
+
+    def device(self, size=0x16, place=136, maxp=512):
+        fw = configured()
+        u = fw.u
+        u.config_desc = self.CONFIG
+        for reg, value, width in ((musb.INDEX, 1, 1), (musb.TXFIFOSZ, 6, 1), (musb.RXFIFOSZ, 6, 1), (musb.TXFIFOADDR, 72, 2), (musb.RXFIFOADDR, 8, 2),
+                                  (musb.INDEX, 2, 1), (musb.TXFIFOSZ, size, 1), (musb.TXFIFOADDR, place, 2), (0x520, maxp, 2), (musb.INTRTXE, 7, 2)):
+            u.write(reg, value, width, 0)
+        u.write(INTMSKSETR, musb.SRC_TX2, 4, 0)
+        return fw
+
+    def packet(self, fw, byte):
+        for _ in range(128):
+            fw.u.write(musb.FIFO0 + 8, byte * 0x01010101, 4, fw.now)
+        fw.u.write(0x522, 0x2001, 2, fw.now)
+
+    def test_two_buffers_take_two_packets_and_the_host_reads_them_in_order(self):
+        fw = self.device()
+        self.packet(fw, 1)
+        self.assertFalse(fw.u.read(0x522, 2, fw.now) & musb.TXPKTRDY, "the second buffer is free")
+        self.packet(fw, 2)
+        self.assertTrue(fw.u.read(0x522, 2, fw.now) & musb.TXPKTRDY)
+        fw.u.read_sound(True, fw.now)
+        fw.run(fw.now + 1_000_000)
+        self.assertEqual(bytes(fw.u.sound), b"\1" * 512 + b"\2" * 512)
+        self.assertEqual(fw.u.faults, [])
+
+    def test_a_setup_the_chip_would_not_send_with_is_a_fault(self):
+        for change, fault in ((dict(place=72), "shares FIFO RAM"), (dict(size=0x13), "no room"), (dict(maxp=64), "TXMAXP 64")):
+            with self.subTest(change):
+                fw = self.device(**change)
+                self.packet(fw, 1)
+                fw.u.read_sound(True, fw.now)
+                fw.run(fw.now + 1_000_000)
+                self.assertEqual(bytes(fw.u.sound), b"")
+                self.assertTrue(any(fault in f for f in fw.u.faults), fw.u.faults)
+
+
 if __name__ == "__main__":
     unittest.main()
