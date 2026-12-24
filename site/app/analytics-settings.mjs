@@ -40,6 +40,9 @@ function preferences(prefix, withIdentity = false) {
   const app = el("input", { type: "checkbox", id: `${prefix}-app`, checked: getConsent().app, disabled: !available });
   app.setAttribute("role", "switch");
   app.setAttribute("aria-describedby", `${prefix}-app-help`);
+  const necessary = el("input", { type: "checkbox", id: `${prefix}-necessary`, checked: true, disabled: true });
+  necessary.setAttribute("role", "switch");
+  necessary.setAttribute("aria-describedby", `${prefix}-necessary-help`);
   const device = el("input", { type: "checkbox", id: `${prefix}-device`, checked: false, disabled: true });
   device.setAttribute("role", "switch");
   device.setAttribute("aria-describedby", `${prefix}-device-help`);
@@ -67,6 +70,7 @@ function preferences(prefix, withIdentity = false) {
   ]);
   const content = el("div", { className: "cee-settings" }, [
     el("p", { textContent: t("analytics.intro") }),
+    choice(necessary, "analytics.necessary", "analytics.necessaryHint", `${prefix}-necessary-help`),
     choice(app, "analytics.app.label", "analytics.app.hint", `${prefix}-app-help`),
     el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: country.id, textContent: t("analytics.country") }), country]),
     el("p", { className: "muted", textContent: t("analytics.exclusions") }),
@@ -117,16 +121,34 @@ export function offerAnalyticsConsent() {
   offered = true;
   const p = preferences("cee-analytics-choice");
   p.app.checked = false;
-  const dialog = el("dialog", { className: "ui-dialog", id: "cee-analytics-consent" });
+  const dialog = el("dialog", { className: "ui-dialog cee-analytics-consent", id: "cee-analytics-consent" });
   dialog.setAttribute("aria-labelledby", "cee-analytics-consent-title");
+  const title = el("h2", { className: "ui-dialog-title", id: "cee-analytics-consent-title", textContent: t("analytics.title") });
   const close = el("button", { type: "button", className: "btn", textContent: t("common.close") });
-  close.addEventListener("click", () => dialog.close());
+  const settings = el("button", { type: "button", className: "btn", id: "cee-analytics-choice-settings", textContent: t("nav.settings") });
+  const summary = el("div", { className: "ui-section" }, [
+    el("p", { className: "ui-dialog-text", textContent: t("analytics.banner") }),
+    privacyControl(),
+  ]);
+  const body = el("div", { className: "ui-dialog-body" }, summary);
+  let detailed = false;
+  function showDetails(show) {
+    detailed = show;
+    body.replaceChildren(show ? p.content : summary);
+    settings.hidden = show;
+    p.save.hidden = !show;
+    title.textContent = t(show ? "analytics.settingsTitle" : "analytics.title");
+    close.textContent = t(show ? "analytics.back" : "common.close");
+    if (show) p.app.focus();
+    else settings.focus();
+  }
+  close.addEventListener("click", () => { if (detailed) showDetails(false); else dialog.close(); });
+  settings.addEventListener("click", () => showDetails(true));
+  p.actions.insertBefore(settings, p.save);
+  p.save.hidden = true;
   dialog.append(el("div", { className: "ui-dialog-box" }, [
-    el("header", { className: "ui-dialog-head" }, [
-      el("h2", { className: "ui-dialog-title", id: "cee-analytics-consent-title", textContent: t("analytics.title") }),
-      close,
-    ]),
-    el("div", { className: "ui-dialog-body" }, p.content),
+    el("header", { className: "ui-dialog-head" }, [title, close]),
+    body,
     el("footer", { className: "ui-dialog-foot" }, p.actions),
   ]));
   p.save.addEventListener("click", () => { p.persist(p.app.checked); dialog.close(); });

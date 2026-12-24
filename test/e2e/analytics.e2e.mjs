@@ -11,6 +11,7 @@ test("failed persistence warns honestly and withdrawal still stops the current s
   const { page, requests } = await configuredPage();
   await page.goto(h.url);
   await page.locator("#cee-analytics-consent").waitFor();
+  await page.click("#cee-analytics-choice-settings");
   await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
   await page.click("#cee-analytics-choice-save");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
@@ -93,6 +94,11 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   const { page, requests } = await configuredPage();
   await page.goto(h.url);
   await page.locator("#cee-analytics-consent").waitFor();
+  assert.equal(await page.locator("#cee-analytics-choice-app").count(), 0);
+  assert.equal(await page.locator("#cee-analytics-consent a").getAttribute("href"), "https://example.invalid/privacy");
+  await page.click("#cee-analytics-choice-settings");
+  assert.equal(await page.locator("#cee-analytics-choice-necessary").isChecked(), true);
+  assert.equal(await page.locator("#cee-analytics-choice-necessary").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-choice-app").isChecked(), false);
   assert.equal(await page.locator("#cee-analytics-choice-device").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-choice-device").isChecked(), false);
@@ -178,6 +184,7 @@ for (const item of [
     const { page, requests } = await configuredPage();
     await page.goto(`${h.url}#baukasten`);
     await page.locator("#cee-analytics-consent").waitFor();
+    await page.click("#cee-analytics-choice-settings");
     await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
     await page.click("#cee-analytics-choice-save");
     await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
@@ -230,6 +237,7 @@ test("beta consent opens the bundled notice before sharing and supports acceptan
   await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
   assert.equal(requests.length, 0);
   await notice.getByRole("button", { name: "Schließen" }).click();
+  await consent.locator("#cee-analytics-choice-settings").click();
   await consent.locator("label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
   await consent.locator("#cee-analytics-choice-save").click();
   await consent.waitFor({ state: "detached" });
@@ -252,8 +260,8 @@ test("all consent actions stay side by side and accepting all enables only avail
   await page.goto(h.url);
   const dialog = page.locator("#cee-analytics-consent");
   await dialog.waitFor();
-  const buttons = dialog.locator(".cee-analytics-actions > button");
-  assert.deepEqual(await buttons.allTextContents(), ["Ablehnen", "Auswahl speichern", "Alle akzeptieren"]);
+  const buttons = dialog.locator(".cee-analytics-actions > button:visible");
+  assert.deepEqual(await buttons.allTextContents(), ["Ablehnen", "Einstellungen", "Alle akzeptieren"]);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.waitForFunction(() => {
@@ -269,13 +277,22 @@ test("all consent actions stay side by side and accepting all enables only avail
     assert.ok(layout.every(button => button.x >= 0 && button.right <= width && !button.overflow), `fits at ${width}px`);
     assert.ok(layout[0].x < layout[1].x && layout[1].x < layout[2].x);
   }
-  assert.equal(await dialog.locator("#cee-analytics-choice-app").isChecked(), false);
+  assert.equal(await dialog.locator("#cee-analytics-choice-app").count(), 0);
   assert.deepEqual(requests, []);
+  await dialog.getByRole("button", { name: "Einstellungen", exact: true }).click();
+  assert.deepEqual(await buttons.allTextContents(), ["Ablehnen", "Auswahl speichern", "Alle akzeptieren"]);
+  assert.equal(await dialog.locator("#cee-analytics-choice-necessary").isChecked(), true);
+  assert.equal(await dialog.locator("#cee-analytics-choice-necessary").isDisabled(), true);
+  assert.equal(await dialog.locator("#cee-analytics-choice-app").isChecked(), false);
+  assert.equal(await dialog.locator("#cee-analytics-choice-device").isChecked(), false);
+  assert.deepEqual(requests, []);
+  await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
+  assert.deepEqual(await buttons.allTextContents(), ["Ablehnen", "Einstellungen", "Alle akzeptieren"]);
   const accepted = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST");
   await dialog.getByRole("button", { name: "Alle akzeptieren" }).click();
   await dialog.waitFor({ state: "detached" });
   await accepted;
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), true);
   assert.equal(await page.locator("#cee-analytics-settings-device").isChecked(), false);
   assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);

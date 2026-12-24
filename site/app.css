@@ -4844,6 +4844,11 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   touch-action: pan-y;
 }
 
+@media (min-width: 721px) {
+  .cee-analytics-consent {
+    margin: auto auto var(--space-4);
+  }
+}
 .cee-analytics-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
