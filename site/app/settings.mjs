@@ -115,7 +115,7 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
 /** Read inside the page: the desktop app opens no second window for a file of its own (new_window in desktop.rs). */
 function licenceSection() {
   const text = el("pre", { className: "cee-doc-code cee-licence-text", id: "cee-licence-text", tabIndex: 0 });
-  const box = el("details", { className: "cee-settings", id: "cee-licences" }, [el("summary", { textContent: t("settings.licences") }), text]);
+  const box = el("details", { className: "ui-details", id: "cee-licences" }, [el("summary", { textContent: t("settings.licences") }), el("div", { className: "ui-details-body" }, [text])]);
   box.addEventListener("toggle", async () => {
     if (!box.open || text.textContent) return;
     try {

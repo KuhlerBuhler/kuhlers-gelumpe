@@ -171,7 +171,7 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
   await page.click("#cee-bk-page-catalog .cee-bk-editor-link");
   assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "the catalog lead links to the editor too");
   await go(page, "own-mod");
-  assert.equal(await page.locator(".cee-bk-page:not([hidden]) .cee-bk-title").first().textContent(), "Meine Modulationen");
+  assert.equal(await page.locator(".cee-bk-page:not([hidden]) .cee-subtitle").first().textContent(), "Meine Modulationen");
   await go(page, "own-fx");
   const download = page.waitForEvent("download");
   await page.click("#cee-baukasten-page-editor");

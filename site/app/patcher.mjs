@@ -259,14 +259,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-consent" });
   consent.addEventListener("change", () => render());
-  const consentBox = el("label", { className: "cee-patch-consent", id: "cee-patch-consent-box", hidden: true }, [consent,
+  const consentBox = el("label", { className: "cee-check", id: "cee-patch-consent-box", hidden: true }, [consent,
     el("span", { textContent: t("patcher.consent") })]);
-  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-test-box" }, [el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.test.title") }), testGroup, consentBox]);
+  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-test-box" }, [el("h2", { className: "cee-subtitle", textContent: t("patcher.test.title") }), testGroup, consentBox]);
   // Hacktribe takes the samples away (docs/messungen/2026-11-06-hacktribe-samples.md): the way on waits for the box.
   const htAck = el("input", { type: "checkbox", id: "cee-patch-ht-ack" });
   htAck.addEventListener("change", () => render());
   const htWarn = el("section", { className: "cee-patch-warn", id: "cee-patch-ht-warn", hidden: true }, [
-    el("h2", { className: "cee-patch-warn-title", textContent: t("patcher.htWarn.title") }),
+    el("h2", { className: "cee-subtitle cee-patch-warn-title", textContent: t("patcher.htWarn.title") }),
     el("p", { textContent: t("patcher.htWarn.slots") }),
     el("p", { textContent: t("patcher.htWarn.backup") }),
     el("p", {}, tNodes("patcher.htWarn.done", { rescue: el("a", { className: "cee-text-link", id: "cee-patch-ht-rescue", href: "#rescue", textContent: t("nav.rescue") }) })),
@@ -321,7 +321,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const afraid = el("button", { type: "button", className: "btn", id: "cee-patch-afraid", textContent: t("patcher.afraid"), disabled: true });
   // In the app: the Electribe card it finds mounted, with the full place of the file; the save dialog stays beside it.
   const cardLead = el("p", { id: "cee-patch-sd-lead" });
-  const cardPick = el("div", { className: "cee-patch-sd-pick", id: "cee-patch-sd-pick", role: "radiogroup", hidden: true });
+  const cardPick = el("ul", { className: "ui-card-grid", id: "cee-patch-sd-pick", role: "radiogroup", hidden: true });
   cardPick.setAttribute("aria-labelledby", "cee-patch-sd-lead");
   const cardPath = el("p", { className: "cee-patch-path", id: "cee-patch-sd-path", hidden: true });
   const cardOver = el("p", { className: "muted", id: "cee-patch-sd-over", textContent: t("patcher.card.overwrite"), hidden: true });
@@ -330,7 +330,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const cardSave = el("button", { type: "button", className: "btn lg cee-primary cee-patch-download", id: "cee-patch-sd-save", textContent: t("patcher.card.save"), hidden: true });
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
-  const done = el("section", { className: "cee-patch-done", id: "cee-patch-done", hidden: true });
+  const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-done", hidden: true });
   // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
   // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
   const bootName = el("input", { className: "input", id: "cee-patch-boot-name", type: "text", maxLength: 16, spellcheck: false, autocomplete: "off", placeholder: t("patcher.boot.placeholder") });
@@ -338,12 +338,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const bootPut = el("button", { type: "button", className: "btn", id: "cee-patch-boot-put", textContent: t("patcher.boot.put") });
   const bootLoad = el("button", { type: "button", className: "btn", id: "cee-patch-boot-load", textContent: t("patcher.boot.load") });
   const bootNote = el("p", { className: "muted", id: "cee-patch-boot-note", role: "status", hidden: true });
-  const bootList = el("ul", { className: "cee-patch-boot-list", id: "cee-patch-boot-list", hidden: true });
-  const bootBox = el("section", { className: "cee-patch-usb cee-patch-boot", id: "cee-patch-boot", hidden: true }, [
-    el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.boot.title") }),
+  const bootList = el("ul", { className: "ui-list", id: "cee-patch-boot-list", hidden: true });
+  const bootBox = el("section", { className: "ui-card ui-card--static", id: "cee-patch-boot", hidden: true }, [
+    el("h2", { className: "ui-card-title", textContent: t("patcher.boot.title") }),
     el("p", { className: "cee-patch-lead", textContent: t("patcher.boot.lead") }),
-    el("label", { className: "cee-patch-boot-field", htmlFor: "cee-patch-boot-name" }, [el("span", { textContent: t("patcher.boot.name") }), bootName]),
-    el("p", { className: "muted", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    el("div", { className: "ui-field cee-patch-boot-field" }, [
+      el("label", { className: "ui-field-label", htmlFor: "cee-patch-boot-name", textContent: t("patcher.boot.name") }), bootName,
+      el("p", { className: "ui-field-help", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    ]),
     el("div", { className: "actions" }, [bootPut, bootLoad]),
     bootNote,
     bootList,
@@ -410,16 +412,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** What the page of the wizard asks has an answer that can be taken. */
   const wizChosen = () => [wiz.device, wiz.firmware, wiz.goal][wiz.step] != null;
   const wizPanels = [
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.device") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
-    [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
   sourceGroup.replaceChildren(
     card("cee-patch-source-original", "original", [originalOutline, el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: t("patcher.source.original") }), originalNote])], value => { source = value; }, { device: "red" }),
     card("cee-patch-source-own", "own", cardText("patcher.source.own", "patcher.source.own.note"), value => { source = value; }));
-  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
+  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "ui-section-title", textContent: t("patcher.source.ask") }), sourceGroup]);
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
   patchGroup.replaceChildren(...[["latest", "patcher.patch.latest", "patcher.patch.latest.note"], ["own", "patcher.patch.own", "patcher.patch.own.note"]]
@@ -428,7 +430,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       patchSource = value;
       if (value === "latest") ownPatch = null;
     })));
-  blechBox.prepend(el("h2", { className: "cee-patch-ask", textContent: t("patcher.patch.ask") }), patchGroup);
+  blechBox.prepend(el("h2", { className: "ui-section-title", textContent: t("patcher.patch.ask") }), patchGroup);
 
   // One panel per step of the way; Zurück and Weiter move between them, the flow decides how far Weiter may go.
   const panels = [
@@ -1130,7 +1132,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       const reads = sampleFolder(hwOf() === "blue" ? "synth" : "stock");
       const from = wiz.firmware === "ht" ? sampleFolder("hacktribe") : `KORG/${BLECH_FOLDER}/`;
       done.replaceChildren(
-        el("h2", { textContent: t("patcher.done.original.title") }),
+        el("h2", { className: "ui-card-title", textContent: t("patcher.done.original.title") }),
         ...[saved].filter(Boolean),
         el("ol", { className: "cee-patch-guide" }, [
           backup,
@@ -1154,7 +1156,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       from: el("code", { textContent: old }), to: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }), reads: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }),
     }));
     done.replaceChildren(
-      el("h2", { textContent: t("patcher.done.title") }),
+      el("h2", { className: "ui-card-title", textContent: t("patcher.done.title") }),
       ...[saved].filter(Boolean),
       el("ol", { className: "cee-patch-guide" }, [
         backup,
@@ -1166,7 +1168,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         el("li", { textContent: t("patcher.done.power") }),
         asks ? copy("patcher.done.copy.asks") : null,
       ].filter(Boolean)),
-      el("p", { className: "cee-patch-exit" }, [el("strong", { textContent: t("patcher.done.exit.title") }), ...tNodes("patcher.done.exit", { rescue: el("a", { href: "#rescue", textContent: t("nav.rescue") }) })]),
+      el("p", { className: "cee-patch-exit" }, [el("strong", { textContent: t("patcher.done.exit.title") }), ...tNodes("patcher.done.exit", { rescue: el("a", { className: "cee-text-link", href: "#rescue", textContent: t("nav.rescue") }) })]),
     );
   }
 
@@ -1200,10 +1202,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         if (!yes) return;
         await bootRun(async s => { await deleteBootFile(s, f.name); toast(t("patcher.boot.deleted", { file: f.file }), "ok"); });
       });
-      return el("li", { className: "ui-row cee-patch-boot-row" }, [
-        el("strong", { textContent: f.file }),
-        el("span", { className: "muted", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
-        remove,
+      return el("li", { className: "ui-row" }, [
+        el("span", { className: "ui-row-text" }, [
+          el("strong", { className: "ui-row-title", textContent: f.file }),
+          el("span", { className: "ui-row-meta", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
+        ]),
+        el("div", { className: "ui-row-actions" }, [remove]),
       ]);
     }));
   }
@@ -1295,9 +1299,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function drawPick() {
     const card = cardOf();
     cardPick.replaceChildren(...(cards.length > 1 ? cards.map(c => {
-      const input = el("input", { type: "radio", name: "cee-patch-sd", value: c.root, checked: c === card });
+      const input = el("input", { type: "radio", name: "cee-patch-sd", value: c.root, checked: c === card, className: "ui-sr-only" });
       input.addEventListener("change", () => { chosenCard = c.root; renderCards(true); });
-      return el("label", { className: "cee-patch-sd-choice" }, [input, el("span", { textContent: c.path })]);
+      return choiceItem([el("label", { className: "ui-card ui-card--selected" }, [input, el("strong", { className: "ui-card-title", textContent: c.volume }), el("span", { className: "ui-break", textContent: c.path }), mark()])]);
     }) : []));
   }
 
@@ -1390,7 +1394,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function showHint(folder) {
     hint?.remove();
     const close = el("button", { type: "button", className: "btn icon", id: "cee-patch-hint-close", ariaLabel: t("patcher.hint.close"), title: t("patcher.hint.close") }, [icon("x")]);
-    hint = el("div", { className: "cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: hintFor(folder) }), close]);
+    hint = el("div", { className: "cee-note cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: hintFor(folder) }), close]);
     close.addEventListener("click", () => { hint.remove(); hint = null; });
     document.getElementById("cee-area-emu").prepend(hint);
   }
