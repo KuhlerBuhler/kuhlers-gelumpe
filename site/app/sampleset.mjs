@@ -1,20 +1,23 @@
 /**
- * The Samples page: the samples on the card (KORG/<folder>/Sample/e2sSample.all), listed, added and removed. The file comes
- * from a card reader or from the connected Electribe over USB (src/usb-sample-file.mjs). Changes are staged and written in one
- * go; a sample can move to another slot, what is removed leaves no gap (src/sample-file.mjs).
+ * The Samples page: the samples of KORG/<folder>/Sample/e2sSample.all as a table, one row per slot. The file comes from a card reader or
+ * from the connected Electribe over USB (src/usb-sample-file.mjs). Changes are staged (src/sample-edits.mjs) and written in one go.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
+import { icon } from "./icons.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
-import { parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, blueLoad, wavChunks, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX } from "../../src/sample-file.mjs";
-import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, needsCompaction, inspectTemp, finishTemp, discardTemp, SwapInterrupted } from "../../src/usb-sample-file.mjs";
+import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
+import { sampleEdits, itemFromWav } from "../../src/sample-edits.mjs";
+import { readDeviceSamples, readDeviceEntry, downloadDeviceSamples, writeDeviceChange, needsCompaction, inspectTemp, finishTemp, discardTemp, SwapInterrupted } from "../../src/usb-sample-file.mjs";
+import { CATEGORIES } from "../../src/samples.mjs";
+import { zipFiles } from "../../src/zip.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { number } from "../../src/text.mjs";
-import { loopPanel, optimizeSwitch } from "./loop-panel.mjs";
-import { optimizeWav, OptimizeSkip } from "../../src/sample-optimize.mjs";
+import { loopPanel } from "./loop-panel.mjs";
+import { peaksOf, samplePlayer } from "./sample-audio.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
 
@@ -26,192 +29,543 @@ const seconds = s => `${s.frames && s.rate ? number(Number((s.frames / s.rate).t
 const BLUE_MODEL = 0x23;
 const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
+/** What a sample takes in the red's memory: its loader keeps 16 bit. */
+const memory = s => (s.frames ?? 0) * (s.channels ?? 1) * 2;
+/** Analog and Audio In are the device's own oscillators, no category of a sample. */
+const FIRST_CATEGORY = 2;
+/** Rows of samples shown at once. */
+const PAGE = 100;
+/** Free slots in a row up to this many are all shown; of a longer run only the first two, until it is opened. */
+const SHORT_GAP = 4;
+const SORTS = {
+  slot: (a, b) => a.slot - b.slot,
+  name: (a, b) => a.name.localeCompare(b.name) || a.slot - b.slot,
+  category: (a, b) => a.category - b.category || a.slot - b.slot,
+  size: (a, b) => b.length - a.length || a.slot - b.slot,
+};
+const title = s => s.name || t("sampleset.noName");
+const fileName = s => `${s.slot + 1} ${title(s)}.wav`.replace(/[\\/:*?"<>|]/g, "_");
+
+const iconButton = (name, label, props = {}) => {
+  const button = el("button", { type: "button", className: "btn icon", title: label, ...props }, icon(name));
+  button.setAttribute("aria-label", label);
+  return button;
+};
+const labelled = (node, label) => { node.setAttribute("aria-label", label); return node; };
+
+/** The menu of a row, at the button or the pointer; it closes on a choice, a press elsewhere, Escape and scrolling. */
+function openMenu(x, y, entries, opener) {
+  document.querySelector(".cee-sf-menu")?.dispatchEvent(new Event("close"));
+  const own = new AbortController();
+  const menu = el("div", { className: "cee-sf-menu", role: "menu" }, entries.map(([label, act, props]) => el("button", { type: "button", role: "menuitem", textContent: label, onclick: () => { close(true); act(); }, ...props })));
+  const close = refocus => { own.abort(); menu.remove(); if (refocus) opener.focus({ preventScroll: true }); };
+  const buttons = [...menu.children];
+  menu.addEventListener("close", () => close(false));
+  menu.addEventListener("keydown", e => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) {
+      e.preventDefault();
+      const active = buttons.filter(b => !b.disabled);
+      active[(active.indexOf(document.activeElement) + step + active.length) % active.length].focus();
+    } else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(true); }
+  });
+  document.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) close(false); }, { capture: true, signal: own.signal });
+  // The event of a scroll that was over before the menu opened can come after it.
+  const top = opener.getBoundingClientRect().top;
+  window.addEventListener("scroll", () => { if (opener.getBoundingClientRect().top !== top) close(false); }, { capture: true, signal: own.signal });
+  document.body.append(menu);
+  menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;
+  menu.style.top = `${y + menu.offsetHeight > innerHeight ? Math.max(0, y - menu.offsetHeight) : y}px`;
+  buttons.find(b => !b.disabled)?.focus({ preventScroll: true });
+}
 
 export function samplesFilePage(root, { device = null } = {}) {
   let source = "file";
   let busy = false;
   let base = null;
   let parsed = null;
-  let removed = new Set();
-  let added = [];
-  /** Samples of the file that go to another slot: old slot, new slot. */
-  let moved = new Map();
-  /** The slot of the row whose move field is open. */
-  let moving = null;
+  /** The staged changes to `parsed`. */
+  let edits = null;
   /** A blue Electribe is connected: the list says what it will not load. */
   let blue = false;
-  // Both files come in through the design's upload field (ui-dropzone): click to pick or drop on it.
-  const dropzone = (input, drag, hint, onClear) => {
-    el("label", { className: "ui-dropzone" }, [
-      input,
-      el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t(drag) }), t("common.pick")]),
-      el("span", { className: "ui-dropzone-hint", textContent: t(hint) }),
-      el("span", { className: "ui-dropzone-files" }),
-    ]);
-    return dropzoneClear(input, onClear).node;
-  };
+  let selected = new Set();
+  let shown = PAGE;
+  /** The first slots of the runs of free slots that are shown whole. */
+  let openGaps = new Set();
+  /** The id of the sample that plays. */
+  let playing = null;
+  const player = samplePlayer();
+  /** Entries loaded from the Electribe to hear or save them, and the peaks of drawn ones, by the item's entry. */
+  const loaded = new WeakMap();
+  const peaks = new WeakMap();
+
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-sf-file", accept: ".all,.ALL" });
-  const wavs = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-sf-wav", accept: ".wav,.WAV", multiple: true, disabled: true });
-  const fromDevice = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-device", textContent: t("sampleset.device.read"), disabled: true, onclick: () => loadFromDevice() });
-  const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), disabled: true, onclick: () => downloadFromDevice() });
-  const save = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-save", textContent: t("common.save"), disabled: true });
-  const job = el("div", { className: "ui-job", id: "cee-sf-job", hidden: true });
-  const reset = el("button", { type: "button", className: "btn", id: "cee-sf-reset", textContent: t("sampleset.reset"), disabled: true });
-  const summary = el("p", { className: "muted", id: "cee-sf-summary", role: "status" });
-  const list = el("ul", { className: "ui-list cee-sf-list", id: "cee-sf-list", hidden: true });
+  const zone = el("label", { className: "ui-dropzone" }, [
+    pick,
+    el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("sampleset.drop.drag") }), t("common.pick")]),
+    el("span", { className: "ui-dropzone-hint", textContent: t("sampleset.drop.hint") }),
+    el("span", { className: "ui-dropzone-files" }),
+  ]);
+  const pickZone = el("div", {}, zone);
+  dropzoneClear(pick);
   const intro = el("p", { className: "cee-sf-intro" }, [
     ...tNodes("sampleset.intro", { path: el("code", { textContent: "KORG/…/Sample/e2sSample.all" }), restart: restart() }),
   ]);
+  const fromDevice = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-device", textContent: t("sampleset.device.read"), disabled: true, onclick: () => loadFromDevice() });
+  const openFile = el("button", { type: "button", className: "btn", id: "cee-sf-open", textContent: t("sampleset.open"), onclick: () => pick.click() });
+  const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), disabled: true, onclick: () => downloadFromDevice() });
+  const job = el("div", { className: "ui-job", id: "cee-sf-job", hidden: true });
+
+  const summary = el("span", { id: "cee-sf-summary", role: "status" });
+  const roomText = el("span", { id: "cee-sf-room" });
+  const meter = el("div", { className: "ui-meter" });
+  meter.dataset.size = "lg";
   const blueSummary = el("p", { className: "muted", id: "cee-sf-blue-summary" });
-  const wavZone = dropzone(wavs, "sampleset.wav.drag", "sampleset.wav.hint", () => { added = []; render(); });
-  const actions = el("div", { className: "actions" }, [save, reset]);
+  const room = el("div", { className: "cee-sf-room" }, [el("div", { className: "cee-sf-room-text" }, [summary, roomText]), meter, blueSummary]);
+
+  const wavs = el("input", { type: "file", id: "cee-sf-wav", accept: ".wav,.WAV", multiple: true, disabled: true, hidden: true });
+  /** Where the next picked WAVs go: a slot, and whether they replace what is there. */
+  let wavTarget = null;
+  const pickWavs = target => { wavTarget = target; wavs.multiple = !target?.replace; wavs.click(); };
+  const addButton = el("button", { type: "button", className: "btn", id: "cee-sf-add", textContent: t("sampleset.wav.add"), onclick: () => pickWavs(null) });
   // A track becomes a loop in the panel below; the loop is added like a WAV that was dropped.
   const loopFile = el("input", { type: "file", id: "cee-sf-loop-file", accept: "audio/*", hidden: true });
   const loopButton = el("button", { type: "button", className: "btn", id: "cee-sf-loop", textContent: t("loop.button"), onclick: () => loopFile.click() });
-  const loop = loopPanel({ onApply: (wav, name, optimize) => { if (addWav(wav, name, optimize)) { render(); loop.close(); } } });
-  const optimize = optimizeSwitch("cee-sf-optimize");
-  const loopBar = el("div", { className: "actions" }, [loopButton, loopFile]);
+  const loop = loopPanel({ onApply: (wav, name, optimize) => { if (addWavs([{ wav, name }], { optimize })) { render(); loop.close(); } } });
   loopFile.addEventListener("change", () => {
     const file = loopFile.files?.[0];
     loopFile.value = "";
     if (file) loop.open(file);
   });
-  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, download]), dropzone(pick, "sampleset.drop.drag", "sampleset.drop.hint"), intro, wavZone, optimize.node, loopBar, loop.node, job, summary, blueSummary, list, actions);
+  const undo = iconButton("undo", t("sampleset.undo"), { id: "cee-sf-undo", onclick: () => { edits.undo(); render(); } });
+  const redo = iconButton("redo", t("sampleset.redo"), { id: "cee-sf-redo", onclick: () => { edits.redo(); render(); } });
+  const reset = el("button", { type: "button", className: "btn", id: "cee-sf-reset", textContent: t("sampleset.reset"), disabled: true, onclick: () => { edits.reset(); render(); } });
+  const save = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-save", textContent: t("common.save"), disabled: true });
+  const showFirst = () => { shown = PAGE; render(); };
+  const search = labelled(el("input", { type: "search", className: "input", id: "cee-sf-search", placeholder: t("sampleset.search"), spellcheck: false, autocomplete: "off", oninput: showFirst }), t("sampleset.search"));
+  const categoryFilter = labelled(el("select", { className: "select", id: "cee-sf-category", onchange: showFirst }, [
+    el("option", { value: "", textContent: t("sampleset.category.all") }),
+    ...CATEGORIES.map((name, i) => el("option", { value: String(i), textContent: name })).slice(FIRST_CATEGORY),
+  ]), t("sampleset.category"));
+  const sort = labelled(el("select", { className: "select", id: "cee-sf-sort", onchange: showFirst }, [
+    el("option", { value: "slot", textContent: t("sampleset.sort.slot") }),
+    el("option", { value: "name", textContent: t("sampleset.sort.name") }),
+    el("option", { value: "category", textContent: t("sampleset.sort.category") }),
+    el("option", { value: "size", textContent: t("sampleset.sort.size") }),
+  ]), t("sampleset.sort"));
+  const batchCount = el("span", { role: "status" });
+  const batchCategory = labelled(el("select", { className: "select", onchange: () => { edits.edit([...selected], { category: Number(batchCategory.value) }); batchCategory.value = ""; render(); } }, [
+    el("option", { value: "", textContent: t("sampleset.category.set") }),
+    ...CATEGORIES.map((name, i) => el("option", { value: String(i), textContent: name })).slice(FIRST_CATEGORY),
+  ]), t("sampleset.category.set"));
+  const batchOptimize = el("button", { type: "button", className: "btn sm", textContent: t("sampleset.optimize"), onclick: () => optimize([...selected]) });
+  const batch = el("div", { className: "cee-sf-batch", id: "cee-sf-batch", hidden: true }, [
+    batchCount, batchCategory, batchOptimize,
+    el("button", { type: "button", className: "btn sm", textContent: t("sampleset.saveWav"), onclick: () => saveWavs([...selected]) }),
+    el("button", { type: "button", className: "btn sm danger", textContent: t("common.remove"), onclick: () => { edits.remove([...selected]); selected.clear(); render(); } }),
+    iconButton("x", t("sampleset.select.none"), { onclick: () => { selected.clear(); render(); } }),
+  ]);
+  const tools = el("div", { className: "cee-sf-tools" }, [
+    el("div", { className: "cee-sf-tool-row" }, [addButton, loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]),
+    el("div", { className: "cee-sf-tool-row" }, [search, categoryFilter, sort]),
+    batch,
+  ]);
 
-  /** A new entry out of the WAV as dropped; the WAV is kept, a blue that connects later takes no optimized one. */
-  function addedEntry(wav, slot, name, wantOptimize = false) {
-    let source = wav;
-    let tune;
-    let skip = null;
-    if (wantOptimize && !blue) {
-      try { ({ wav: source, tune } = optimizeWav(deep(wav) ? entryFromWav(wav, slot, name) : wav)); } catch (e) { if (!(e instanceof OptimizeSkip)) throw e; skip = e.reason; }
+  const all = labelled(el("input", { type: "checkbox", id: "cee-sf-all" }), t("sampleset.select.all"));
+  all.addEventListener("change", () => { selected = new Set(all.checked ? visible().filter(s => s.editable).map(s => s.id) : []); render(); });
+  /** The columns: class and heading. The rows are laid out as a grid, which takes the table's meaning away, so the roles say it. */
+  const COLUMNS = [["pick"], ["hear"], ["wave", "sampleset.col.wave"], ["nr", "sampleset.col.slot"], ["name", "sampleset.col.name"], ["category", "sampleset.category"], ["tune", "sampleset.col.tune"], ["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"], ["format", "sampleset.col.format"]];
+  const withRole = (node, role) => { node.setAttribute("role", role); return node; };
+  const cell = (column, children, label) => {
+    const td = withRole(el("td", { className: `cee-sf-${column}` }, children), "cell");
+    if (label) td.dataset.label = t(label);
+    return td;
+  };
+  const line = (className, cells) => withRole(el("tr", { className }, cells), "row");
+  const body = withRole(el("tbody"), "rowgroup");
+  const table = withRole(el("table", { className: "cee-sf-table", id: "cee-sf-list", hidden: true }, [
+    withRole(el("thead", {}, line("", COLUMNS.map(([name, key]) => (key ? withRole(el("th", { scope: "col", className: `cee-sf-${name}`, textContent: t(key) }), "columnheader") : cell(name, name === "pick" ? all : null))))), "rowgroup"),
+    body,
+  ]), "table");
+  const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", hidden: true, onclick: () => { shown += PAGE; render(); } });
+  const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
+
+  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none, more);
+
+  /**
+   * Adds WAVs from `slot` on (the first free user slot without one), each on the next free slot; `replace` puts the first one on `slot`
+   * whatever is there. True when at least one went in.
+   */
+  function addWavs(files, { slot = FIRST_USER, replace = false, optimize = false } = {}) {
+    const taken = edits.taken();
+    if (replace) taken.delete(slot);
+    const items = [];
+    for (const { wav, name } of files) {
+      let to = slot;
+      while (taken.has(to)) to++;
+      if (to > LAST_USER) { toast(t("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error"); break; }
+      try {
+        const item = itemFromWav(wav, to, cleanSampleName(name.replace(/\.wav$/i, "")) || `Sample${to + 1}`, { optimize: optimize && !blue });
+        if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name }), "info");
+        items.push(item);
+        taken.add(to);
+      } catch (e) {
+        toast(t("sampleset.rejected", { name, error: e.message }), "error");
+      }
     }
-    const bytes = entryFromWav(source, slot, name, { tune });
-    const probe = parseSampleFile(entryAsFile(bytes, slot)).samples[0];
-    return { slot, name, wav, optimize: wantOptimize, skip, bytes, rate: probe.rate, bits: probe.bits, channels: probe.channels, frames: probe.frames, tagNo: probe.tagNo, layout: probe.layout, dataSize: probe.dataSize };
+    if (items.length) edits.put(items);
+    return items.length > 0;
   }
 
-  /** Adds one WAV as a new sample in the first free slot; false when it is refused, null when no slot is left. */
-  function addWav(wav, fileName, wantOptimize = false) {
-    const slot = freeSlot(taken());
-    if (slot === null) { toast(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error"); return null; }
+  async function addFiles(files, target) {
+    const read = [];
+    for (const file of files) read.push({ wav: new Uint8Array(await file.arrayBuffer()), name: file.name });
+    if (addWavs(read, target ?? {})) render();
+  }
+
+  /** Runs `show` once the pointer is up: leaving a field for a button stages the field between press and release, and a redraw then moves the button away. */
+  let pressed = false;
+  root.addEventListener("pointerdown", () => { pressed = true; }, true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pressed = false; }, true);
+  const afterPress = show => (pressed ? window.addEventListener("pointerup", () => setTimeout(show), { once: true }) : show());
+
+  /** Puts a sample on another slot, or swaps two; says why when the slot does not take it. */
+  function moveTo(id, slot) {
+    const from = edits.get(id).slot;
+    const result = Number.isInteger(slot) ? edits.move(id, slot) : "range";
+    if (result === "range") toast(t("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
+    if (result === "taken") toast(t("samplefile.slotTaken", { slot: slot + 1 }), "error");
+    if (result === "moved") toast(t("sampleset.moved.patterns", { from: from + 1, to: slot + 1 }), "info");
+    if (result === "swapped") toast(t("sampleset.swapped.patterns", { a: from + 1, b: slot + 1 }), "info");
+    afterPress(render);
+  }
+
+  /** The bytes of the entries of `ids` by id, read from the card where they are not here yet; null when that was stopped or failed. */
+  async function entriesOf(ids) {
+    const items = ids.map(edits.get);
+    const missing = source === "device" ? items.filter(i => i.entry && !loaded.has(i.entry)) : [];
+    if (missing.length) {
+      const s = session();
+      if (!s) { toast(t("sampleset.device.gone"), "error"); return null; }
+      const total = missing.reduce((sum, i) => sum + i.entry.length, 0);
+      const stop = new AbortController();
+      const ok = await busyWith(t("sampleset.device.loading"), async p => {
+        let before = 0;
+        for (const i of missing) {
+          loaded.set(i.entry, await readDeviceEntry(s, i.entry, done => p.step(t("sampleset.device.downloadStep", { done: size(before + done), total: size(total) }), before + done, total), stop.signal));
+          before += i.entry.length;
+        }
+        return true;
+      }, stop);
+      if (!ok) return null;
+    }
+    return new Map(items.map(i => [i.id, bytesHere(i)]));
+  }
+  /** The entry's bytes when they are on this computer, else null. */
+  const bytesHere = i => i.bytes ?? (source === "device" ? loaded.get(i.entry) ?? null : base.subarray(i.entry.offset, i.entry.offset + i.entry.length));
+
+  async function play(id) {
+    if (playing === id) { player.stop(); return; }
     try {
-      const name = cleanSampleName(fileName.replace(/\.wav$/i, "")) || `Sample${slot + 1}`;
-      const entry = addedEntry(wav, slot, name, wantOptimize);
-      added.push(entry);
-      if (entry.skip) toast(t(entry.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: fileName }), "info");
-      return true;
-    } catch (e) {
-      toast(t("sampleset.rejected", { name: fileName, error: e.message }), "error");
-      return false;
-    }
+      player.unlock();
+      const raw = (await entriesOf([id]))?.get(id);
+      const item = edits.get(id);
+      if (!raw || !item) return;
+      player.play(raw, {
+        tune: item.tune,
+        onProgress: progress => drawWave(item, progress),
+        onEnd: () => { playing = null; showPlaying(id); drawWave(item); },
+      });
+      playing = id;
+      showPlaying(id);
+    } catch (e) { toast(t("sampleset.playFailed", { error: e.message }), "error"); }
   }
 
-  const taken = () => new Set([...parsed.samples.filter(s => !removed.has(s.slot)).map(s => moved.get(s.slot) ?? s.slot), ...added.map(a => a.slot)]);
-  const dirty = () => removed.size > 0 || moved.size > 0 || added.length > 0;
-  const change = () => planChange(base, parsed, { remove: removed, renumber: moved, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) });
-  const discard = () => { removed = new Set(); moved = new Map(); added = []; moving = null; };
-
-  /** Whether a sample can go to `slot`; says why not. */
-  function slotFree(slot) {
-    if (!taken().has(slot)) return true;
-    toast(t("samplefile.slotTaken", { slot: slot + 1 }), "error");
-    return false;
+  async function saveWavs(ids) {
+    const raw = await entriesOf(ids);
+    if (!raw) return;
+    const files = ids.map(edits.get).map(i => ({ name: fileName(i), bytes: edits.entryBytes(i, raw.get(i.id)) }));
+    const analytics = { feature: "sample_set" };
+    if (files.length === 1) saveFile(files[0].bytes, files[0].name, { type: "audio/wav", analytics });
+    else saveFile(zipFiles(files), "samples.zip", { type: "application/zip", analytics });
   }
 
-  /** Puts the sample of a row on another slot, or says why that slot does not take it. */
-  function moveTo(row, slot) {
-    if (!Number.isInteger(slot)) { toast(t("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error"); return; }
-    if (slot < FIRST_USER || slot > LAST_USER) { toast(t("samplefile.slotRange", { slot: slot + 1 }), "error"); return; }
-    if (slot !== row.slot) {
-      if (!slotFree(slot)) return;
-      if (row.state === "new") added = added.map(a => (a.slot === row.slot ? addedEntry(a.wav, slot, a.name, a.optimize) : a));
-      else if (slot === row.was) moved.delete(row.was);
-      else moved.set(row.was, slot);
+  async function optimize(picked) {
+    const ids = picked.filter(id => edits.get(id).slot >= FIRST_USER);
+    const raw = await entriesOf(ids);
+    if (!raw) return;
+    const made = [];
+    for (const i of ids.map(edits.get)) {
+      const item = itemFromWav(edits.entryBytes(i, raw.get(i.id)), i.slot, i.name, { optimize: true });
+      if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: title(i) }), "info");
+      else made.push(item);
     }
-    moving = null;
+    selected.clear();
+    if (made.length) edits.put(made);
     render();
-    list.querySelector(`[data-move="${slot + 1}"]`)?.focus();
-  }
-
-  /** The field for the new slot in a row, with the first free slot in it. */
-  function moveForm(row) {
-    const input = el("input", { type: "number", className: "input cee-num", min: FIRST_USER + 1, max: LAST_USER + 1, step: 1, value: String((freeSlot(taken()) ?? row.slot) + 1) });
-    input.setAttribute("aria-label", t("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }));
-    const form = el("form", { className: "ui-row-actions cee-sf-move", noValidate: true }, [
-      input,
-      el("button", { type: "submit", className: "btn sm cee-primary", textContent: t("sampleset.move") }),
-      el("button", { type: "button", className: "btn sm", textContent: t("common.cancel"), onclick: () => { moving = null; render(); } }),
-    ]);
-    form.addEventListener("submit", e => { e.preventDefault(); moveTo(row, input.valueAsNumber - 1); });
-    return form;
   }
 
   const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
+  const rowOf = id => body.querySelector(`[data-id="${id}"]`);
+
+  function drawWave(item, progress) {
+    const canvas = rowOf(item.id)?.querySelector("canvas");
+    if (!canvas) return;
+    const key = item.entry ?? item.bytes;
+    if (!peaks.has(key)) {
+      const bytes = bytesHere(item);
+      if (bytes) peaks.set(key, peaksOf(bytes));
+    }
+    window.ui?.drawWave(canvas, peaks.get(key) ?? null, { progress });
+  }
+  /** Draws the waveforms a few at a time, so a long list is there at once; a newer list ends the older run. */
+  let drawing = 0;
+  function drawWaves(items) {
+    const run = ++drawing;
+    const next = from => {
+      if (run !== drawing) return;
+      const until = performance.now() + 8;
+      while (from < items.length && performance.now() < until) drawWave(items[from++]);
+      if (from < items.length) requestAnimationFrame(() => next(from));
+    };
+    next(0);
+  }
+
+  function showPlaying(id) {
+    const button = rowOf(id)?.querySelector(".cee-sf-play");
+    if (!button) return;
+    const label = t(playing === id ? "sampleset.stop" : "sampleset.play", { name: title(edits.get(id)) });
+    button.replaceChildren(icon(playing === id ? "stop" : "play"));
+    button.title = label;
+    labelled(button, label);
+  }
+
+  /** The samples the search and the category leave, in the chosen order. */
+  function visible() {
+    const query = search.value.trim().toLowerCase();
+    const category = categoryFilter.value;
+    return edits.items.filter(s => (!query || s.name.toLowerCase().includes(query) || String(s.slot + 1).includes(query)) && (category === "" || s.category === Number(category))).sort(SORTS[sort.value]);
+  }
+
+  /** The summary, the memory bar and the buttons. */
+  function renderHead() {
+    openFile.hidden = !parsed;
+    pickZone.hidden = intro.hidden = !!parsed;
+    room.hidden = tools.hidden = !parsed;
+    fromDevice.disabled = download.disabled = busy || !session();
+    pick.disabled = openFile.disabled = busy;
+    wavs.disabled = addButton.disabled = loopButton.disabled = !parsed || busy;
+    loop.blue(blue);
+    if (!parsed) { loop.close(); batch.hidden = true; return null; }
+    const dirty = edits.dirty();
+    save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
+    save.disabled = reset.disabled = !dirty || busy;
+    undo.disabled = !edits.canUndo || busy;
+    redo.disabled = !edits.canRedo || busy;
+    const items = edits.items;
+    const load = blue ? blueLoad(items) : null;
+    const used = load ? load.used : items.reduce((sum, s) => sum + memory(s), 0);
+    const total = load ? load.room : SAMPLE_MAX;
+    summary.textContent = t("sampleset.summary", { count: items.length });
+    roomText.textContent = t(used > total ? "sampleset.room.swap" : "sampleset.room", { used: size(used), total: size(total) });
+    window.ui?.setMeter(meter, Math.min(100, (used / total) * 100), { label: t("sampleset.room.label"), valueText: roomText.textContent, warnAt: 90 });
+    blueSummary.hidden = !blue;
+    if (load) blueSummary.textContent = t("sampleset.blue.summary", { loaded: load.loaded, count: items.length, free: size(Math.max(0, load.room - load.used)) });
+    batch.hidden = !selected.size;
+    batchCount.textContent = t("sampleset.selected", { count: selected.size });
+    for (const control of batch.querySelectorAll("button, select")) control.disabled = busy;
+    batchOptimize.disabled ||= blue;
+    return load;
+  }
+
+  /** What there is to say about a sample, under its name. */
+  function noteOf(s, skip) {
+    if (s.problem) return stateText("error", s.problem);
+    if (skip) return stateText("warn", t(SKIP[skip], { max: BLUE_MAX, first: FIRST_USER + 1 }));
+    const state = edits.state(s);
+    if (state === "new") return stateText("ok", t("sampleset.new"));
+    if (state === "edited") return stateText("info", t("sampleset.edited"));
+    if (state === "moved") return stateText("info", t("sampleset.moved", { from: s.first.slot + 1 }));
+    return null;
+  }
+
+  /** Stages new values of one row and shows them, without building the list again under the pointer. */
+  function editRow(id, values, skip) {
+    edits.edit([id], values);
+    afterPress(() => {
+      const row = rowOf(id);
+      const s = edits.get(id);
+      if (row && s) {
+        row.dataset.state = edits.state(s);
+        row.querySelector(".cee-sf-note").replaceChildren(...[noteOf(s, skip)].filter(Boolean));
+      }
+      renderHead();
+    });
+  }
+
+  function rowMenu(s, x, y, opener) {
+    openMenu(x, y, [
+      [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
+      [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
+      [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
+      [t("sampleset.move"), () => rowOf(s.id)?.querySelector(".cee-sf-nr input")?.select(), { disabled: !s.editable }],
+      [t("common.remove"), () => { edits.remove([s.id]); selected.delete(s.id); render(); }],
+    ], opener);
+  }
+
+  /** The grip of a row, dragged with mouse, pen or finger onto another slot; near the edge of the window the page scrolls along. */
+  function gripOf(id) {
+    const grip = el("span", { className: "cee-sf-grip", title: t("sampleset.drag") }, icon("grip"));
+    grip.addEventListener("pointerdown", e => {
+      if (busy || e.button) return;
+      e.preventDefault();
+      grip.setPointerCapture?.(e.pointerId);
+      const row = grip.closest("tr");
+      row.classList.add("cee-sf-dragging");
+      let over = null;
+      let point = e;
+      let frame = 0;
+      const mark = () => {
+        const next = document.elementFromPoint(point.clientX, point.clientY)?.closest(".cee-sf-table tbody tr[data-slot]");
+        if (next === over) return;
+        over?.classList.remove("cee-sf-drop");
+        over = next && next !== row ? next : null;
+        over?.classList.add("cee-sf-drop");
+      };
+      const scroll = () => {
+        const edge = innerHeight / 8;
+        const by = point.clientY < edge ? point.clientY - edge : Math.max(0, point.clientY - innerHeight + edge);
+        if (by) { window.scrollBy(0, by / 4); mark(); }
+        frame = requestAnimationFrame(scroll);
+      };
+      const move = ev => { point = ev; mark(); };
+      const end = ev => {
+        cancelAnimationFrame(frame);
+        for (const type of ["pointermove", "pointerup", "pointercancel"]) grip.removeEventListener(type, type === "pointermove" ? move : end);
+        row.classList.remove("cee-sf-dragging");
+        over?.classList.remove("cee-sf-drop");
+        if (ev.type === "pointerup" && over) moveTo(id, Number(over.dataset.slot));
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", end);
+      grip.addEventListener("pointercancel", end);
+      frame = requestAnimationFrame(scroll);
+    });
+    return grip;
+  }
+
+  function sampleRow(s, skip) {
+    const { id } = s;
+    const off = busy || !s.editable;
+    const name = title(s);
+    const check = (key, field) => labelled(el("input", { type: "checkbox", checked: s[field], disabled: off, onchange: e => editRow(id, { [field]: e.target.checked }, skip) }), `${t(key)}, ${name}`);
+    const select = labelled(el("input", { type: "checkbox", checked: selected.has(id), disabled: off, onchange: e => { if (e.target.checked) selected.add(id); else selected.delete(id); renderHead(); } }), t("sampleset.select", { name }));
+    const slot = labelled(el("input", { type: "number", className: "input", min: FIRST_USER + 1, max: LAST_USER + 1, step: 1, value: String(s.slot + 1), disabled: off, onchange: e => moveTo(id, e.target.valueAsNumber - 1) }), `${t("sampleset.col.slot")}, ${name}`);
+    const nameField = labelled(el("input", { type: "text", className: "input", maxLength: NAME_MAX, value: s.name, placeholder: t("sampleset.noName"), spellcheck: false, autocomplete: "off", disabled: off, onchange: e => { e.target.value = cleanSampleName(e.target.value) || edits.get(id).name; editRow(id, { name: e.target.value }, skip); } }), `${t("sampleset.col.name")}, ${name}`);
+    const known = s.category >= FIRST_CATEGORY && s.category < CATEGORIES.length;
+    const category = labelled(el("select", { className: "select", disabled: off, onchange: e => editRow(id, { category: Number(e.target.value) }, skip) }, [
+      known ? null : el("option", { value: String(s.category), textContent: CATEGORIES[s.category] ?? String(s.category ?? "") }),
+      ...CATEGORIES.map((text, i) => el("option", { value: String(i), textContent: text })).slice(FIRST_CATEGORY),
+    ]), `${t("sampleset.category")}, ${name}`);
+    category.value = String(s.category);
+    const tune = labelled(el("input", { type: "number", className: "input", min: -TUNE_MAX, max: TUNE_MAX, step: 1, value: String(s.tune), disabled: off, onchange: e => {
+      const value = Math.max(-TUNE_MAX, Math.min(TUNE_MAX, Math.round(e.target.valueAsNumber) || 0));
+      e.target.value = String(value);
+      editRow(id, { tune: value }, skip);
+    } }), `${t("sampleset.col.tune")}, ${name}`);
+    const playButton = iconButton(playing === id ? "stop" : "play", t(playing === id ? "sampleset.stop" : "sampleset.play", { name }), { disabled: busy || !!s.problem, onclick: () => play(id) });
+    playButton.classList.add("cee-sf-play");
+    const menuButton = iconButton("more", t("sampleset.menu", { name }), { disabled: busy });
+    menuButton.setAttribute("aria-haspopup", "menu");
+    menuButton.addEventListener("click", () => { const box = menuButton.getBoundingClientRect(); rowMenu(s, box.right, box.bottom, menuButton); });
+    const canvas = el("canvas", { onclick: () => { if (!busy && !s.problem) play(id); } });
+    canvas.setAttribute("aria-hidden", "true");
+    const row = line("cee-sf-row", [
+      cell("pick", [off ? null : gripOf(id), select]),
+      cell("hear", playButton),
+      cell("wave", canvas),
+      cell("nr", slot),
+      cell("name", nameField),
+      cell("category", category, "sampleset.category"),
+      cell("tune", tune, "sampleset.col.tune"),
+      cell("level", check("sampleset.col.level", "level"), "sampleset.col.level"),
+      cell("shot", check("sampleset.col.oneShot", "oneShot"), "sampleset.col.oneShot"),
+      cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
+      cell("menu-cell", menuButton),
+      cell("note", noteOf(s, skip)),
+    ]);
+    row.addEventListener("contextmenu", e => {
+      if (busy || e.target.closest("input, select")) return;
+      e.preventDefault();
+      rowMenu(s, e.clientX, e.clientY, menuButton);
+    });
+    row.dataset.id = String(id);
+    row.dataset.slot = String(s.slot);
+    row.dataset.state = s.problem ? "problem" : edits.state(s);
+    return row;
+  }
+
+  /** A free slot: a drop target for samples and WAVs, its button picks WAVs for it. */
+  function freeRow(slot) {
+    const row = line("cee-sf-free", [
+      cell("hear", iconButton("plus", t("sampleset.free.add", { slot: slot + 1 }), { disabled: busy, onclick: () => pickWavs({ slot }) })),
+      cell("nr", String(slot + 1)),
+      cell("name", t("sampleset.free")),
+    ]);
+    row.dataset.slot = String(slot);
+    return row;
+  }
+
+  function freeRows(from, to) {
+    const count = to - from + 1;
+    if (count <= SHORT_GAP || openGaps.has(from)) return Array.from({ length: count }, (_, i) => freeRow(from + i));
+    const gap = line("cee-sf-gap", cell("gap-cell", el("button", { type: "button", className: "btn sm", textContent: t("sampleset.free.more", { from: from + 3, to: to + 1 }), onclick: () => { openGaps.add(from); render(); } })));
+    return [freeRow(from), freeRow(from + 1), gap];
+  }
 
   function render() {
-    list.replaceChildren();
-    blueSummary.hidden = !blue || !parsed;
-    fromDevice.disabled = download.disabled = busy || !session();
-    pick.disabled = busy;
-    wavs.disabled = !parsed || busy;
-    wavZone.hidden = optimize.node.hidden = actions.hidden = loopBar.hidden = !parsed;
-    optimize.blue(blue);
-    loop.blue(blue);
-    if (!parsed) loop.close();
-    save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
-    save.disabled = reset.disabled = !dirty() || busy;
-    list.hidden = !parsed?.samples.length && !added.length;
-    if (!parsed) { summary.textContent = ""; return; }
-    const kept = parsed.samples.filter(s => !removed.has(s.slot));
-    const plan = change();
-    summary.textContent = (dirty() ? t("sampleset.summary.changed", { count: kept.length + added.length, size: size(plan.size), before: size(parsed.size) }) : t("sampleset.summary", { count: kept.length + added.length, size: size(plan.size) }));
-    const rows = [
-      ...parsed.samples.map(s => ({ ...s, was: s.slot, slot: moved.get(s.slot) ?? s.slot, state: removed.has(s.slot) ? "removed" : moved.has(s.slot) ? "moved" : "kept" })),
-      ...added.map(a => ({ slot: a.slot, name: a.name, rate: a.rate, bits: a.bits, channels: a.channels, frames: a.frames, tagNo: a.tagNo, layout: a.layout, dataSize: a.dataSize, length: a.bytes.length, problem: null, state: "new" })),
-    ].sort((a, b) => a.slot - b.slot);
-    const load = blue ? blueLoad(rows.filter(r => r.state !== "removed")) : null;
-    if (load) blueSummary.textContent = t("sampleset.blue.summary", { loaded: load.loaded, count: kept.length + added.length, free: size(Math.max(0, load.room - load.used)) });
-    for (const s of rows) {
-      const skip = s.problem || s.state === "removed" ? undefined : load?.skip.get(s.slot);
-      const button = el("button", { type: "button", className: "btn sm", textContent: s.state === "removed" ? t("sampleset.keep") : t("common.remove"), disabled: busy });
-      button.dataset.slot = String(s.slot + 1);
-      button.addEventListener("click", () => {
-        if (s.state === "new") added = added.filter(a => a.slot !== s.slot);
-        else if (removed.has(s.was)) { if (!slotFree(s.was)) return; removed.delete(s.was); }
-        else { moved.delete(s.was); removed.add(s.was); }
-        moving = null;
-        render();
-      });
-      let move = null;
-      if (s.state === "moved") move = el("button", { type: "button", className: "btn sm", textContent: t("sampleset.move.undo", { slot: s.was + 1 }), disabled: busy, onclick: () => { if (slotFree(s.was)) { moved.delete(s.was); render(); } } });
-      else if (s.state === "new" || (s.state === "kept" && s.record)) move = el("button", { type: "button", className: "btn sm", textContent: t("sampleset.move"), disabled: busy, onclick: () => { moving = s.slot; render(); list.querySelector(".cee-sf-move input")?.select(); } });
-      if (move) move.dataset.move = String(s.slot + 1);
-      const row = el("li", { className: "ui-row cee-sf-row" }, [
-        el("span", { className: "ui-row-icon cee-sf-nr", textContent: String(s.slot + 1) }),
-        el("span", { className: "ui-row-text" }, [
-          el("span", { className: "ui-row-title cee-sf-name", textContent: s.name || t("sampleset.noName") }),
-          s.problem ? null : el("span", { className: "ui-row-meta", textContent: `${format(s)}, ${seconds(s)}, ${size(s.length)}` }),
-          skip ? el("span", { className: "ui-row-meta cee-sf-skip", textContent: t(SKIP[skip], { max: BLUE_MAX, first: FIRST_USER + 1 }) }) : null,
-          s.state === "moved" ? el("span", { className: "ui-row-meta cee-sf-patterns", textContent: t("sampleset.moved.patterns", { from: s.was + 1, to: s.slot + 1 }) }) : null,
-        ]),
-        moving === s.slot && move && !busy ? moveForm(s) : el("div", { className: "ui-row-actions" }, [
-          s.problem ? stateText("error", s.problem) : s.state === "removed" ? stateText("warn", t("sampleset.removing")) : s.state === "new" ? stateText("ok", t("sampleset.new")) : s.state === "moved" ? stateText("ok", t("sampleset.moved")) : null,
-          move,
-          button,
-        ]),
-      ]);
-      row.dataset.state = s.state;
-      list.append(row);
+    const load = renderHead();
+    table.hidden = !parsed;
+    none.hidden = more.hidden = true;
+    if (!parsed) { body.replaceChildren(); return; }
+    selected = new Set([...selected].filter(edits.get));
+    const matches = visible();
+    const list = matches.slice(0, shown);
+    const plain = sort.value === "slot" && !search.value.trim() && categoryFilter.value === "";
+    const focus = body.contains(document.activeElement) ? { id: document.activeElement.closest("tr").dataset.id, cell: document.activeElement.closest("td").cellIndex } : null;
+    const rows = [];
+    let next = FIRST_USER;
+    for (const s of list) {
+      if (plain && s.slot > next) rows.push(...freeRows(next, s.slot - 1));
+      rows.push(sampleRow(s, s.problem ? undefined : load?.skip.get(s.slot)));
+      next = Math.max(next, s.slot + 1);
     }
+    if (plain && list.length === matches.length && next <= LAST_USER) rows.push(...freeRows(next, LAST_USER));
+    body.replaceChildren(...rows);
+    if (focus?.id) rowOf(focus.id)?.cells[focus.cell]?.querySelector("input, select, button")?.focus({ preventScroll: true });
+    none.hidden = plain || matches.length > 0;
+    table.hidden = !rows.length;
+    more.hidden = list.length === matches.length;
+    more.textContent = t("sampleset.more", { count: matches.length - list.length });
+    all.checked = selected.size > 0 && selected.size === matches.filter(s => s.editable).length;
+    drawWaves(list.filter(s => !s.problem));
+  }
+
+  function show(header, file) {
+    player.stop();
+    base = header;
+    parsed = file;
+    edits = sampleEdits(header, file);
+    selected = new Set();
+    openGaps = new Set();
+    shown = PAGE;
+    render();
   }
 
   function load(bytes) {
+    const file = parseSampleFile(bytes);
     source = "file";
-    base = bytes;
-    parsed = parseSampleFile(bytes);
-    discard();
-    render();
+    show(bytes, file);
   }
 
   /** The progress of a running job in the page: its phase and how far it is; `cancel` adds a button that stops it. */
@@ -272,9 +626,7 @@ export function samplesFilePage(root, { device = null } = {}) {
         }
       }
       source = "device";
-      base = got.header;
-      parsed = got.parsed;
-      discard();
+      show(got.header, got.parsed);
       toast(t("sampleset.device.read.done", { count: parsed.samples.length }), "ok");
     });
   }
@@ -295,12 +647,12 @@ export function samplesFilePage(root, { device = null } = {}) {
   async function saveToDevice() {
     const s = session();
     if (!s) { toast(t("sampleset.device.gone"), "error"); return; }
-    const plan = change();
+    const plan = edits.plan();
     const rebuild = needsCompaction(parsed, plan);
     const finish = beginTransfer({ feature: "sample_set", route: "usb" });
     const yes = await window.ui?.confirm({
       title: t("sampleset.device.confirm.title"),
-      text: t("sampleset.device.confirm.text", { added: added.length, removed: removed.size, moved: moved.size, rebuild: rebuild ? t("sampleset.device.confirm.rebuild") : "", restart: restart() }),
+      text: t("sampleset.device.confirm.text", { ...edits.counts(), rebuild: rebuild ? t("sampleset.device.confirm.rebuild") : "", restart: restart() }),
       confirmLabel: t("sampleset.device.confirm.label"),
     });
     if (!yes) { finish("cancelled"); return; }
@@ -315,60 +667,62 @@ export function samplesFilePage(root, { device = null } = {}) {
     } else if (session()) await loadFromDevice();
   }
 
-  pick.addEventListener("change", async () => {
-    const file = pick.files?.[0];
-    pick.value = "";
-    if (!file) return;
+  async function openPicked(file) {
     try {
       load(new Uint8Array(await file.arrayBuffer()));
       toast(t("sampleset.read", { name: file.name, count: parsed.samples.length }), "ok");
     } catch (e) {
       toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error");
     }
+  }
+  pick.addEventListener("change", () => {
+    const file = pick.files?.[0];
+    pick.value = "";
+    if (file) openPicked(file);
   });
-
-  wavs.addEventListener("change", async () => {
+  wavs.addEventListener("change", () => {
     const files = [...(wavs.files ?? [])];
     wavs.value = "";
-    for (const file of files) {
-      if (await addWav(new Uint8Array(await file.arrayBuffer()), file.name, optimize.input.checked) === null) break;
-    }
-    render();
+    addFiles(files, wavTarget);
+    wavTarget = null;
+  });
+
+  // Files dropped on the list: on a free slot from there on, on a sample or beside the rows on the first free slots.
+  const dropRow = e => e.target.closest?.(".cee-sf-free");
+  let dropping = null;
+  const markDrop = row => { dropping?.classList.remove("cee-sf-drop"); dropping = row; row?.classList.add("cee-sf-drop"); };
+  table.addEventListener("dragover", e => {
+    if (busy || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    markDrop(dropRow(e));
+  });
+  table.addEventListener("dragleave", e => { if (!table.contains(e.relatedTarget)) markDrop(null); });
+  table.addEventListener("drop", e => {
+    if (busy || !e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    const slot = dropRow(e)?.dataset.slot;
+    markDrop(null);
+    addFiles([...e.dataTransfer.files], slot && { slot: Number(slot) });
   });
 
   save.addEventListener("click", () => {
     if (source === "device") { saveToDevice(); return; }
-    const out = applyPlan(base, change());
+    const out = applyPlan(base, edits.plan());
     saveFile(out, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
     load(out);
   });
-  reset.addEventListener("click", () => { discard(); render(); });
   /** A connected Electribe says which one it is: the blue's search reply carries model 0x23. */
+  let attached = null;
   const sessionChanged = () => {
     const connected = session()?.device?.model === BLUE_MODEL;
+    if (attached === !!session() && connected === blue) return;
+    attached = !!session();
     if (connected !== blue) {
       blue = connected;
-      added = added.map(a => addedEntry(a.wav, a.slot, a.name, a.optimize));
+      edits?.setOptimizing(!blue);
     }
     render();
   };
   sessionChanged();
   return { sessionChanged };
-}
-
-/** Whether a WAV has more than 16 bits. */
-function deep(wav) {
-  const fmt = wavChunks(wav).fmt;
-  return fmt?.size >= 16 && wav[fmt.at + 14] === 24;
-}
-
-/** One entry as a file of its own, so the parser can read its facts. */
-function entryAsFile(entry, slot) {
-  const out = new Uint8Array(4096 + entry.length);
-  out.set(new TextEncoder().encode("e2s sample all"), 0);
-  out[14] = 0x1a;
-  const at = 16 + 4 * slot;
-  out[at] = 4096 & 255; out[at + 1] = 4096 >> 8;
-  out.set(entry, 4096);
-  return out;
 }

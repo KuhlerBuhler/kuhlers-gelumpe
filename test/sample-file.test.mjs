@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, to16Bit, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
+import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, cleanSampleName, SampleFileError, HEADER, ESLI, to16Bit, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
 import { wav, file, put32 } from "./support/sample-file.mjs";
 
 test("a 48 MiB library accepts another WAV and reads names without reading its audio", async () => {
@@ -82,8 +82,8 @@ test("moving a sample to another slot changes the header and its record, the aud
   const old = file({ 11: "Alt", 500: "Kick", 502: "Snare" });
   const parsed = parseSampleFile(old);
   const remote = await parseRemote(async (at, n) => old.slice(at, at + n), old.length);
-  const plan = planChange(old, parsed, { renumber: [[11, 501]] });
-  assert.deepEqual(planChange(old, remote, { renumber: [[11, 501]] }), plan, "the same plan from the card");
+  const plan = planChange(old, parsed, { edit: [[11, { slot: 501 }]] });
+  assert.deepEqual(planChange(old, remote, { edit: [[11, { slot: 501 }]] }), plan, "the same plan from the card");
   assert.deepEqual([plan.moves, plan.appends, plan.size], [[], [], old.length]);
   const out = applyPlan(old, plan);
   const next = parseSampleFile(out);
@@ -98,11 +98,11 @@ test("moving a sample to another slot changes the header and its record, the aud
 test("a move goes to a free user slot only; two samples can trade slots, a removed one frees its slot", () => {
   const old = file({ 11: "Alt", 500: "Kick", 502: "Snare" });
   const parsed = parseSampleFile(old);
-  assert.throws(() => planChange(old, parsed, { renumber: [[11, 500]] }), /Platz 501 ist belegt/);
-  assert.throws(() => planChange(old, parsed, { renumber: [[500, 12]] }), /501 bis 999/);
+  assert.throws(() => planChange(old, parsed, { edit: [[11, { slot: 500 }]] }), /Platz 501 ist belegt/);
+  assert.throws(() => planChange(old, parsed, { edit: [[500, { slot: 12 }]] }), /501 bis 999/);
   const slots = change => parseSampleFile(applyPlan(old, planChange(old, parsed, change))).samples.map(s => [s.slot, s.name]);
-  assert.deepEqual(slots({ renumber: [[500, 502], [502, 500]] }), [[11, "Alt"], [500, "Snare"], [502, "Kick"]]);
-  assert.deepEqual(slots({ remove: [500], renumber: [[11, 500]] }), [[500, "Alt"], [502, "Snare"]]);
+  assert.deepEqual(slots({ edit: [[500, { slot: 502 }], [502, { slot: 500 }]] }), [[11, "Alt"], [500, "Snare"], [502, "Kick"]]);
+  assert.deepEqual(slots({ remove: [500], edit: [[11, { slot: 500 }]] }), [[500, "Alt"], [502, "Snare"]]);
 });
 
 test("an occupied or a factory slot is refused", () => {
@@ -148,9 +148,7 @@ test("an esli record the WAV brings is kept, only the slot and the name change",
   assert.equal(entry[at + 78] | (entry[at + 79] << 8), 650);
 });
 
-test("free slots and names", () => {
-  assert.equal(freeSlot(new Set([500, 501])), 502);
-  assert.equal(freeSlot(new Set(Array.from({ length: 499 }, (_, i) => 500 + i))), null);
+test("names keep to what the device can show", () => {
   assert.equal(cleanSampleName("  Kick Drum Ünï mit sehr langem Namen "), "Kick Drum n mit");
 });
 

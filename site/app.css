@@ -4925,12 +4925,144 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-usb-button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
 .cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
 
-/* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
-.cee-sf-row .ui-row-meta { white-space: normal; }
-.cee-sf-row .ui-row-actions { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
-.cee-sf-row .cee-sf-skip { color: var(--color-status-warn-text); }
-.cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
-.cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
+/* Samples page: a table with one compact row per slot, its values edited in the cells. A cell's field shows its frame on hover and
+   focus. Where the page is narrow each row becomes a card. */
+#cee-sampleset { container-type: inline-size; }
+.cee-sf-room, .cee-sf-tools { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-sf-room .muted { margin: 0; padding: 0; }
+.cee-sf-room-text { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.cee-sf-tools {
+  position: sticky;
+  top: var(--cee-navbar-h);
+  z-index: 5;
+  padding-block: var(--space-2);
+  background: var(--color-bg-page);
+}
+.cee-sf-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-sf-tool-row .btn { padding-inline: var(--space-4); }
+.cee-sf-tool-row .btn.icon { padding: var(--space-2); }
+.cee-sf-tool-row .input { flex: 1 1 calc(var(--space-16) * 3); width: auto; }
+.cee-sf-tool-row .select { flex: 0 1 auto; width: auto; }
+.cee-sf-push { flex: 1; }
+.cee-sf-undo { display: inline-flex; gap: var(--space-2); }
+
+.cee-sf-table, .cee-sf-table :is(thead, tbody) { display: block; }
+.cee-sf-table { font-size: var(--text-sm); }
+.cee-sf-table tr {
+  display: grid;
+  grid-template: "pick hear wave nr name category tune level shot format more" auto ". . . . note note note note note note note" auto
+    / calc(var(--space-12) + var(--space-1)) var(--space-10) calc(var(--space-12) * 2) var(--space-12) minmax(0, 1fr) calc(var(--space-14) * 2) var(--space-12) var(--space-12) var(--space-16) calc(var(--space-12) * 3) var(--space-10);
+  align-items: center;
+  column-gap: var(--space-1);
+}
+.cee-sf-table :is(th, td) { padding: 0; }
+.cee-sf-table th { color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 500; text-align: start; white-space: nowrap; }
+.cee-sf-table tbody tr { padding-block: var(--space-1); border-top: 1px solid var(--color-border-faint); }
+.cee-sf-table tbody tr:hover { background: var(--color-surface-faint); }
+.cee-sf-table :is(.input, .select) {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-color: transparent;
+  background-color: transparent;
+  font-size: var(--text-sm);
+}
+.cee-sf-table .select { padding-inline-end: var(--space-6); }
+.cee-sf-table :is(.input, .select):is(:hover, :focus):not(:disabled) { border-color: var(--color-border-strong); background-color: var(--color-surface-item-muted); }
+.cee-sf-table input[type="number"] { font-variant-numeric: tabular-nums; appearance: textfield; }
+.cee-sf-table input[type="number"]::-webkit-inner-spin-button { display: none; }
+.cee-sf-table .btn.icon { border-color: transparent; background: none; }
+.cee-sf-pick { grid-area: pick; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.cee-sf-grip { display: inline-flex; color: var(--color-text-muted); cursor: grab; touch-action: none; }
+.cee-sf-hear { grid-area: hear; }
+.cee-sf-wave { grid-area: wave; }
+.cee-sf-wave canvas { display: block; width: 100%; height: var(--space-8); color: var(--color-accent-primary); cursor: pointer; }
+.cee-sf-nr { grid-area: nr; font-variant-numeric: tabular-nums; }
+.cee-sf-name { grid-area: name; }
+.cee-sf-name .input { font-weight: 500; }
+.cee-sf-category { grid-area: category; }
+.cee-sf-tune { grid-area: tune; }
+.cee-sf-level { grid-area: level; }
+.cee-sf-shot { grid-area: shot; }
+.cee-sf-format { grid-area: format; color: var(--color-text-muted); font-size: var(--text-xs); }
+.cee-sf-format > span { display: block; }
+.cee-sf-menu-cell { grid-area: more; }
+.cee-sf-note { grid-area: note; padding-inline-start: var(--space-2); font-size: var(--text-xs); }
+.cee-sf-note:empty { display: none; }
+.cee-sf-table th:is(.cee-sf-nr, .cee-sf-name, .cee-sf-category, .cee-sf-tune), .cee-sf-free :is(.cee-sf-nr, .cee-sf-name) { padding-inline-start: var(--space-2); color: var(--color-text-muted); }
+.cee-sf-gap > td { grid-column: 1 / -1; }
+.cee-sf-table tbody tr.cee-sf-dragging { opacity: 0.4; }
+.cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-soft); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
+
+.cee-sf-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-page-alt);
+}
+:is(.cee-sf-room, .cee-sf-tools, .cee-sf-batch)[hidden] { display: none; }
+.cee-sf-batch .select { width: auto; }
+
+.cee-sf-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-page-alt);
+  box-shadow: var(--shadow);
+}
+.cee-sf-menu button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+.cee-sf-menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--color-surface-item-strong); }
+.cee-sf-menu button:disabled { color: var(--color-text-muted); }
+
+@media (pointer: coarse) {
+  .cee-sf-menu button { min-height: var(--control-target-min); }
+}
+
+@container (max-width: 820px) {
+  /* Only the actions for the picked samples stay in view, the rest is too tall. */
+  .cee-sf-tools { display: contents; }
+  .cee-sf-batch { position: sticky; top: var(--cee-navbar-h); z-index: 5; }
+  .cee-sf-table thead { display: none; }
+  .cee-sf-table tbody tr {
+    grid-template: "pick hear nr name name name wave more" auto ". . note note note note note note" auto ". . category category tune level shot shot" auto ". . format format format format format format" auto
+      / calc(var(--space-12) + var(--space-1)) var(--space-10) var(--space-12) auto auto auto minmax(0, 1fr) var(--space-10);
+    column-gap: var(--space-2);
+  }
+  .cee-sf-table td[data-label] { display: flex; align-items: center; gap: var(--space-1); }
+  .cee-sf-table td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); font-size: var(--text-xs); white-space: nowrap; }
+  .cee-sf-table td[data-label] .select { width: calc(var(--space-14) * 2); }
+  .cee-sf-table .cee-sf-tune .input { width: var(--space-12); }
+  .cee-sf-format > span { display: inline; }
+  .cee-sf-format > span + span::before { content: ", "; }
+}
+@container (max-width: 520px) {
+  .cee-sf-tool-row .btn { padding-inline: var(--space-3); }
+  .cee-sf-tool-row > :is(.btn, .select) { flex: 1 1 auto; }
+  .cee-sf-push { display: none; }
+  .cee-sf-table tbody tr {
+    grid-template: "pick nr name hear more" auto "note note note note note" auto "wave wave wave wave wave" auto "category category category tune tune" auto "level level level shot shot" auto "format format format format format" auto
+      / calc(var(--space-12) + var(--space-1)) var(--space-12) minmax(0, 1fr) var(--space-10) var(--space-10);
+  }
+  .cee-sf-free > .cee-sf-wave { display: none; }
+}
 
 /* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */
 .cee-loop-wave {

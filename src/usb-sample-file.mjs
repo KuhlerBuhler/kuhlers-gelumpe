@@ -69,6 +69,22 @@ export function downloadDeviceSamples(session, onProgress = () => {}, signal) {
   });
 }
 
+/** One entry of the sample file from the card, audio and all, to hear it or save it as a WAV. `onProgress(done, total)` in bytes. */
+export function readDeviceEntry(session, { offset, length }, onProgress = () => {}, signal) {
+  return session.exclusive(async () => {
+    const { model, sender } = await prepareSamples(session);
+    const bytes = new Uint8Array(length);
+    for (const piece of pieces(0, length)) {
+      signal?.throwIfAborted();
+      const got = await sender.sampleFileRead(offset + piece.at, piece.length, model, n => onProgress(piece.at + n, length));
+      if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size: length })));
+      bytes.set(got, piece.at);
+    }
+    onProgress(length, length);
+    return bytes;
+  });
+}
+
 /** A run of kept bytes cut where `patches` (ascending) replace some of them: pieces to copy, and pieces with `bytes` to send. */
 function cutAtPatches(run, patches) {
   const out = [];
