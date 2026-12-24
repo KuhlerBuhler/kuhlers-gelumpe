@@ -404,7 +404,9 @@ jeweils mit der App am USB-Kabel, Seite `Gerät -> SD-Karte`:
 1. Seite öffnen: Die Ordner der Karte erscheinen als Kacheln, darüber steht der freie Platz. Mit der Karte am Rechner vergleichen: gleiche
    Dateien, gleiche Größen.
 2. Eine WAV herunterladen und abspielen. Bei 10 MB und mehr die Zeit notieren.
-3. Über `Neu` einen Ordner anlegen, hineingehen, eine Textdatei anlegen, speichern, wieder öffnen, ändern, speichern.
+3. Über `Neu` einen Ordner anlegen, hineingehen, eine Textdatei anlegen, speichern, wieder öffnen, ändern, speichern. Am Rechner geht die
+   Datei im Textprogramm auf und die App fragt nach dem Speichern, ob die Änderung auf die Karte soll. Auf dem Handy ist der Editor in der App.
+   Am Rechner auch eine WAV und ein Bild öffnen, einmal auf Mac, Windows und Linux.
 4. Eine Datei von 1 bis 5 MB hochladen: Auf dem Gerät steht der Kasten TRANSFER mit ihrem Namen, die Prozent laufen bis 100. Zeit notieren.
    Danach herunterladen und mit dem Original vergleichen.
 5. Dieselbe Datei noch einmal hochladen und bei der Hälfte abbrechen: Die alte Datei ist noch da und ganz, `upload.tmp` ist weg.

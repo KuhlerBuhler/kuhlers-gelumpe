@@ -128,7 +128,7 @@ test("a stopped upload leaves the file that was there", async () => {
   assert.equal(await onCard(page, "KORG/blechtribe/upload.tmp"), null);
 });
 
-test("a text file is edited in the page and keeps its line ends", async () => {
+test("without the desktop app a text file is edited in the page and keeps its line ends", async () => {
   const page = await open({ folder: "Notes" });
   assert.deepEqual(await (await offers(page, "take.wav")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["download", "rename", "delete"]);
   await page.keyboard.press("Escape");
@@ -143,6 +143,51 @@ test("a text file is edited in the page and keeps its line ends", async () => {
   await said(page, "set.txt ist auf der Karte");
   assert.deepEqual(await onCard(page, "Notes/set.txt"), text("one\r\nthree\r\n"));
   assert.equal(await page.locator("#cee-card-editor").count(), 0);
+});
+
+/** The desktop app's side of a file that is open in a program (src-tauri/src/open_file.rs): `window.__copies`, saved to by save(). */
+const inApp = page => page.evaluate(() => {
+  const copies = window.__copies = [];
+  globalThis.__TAURI__ = { core: { invoke: async (command, body, options) => {
+    if (command === "file_open") return copies.push({ name: decodeURIComponent(options.headers["x-file-name"]), bytes: [...body], saves: 0 }) - 1;
+    const copy = copies[body.id];
+    return command === "file_open_state" ? `${copy.saves}` : Uint8Array.from(copy.bytes).buffer;
+  } } };
+});
+const save = (page, i, bytes) => page.evaluate(([n, b]) => { window.__copies[n].bytes = b; window.__copies[n].saves++; }, [i, bytes]);
+
+test("in the desktop app a file opens in a program, and what it saves goes on the card after the question", async () => {
+  const page = await open({ folder: "Notes" });
+  await inApp(page);
+  assert.deepEqual(await (await offers(page, "take.wav")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
+  await page.keyboard.press("Escape");
+  await act(page, "set.txt", "open");
+  await said(page, "set.txt ist in einem anderen Programm offen");
+  assert.deepEqual(await page.evaluate(() => window.__copies[0]), { name: "set.txt", bytes: CARD["Notes/set.txt"], saves: 0 });
+
+  await save(page, 0, text("one\r\nthree\r\n"));
+  await dialog(page).getByText("Notes/set.txt").waitFor();
+  await answer(page, "Abbrechen");
+  assert.deepEqual(await onCard(page, "Notes/set.txt"), CARD["Notes/set.txt"]);
+
+  await save(page, 0, text("four"));
+  await page.evaluate(() => { window.__ceeFiles.busy = true; });
+  await answer(page, "Speichern");
+  await said(page, "nimmt gerade auf");
+  await page.evaluate(() => { window.__ceeFiles.busy = false; });
+  await answer(page, "Speichern");
+  await said(page, "set.txt ist auf der Karte");
+  assert.deepEqual(await onCard(page, "Notes/set.txt"), text("four"), "what did not reach the card is asked about again");
+
+  await make(page, "text");
+  await dialog(page).locator("input").fill("list.txt");
+  await answer(page, "Anlegen");
+  await said(page, "list.txt ist in einem anderen Programm offen");
+  await save(page, 1, text("Kick"));
+  await answer(page, "Speichern");
+  await listed(page, ["Old", "list.txt", "set.txt", "take.wav"]);
+  assert.deepEqual(await onCard(page, "Notes/list.txt"), text("Kick"));
+  assert.deepEqual(page.errors, []);
 });
 
 test("folders and text files are made, names changed, files deleted after the question", async () => {

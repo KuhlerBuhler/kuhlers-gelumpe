@@ -4,37 +4,13 @@
 use std::io::Write;
 use std::sync::Arc;
 
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::{FsExt, OpenOptions};
 
 use crate::midi::{self, trusted_origin, Config as MidiConfig, MidiService, NativeDriver};
-
-/// `%XX` back to bytes; the page sends the file name URI-encoded because a header carries ASCII only.
-fn decode(text: &str) -> String {
-    let raw = text.as_bytes();
-    let mut out = Vec::with_capacity(raw.len());
-    let mut i = 0;
-    while i < raw.len() {
-        let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
-        match (
-            raw[i],
-            raw.get(i + 1).copied().and_then(hex),
-            raw.get(i + 2).copied().and_then(hex),
-        ) {
-            (b'%', Some(hi), Some(lo)) => {
-                out.push(hi << 4 | lo);
-                i += 3;
-            }
-            (b, _, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
+use crate::open_file::sent_file;
 
 /// Every download of the page: the system's save dialog picks the place (a content URI of the Storage Access
 /// Framework), the fs plugin writes it. False when the person cancels.
@@ -48,19 +24,8 @@ async fn file_save(
     if !trusted_origin(window.label(), address.as_str()) {
         return Err("Nur das lokale Hauptfenster darf speichern.".into());
     }
-    // A raw body where the WebView passes one; Android's IPC bridge may hand it over as a JSON array of bytes.
-    let bytes: Vec<u8> = match request.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        InvokeBody::Json(value) => serde_json::from_value(value.clone())
-            .map_err(|_| "Es kam keine Datei an.".to_string())?,
-    };
-    let name = request
-        .headers()
-        .get("x-file-name")
-        .and_then(|v| v.to_str().ok())
-        .map(decode)
-        .filter(|n| !n.is_empty() && !n.contains('/'))
-        .unwrap_or_else(|| "download".into());
+    let (name, bytes) = sent_file(&request)?;
+    let name = name.unwrap_or_else(|| "download".into());
     tauri::async_runtime::spawn_blocking(move || {
         let Some(path) = app
             .dialog()

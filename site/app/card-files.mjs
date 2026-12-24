@@ -6,6 +6,7 @@ import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { canOpen, openedState, openFile, readOpened } from "./open-file.mjs";
 import { DOWNLOAD } from "./emulator.mjs";
 import { locale, t } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
@@ -13,9 +14,12 @@ import { SendError } from "../../src/sender.mjs";
 import { CardPath, cardRole, cardUsable, deleteCard, makeCardFolder, MAX_FILE, nameProblem, readCardFile, readFolder, readSpace, renameCard, writeCardFile } from "../../src/card-files.mjs";
 
 const toast = toastFor("app");
-/** Files the page opens in its own editor, up to this size. */
+/** Files the page opens in its own editor where no program of the computer can (open-file.mjs), up to this size. */
 const TEXT = /\.(txt|md|json|csv|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
 const TEXT_MAX = 0x10000;
+/** Files a program of the computer opens; src-tauri/src/open_file.rs refuses any other. */
+const OUTSIDE = /\.(txt|csv|wav|aif|aiff|mid|bmp|png|jpe?g|gif|md|json|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
+const LOOK_MS = 1000;                // how often the opened copies are looked at
 const EXISTS = 8;                    // FatFs FR_EXIST
 const NOT_EMPTY = 7;                 // FatFs FR_DENIED, what f_unlink says to a folder that holds something
 
@@ -50,6 +54,8 @@ export function cardFilesPage(root, { device, web, go }) {
   let rows = null;
   let space = null;
   let readFrom = null;
+  const opened = [];                 // the copies a program has open: { id, target, bytes, last, done }
+  let looking = false;
 
   const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   const button = (id, name, label, onclick) => el("button", { type: "button", className: "btn", id, onclick }, [icon(name), el("span", { textContent: t(label) })]);
@@ -169,6 +175,7 @@ export function cardFilesPage(root, { device, web, go }) {
     if (name === null) return;
     if (found(name)) { toast(t("card.nameTaken", { name }), "error"); return; }
     const target = path.named(name);
+    if (canOpen() && OUTSIDE.test(name)) { await openCopy(target, new Uint8Array()); return; }
     editText(name, "", text => store(target, new TextEncoder().encode(text), new Date(), false));
   }
 
@@ -218,6 +225,48 @@ export function cardFilesPage(root, { device, web, go }) {
   async function downloadRow(row) {
     const bytes = await run((s, step, signal) => readCardFile(s, path.entry(row), { onProgress: step, signal }), t("card.reading", { name: row.name }));
     if (bytes) saveFile(bytes, row.name);
+  }
+
+  async function openRow(row) {
+    const target = path.entry(row);
+    const bytes = await run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name }));
+    if (bytes) await openCopy(target, bytes);
+  }
+
+  /** Opens `bytes` in a program; what the program saves goes to `target` on the card after a question. */
+  async function openCopy(target, bytes) {
+    try {
+      const id = await openFile(target.name, bytes);
+      const state = await openedState(id);
+      opened.push({ id, target, bytes, last: state, done: state });
+    } catch (e) { toast(t("card.openFailed", { name: target.name, error: e?.message ?? String(e) }), "error"); return; }
+    toast(t("card.opened", { name: target.name }), "info");
+    if (opened.length === 1) setInterval(look, LOOK_MS);
+  }
+
+  /** Asks about each copy that was saved and is the same for two looks. One that did not reach the card is asked about again. */
+  async function look() {
+    if (looking || busy || !cardUsable(session()) || document.querySelector("dialog[open]")) return;
+    looking = true;
+    try {
+      for (const copy of opened) {
+        const state = await openedState(copy.id);
+        const settled = state !== null && state === copy.last;
+        copy.last = state;
+        if (!settled || state === copy.done) continue;
+        const bytes = await readOpened(copy.id);
+        if (!(bytes.length === copy.bytes.length && bytes.every((b, i) => b === copy.bytes[i])) && await ask({
+          title: t("card.changed.title", { name: copy.target.name }),
+          text: [t("card.changed.text", { path: copy.target.text }), roleText(copy.target)].filter(Boolean).join(" "),
+          confirmLabel: t("common.save"),
+        })) {
+          if (!(await store(copy.target, bytes, new Date(), true))) return;
+          copy.bytes = bytes;
+        }
+        copy.done = state;
+      }
+    } catch { /* the program has the file locked: the next look reads it */ }
+    finally { looking = false; }
   }
 
   async function editRow(row) {
@@ -324,7 +373,8 @@ export function cardFilesPage(root, { device, web, go }) {
     const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
     const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
     choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
-      !row.folder && TEXT.test(row.name) && row.size <= TEXT_MAX ? ["edit", "fileText", t("common.edit"), () => editRow(row)] : null,
+      row.folder ? null : canOpen() ? OUTSIDE.test(row.name) && ["open", "popout", t("common.open"), () => openRow(row)]
+        : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
       page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
       row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
       fixed ? null : ["rename", "pencil", t("card.rename.confirm"), () => renameRow(row)],
