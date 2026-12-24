@@ -122,8 +122,20 @@ export async function flipMode(page) {
   await page.locator("#cee-mode-switch").click({ force: true });
 }
 
+/** Pages without an entry of their own in the sidebar, and the clicks that lead to them. */
+const WAYS = {
+  console: ["#cee-tab-emu", "#cee-emu-page-console"],
+  changelog: ["#cee-tab-patcher", "#cee-patcher-page-changelog"],
+  settings: ["#cee-account-button", "#cee-account-menu-settings"],
+  "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
+  "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-editor", "#cee-docs-open"],
+  "own-fx": ["#cee-tab-baukasten", "#cee-bk-tab-fx", "#cee-bk-mine"],
+  "own-mod": ["#cee-tab-baukasten", "#cee-bk-tab-mod", "#cee-bk-mine"],
+};
+
 /** Open a page the way a person does: the sidebar entry, or the switch "Echtes Gerät" in the settings menu. */
 export async function go(page, id) {
+  if (WAYS[id]) { for (const step of WAYS[id]) await page.click(step); return; }
   if (id !== "device") {
     if (id === "emu" && await page.locator("#cee-mode").isVisible()) {
       if (await page.locator("#cee-mode-switch").isChecked()) await flipMode(page);

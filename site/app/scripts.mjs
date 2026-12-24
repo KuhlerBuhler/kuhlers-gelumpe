@@ -748,7 +748,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     const text = at?.textContent ?? null;
     // The section you read stands out in the table of contents.
     for (const b of docsToc.querySelectorAll("button[data-target]")) b.toggleAttribute("aria-current", !!at && b.dataset.target === at.id);
-    if (text !== reading) { reading = text; trail([{ text: t("plugins.page.docs"), go: () => { docsPage.scrollTo({ top: 0 }); } }, ...(text ? [text] : [])]); }
+    if (text !== reading) { reading = text; trail([editorCrumb, { text: t("plugins.page.docs"), go: () => { docsPage.scrollTo({ top: 0 }); } }, ...(text ? [text] : [])]); }
   }, { passive: true });
   let docSections = [];
   let docsLoaded = false;
@@ -963,16 +963,21 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
       el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), catalog]),
     ]) },
-    { id: "mine", title: t("plugins.page.mine"), node: ownShelf },
+    { id: "mine", title: t("plugins.page.mine"), node: ownShelf, hidden: true },
     { id: "editor", title: t("plugins.page.editor"), node: split },
-    { id: "docs", title: t("plugins.page.docs"), node: docsPage },
+    { id: "docs", title: t("plugins.page.docs"), node: docsPage, hidden: true },
     { id: "detail", title: t("plugins.fault.plugin"), node: detailPage, hidden: true },
   ];
   for (const p of PAGES) { p.node.id ||= `cee-plugin-${p.id}`; p.node.hidden = true; p.node.dataset.page = p.id; }
   root.replaceChildren(...PAGES.map(p => p.node));
 
   let shown = null;
-  const PAGE_ICONS = { catalog: "grid", mine: "folder", editor: "code", docs: "book" };
+  const PAGE_ICONS = { catalog: "grid", editor: "code" };
+  // Meine Plugins opens from the catalog (and the account menu), the documentation from the editor.
+  const mineNav = el("button", { type: "button", className: "btn", id: "cee-plugins-mine", onclick: () => page("mine") }, [icon("folder"), t("plugins.page.mine")]);
+  const docsNav = el("button", { type: "button", className: "btn icon", id: "cee-docs-open", title: t("plugins.page.docs"), onclick: () => page("docs") }, [icon("book")]);
+  docsNav.setAttribute("aria-label", t("plugins.page.docs"));
+  const editorCrumb = { text: t("plugins.page.editor"), go: () => page("editor") };
   const subPages = sub?.pages("scripts", { id: "cee-scripts-pages", label: t("plugins.pages"), items: PAGES.filter(p => !p.hidden).map(({ id, title }) => ({ id, title, icon: PAGE_ICONS[id] })), pick: id => page(id) });
   /** Opens one of the pages of Plugins: the catalog, a plugin's page, the editor, the documentation. */
   function page(id) {
@@ -981,13 +986,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (shown === "detail") { stop(); probeButton.hidden = false; runTarget.textContent = current ? t("plugins.target", { name: current.id }) : ""; }
     shown = id;
     for (const p of PAGES) p.node.hidden = p.id !== id;
-    subPages?.select(id === "detail" ? "catalog" : id);
+    subPages?.select({ detail: "catalog", docs: "editor" }[id] ?? id);
     reading = null;
-    trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [PAGES.find(p => p.id === id).title]);
+    trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [...(id === "docs" ? [editorCrumb] : []), PAGES.find(p => p.id === id).title]);
     // Meine Plugins and the editor keep their file actions in the navbar; the file input goes along, so Öffnen works on both.
     // In the editor the Öffnen button clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
-    navbar(id === "editor" ? [openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
+    navbar(id === "editor" ? [docsNav, openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : id === "catalog" ? [mineNav] : []);
     if (id === "docs") loadDocs();
   }
 
