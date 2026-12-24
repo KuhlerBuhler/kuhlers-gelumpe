@@ -5004,7 +5004,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   border-radius: var(--radius-md);
   background: var(--color-bg-page-alt);
 }
-:is(.cee-sf-room, .cee-sf-tools, .cee-sf-batch)[hidden] { display: none; }
+:is(.cee-sf-room, .cee-sf-tools, .cee-sf-batch, .cee-sf-table)[hidden] { display: none; }
 .cee-sf-batch .select { width: auto; }
 
 .cee-sf-menu {
