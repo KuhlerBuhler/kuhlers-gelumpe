@@ -156,3 +156,13 @@ export async function unzipEntries(zip, wanted, limit = Infinity) {
   }
   return found;
 }
+
+/**
+ * The firmware files of a chosen file {name, bytes}: out of a zip SYSTEM.VSB or the ESX-1's .BFS, .BSS and .BDS, without
+ * the "__MACOSX" copies; any other file as it is.
+ */
+export async function unzipFirmware({ name, bytes }) {
+  if (!isZip(bytes)) return [{ name, bytes }];
+  const entries = await unzipEntries(bytes, path => /(^|\/)(SYSTEM\.VSB|[^/]+\.(BFS|BSS|BDS))$/i.test(path) && !path.startsWith("__MACOSX/"));
+  return entries.map(entry => ({ name: entry.name.split("/").pop(), bytes: entry.bytes }));
+}

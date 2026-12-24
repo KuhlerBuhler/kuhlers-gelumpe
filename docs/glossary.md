@@ -127,14 +127,6 @@ Seite im BLECH-Menü, mit der BLECH WRITE in das Firmware-Abbild im RAM schreibe
 
 Siehe: [patcher.md](patcher.md) (Patch `blech-sysex`), `data/dev-closed.mjs`
 
-<a id="doom-loader"></a>
-
-## Doom-Lader
-
-Der Patch `doom-loader`: Bei SHIFT + TAP beim Einschalten liest er `KORG/blechtribe/Doom/doom.bin` von der Karte, prüft Länge und SHA-256 und springt hinein.
-
-Siehe: `tools/patch/doom_loader.py`
-
 <a id="dsp"></a>
 
 ## DSP

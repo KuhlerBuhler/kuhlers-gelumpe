@@ -19,7 +19,6 @@ export const CHAINS = {
     { id: "after-flash-mark", sites: [0xC00289D8, 0xC0025E48] },   // the second is the synth build's
     { id: "after-rescue-paths", sites: [0xC002ADAC] },
     { id: "card-mount", sites: [0xC002AE60] },
-    { id: "doom-select", sites: [0xC002AE64] },
     { id: "flash-load", sites: [0xC002AE90] },                       // the load of the PCM from the flash (synth 0xC0028080)
     { id: "first-pattern", sites: [0xC002AF40] },
     { id: "before-sample-load", sites: [0xC0038D34] },

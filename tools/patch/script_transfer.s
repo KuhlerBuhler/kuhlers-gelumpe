@@ -416,9 +416,9 @@ transfer_blank:
     b transfer_char
 .pool
 .align 4
-transfer_names:                 ; by the file's number (blech_sysex.py file_path): the name, what comes behind it
+transfer_names:                 ; by the file's number (blech_sysex.py file_path): the name, what comes behind it; 5 and 6 are no file
     .word transfer_system, 0, transfer_original, 0, TR_NAME, transfer_blech, transfer_sample, 0, transfer_sample, 0
-    .word transfer_doom_bin, 0, transfer_doom_wad, 0, TR_NAME, transfer_vsb, transfer_fx, 0, TR_NAME, transfer_bmp, TR_NAME, transfer_blla
+    .word 0, 0, 0, 0, TR_NAME, transfer_vsb, transfer_fx, 0, TR_NAME, transfer_bmp, TR_NAME, transfer_blla
 str_transfer:
     .asciz "TRANSFER:"
 transfer_system:
@@ -427,10 +427,6 @@ transfer_original:
     .asciz "ORIGINAL.BIN"
 transfer_sample:                ; the temp file of a change is the sample file to come
     .asciz "e2sSample.all"
-transfer_doom_bin:
-    .asciz "doom.bin"
-transfer_doom_wad:
-    .asciz "doom.wad"
 transfer_fx:
     .asciz "e2sFx.all"
 transfer_blech:

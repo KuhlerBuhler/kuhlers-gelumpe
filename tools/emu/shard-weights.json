@@ -685,28 +685,6 @@
     },
     {
       "task": [
-        "doom_loader_cases",
-        "cases_task",
-        [
-          0
-        ]
-      ],
-      "milliseconds": 18076,
-      "samples": 16
-    },
-    {
-      "task": [
-        "doom_loader_cases",
-        "cases_task",
-        [
-          1
-        ]
-      ],
-      "milliseconds": 24314,
-      "samples": 17
-    },
-    {
-      "task": [
         "dsp_cases",
         "cases_task",
         []
@@ -4506,7 +4484,7 @@
         "sysex_cases",
         "cases_task",
         [
-          10
+          9
         ]
       ],
       "milliseconds": 50157,
@@ -4517,7 +4495,7 @@
         "sysex_cases",
         "cases_task",
         [
-          11
+          10
         ]
       ],
       "milliseconds": 97475,
@@ -4528,7 +4506,7 @@
         "sysex_cases",
         "cases_task",
         [
-          12
+          11
         ]
       ],
       "milliseconds": 61084,
@@ -4539,7 +4517,7 @@
         "sysex_cases",
         "cases_task",
         [
-          13
+          12
         ]
       ],
       "milliseconds": 75719,
@@ -4550,7 +4528,7 @@
         "sysex_cases",
         "cases_task",
         [
-          14
+          13
         ]
       ],
       "milliseconds": 36541,
@@ -4642,17 +4620,6 @@
         ]
       ],
       "milliseconds": 552335,
-      "samples": 20
-    },
-    {
-      "task": [
-        "sysex_cases",
-        "cases_task",
-        [
-          9
-        ]
-      ],
-      "milliseconds": 168605,
       "samples": 20
     },
     {

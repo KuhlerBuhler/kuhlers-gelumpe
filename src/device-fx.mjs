@@ -66,14 +66,14 @@ export function deviceFxNames(fx, kind) {
 }
 
 /**
- * e2sFx.all from the card over FILE READ with bits 30 and 29 (read only). Null when the firmware cannot: it has no Doom
- * flag (bit 29 would be taken as the sample file), answers out of range (from before the read), or the bytes are no
+ * e2sFx.all from the card over FILE READ with bits 30 and 29 (read only). Null when the firmware cannot: it lacks
+ * FLAG_FX_READ (bit 29 would be taken as the sample file), answers out of range (from before the read), or the bytes are no
  * collection. `{bytes: null}` when the card has none.
  * @param {object} sender src/sender.mjs, inside the session's `exclusive`
  * @returns {Promise<null | {bytes: Uint8Array | null}>}
  */
 export async function readCollectionFile(sender, model, info) {
-  if (!(info.flags & BLECH.FLAG_FILE) || !(info.flags & BLECH.FLAG_DOOM)) return null;
+  if (!(info.flags & BLECH.FLAG_FILE) || !(info.flags & BLECH.FLAG_FX_READ)) return null;
   const size = await sender.fxFileSize(model);
   if (size === null) return null;
   if (size === 0) return { bytes: null };

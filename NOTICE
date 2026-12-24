@@ -47,15 +47,6 @@ all by Marijn Haverbeke and others under the MIT licence. The licence texts are 
 `npm run build:codemirror` (`tools/build-codemirror.mjs`), so the page loads nothing from the
 network. https://codemirror.net/
 
-## Doom
-
-`third_party/doom/` holds Doom for the card: `doom.bin` (the engine doomgeneric, GPL-2.0-or-later with
-`sha1.c` GPL-3.0-or-later, linked with our adapter, AGPL-3.0-or-later, and with newlib and libgcc),
-its complete source, and `doom.wad` (Freedoom 0.13.0, BSD). Each part keeps its own licence; the
-texts, credits and the build recipe are in that folder and the reasoning is in `docs/doom-lizenz.md`.
-The AGPL-3.0 of this repository covers our own code only. Cleared for redistribution on 2026-10-16,
-see `distribution-review.json` in that folder.
-
 ## From Korg
 
 Nothing. No firmware, no pattern, no sample. What the parameters mean is
@@ -108,11 +99,9 @@ are compatible within a linked program. No Korg data is included.
 
 These files carry a GPL header on purpose and are not AGPL-3.0:
 
-- the modules in `tools/patch`, and those in `tools/doom`, `tools/dsp` and
-  `tools/device` that the emulator program loads (GPL-2.0-or-later), so it
-  links no AGPL module. `tools/doom/artifacts.py` keeps its AGPL header,
-  because the Doom source archive carries it byte for byte; it may be used
-  under GPL-2.0-or-later as well. The capture and spectrum code in
+- the modules in `tools/patch`, and those in `tools/dsp` and `tools/device`
+  that the emulator program loads (GPL-2.0-or-later), so it links no AGPL
+  module. The capture and spectrum code in
   `tools/patch/spectrum` comes from Spettro by Luigi (GitHub reflectiveboi).
 - `tools/patch/project_contract.py` and `tools/patch/test_projects.py`
   (GPL-2.0-only): research contracts for the project import idea, loaded by

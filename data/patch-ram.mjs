@@ -81,8 +81,8 @@ export const SYNTH_FREE_RUNS = [{
 }];
 
 /**
- * RAM no patch of the set may use because something outside the set lives there. Empty since Doom's SD loader became a
- * patch of the set (data/patches/doom-loader.json, RAM 0xC017CC00 to 0xC0180000), whose own `ram` list the set's overlap check
- * already holds against every other patch. Add an entry here only for something that is not a patch.
+ * RAM no patch of the set may use because something outside the set lives there. Empty: a
+ * patch's own `ram` list is held against every other patch by the set's overlap check. Add an entry here only for something
+ * that is not a patch.
  */
 export const RESERVED = [];

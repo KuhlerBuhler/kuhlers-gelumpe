@@ -60,7 +60,7 @@ test("who pins a block: the app pins, emulator cases, tests and plugin objects t
   assert.equal(categoryOf("site/app/start.mjs").hard, true);
   assert.equal(categoryOf("src/firmware.mjs").hard, true);
   assert.equal(categoryOf("data/map/firmware.mjs").hard, true);
-  for (const f of ["tools/emu/menu_cases.py", "test/dice-firmware.test.mjs", "data/script/objects.mjs", "data/dev-closed.mjs", "tools/device/doom_probe.py"]) {
+  for (const f of ["tools/emu/menu_cases.py", "test/dice-firmware.test.mjs", "data/script/objects.mjs", "data/dev-closed.mjs", "tools/device/usbfile.py"]) {
     assert.equal(categoryOf(f).hard, false, f);
   }
   assert.ok(flashRecords().length >= 3);

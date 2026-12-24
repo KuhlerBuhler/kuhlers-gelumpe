@@ -139,12 +139,12 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3812,
+        "length": 3760,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1712,
+        "length": 1676,
         "size": 1712
       },
       "table": {
@@ -184,12 +184,12 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3736,
+        "length": 3684,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1712,
+        "length": 1676,
         "size": 1712
       },
       "table": {
@@ -229,12 +229,12 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3812,
+        "length": 3760,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1712,
+        "length": 1676,
         "size": 1712
       },
       "table": {
@@ -369,32 +369,6 @@
         "at": "0xC018AF00",
         "length": 64,
         "size": 64
-      }
-    },
-    "data/patches/doom-loader.json": {
-      "builds": [
-        "stock",
-        "hacktribe"
-      ],
-      "code": {
-        "at": "0xC017CC00",
-        "length": 3408,
-        "size": 3408
-      },
-      "state_doom_boot": {
-        "at": "0xC017D950",
-        "length": 688,
-        "size": 688
-      },
-      "state___bss_end": {
-        "at": "0xC017DC00",
-        "length": 5120,
-        "size": 5120
-      },
-      "state_doom_shared_address": {
-        "at": "0xC017F000",
-        "length": 4096,
-        "size": 4096
       }
     },
     "data/patches/egg-sample-stock.json": {
@@ -1188,7 +1162,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114080,
+        "length": 114060,
         "size": 130304
       },
       "more4": {
@@ -1403,7 +1377,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105876,
+        "length": 105856,
         "size": 130304
       },
       "more4": {
@@ -1623,7 +1597,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114080,
+        "length": 114060,
         "size": 130304
       },
       "more4": {

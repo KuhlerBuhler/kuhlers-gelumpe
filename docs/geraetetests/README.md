@@ -18,8 +18,7 @@ Reihenfolge einhalten: erst die Karte, dann die BLECH-Datei, dann die übrigen.
 | [karte.md](karte.md) | Die Dateifunktionen der Firmware lesen und schreiben eine kleine Datei auf der SD-Karte. | RAM (einmaliger Probe-Code) und eine Datei auf der Karte, keine Firmware |
 | [blech-datei.md](blech-datei.md) | Die Firmware mit dem BLECH-Satz über SOFTWARE UPDATE aufspielen, den Notschalter prüfen, dazu SysEx, FLASH READ, HT OSC, CATEGORY, das Menü BLECH, Anpassung, Plugins und Blechy am Gerät. | Firmware im Flash, Karte |
 | [live.md](live.md) | Ladebalken, eigenes Startbild, Patternwechsel mit Bestätigung, TAP Motion und Notenassistent, an der Firmware mit dem BLECH-Satz. | nichts, nur Karte und Bedienen |
-| [blech-1.3.md](blech-1.3.md) | Bedien- und Displaytest von BLECHTRIBE 1.3: Start, Blechy, PATTERN CONFIRM, Synth-Filter, SPLASH DRAW, CALIBRATE DISPLAY, Doom. | Einstellungen, nur mit Sicherung |
-| [doom-v21.md](doom-v21.md) | BLECH v21 mit Doom-Lader aufspielen, Doom mit SHIFT + TAP starten, spielen, beenden. | Firmware im Flash, Karte |
+| [blech-1.3.md](blech-1.3.md) | Bedien- und Displaytest von BLECHTRIBE 1.3: Start, Blechy, PATTERN CONFIRM, Synth-Filter, SPLASH DRAW, CALIBRATE DISPLAY. | Einstellungen, nur mit Sicherung |
 | [firmware-sprache.md](firmware-sprache.md) | Gerätemenüs auf Deutsch (Patch `lang-de`): alle Seiten, Dialoge und Meldungen am Display, ein Update behält die Sprache. | Firmware im Flash |
 | [sample-swap.md](sample-swap.md) ([English](sample-swap.en.md)) | Sample Swap auf der roten: Start mit großer Sammlung, Patternwechsel, Chain, OSC, Import, Karte raus und rein; dazu ein Teil für Community-Tester (rot: Swap, blau: eigene Samples). | Karte |
 | [data-utility-gruppen.md](data-utility-gruppen.md) | DATA UTILITY in fünf Gruppen: Navigation, Zähler, Korg-Unterseiten und flache Rückwege auf rot, Hacktribe und blau. | Bedienung, Testdateien auf der Karte; geprüfte Firmware vorausgesetzt |
