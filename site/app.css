@@ -3729,6 +3729,10 @@ select,
   gap: var(--space-4);
 }
 
+.cee-catalog-browse[hidden] {
+  display: none;
+}
+
 .cee-catalog-browse > p {
   margin: 0;
 }
