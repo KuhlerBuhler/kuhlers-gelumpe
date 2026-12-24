@@ -8,7 +8,7 @@ import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
-import { parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, blueLoad, blueNumber, wavChunks, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX } from "../../src/sample-file.mjs";
+import { parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, blueLoad, wavChunks, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX } from "../../src/sample-file.mjs";
 import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, needsCompaction, inspectTemp, finishTemp, discardTemp, SwapInterrupted } from "../../src/usb-sample-file.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
@@ -22,13 +22,8 @@ const restart = () => t("sampleset.restart");
 
 const size = bytes => (bytes >= 1048576 ? `${number(Number((bytes / 1048576).toFixed(1)), { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const seconds = s => `${s.frames && s.rate ? number(Number((s.frames / s.rate).toFixed(2)), { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0"} s`;
-/** The blue Electribe 2 (model byte 0x23 in the search reply) loads the file through the user samples patch, differently from the red. */
+/** The blue Electribe 2 (model byte 0x23 in the search reply) loads less of the same file than the red (blueLoad). */
 const BLUE_MODEL = 0x23;
-const MODEL_KEY = "cee.sampleset.model";
-const readModel = () => { try { return localStorage.getItem(MODEL_KEY) === "blue"; } catch { return false; } };
-const writeModel = blue => { try { localStorage.setItem(MODEL_KEY, blue ? "blue" : "red"); } catch { /* blocked: the choice lasts this visit */ } };
-/** Room as seconds of 16-bit mono at 48 kHz, the rate most samples have. */
-const seconds48 = bytes => number(Math.floor(bytes / 96000), { useGrouping: false });
 const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
 
@@ -39,7 +34,8 @@ export function samplesFilePage(root, { device = null } = {}) {
   let parsed = null;
   let removed = new Set();
   let added = [];
-  let blue = readModel();
+  /** A blue Electribe is connected: the list says what it will not load. */
+  let blue = false;
   // Both files come in through the design's upload field (ui-dropzone): click to pick or drop on it.
   const dropzone = (input, drag, hint, onClear) => {
     el("label", { className: "ui-dropzone" }, [
@@ -62,15 +58,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   const intro = el("p", { className: "cee-sf-intro" }, [
     ...tNodes("sampleset.intro", { path: el("code", { textContent: "KORG/…/Sample/e2sSample.all" }), restart: restart() }),
   ]);
-  // Red or blue: the blue takes 16-bit samples only and has room for far fewer (tools/patch/user_samples.py), so what is
-  // added is made 16-bit mono for it and the list says what it will load.
-  const modelTabs = [["red", "patcher.device.red"], ["blue", "patcher.device.blue"]].map(([id, key]) => {
-    const input = el("input", { type: "radio", name: "cee-sf-model", value: id, checked: (id === "blue") === blue, onchange: () => setModel(id === "blue") });
-    return el("label", { className: "ui-segmented-option", id: `cee-sf-model-${id}` }, [input, el("span", { textContent: t(key) })]);
-  });
-  const modelSwitch = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-sf-model" }, modelTabs);
-  modelSwitch.setAttribute("aria-label", t("sampleset.model"));
-  const blueNote = el("p", { className: "muted", id: "cee-sf-blue-note" });
+  const blueSummary = el("p", { className: "muted", id: "cee-sf-blue-summary" });
   const wavZone = dropzone(wavs, "sampleset.wav.drag", "sampleset.wav.hint", () => { added = []; render(); });
   const actions = el("div", { className: "actions" }, [save, reset]);
   // A track becomes a loop in the panel below; the loop is added like a WAV that was dropped.
@@ -84,17 +72,17 @@ export function samplesFilePage(root, { device = null } = {}) {
     loopFile.value = "";
     if (file) loop.open(file);
   });
-  root.replaceChildren(modelSwitch, el("div", { className: "actions" }, [fromDevice, download]), dropzone(pick, "sampleset.drop.drag", "sampleset.drop.hint"), intro, blueNote, wavZone, optimize.node, loopBar, loop.node, job, summary, list, actions);
+  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, download]), dropzone(pick, "sampleset.drop.drag", "sampleset.drop.hint"), intro, wavZone, optimize.node, loopBar, loop.node, job, summary, blueSummary, list, actions);
 
-  /** A new entry out of the WAV as dropped, made for the model chosen; the WAV is kept so a switch of the model can make it again. */
+  /** A new entry out of the WAV as dropped; the WAV is kept, a blue that connects later takes no optimized one. */
   function addedEntry(wav, slot, name, wantOptimize = false) {
     let source = wav;
     let tune;
     let skip = null;
     if (wantOptimize && !blue) {
-      try { ({ wav: source, tune } = optimizeWav(wav)); } catch (e) { if (!(e instanceof OptimizeSkip)) throw e; skip = e.reason; }
+      try { ({ wav: source, tune } = optimizeWav(deep(wav) ? entryFromWav(wav, slot, name) : wav)); } catch (e) { if (!(e instanceof OptimizeSkip)) throw e; skip = e.reason; }
     }
-    const bytes = entryFromWav(source, slot, name, { blue, tune });
+    const bytes = entryFromWav(source, slot, name, { tune });
     const probe = parseSampleFile(entryAsFile(bytes, slot)).samples[0];
     return { slot, name, wav, optimize: wantOptimize, skip, bytes, rate: probe.rate, bits: probe.bits, channels: probe.channels, frames: probe.frames, tagNo: probe.tagNo, layout: probe.layout, dataSize: probe.dataSize };
   }
@@ -108,23 +96,11 @@ export function samplesFilePage(root, { device = null } = {}) {
       const entry = addedEntry(wav, slot, name, wantOptimize);
       added.push(entry);
       if (entry.skip) toast(t(entry.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: fileName }), "info");
-      const fmt = wavChunks(wav).fmt.at;
-      const deep = wav[fmt + 14] !== 16 || wav[fmt + 2] !== 1;
-      if (blue && deep) toast(t("sampleset.blue.converted", { name: fileName }), "info");
-      else if (!blue && (entry.bits === 24 || entry.channels === 2)) toast(t("sampleset.unchecked", { name: fileName, bits: entry.bits }), "info");
       return true;
     } catch (e) {
       toast(t("sampleset.rejected", { name: fileName, error: e.message }), "error");
       return false;
     }
-  }
-
-  function setModel(to) {
-    blue = to;
-    writeModel(to);
-    added = added.map(a => addedEntry(a.wav, a.slot, a.name, a.optimize));
-    for (const input of modelSwitch.querySelectorAll("input")) input.checked = (input.value === "blue") === to;
-    render();
   }
 
   const taken = () => new Set([...parsed.samples.filter(s => !removed.has(s.slot)).map(s => s.slot), ...added.map(a => a.slot)]);
@@ -134,8 +110,7 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   function render() {
     list.replaceChildren();
-    blueNote.hidden = !blue;
-    blueNote.textContent = blue ? t("sampleset.blue.note", { max: BLUE_MAX, first: FIRST_USER + 1, second: FIRST_USER + 2 }) : "";
+    blueSummary.hidden = !blue || !parsed;
     fromDevice.disabled = download.disabled = busy || !session();
     pick.disabled = busy;
     wavs.disabled = !parsed || busy;
@@ -155,8 +130,9 @@ export function samplesFilePage(root, { device = null } = {}) {
       ...added.map(a => ({ slot: a.slot, name: a.name, rate: a.rate, bits: a.bits, channels: a.channels, frames: a.frames, tagNo: a.tagNo, layout: a.layout, dataSize: a.dataSize, length: a.bytes.length, problem: null, state: "new" })),
     ].sort((a, b) => a.slot - b.slot);
     const load = blue ? blueLoad(rows.filter(r => r.state !== "removed")) : null;
-    if (load) summary.textContent += ` ${t("sampleset.blue.summary", { loaded: load.loaded, max: BLUE_MAX, free: size(Math.max(0, load.room - load.used)), seconds: seconds48(Math.max(0, load.room - load.used)) })}`;
+    if (load) blueSummary.textContent = t("sampleset.blue.summary", { loaded: load.loaded, count: kept.length + added.length, free: size(Math.max(0, load.room - load.used)) });
     for (const s of rows) {
+      const skip = s.problem || s.state === "removed" ? undefined : load?.skip.get(s.slot);
       const button = el("button", { type: "button", className: "btn sm", textContent: s.state === "removed" ? t("sampleset.keep") : t("common.remove"), disabled: busy });
       button.dataset.slot = String(s.slot + 1);
       button.addEventListener("click", () => {
@@ -168,10 +144,11 @@ export function samplesFilePage(root, { device = null } = {}) {
         el("span", { className: "ui-row-icon cee-sf-nr", textContent: String(s.slot + 1) }),
         el("span", { className: "ui-row-text" }, [
           el("span", { className: "ui-row-title cee-sf-name", textContent: s.name || t("sampleset.noName") }),
-          s.problem ? null : el("span", { className: "ui-row-meta", textContent: `${load && s.state !== "removed" && !load.skip.has(s.slot) ? `[User] ${blueNumber(s.slot)}, ` : ""}${format(s)}, ${seconds(s)}, ${size(s.length)}` }),
+          s.problem ? null : el("span", { className: "ui-row-meta", textContent: `${format(s)}, ${seconds(s)}, ${size(s.length)}` }),
+          skip ? el("span", { className: "ui-row-meta cee-sf-skip", textContent: t(SKIP[skip], { max: BLUE_MAX, first: FIRST_USER + 1 }) }) : null,
         ]),
         el("div", { className: "ui-row-actions" }, [
-          s.problem ? stateText("error", s.problem) : s.state === "removed" ? stateText("warn", t("sampleset.removing")) : load?.skip.has(s.slot) ? stateText("warn", t(SKIP[load.skip.get(s.slot)], { max: BLUE_MAX, first: FIRST_USER + 1 })) : s.state === "new" ? stateText("ok", t("sampleset.new")) : null,
+          s.problem ? stateText("error", s.problem) : s.state === "removed" ? stateText("warn", t("sampleset.removing")) : s.state === "new" ? stateText("ok", t("sampleset.new")) : null,
           button,
         ]),
       ]);
@@ -322,12 +299,21 @@ export function samplesFilePage(root, { device = null } = {}) {
   reset.addEventListener("click", () => { removed = new Set(); added = []; render(); });
   /** A connected Electribe says which one it is: the blue's search reply carries model 0x23. */
   const sessionChanged = () => {
-    const model = session()?.device?.model;
-    if (model != null && (model === BLUE_MODEL) !== blue) setModel(model === BLUE_MODEL);
-    else render();
+    const connected = session()?.device?.model === BLUE_MODEL;
+    if (connected !== blue) {
+      blue = connected;
+      added = added.map(a => addedEntry(a.wav, a.slot, a.name, a.optimize));
+    }
+    render();
   };
   sessionChanged();
   return { sessionChanged };
+}
+
+/** Whether a WAV has more than 16 bits. */
+function deep(wav) {
+  const fmt = wavChunks(wav).fmt;
+  return fmt?.size >= 16 && wav[fmt.at + 14] === 24;
 }
 
 /** One entry as a file of its own, so the parser can read its facts. */

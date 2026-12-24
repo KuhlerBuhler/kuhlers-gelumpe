@@ -23,7 +23,8 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
   Grund da und lässt sich entfernen.
 - **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den ersten freien Platz ab 501.
   Hat die WAV einen eigenen `esli`-Satz, bleibt er und bekommt nur Platz und Name. Sonst baut die Seite den Satz, den
-  `tools/emu/sampleset.py` baut. 24 Bit und Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
+  `tools/emu/sampleset.py` baut. Aus 24 Bit wird 16 Bit (die oberen 16, `to16Bit`): mehr behält auch der Lader der roten nicht, und die blaue
+  überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
 - **Entfernen** lässt keine Lücke: die Einträge dahinter rücken auf, der Kopf bekommt die neuen Offsets, die Datei endet beim
   letzten Eintrag. Es gibt keinen Knopf zum Aufräumen. Ein neuer Eintrag kommt ans Ende.
 - Änderungen stehen erst als Vorschlag da (`wird entfernt`, `neu`) und lassen sich zurücknehmen. **Speichern** schreibt alles
@@ -38,22 +39,21 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 
 Mit dem Patch `user-samples-synth.json` (im BLECHTRIBE-Satz der blauen) lädt die blaue dieselbe Datei aus ihrem Ordner
 (`KORG/blechtribe/Sample/` mit dem Satz) bei jedem Start als Oszillatoren der Gruppe `[User]`
-([Messung](../messungen/2026-11-12-blau-sample-import.md)). Ihr Lader nimmt weniger als der der roten, deshalb hat die Seite oben
-einen Schalter rot/blau. Er stellt sich auf das angeschlossene Gerät (Modellbyte `0x23` der blauen) und bleibt sonst gespeichert.
+([Messung](../messungen/2026-11-12-blau-sample-import.md)). Die Datei ist für beide dieselbe, und die Seite sieht für beide gleich
+aus. Der Lader der blauen nimmt weniger als der der roten: ist eine blaue verbunden (Modellbyte `0x23`), sagt die Seite, was sie nicht lädt.
 
-**Die Nummer ist der Platz:** Platz 501 der Datei ist immer `[User]` 1, Platz 502 ist `[User]` 2, Platz 999 ist `[User]` 499
-(`blueNumber`). Ein Pattern spielt also dasselbe Sample, solange es auf seinem Platz liegt. Ein leerer Platz hat keinen Namen und
+**Die Nummer ist der Platz:** die App, das BLECH-Menü und die Seite OSC TYPE der blauen zeigen dieselbe Nummer wie auf der roten, 501 bis 999
+(`script_menu.s` `menu_us_pick`, `user_samples.py` `page_number`). In der Firmware ist Platz 500 + n der Oszillator `[User]` n. Ein Pattern spielt also dasselbe Sample, solange es auf seinem Platz liegt. Ein leerer Platz hat keinen Namen und
 ist still, der OSC-Regler und die Gruppenwahl gehen an ihm vorbei. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py`
 `case_fixed`, `case_knob`.
 
-- **Hinzufügen** für die blaue macht aus der WAV 16 Bit mono bei ihrer Rate: von 24 Bit bleiben die oberen 16, Stereo wird
-  gemittelt und abgerundet wie im Lader (`toMono16`). Ein `esli`-Satz der WAV bleibt, nur das Stereo-Bit geht weg. Eine schon
-  hinzugefügte WAV wird beim Umschalten neu gebaut.
+- Stereo mittelt der Lader der blauen beim Start zu mono. **Optimieren** gibt es mit einer verbundenen blauen nicht; eine schon
+  hinzugefügte WAV wird dann ohne neu gebaut.
 - Die Liste sagt, was die blaue beim nächsten Start nicht lädt (`blueLoad`, derselbe Gang wie der Lader: Plätze aufsteigend):
   Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als
   64. Was die blaue nicht lädt, ändert keine andere Nummer; sein Platz gilt am Gerät als belegt und zeigt "not loaded"
-  (`case_limit`). Bei jedem Sample, das sie lädt, steht seine Nummer in der Liste, etwa `[User] 3`.
-- Die Zusammenfassung zeigt den freien Platz in MB und in Sekunden mono bei 48 kHz. Der Platz ist **geschätzt**: Fensterende
+  (`case_limit`). Bei jedem übersprungenen Sample steht, warum und was hilft.
+- Eine Zeile über der Liste zeigt, wie viele Samples sie lädt und wie viel Platz in MB frei bleibt. Der Platz ist **geschätzt**: Fensterende
   `0x1365AE0` minus `0xE03E60`, wo die Werkswellen im Emulator enden (5 643 392 Byte). Am Gerät rechnet der Lader ihn aus den
   eigenen Tabellen. Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.
 - Samples aus der App spielt die blaue erst nach einem Neustart, wie die rote. Ein Import am Gerät (unten) spielt sofort.
@@ -72,7 +72,7 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   Browser die Wurzel. Ein Ordner mit mehr als 95 Zeichen Pfad öffnet nicht. Die Icons sind die Glyphen der Firmware wie in Korgs
   Liste: 7 Upper Folder (Pfeil), 9 Ordner (ein Pixel tiefer als die Datei), 8 Datei (Quelle: Messung, Korgs Liste der roten bei
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
-  dann wählt das Rad `[User]` 1 bis 499; vorgeschlagen ist die erste freie Nummer (`n:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
+  dann wählt das Rad den Platz 501 bis 999; vorgeschlagen ist der erste freie (`501:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
   `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
   "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
@@ -206,7 +206,7 @@ toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App pac
 `planChange`), wie schon beim Platz, den IMPORT SAMPLE beim Ersetzen hinterlässt. Quelle: Messung (Emulator),
 `tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`, `case_delete_menu`, `case_delete_pattern`.
 
-- Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
+- Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt den Platz und den Namen (`501:KICK`), ENTER oder WRITE fragt mit Korgs eigenem
   `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
   die Frage zurück. Danach steht "deleted" da und die Seite zeigt das nächste Sample; war es das einzige, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
 - In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen

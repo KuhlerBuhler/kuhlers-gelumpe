@@ -4926,6 +4926,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
 
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
+.cee-sf-row .ui-row-meta { white-space: normal; }
+.cee-sf-row .cee-sf-skip { color: var(--color-status-warn-text); }
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
 

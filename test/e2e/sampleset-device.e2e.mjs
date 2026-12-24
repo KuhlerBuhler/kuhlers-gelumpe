@@ -33,6 +33,18 @@ test("Von der Electribe lesen is off without a device and on with one", async ()
   assert.equal(await connected.locator("#cee-sf-device").isDisabled(), false);
 });
 
+test("a connected blue shows the same numbers as the red, says what it will not load and offers no optimizing", async () => {
+  const page = await open({ [SAMPLE]: file({ 11: "Alt", 500: "Kick", 502: "Snare" }) }, "card&blue");
+  await page.click("#cee-sf-device");
+  await page.locator(".cee-sf-row").first().waitFor();
+  assert.deepEqual(await page.locator(".cee-sf-row .cee-sf-nr").allTextContents(), ["12", "501", "503"]);
+  assert.match(await page.locator("#cee-sf-blue-summary").textContent(), /2 von 3/);
+  assert.deepEqual(await page.locator(".cee-sf-row", { has: page.locator(".cee-sf-skip") }).locator(".cee-sf-name").allTextContents(), ["Alt"]);
+  assert.match(await page.locator(".cee-sf-skip").textContent(), /501/);
+  assert.equal(await page.locator("#cee-sf-optimize").isDisabled(), true);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the samples of the card are listed over USB, the save button says where it writes", async () => {
   const page = await open();
   await page.click("#cee-sf-device");

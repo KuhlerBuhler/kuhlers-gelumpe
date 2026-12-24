@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, toMono16, blueLoad, blueNumber, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
+import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, to16Bit, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
 import { wav, file, put32 } from "./support/sample-file.mjs";
 
 test("a 48 MiB library accepts another WAV and reads names without reading its audio", async () => {
@@ -97,11 +97,11 @@ test("new stereo records reserve both channels and end on the final complete DSP
   }
 });
 
-test("a WAV becomes an entry the loader takes: PCM 16 or 24 bit, 1 or 2 channels, the slot and the name in the record", () => {
+test("a WAV becomes an entry the loader takes: PCM 16 or 24 bit in, 16 bit out, 1 or 2 channels, the slot and the name in the record", () => {
   for (const o of [{ bits: 16 }, { bits: 24 }, { channels: 2 }, { rate: 44100 }, { list: true }]) {
     const entry = entryFromWav(wav(o), 612, "Dose");
     const parsed = parseSampleFile((() => { const f = file({}); const out = new Uint8Array(HEADER + entry.length); out.set(f.subarray(0, HEADER)); put32(out, 16 + 4 * 612, HEADER); out.set(entry, HEADER); return out; })());
-    assert.deepEqual([parsed.samples[0].name, parsed.samples[0].bits, parsed.samples[0].channels, parsed.samples[0].rate], ["Dose", o.bits ?? 16, o.channels ?? 1, o.rate ?? 48000]);
+    assert.deepEqual([parsed.samples[0].name, parsed.samples[0].bits, parsed.samples[0].channels, parsed.samples[0].rate], ["Dose", 16, o.channels ?? 1, o.rate ?? 48000]);
   }
   assert.throws(() => entryFromWav(wav({ bits: 8 }), 600, "x"), /8 Bit geht nicht/);
   assert.throws(() => entryFromWav(wav({ bits: 32 }), 600, "x"), /32 Bit/);
@@ -158,39 +158,26 @@ test("a remote file that is no sample file or shorter than a header is refused",
   await assert.rejects(parseRemote(async () => new Uint8Array(10), 10), /kürzer als ein Kopf/);
 });
 
-test("for the blue a WAV becomes 16-bit mono: 24 bit keeps its top 16 bits, stereo is averaged and rounded down like the loader", () => {
-  const stereo = Uint8Array.from([0x00, 0x80, 0xff, 0x7f, 0x03, 0x00, 0xfe, 0xff]);
-  assert.deepEqual([...toMono16(stereo, 2, 16, 2)], [0xff, 0xff, 0x00, 0x00], "(-32768 + 32767) >> 1 = -1, (3 - 2) >> 1 = 0");
-  const deep = Uint8Array.from([0x12, 0x34, 0x56, 0xff, 0xff, 0xff]);
-  assert.deepEqual([...toMono16(deep, 1, 24, 2)], [0x34, 0x56, 0xff, 0xff]);
+test("a 24-bit WAV becomes 16 bit: the top 16 bits of each value, the channels and the rate stay", () => {
+  assert.deepEqual([...to16Bit(Uint8Array.from([0x12, 0x34, 0x56, 0xff, 0xff, 0xff]))], [0x34, 0x56, 0xff, 0xff]);
   for (const o of [{ bits: 24, channels: 2, frames: 30 }, { bits: 16, channels: 2, frames: 31 }, { bits: 24, channels: 1, frames: 7 }, { bits: 16, channels: 1, frames: 9 }]) {
-    const entry = entryFromWav(wav({ ...o, rate: 32000 }), 600, "Blau", { blue: true });
-    const one = parseSampleFile(file({})).samples;
-    assert.deepEqual(one, []);
-    const head = new Uint8Array(HEADER + entry.length);
-    head.set(file({}));
-    put32(head, 16 + 4 * 600, HEADER);
-    head.set(entry, HEADER);
-    const s = parseSampleFile(head).samples[0];
-    assert.deepEqual([s.channels, s.bits, s.rate, s.frames, s.layout, s.problem], [1, 16, 32000, o.frames, true, null], JSON.stringify(o));
-    assert.equal(s.dataSize, o.frames * 2);
+    const entry = entryFromWav(wav({ ...o, rate: 32000 }), 600, "Tief");
+    const all = new Uint8Array(HEADER + entry.length);
+    all.set(file({}));
+    put32(all, 16 + 4 * 600, HEADER);
+    all.set(entry, HEADER);
+    const s = parseSampleFile(all).samples[0];
+    assert.deepEqual([s.channels, s.bits, s.rate, s.frames, s.layout, s.problem], [o.channels, 16, 32000, o.frames, true, null], JSON.stringify(o));
+    assert.equal(s.dataSize, o.frames * o.channels * 2);
+    const fmt = new DataView(entry.buffer, entry.byteOffset + 20, 16);
+    assert.deepEqual([fmt.getUint32(8, true), fmt.getUint16(12, true)], [32000 * o.channels * 2, o.channels * 2], "bytes a second and a frame");
   }
-});
-
-test("a stereo esli the WAV brings loses its stereo flag when the sample becomes mono for the blue", () => {
-  const esli = new Uint8Array(ESLI);
-  esli[65] = 1;
-  const entry = entryFromWav(wav({ channels: 2, esli }), 640, "St", { blue: true });
-  const at = entry.length - ESLI;
-  assert.equal(entry[at + 65], 0);
-  const red = entryFromWav(wav({ channels: 2, esli }), 640, "St");
-  assert.equal(red[red.length - ESLI + 65], 1, "the red keeps it");
 });
 
 test("the settings SAMPLE EDIT of the blue keeps in the esli (REVERSE, PLAY LEVEL, TUNE) stay when the app moves the sample", () => {
   const esli = new Uint8Array(ESLI);
   esli[54] = 1; esli[66] = 1; esli[77] = 0xc1;                     // REVERSE on, PLAY LEVEL +12dB, TUNE -63
-  const entry = entryFromWav(wav({ esli }), 520, "Rev", { blue: true });
+  const entry = entryFromWav(wav({ esli }), 520, "Rev");
   const at = entry.length - ESLI;
   assert.deepEqual([entry[at + 54], entry[at + 66], entry[at + 77]], [1, 1, 0xc1]);
 });
@@ -207,15 +194,11 @@ test("what the blue loads: slot order, 16 bit only, as many as fit, at most 64",
   assert.equal(many.loaded, BLUE_MAX);
   assert.deepEqual([...many.skip.values()], ["max", "max"]);
   const below = blueLoad([s(499), s(500), s(999)]);
-  assert.deepEqual([below.loaded, ...below.skip], [1, [499, "slot"], [999, "slot"]], "only slots 501 to 999 have a [User] number");
+  assert.deepEqual([below.loaded, ...below.skip], [1, [499, "slot"], [999, "slot"]], "only the slots 501 to 999 load");
   assert.equal(blueCost(2), 96);
   assert.equal(blueCost(32), 96);
   assert.equal(blueCost(33), 128);
   assert.equal(BLUE_ROOM, 5643392);
-});
-
-test("[User] n on the blue is slot 500 + n, whatever else the file has", () => {
-  assert.deepEqual([499, 500, 502, 519, 998, 999].map(blueNumber), [null, 1, 3, 20, 499, null]);
 });
 
 test("a WAV with more PCM than the DSP's user bank is refused, one that fits is taken", () => {

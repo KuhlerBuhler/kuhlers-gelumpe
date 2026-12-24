@@ -26,8 +26,6 @@ const WAV_FORMATS = new Set([16, 24]);
  * 16 bit only (24 is skipped), averages stereo, and skips one that does not fit and goes on with the next.
  */
 export const BLUE_MAX = 64;
-/** The number n of the oscillator [User] n on the blue for a zero-based slot: 1 for slot 501, always; null when it has none. */
-export const blueNumber = slot => (slot >= FIRST_USER && slot <= LAST_USER ? slot - FIRST_USER + 1 : null);
 /** The room behind the factory waves: the window's end 0x1365AE0 minus 0xE03E60, where the waves end in the emulator's
  * rebuild (docs/messungen/2026-11-12-blau-sample-import.md). The device computes it from its own tables, so it is an estimate. */
 export const BLUE_ROOM = 0x1365ae0 - 0xe03e60;
@@ -165,9 +163,9 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
 /**
  * One sample entry out of a WAV: fmt, data and the "korg" chunk with its 1172-byte "esli" record. An esli the WAV
  * brings is kept and only gets the slot and the name; without one the record is the one tools/emu/sampleset.py builds.
- * The loader of the firmware takes PCM with 1 or 2 channels at 16 or 24 bit (docs/messungen/2026-10-15-sample-fehler.md).
+ * 24 bit becomes 16 bit: the red's loader keeps only 16 (docs/messungen/2026-10-15-sample-fehler.md), the blue's skips 24.
  */
-export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
+export function entryFromWav(wav, slot, name, { tune } = {}) {
   const c = wavChunks(wav);
   if (!c.fmt || c.fmt.size < 16 || !c.data) throw new SampleFileError("samplefile.chunks");
   const d = describe(wav, 0, wav.length);
@@ -176,11 +174,7 @@ export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
   if (d.channels < 1 || d.channels > 2) throw new SampleFileError("samplefile.channels", { channels: d.channels });
   if (!d.frames) throw new SampleFileError("samplefile.noAudio");
   let pcm = wav.subarray(c.data.at, c.data.at + c.data.size);
-  if (blue && (d.channels !== 1 || d.bits !== 16)) {
-    pcm = toMono16(pcm, d.channels, d.bits, d.frames);
-    d.channels = 1;
-    d.bits = 16;
-  }
+  if (d.bits === 24) pcm = to16Bit(pcm);
   if (pcm.length > SAMPLE_MAX) throw new SampleFileError("samplefile.tooBig", { size: Math.round(pcm.length / 1048576), max: 25 });
   const record = new Uint8Array(ESLI);
   const kept = d.esli !== null && c.korg.size >= 8 + ESLI;
@@ -202,7 +196,6 @@ export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
     put32(record, 72, d.rate);
     if (d.channels === 2) record[65] = 1;
   }
-  if (blue) record[65] = 0;
   if (tune !== undefined) record[ESLI_TUNE] = tune & 255;
   put16(record, 0, slot);
   put16(record, 78, slot);
@@ -210,7 +203,7 @@ export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
   for (let i = 0; i < Math.min(name.length, NAME_MAX); i++) record[2 + i] = name.charCodeAt(i);
   const fmt = new Uint8Array(16);
   fmt.set(wav.subarray(c.fmt.at, c.fmt.at + 16));
-  if (blue) { put16(fmt, 2, 1); put32(fmt, 8, d.rate * 2); put16(fmt, 12, 2); put16(fmt, 14, 16); }
+  if (d.bits === 24) { put32(fmt, 8, d.rate * d.channels * 2); put16(fmt, 12, d.channels * 2); put16(fmt, 14, 16); }
   const korgBody = 4 + 4 + ESLI;
   const body = 4 + (8 + 16) + (8 + pcm.length + (pcm.length & 1)) + (8 + korgBody);
   const out = new Uint8Array(8 + body);
@@ -268,27 +261,21 @@ export function applyPlan(file, plan) {
   return out;
 }
 
-/**
- * 16-bit mono out of 16 or 24-bit PCM with 1 or 2 channels: 24 bit keeps its top 16 bits, stereo becomes (left + right) / 2
- * rounded down, as the blue's loader averages it.
- */
-export function toMono16(pcm, channels, bits, frames) {
-  const width = bits >> 3;
-  const out = new Uint8Array(frames * 2);
-  const value = at => (bits === 24 ? (pcm[at + 1] | (pcm[at + 2] << 8)) << 16 >> 16 : (pcm[at] | (pcm[at + 1] << 8)) << 16 >> 16);
-  for (let i = 0; i < frames; i++) {
-    const at = i * channels * width;
-    const v = channels === 2 ? (value(at) + value(at + width)) >> 1 : value(at);
-    out[2 * i] = v & 255;
-    out[2 * i + 1] = (v >> 8) & 255;
+/** 16-bit PCM out of 24-bit: the top 16 bits of each value. */
+export function to16Bit(pcm) {
+  const values = Math.floor(pcm.length / 3);
+  const out = new Uint8Array(values * 2);
+  for (let i = 0; i < values; i++) {
+    out[2 * i] = pcm[3 * i + 1];
+    out[2 * i + 1] = pcm[3 * i + 2];
   }
   return out;
 }
 
 /**
  * What the blue Electribe 2 makes of the samples of a file at its next start: in slot order, each loaded or skipped with
- * a reason ("slot": below 501, so no [User] number; "format": not 16-bit PCM laid out as the firmware writes it; "room": does
- * not fit; "max": 64 are loaded), and the room the loaded ones take. A skipped one changes no other's number (blueNumber). Mirrors the loader of tools/patch/user_samples.py.
+ * a reason ("slot": below 501; "format": not 16-bit PCM laid out as the firmware writes it; "room": does
+ * not fit; "max": 64 are loaded), and the room the loaded ones take. Mirrors the loader of tools/patch/user_samples.py.
  * @param {{ slot: number, problem: string|null, tagNo?: number, layout?: boolean, bits: number, channels: number, rate: number, dataSize?: number }[]} samples
  * @param {number} [room]
  * @returns {{ used: number, room: number, loaded: number, skip: Map<number, "slot"|"format"|"room"|"max"> }}
@@ -298,7 +285,7 @@ export function blueLoad(samples, room = BLUE_ROOM) {
   let used = 0;
   let loaded = 0;
   for (const s of [...samples].sort((a, b) => a.slot - b.slot)) {
-    if (blueNumber(s.slot) === null) { skip.set(s.slot, "slot"); continue; }
+    if (s.slot < FIRST_USER || s.slot > LAST_USER) { skip.set(s.slot, "slot"); continue; }
     if (loaded >= BLUE_MAX) { skip.set(s.slot, "max"); continue; }
     const ok = !s.problem && (s.tagNo ?? 1) === 1 && s.layout !== false && s.bits === 16 && (s.channels === 1 || s.channels === 2) && s.rate >= 1000 && s.rate <= 192000;
     const bytes = ok ? Math.floor((s.dataSize ?? s.frames * s.channels * 2) / s.channels) & ~1 : 0;
