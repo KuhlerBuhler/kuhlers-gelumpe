@@ -139,7 +139,7 @@
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1584,
+        "length": 1404,
         "size": 1680
       },
       "code3": {
@@ -229,7 +229,7 @@
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1576,
+        "length": 1408,
         "size": 1584
       },
       "code3": {
@@ -1066,8 +1066,8 @@
       },
       "code": {
         "at": "0xC01E6200",
-        "length": 2428,
-        "size": 2428
+        "length": 2560,
+        "size": 2560
       },
       "code_state": {
         "at": "0xC01889E4",
@@ -1095,9 +1095,9 @@
         "size": 4
       },
       "state_areas": {
-        "at": "0xC01E6B7C",
-        "length": 5764,
-        "size": 5764
+        "at": "0xC01E6C00",
+        "length": 5632,
+        "size": 5632
       }
     },
     "data/patches/script-runtime-stock.json": {
@@ -1116,8 +1116,8 @@
       },
       "code": {
         "at": "0xC01DE200",
-        "length": 17100,
-        "size": 17100
+        "length": 17232,
+        "size": 17232
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1255,9 +1255,9 @@
         "size": 132
       },
       "state_code_end": {
-        "at": "0xC01E24CC",
-        "length": 15668,
-        "size": 15668
+        "at": "0xC01E2550",
+        "length": 15536,
+        "size": 15536
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1566,8 +1566,8 @@
       },
       "code": {
         "at": "0xC01DE200",
-        "length": 17100,
-        "size": 17100
+        "length": 17232,
+        "size": 17232
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1705,9 +1705,9 @@
         "size": 132
       },
       "state_code_end": {
-        "at": "0xC01E24CC",
-        "length": 15668,
-        "size": 15668
+        "at": "0xC01E2550",
+        "length": 15536,
+        "size": 15536
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
