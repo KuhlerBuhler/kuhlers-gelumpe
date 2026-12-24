@@ -159,6 +159,16 @@ def held_keys(body):
     return tuple(dict.fromkeys(keys))
 
 
+def standing_controls(body):
+    """How the knobs and the Effect switch stand at power on, POST /start's {"controls": [input, ...]}, each as /input
+    takes it; without it they stand as machine.py leaves them."""
+    request = json.loads(body or b"{}")
+    controls = request.get("controls", []) if isinstance(request, dict) else None
+    if not isinstance(controls, list) or not all(isinstance(c, dict) and c.get("kind") in ("knob", "effect") for c in controls):
+        raise ValueError("Beim Einschalten stehen nur Regler und der Effect-Schalter fest: {\"controls\": [{\"kind\": \"knob\", ...}, ...]}.")
+    return [panel_input(c) for c in controls]
+
+
 def assert_text(a):
     """What stopped the firmware (machine.Machine.asserts), as the page shows it."""
     if a["kind"] == "halt":
@@ -447,9 +457,10 @@ class Emulator(http_service.Events):
             finally:
                 self.checking.release()
 
-    def start(self, held=()):
+    def start(self, held=(), controls=()):
         """Start the loaded firmware. `held` are keys (scan row, column) held from power on, let go after HOLD_S as
-        startmodes.py lets go of them, or before by /input: so the page reaches the bootloader's start modes."""
+        startmodes.py lets go of them, or before by /input: so the page reaches the bootloader's start modes.
+        `controls` are the calls that put the knobs and the Effect switch where they stand (standing_controls)."""
         if self.firmware is None:
             raise ValueError("Erst die Firmware laden.")
         self.stop()
@@ -467,6 +478,8 @@ class Emulator(http_service.Events):
             self.ran = (self.machine, self.firmware)
             if self.cards is not None and self.cards.inserted:
                 self.machine.insert_card(self.cards.image)
+            for name, args in controls:
+                getattr(self.machine, name)(*args)
             for key in held:
                 self.machine.press(key, True)
             self.inputs = queue.Queue()
@@ -664,7 +677,7 @@ def make_handler(emu):
                 elif path == "/start":
                     body = self._body(1024)
                     if body is None: return
-                    emu.start(held_keys(body))
+                    emu.start(held_keys(body), standing_controls(body))
                 elif path == "/stop":
                     if self._body(1024) is None: return
                     emu.stop()

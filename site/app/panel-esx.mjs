@@ -7,9 +7,9 @@
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { holdable, shiftKey, dialPointer, valuePopup, freeControl, endlessDial, labelled } from "./panel.mjs";
-import { Accumulator, WheelGovernor, DRAG_PX_PER_DETENT, WHEEL_PX_PER_DETENT, FREE_CENTER, clamp, rawOf } from "./dials.mjs";
+import { Accumulator, WheelGovernor, DRAG_PX_PER_DETENT, WHEEL_PX_PER_DETENT, FREE_CENTER, FREE_MAX, clamp } from "./dials.mjs";
 import {
-  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, KNOB_MAX, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
+  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, SIGNED_MAX, knobRaw, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../../data/panel-esx.mjs";
 import { t } from "./i18n.mjs";
 import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, POWER_PRINT_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, DISPLAY_PLATE, TRANSPORT, pagesPlace, stepGroupPlace } from "./esx-layout.mjs";
@@ -202,11 +202,19 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   /** LEDs under each other, the first one's top left at `x`, `y`. */
   const lamps = (ids, x, y, step = 18) => ids.map((id, n) => lamp(L[id], x, y + n * step, id in SHAPES ? { print: shape(id) } : {}));
 
-  /** A potentiometer on the converter: 0 to 127 on the page, 0 to 1023 to the service. */
-  const knob = c => freeControl(front, c, {
-    center: c.center ? FREE_CENTER : null,
-    emit: value => send({ kind: "knob", index: c.index, value: rawOf(value, KNOB_MAX) }, `knob-${c.index}`),
-  });
+  /** Where the knobs and the Effect switch stand, as messages by control: they keep it while the ESX-1 is off. */
+  const standing = new Map();
+
+  /** A potentiometer on the converter: on the page the number the ESX-1 shows, 0 to 1023 to the service. */
+  const knob = c => {
+    const message = value => ({ kind: "knob", index: c.index, value: knobRaw(c, value) });
+    standing.set(c.id, message(c.start));
+    return freeControl(front, c, {
+      ...(c.signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX } : { center: c.center ? FREE_CENTER : null, min: 0, max: FREE_MAX }),
+      start: c.start,
+      emit: value => { standing.set(c.id, message(value)); send(message(value), `knob-${c.index}`); },
+    });
+  };
 
   /** The slider of the arpeggiator: the same control as a knob, drawn as a fader whose thumb follows the value. */
   const slider = c => {
@@ -268,7 +276,9 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
 
   /** The Effect TYPE switch: 16 positions, one message `{kind: "effect", value}` per position, the FX type. */
   const effectSwitch = () => {
-    let type = 0;                          // the emulator starts with no column closed: FX type 0, REVERB
+    let type = EFFECT_SWITCH.start;
+    const message = () => ({ kind: "effect", value: type });
+    standing.set(EFFECT_SWITCH.id, message());
     const [x, y, size] = KNOB_PLACES.effect;
     const names = EFFECTS.map((text, n) => {
       const turn = effectStep(n) * EFFECT_DEG * Math.PI / 180;
@@ -295,7 +305,8 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       if (!steps) return;
       type = (type + steps + EFFECTS.length * 4) % EFFECTS.length;
       show();
-      send({ kind: "effect", value: type }, "effect");
+      standing.set(EFFECT_SWITCH.id, message());
+      send(message(), "effect");
     };
     const drag = new Accumulator(DRAG_PX_PER_DETENT);
     const wheel = new WheelGovernor(WHEEL_PX_PER_DETENT);
@@ -438,6 +449,10 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     /** The keys held for the next start, as the service's POST /start takes them: [[row, column], ...]. */
     held() {
       return [...held.values()].map(({ c }) => [c.row, c.column]);
+    },
+    /** Where the knobs and the Effect switch stand, as POST /start takes them. */
+    controls() {
+      return [...standing.values()];
     },
     /** The display and the controls only mean something while the firmware runs. */
     setPower(on) {

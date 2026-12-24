@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, ledOf, effectStep, KNOB_MAX, KNOB_MID,
+  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, ledOf, effectStep, KNOB_MAX, SIGNED_MAX, knobRaw,
   KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../data/panel-esx.mjs";
 import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE } from "../site/app/esx-layout.mjs";
-import { rawOf, FREE_CENTER } from "../site/app/dials.mjs";
 
 const measured = evidence => {
   const m = /^measure:(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/.exec(evidence);
@@ -67,8 +66,6 @@ test("the knobs sit on the 14 used inputs of the A/D converter, the effect switc
   assert.equal(effectStep(8), 0, "FX type 8, TALKING MOD, points up");
   assert.equal(EFFECTS[8], "TALKING MOD");
   assert.equal(effectStep(0), 8, "REVERB points down");
-  // The page's knobs start in their middle, which the service reads for a knob nobody turned (machine.py KNOB_MID).
-  assert.equal(rawOf(FREE_CENTER, KNOB_MAX), KNOB_MID);
   for (const a of ANALOG) assert.equal(KNOB_OFF_ANGLE[a.id], -135, `${a.id} rests at its left stop`);
 });
 
@@ -96,6 +93,14 @@ test("the display symbols are dots of CGRAM bytes 0 to 14, each used once, one b
   assert.equal(BAR_GROUPS.reduce((sum, [, bars]) => sum + bars, 0), PART_BARS.length - 2);
   const parts = new Set(KEYS.map(k => k.id));
   for (const bar of PART_BARS) assert.ok(parts.has(bar.part) && bar.bit === 0, bar.id);
+});
+
+test("a knob sends the number of the converter at which the OS shows the number on the page", () => {
+  assert.deepEqual(KNOBS.filter(k => k.signed).map(k => k.id).sort(), ["depth", "egInt", "pan", "pitch"]);
+  const cutoff = KNOBS.find(k => k.id === "cutoff");
+  const egInt = KNOBS.find(k => k.id === "egInt");
+  assert.deepEqual([0, 1, 64, 126, 127].map(v => knobRaw(cutoff, v)), [0, 22, 514, 998, KNOB_MAX]);
+  assert.deepEqual([-SIGNED_MAX, -62, -1, 0, 1, 62, SIGNED_MAX].map(v => knobRaw(egInt, v)), [0, 27, 430, 512, 597, 1000, KNOB_MAX]);
 });
 
 test("the drawing places every key, LED beside a key, knob, analog knob and display symbol of the table", () => {

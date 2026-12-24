@@ -487,6 +487,10 @@ und nichts startet. So erreicht die Seite die Startmodi des Bootloaders ([Alle S
 VerUp mit PATTERN und StepEdit, `{"held": [[9, 5], [10, 5]]}`. Die Electribe 2 braucht das nicht: Ihr Update läuft aus
 dem Menü.
 
+Mit `{"controls": [...]}` stehen die Regler und der Effect-Schalter ab dem Einschalten, jede Eingabe wie bei `POST /input`,
+nur `knob` und `effect`. Die Seite schickt so die Stellungen ihrer Zeichnung mit (`start` in `data/panel-esx.mjs`); ohne sie
+stehen die Regler in der Mitte.
+
 **`POST /check`** ist die [Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) im Dienst, wie bei der
 Electribe 2 ([Startphase und Prüfung vor dem Export](emulator.md#startphase-und-prüfung-vor-dem-export)): Der Körper
 sind das Original und die Kopie hintereinander, jedes wie `POST /firmware` es nimmt (`.BFS`, `.BSS`, `.BDS`), zusammen

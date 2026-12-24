@@ -341,6 +341,27 @@ class Boot(unittest.TestCase):
         self.assertEqual(bytes(b for b in blank.chip.tx[sent:] if b != 0xF8)[:2], bytes([0xBF, 0xFF]),
                          "channel 0xFF: the status byte 0xBF, then controller 0xFF, which no MIDI parser takes")
 
+    def test_knobs_that_stand_elsewhere_at_power_on_change_nothing_and_signed_ones_show_minus_63_to_63(self):
+        """The page's start positions (data/panel-esx.mjs `start`) held from power on: the main screen comes up and no
+        controller goes out. Then the numbers knobRaw sends for -63, -20, -1, 0, 1, 20 and 63 on EG INT."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        for knob in ((0, 0), (0, 1), (0, 3), (1, 1), (2, 1), (3, 0)):
+            m.knob(knob, 0x3FF)
+        for knob in ((2, 2), (2, 3), (3, 1)):
+            m.knob(knob, 0)
+        m.effect(11)
+        m.run_until(2.5)
+        self.assertEqual(m.lcd.lines()[1], "A.01  ")
+        m.midi_out()
+        m.run(0.3)
+        self.assertEqual(set(m.midi_out()), {b"\xf8"}, "at rest only the MIDI clock")
+        shown = []
+        for raw in (0, 305, 430, 512, 597, 722, 1023):
+            machine.run_keys(m, 0.1, [], knobs=[(m.time(), (1, 3), raw)])
+            shown.append(int(m.lcd.lines()[1]))
+        self.assertEqual(shown, [-63, -20, -1, 0, 1, 20, 63])
+
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program
         into the internal NAND exactly where and how Machine.internal_image puts them."""

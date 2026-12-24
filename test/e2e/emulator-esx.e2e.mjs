@@ -80,7 +80,10 @@ test("esx: the three files go to the ESX-1's service as BFS, BSS, BDS, the front
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
   assert.equal(await page.getAttribute("#cee-esx-power", "aria-pressed"), "true", "it stays pressed in while the ESX-1 is on");
   assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS], "in the order BFS, BSS, BDS, whatever the order chosen");
-  assert.deepEqual(esx.seen.start, {});
+  assert.deepEqual(esx.seen.start.held, []);
+  const stands = Object.fromEntries(esx.seen.start.controls.map(c => [c.kind === "knob" ? c.index : c.kind, c.value]));
+  assert.deepEqual(stands, { 0: 1023, 1: 1023, 2: 514, 3: 1023, 4: 512, 5: 1023, 7: 512, 8: 512, 9: 1023, 10: 0, 11: 0, 12: 1023, 13: 0, effect: 11 },
+    "the knobs and the Effect switch stand from the start as drawn");
   assert.equal(e2.seen.firmware, before, "nothing went to the Electribe 2's service");
 
   // Line 1: "ESX TES" and the own character 2, a full block, in its last cell; cell 3 is a space.
@@ -103,14 +106,14 @@ test("esx: keys, a knob, the dial, the Effect switch and the ribbon send what th
   const page = await runningPage();
   await page.click("#cee-esx-pattern");
   await page.locator("#cee-esx-cutoff").focus();
-  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
   await page.locator("#cee-esx-depth").focus();
   await page.keyboard.press("Home");
   await page.locator("#cee-esx-dial").focus();
   await page.keyboard.press("ArrowUp");
   await page.locator("#cee-esx-effect").focus();
   await page.keyboard.press("ArrowRight");
-  assert.equal(await page.getAttribute("#cee-esx-effect", "aria-valuetext"), "BPM SYNC DELAY", "clockwise after REVERB");
+  assert.equal(await page.getAttribute("#cee-esx-effect", "aria-valuetext"), "DECIMATOR", "clockwise after DISTORTION");
   const ribbon = await page.locator("#cee-esx-ribbon").boundingBox();
   await page.mouse.move(ribbon.x + ribbon.width / 2, ribbon.y + ribbon.height - 1);
   await page.mouse.down();
@@ -121,14 +124,40 @@ test("esx: keys, a knob, the dial, the Effect switch and the ribbon send what th
   assert.ok(touched?.index === 6 && touched.value < 40, `the ribbon touched at its bottom, got ${JSON.stringify(touched)}`);
   assert.deepEqual(esx.seen.inputs, [
     { kind: "button", row: 9, column: 5, down: true }, { kind: "button", row: 9, column: 5, down: false },
-    { kind: "knob", index: 3, value: 1023 },
+    { kind: "knob", index: 3, value: 0 },
     { kind: "knob", index: 1, value: 0 },
     { kind: "encoder", index: 0, delta: 1 },
-    { kind: "effect", value: 1 },
+    { kind: "effect", value: 12 },
     touched,
     { kind: "knob", index: 6, value: 1023 },
   ]);
   assert.equal(e2.seen.inputs.length, 0, "nothing went to the Electribe 2's service");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: PITCH, PAN, EG INT and DEPTH go from -63 to 63 in the panel beside the knob, and keep their place while it is off", async () => {
+  const page = await runningPage();
+  for (const [id, value] of [["pitch", "0"], ["pan", "0"], ["egInt", "0"], ["depth", "63"]]) {
+    await page.locator(`#cee-esx-${id}`).focus();
+    await page.keyboard.press("Enter");
+    const [number, range] = ["number", "range"].map(kind => page.locator(`#cee-esx-pop-${kind}`));
+    for (const input of [number, range]) {
+      assert.deepEqual([await input.inputValue(), await input.getAttribute("min"), await input.getAttribute("max")], [value, "-63", "63"], id);
+    }
+    await page.keyboard.press("Escape");
+  }
+  await page.locator("#cee-esx-egInt").focus();
+  await page.keyboard.press("Enter");
+  await page.fill("#cee-esx-pop-number", "-20");
+  assert.equal(await page.getAttribute("#cee-esx-egInt", "aria-valuenow"), "-20");
+  await page.keyboard.press("Escape");
+  await page.locator("#cee-esx-cutoff").focus();
+  await page.keyboard.press("Enter");
+  assert.deepEqual([await page.inputValue("#cee-esx-pop-number"), await page.getAttribute("#cee-esx-pop-number", "min")], ["127", "0"]);
+  await page.keyboard.press("Escape");
+  const until = Date.now() + 5000;
+  while (!esx.seen.inputs.length && Date.now() < until) await settle(50);
+  assert.deepEqual(esx.seen.inputs, [{ kind: "knob", index: 7, value: 305 }]);
   assert.deepEqual(page.errors, []);
 });
 
@@ -366,7 +395,7 @@ test("esx: keys held while it is off go with the power key, and SHIFT and the la
   assert.deepEqual(esx.seen.inputs, [], "nothing goes to the service while it is off");
   await page.click("#cee-esx-power");
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
-  assert.deepEqual(esx.seen.start, { held: [[10, 2]] }, "PART MUTE held from power on");
+  assert.deepEqual(esx.seen.start.held, [[10, 2]], "PART MUTE held from power on");
   assert.equal(await page.getAttribute("#cee-esx-partMute", "data-held"), "false", "let go once it runs");
   assert.equal(await page.getAttribute("#cee-esx-partMute", "aria-pressed"), "false", "and a toggle again");
   assert.deepEqual(page.errors, []);

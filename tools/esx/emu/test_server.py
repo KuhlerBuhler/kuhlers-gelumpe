@@ -376,6 +376,16 @@ class ServiceTest(Service):
             self.wait_for(lambda: m.time_ns > HOLD_S * 1e9)
             self.assertEqual(m.pressed, [], "without held keys the start is the one it was")
 
+    def test_the_knobs_and_the_effect_switch_stand_from_power_on_where_the_page_draws_them(self):
+        self.request("POST", "/firmware", body=files())
+        controls = [{"kind": "knob", "index": 7, "value": 305}, {"kind": "effect", "value": 11}]
+        self.assertEqual(self.request("POST", "/start", body=json.dumps({"controls": controls}).encode())[0].status, 200)
+        self.assertEqual(self.machines[0].calls[:2], [("knob", (1, 3), 305), ("effect", 11)])
+        for controls in ([{"kind": "knob", "index": 14, "value": 0}], [{"kind": "power", "down": True}], [7], {}):
+            r, answer = self.request("POST", "/start", body=json.dumps({"controls": controls}).encode())
+            self.assertEqual(r.status, 400, controls)
+        self.assertEqual(len(self.machines), 1, "a refused start starts nothing")
+
     def test_a_held_key_the_page_lets_go_of_is_the_pages_from_then_on(self):
         self.request("POST", "/firmware", body=files())
         self.request("POST", "/start", body=b'{"held": [[9, 5]]}')

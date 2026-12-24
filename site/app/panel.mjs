@@ -8,7 +8,7 @@ import { icon } from "./icons.mjs";
 import { BUTTONS, ENCODERS, KNOBS, KNOB_OFF_ANGLE, LED_ON_OFF, PADS, TOUCHPAD_MAX } from "../../data/panel.mjs";
 import {
   Accumulator, WheelGovernor, DETENT_DEG, DRAG_PX_PER_DETENT, DRAG_PX_FULL_RANGE, WHEEL_PX_PER_DETENT, WHEEL_PX_FULL_RANGE,
-  FREE_MAX, FREE_CENTER, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, withCatch, angleOfValue,
+  FREE_MAX, FREE_CENTER, CATCH_UNITS, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, withCatch, angleOfValue,
 } from "./dials.mjs";
 import { t } from "./i18n.mjs";
 
@@ -167,7 +167,7 @@ export function valuePopup(pre, cls = "cee-e2") {
   };
   const commit = raw => {
     if (!owner || raw === "" || !Number.isFinite(Number(raw))) return;
-    const v = clamp(Math.round(Number(raw)), 0, FREE_MAX);
+    const v = clamp(Math.round(Number(raw)), Number(number.min), Number(number.max));
     number.value = String(v);
     range.value = String(v);
     window.ui?.syncRange?.(range);
@@ -191,12 +191,14 @@ export function valuePopup(pre, cls = "cee-e2") {
     get owner() { return owner?.dial ?? null; },
     close,
     /** Opens beside `dial`, or closes when it already is open there. */
-    toggle(dial, { label, value, set: setValue }) {
+    toggle(dial, { label, value, set: setValue, min = 0, max = FREE_MAX }) {
       if (owner?.dial === dial) { close(true); return; }
       owner = { dial, set: setValue };
       title.textContent = label;
       node.setAttribute("aria-label", t("panel.set", { label }));
       range.setAttribute("aria-label", t("panel.slider", { label }));
+      for (const input of [number, range]) { input.min = String(min); input.max = String(max); }
+      number.inputMode = min < 0 ? "text" : "numeric";   // the number pad of a phone may have no minus
       number.value = String(value);
       range.value = String(value);
       node.hidden = false;
@@ -257,44 +259,45 @@ export function endlessDial({ pre, cls }, c, send) {
  * A control that runs from 0 to 127 without clicks. `emit(value, before)`
  * says what changed; `center` makes it catch briefly in the middle.
  */
-export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, emit, popupEnabled = true }) {
-  let value = FREE_CENTER;
+export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, min = 0, max = FREE_MAX, start = FREE_CENTER, emit, popupEnabled = true }) {
+  let value = start;
   let position = value;
   // The marker leaves its resting angle only once a real value exists: the user turned the knob.
   let known = false;
   const dial = set(el("div", { className: `${cls}-dial ${cls}-free`, id: `${pre}-${c.id}`, tabIndex: 0 }, [el("span", { className: `${cls}-mark` })]), {
-    role: "slider", "aria-label": c.label, "aria-valuemin": 0, "aria-valuemax": FREE_MAX,
+    role: "slider", "aria-label": c.label, "aria-valuemin": min, "aria-valuemax": max,
   });
   const show = () => {
     dial.setAttribute("aria-valuenow", String(value));
-    dial.style.setProperty(`--${cls}-angle`, String((!powered() || !known) && c.id in offAngle ? offAngle[c.id] : angleOfValue(value)));
+    dial.style.setProperty(`--${cls}-angle`, String((!powered() || !known) && c.id in offAngle ? offAngle[c.id] : angleOfValue(value, min, max)));
     popup.sync(dial, value);
   };
   restings.push(show);
   const land = next => {
     known = true;
     const before = value;
-    value = clamp(next, 0, FREE_MAX);
+    value = clamp(next, min, max);
     show();
     if (value !== before) emit(value, before);
   };
   const move = units => {
-    position = clamp(position + units, 0, FREE_MAX);
-    land(center === null ? Math.round(position) : withCatch(position, center));
+    position = clamp(position + units, min, max);
+    land(center === null ? Math.round(position) : withCatch(position, center, CATCH_UNITS, min, max));
   };
   const to = v => { position = v; land(v); };
+  const toggle = () => popup.toggle(dial, { label: c.label, value, set: to, min, max });
   dialPointer(dial, {
-    onDrag: dy => move(dy * FREE_MAX / DRAG_PX_FULL_RANGE),
-    onWheel: px => move(-clamp(px, -200, 200) * FREE_MAX / WHEEL_PX_FULL_RANGE),
-    onClick: popupEnabled ? () => popup.toggle(dial, { label: c.label, value, set: to }) : null,
+    onDrag: dy => move(dy * (max - min) / DRAG_PX_FULL_RANGE),
+    onWheel: px => move(-clamp(px, -200, 200) * (max - min) / WHEEL_PX_FULL_RANGE),
+    onClick: popupEnabled ? toggle : null,
   });
   dial.addEventListener("pointerdown", () => { position = value; });
   dial.addEventListener("keydown", e => {
     const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
-    if (d) { e.preventDefault(); to(clamp(value + d, 0, FREE_MAX)); return; }
-    if (e.key === "Home") { e.preventDefault(); to(0); }
-    if (e.key === "End") { e.preventDefault(); to(FREE_MAX); }
-    if (popupEnabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); popup.toggle(dial, { label: c.label, value, set: to }); }
+    if (d) { e.preventDefault(); to(clamp(value + d, min, max)); return; }
+    if (e.key === "Home") { e.preventDefault(); to(min); }
+    if (e.key === "End") { e.preventDefault(); to(max); }
+    if (popupEnabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); }
   });
   show();
   return labelled(dial, c.label, cls);
