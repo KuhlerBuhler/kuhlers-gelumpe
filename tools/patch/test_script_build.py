@@ -35,6 +35,7 @@ class Sampler:
         self.peak, self.free, self.tail = peak, free, tail
         self.loaded, self.saved, self.log = {}, {}, []
         self.fail = {}          # order -> how many more times it fails
+        self.unloaded = 0x1900000   # the free memory once everything else is out
         self.window = 0
         self.dsp = bytearray(struct.pack("<8I", DSP_TOP - 4, *range(1, 8)))       # what stands from 0xFF903208 on
         self.source = 0xC1020000
@@ -166,7 +167,7 @@ class Sampler:
             name = bytes(b.uc.mem_read(build_mode.at("NAME"), 16)).split(b"\0")[0].decode()
             self.saved[slot] = (name, self.loaded[slot])
         elif order == 5:
-            self.free = 0x1900000
+            self.free = self.unloaded
         elif order == 7:
             b.set(LOW=-1)
         elif order == 8 and entry & 2:
@@ -202,6 +203,16 @@ class Sampler:
         self.b.set(WHEELIN=self.b.word("WHEELIN") + clicks)
         self.frame()
         return self.settle()
+
+    def press_together(self, *keys):
+        """Keys that went down between two frames."""
+        for which in keys:
+            at = build_mode.at("EVIN") + which
+            self.b.write(at, self.b.read(at, 1) + 1, 1)
+        self.frame()
+
+    def takes(self):
+        return [step for what, step in self.log if what == "take"]
 
     # ---- looking at it
     def edit(self, value):
@@ -468,6 +479,136 @@ class BuildHistory(unittest.TestCase):
         s.check_lease(self)
 
 
+    def test_a_changed_option_counts_as_a_change_and_stays_with_its_step(self):
+        s = Sampler().steps(3)
+        s.turn(-3)
+        s.b.set(FADE=25)
+        s.turn(3)
+        self.assertEqual((s.b.word("FLAGS") & 1, s.b.word("FADE")), (1, 10))
+        s.turn(-3)
+        self.assertEqual((s.b.word("FLAGS") & 1, s.b.word("FADE")), (0, 25))
+
+    def test_write_on_an_older_step_records_that_one_only(self):
+        s = Sampler().steps(3)
+        s.edit(14)
+        s.turn(-2)
+        others = s.result(1), s.result(3)
+        s.edit(77)
+        s.key(WRITE)
+        self.assertEqual(s.takes()[3:], [2])
+        self.assertEqual((s.b.word("STEP"), s.b.word("COUNT"), s.b.pattern_byte(0x900)), (2, 3, 77))
+        self.assertEqual((s.result(1), s.result(3)), others)
+        s.turn(2)
+        self.assertEqual((s.b.word("FLAGS") & 1, s.b.pattern_byte(0x900)), (1, 14))
+
+    def test_a_dial_that_never_rests_leaves_every_pattern_with_its_step(self):
+        s = Sampler().steps(3)
+        s.edit(14)
+        for clicks in (-1, -1, -1, 2, -1, 1):
+            s.b.set(WHEELIN=s.b.word("WHEELIN") + clicks)
+            s.frame(3)
+        s.settle()
+        self.assertEqual((s.b.word("STEP"), s.b.pattern_byte(0x900)), (3, 13))
+        for step, value in ((1, 11), (2, 12), (4, 14)):
+            s.turn(step - s.b.word("STEP"))
+            self.assertEqual((s.b.pattern_byte(0x900), s.b.word("FLAGS") & 1), (value, 0))
+
+    def test_a_chain_without_sample_memory_ends_like_exit(self):
+        s = Sampler().steps(3)
+        s.turn(-3)
+        s.edit(99)
+        s.turn(3)
+        s.key(WRITE, settle=False)
+        s.b.until(lambda: s.transport() == 11 or s.orders())
+        while s.transport() == 11:
+            s.frame()
+        s.free = s.unloaded = 1000
+        s.settle()
+        self.assertEqual((s.b.word("NOTE"), s.b.word("ACTIVE"), s.b.word("STEP"), s.b.word("FLAGS") & 1), (NOTES["FULL"], 1, 4, 1))
+        self.assertEqual(s.takes()[3:], [1])
+        s.check_lease(self)
+
+
+class Quiet(Sampler):
+    """A sampler that records silence, for takes of megabytes."""
+
+    def __init__(self, tempo, beat, steps):
+        super().__init__()
+        self.b.pattern_byte(34, tempo, 2)
+        self.b.pattern_byte(38, beat)
+        self.b.set(SEL=steps, SET=1, FADE=0)
+
+    def render(self, size):
+        return bytes(size)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildLengths(unittest.TestCase):
+    def test_the_length_of_a_selection_follows_beat_and_tempo(self):
+        s = Sampler()
+        for beat, ticks in enumerate((6, 3, 8, 4, 12)):
+            s.b.pattern_byte(38, beat)
+            for tempo in (200, 1200, 1234, 3000):
+                s.b.pattern_byte(34, tempo, 2)
+                for steps in (1, 7, 16, 64):
+                    self.assertEqual(s.b.call("bld_frames", steps), steps * ticks * 1200000 // tempo, (beat, tempo, steps))
+                    self.assertEqual(s.b.call("bld_steps_within", steps * ticks * 1200000 // tempo), steps)
+
+    def test_the_longest_first_take(self):
+        """Its room twice, so that it can be recorded again: 29.0 BPM fits, 28.9 does not."""
+        for tempo, starts in ((290, True), (289, False)):
+            s = Quiet(tempo, 4, 64)
+            s.key(WRITE, settle=False)
+            s.b.until(lambda: s.transport() == 11 or s.b.word("NOTE") == NOTES["LONG"] or s.orders())
+            self.assertEqual((s.takes(), s.b.word("ACTIVE")), (([1], 2) if starts else ([], 1)), tempo)
+
+    def test_the_longest_take_with_a_step_before_it(self):
+        for tempo, prompt in ((218, 0), (217, CLEAR)):
+            s = Quiet(tempo, 4, 32)
+            s.key(WRITE)
+            s.key(WRITE)
+            self.assertEqual((s.b.word("PROMPT"), s.b.word("NOTE")), (prompt, 0), tempo)
+            if prompt:
+                s.key(WRITE)
+                self.assertEqual((s.b.word("HASBASE"), s.b.word("STEP")), (1, 1))
+            s.key(WRITE)
+            self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+            s.check_lease(self)
+
+    def test_how_many_steps_the_history_holds(self):
+        for tempo, first, later in ((1200, 15, 14), (1250, 16, 15)):
+            s = Quiet(tempo, 0, 64)
+            for steps in (first, later):
+                done = 0
+                while s.b.word("PROMPT") != CLEAR:
+                    s.key(WRITE)
+                    done += s.b.word("PROMPT") == CONTINUE
+                    s.key(WRITE)
+                self.assertEqual(done, steps, tempo)
+                s.check_lease(self)
+                s.key(WRITE)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildKeys(unittest.TestCase):
+    def test_a_key_from_before_the_question_does_not_answer_it(self):
+        for other in (MENU, WRITE):
+            s = Sampler().settle()
+            s.press_together(EXIT, other)
+            s.settle()
+            self.assertEqual((s.b.word("PROMPT"), s.b.word("ACTIVE"), s.log), (LEAVE, 1, []))
+            s.key(other)
+            self.assertEqual(s.b.word("ACTIVE"), 0xFFFFFFFF)
+
+    def test_the_clicks_of_several_frames_add_up(self):
+        s = Sampler().settle()
+        s.b.set(PAGE=1)
+        for clicks in (3, 5, -2):
+            s.b.set(WHEELIN=s.b.word("WHEELIN") + clicks)
+            s.frame()
+        self.assertEqual(s.b.word("SEL"), 10)
+
+
 @unittest.skipUnless(build_bench.Uc, "needs unicorn")
 class BuildShape(unittest.TestCase):
     def shaped(self, tail=700, **words):
@@ -504,6 +645,13 @@ class BuildShape(unittest.TestCase):
         s, points, pcm, _, one_shot = self.shaped(SET=0, LOOP=12000)
         self.assertEqual((points[0], points[1], one_shot), (LEAD * 2, 24000, 0))
         self.assertEqual(struct.pack(f"<{len(pcm)}h", *pcm), s.sound)
+
+    def test_cut_silence_never_cuts_into_the_loop(self):
+        for loop, start in ((12000, 500), (48, LEAD + 48)):
+            s, points, *_, one_shot = self.shaped(SET=2 | 3 << 2, LOOP=loop)
+            self.assertAlmostEqual(points[0] // 2, start, delta=3)
+            self.assertEqual((points[0] + points[1], one_shot), ((LEAD + loop) * 2, 0))
+            self.assertAlmostEqual((points[0] + points[2]) // 2, LEAD + 24002 - 700 - 1, delta=3)
 
     def test_a_silent_take_stays_as_it_is(self):
         s = Sampler(peak=0)
@@ -661,6 +809,15 @@ class KeyLights(unittest.TestCase):
         self.assertEqual(self.lit(s), ({0, 255}, set()))
         s.key(EXIT)
         self.assertEqual((s.b.word("PROMPT"), self.last[self.WRITE_LED], self.lit(s)), (LEAVE, self.OWN, (set(), set())))
+
+    def test_a_selection_never_shrinks_to_nothing(self):
+        s = Sampler()
+        s.b.set(PAGE=1)
+        for free, steps in ((72006, 6), (1000, 1)):
+            s.free = free
+            s.b.set(SEL=16)
+            self.lit(s)
+            self.assertEqual(s.b.word("SEL"), steps)
 
     def test_the_firmware_does_not_get_a_hold_it_did_not_have(self):
         s = Sampler().steps(1)

@@ -1,6 +1,6 @@
 ; Build Mode, second part (behind script_build.s): what takes a step's result and moves it. A take, the way of a result to
 ; slot W, the questions behind it, saving, going back to a step, recording older steps again and clearing the history.
-.equ TAKE_LEAD, 48              ; frames cut off the front: the first step sounds 53 to 101 frames after the recording began
+.equ TAKE_LEAD, 48              ; frames cut off the front: the first step sounds 54 to 106 frames after the recording began
 .equ TAKE_SPARE, 2              ; frames a take is longer than the selection: the DSP ends one frame early or late
 .equ OUTSIDE_SPARE, 6000        ; frames more with an external clock: its first pulse comes up to 125 ms after the start
 .equ OUTSIDE_AHEAD, 24          ; 96ths of a step: the first pulse releases 16 at once, so the sequencer runs that far ahead

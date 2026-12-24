@@ -2437,8 +2437,11 @@ bld_leds_key:
     mov r5, r0
     ldrb r0, [r10, #BLD_SEL]    ; the tempo or the free memory changed under the selection
     cmp r0, r5
-    strbhi r5, [r10, #BLD_SEL]
-    blhi bld_loop_inside
+    bls bld_leds_no_limit
+    movs r0, r5
+    moveq r0, #1
+    strb r0, [r10, #BLD_SEL]
+    bl bld_loop_inside
 bld_leds_no_limit:
     mov r6, #0
     ldrb r0, [r10, #BLD_PAGE]
