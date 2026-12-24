@@ -47,7 +47,7 @@ export const KNOB_PLACES = {
 };
 
 export const POWER_PLACE = round(62, 92, 22);
-export const SCREEN_PLACE = [40, 156, 296, 206];
+export const SCREEN_PLACE = [68, 180, 232, 160];
 /** The pages of a mode, printed above its key. */
 export const pagesPlace = id => [KEY_PLACES[id][0], 380, 84, 72];
 /** The bracket under the step keys `first` to `last`. */
