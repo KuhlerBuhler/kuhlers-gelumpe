@@ -127,10 +127,11 @@ GLOBAL_SECTOR = 0x17E0
 GLOBAL_DEFAULTS_SIZE = 0xC0
 # The patterns and after them, from 0x2800, the songs, up to the samples' header.
 PATTERN_SECTOR, SAMPLE_SECTOR = 0x1800, 0x3000
-# "All Init", Korg's factory reset: WRITE + SOLO at power on, then PLAY confirms. The main loop begins after 4.7 s.
-ALL_INIT = ((0, ((9, 0), (11, 3))), (0.3, ()), (0.5, ((9, 2),)), (0.8, ()))
-ALL_INIT_S = 5.2
-ALL_INIT_SUM_END = 0x12680000                 # its sum over the samples reads up to here, far behind the SDRAM
+# Where with_patterns runs the OS's routines, outside the device's memory: they return to the start of it, the buffer
+# they ask the kernel for is behind that, the stack grows down from the end.
+WORK, WORK_SIZE = 0x10000000, 0x10000
+WORK_BUFFER = WORK + 0x1000
+ALL_INIT_LIMIT = 50_000_000                   # instructions; it takes about 6 million
 # The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
 # position with the table at 0x0C0E046A (the profile's rotary_table, read by 0x0C0CA70C); 0x0C09EAB2 adds 8
 # (mod 16): the FX type. With no column closed (code 1111) it reads FX type 0. The OS decodes row 15 the same
@@ -1045,18 +1046,54 @@ def run_keys(m, seconds, keys, knobs=(), midi=(), dial=(), effect=()):
 
 def with_patterns(image, fw):
     """`image`, or while its patterns and songs are all erased, a copy with the ones the OS starts out with. None of
-    the three files holds them: the OS makes them in "All Init", which runs here once. Without them the OS reads the
-    erased sectors as a pattern: tempo 300, roll on, beat 16 Tri."""
+    the three files holds them: the OS makes them in "All Init" (site `all_init`). Without them the OS reads the erased
+    sectors as a pattern: tempo 300, roll on, beat 16 Tri.
+
+    Only that routine runs, on a CPU with the OS in memory and no device around it; what it calls the device or the
+    kernel for is done here. An OS it does not get through on leaves `image` as it is."""
     count = SAMPLE_SECTOR - PATTERN_SECTOR
     if image.read(PATTERN_SECTOR, count) != b"\xff" * (count * ssfdc.PAGE):
         return image
-    m = Machine(fw, internal=ssfdc.Image.load(image.raw))
-    # Nothing is there on the bus and reads as 0; as memory the sum over it needs no call for every word.
-    behind = SDRAM + SDRAM_SIZE
-    m.core.map(behind, ALL_INIT_SUM_END - behind, writable=False)
-    run_keys(m, ALL_INIT_S, ALL_INIT)
-    made = m.internal.image if m.booted and not m.asserts else image      # a changed OS may not get through
-    m.core.close()
+    p = firmware.identify(fw)
+    if not {"all_init", "save_patterns", "save_pair"} <= p.sites.keys():
+        return image
+    core = sh3.Core()
+    core.map(SDRAM, SDRAM_SIZE)
+    core.map(WORK, WORK_SIZE)
+    for start, end, source in p.copies:             # the bootloader's parts in RAM, the OS calls its copy routine
+        core.write(start, fw.bfs.payload[source - firmware.FLASH:][:end - start])
+    core.write(p.os_base, fw.bss.payload)
+    core.reset()
+    core.set_sr(sh3.SR_MD | sh3.SR_IMASK)
+    r = core.regs
+    r.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
+    r.r[15], r.pr, r.pc = WORK + WORK_SIZE, WORK, p.site("all_init")
+    fill, save, take, give = (p.value(n) for n in ("fill", "write_sectors", "take_buffer", "give_buffer"))
+    calls = {fill, save, take, give, p.site("word_sum")}
+    for address in calls | {WORK}:
+        core.add_exit(address)
+    writes = []   # [first sector, data]; a call that goes on where the last one ended is joined to it
+    while core.run(ALL_INIT_LIMIT) == sh3.STOP_EXIT and r.pc in calls:
+        a, b, c = r.r[4], r.r[5], r.r[6]
+        result = 1                                  # word_sum's too: it covers memory that is not there; nothing checks it
+        if r.pc == fill:                            # address, byte, count
+            core.write(a, bytes([b & 0xFF]) * c)
+        elif r.pc == save:                          # first sector, count, address; 0: written
+            if not writes or writes[-1][0] + len(writes[-1][1]) // ssfdc.PAGE != a:
+                writes.append([a, bytearray()])
+            writes[-1][1].extend(core.read(c, b * ssfdc.PAGE))
+            result = 0
+        elif r.pc == take:                          # pool, size, where its address goes; 0: there is one
+            core.write32(c, WORK_BUFFER)
+            result = 0
+        r.r[0], r.pc = result, r.pr
+    done = r.pc == WORK and r.r[0] == 1
+    core.close()
+    if not done:
+        return image
+    made = ssfdc.Image.load(image.raw)
+    for sector, data in writes:
+        made.write(sector, data)
     return made
 
 

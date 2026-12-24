@@ -193,6 +193,9 @@ Ergebnis `Profile`), wie es der [Emulator der Electribe 2](emulator.md#profil-wo
 | `dsp_halt` | `.BSS` | `0x0C0881C4` | die Endlosschleife des DSP-Laders: ein Assert, der Lauf endet |
 | `main_loop` | `.BSS` | `0x0C0CBCEA` | die Init-Folge kehrt in die Hauptschleife zurück: der Start ist fertig (`booted`) |
 | `recovery` | `.BSS` | `0x0C0C719E` | die Recovery, wenn der Nutzerbereich ungültig ist (nur in den Tests) |
+| `all_init` | `.BSS` | `0x0C0BCBB6` | die Routine von "All Init": löscht den Speicher der Patterns (Füllroutine `0x0C02CA1C`), macht Patterns, Songs und den Kopf der Samples und speichert sie ([Patterns beim Start](#nand-als-datei)) |
+| `save_patterns` | `.BSS` | `0x0C0B8F48` | speichert die Patterns; das Profil liest daraus, wo sie ihren Puffer holt (`0x0C0CEFB8`) |
+| `save_pair` | `.BSS` | `0x0C0B8FAA` | die Schleife darin, zwei Patterns je 32 Sektoren; daraus liest das Profil, wo sie schreibt (`0x0C004AA4`) und den Puffer zurückgibt (`0x0C0CF114`) |
 | `bss_clear` | `.BSS` | `0x0C0CC4EC` | der erste Aufruf des OS löscht sein RAM; das Profil liest daraus die zwei Bereiche (`0x0C0ED9F0` bis `0x0C17A3AF`) |
 | `kernel_pool` | `.BSS` | `0x0C0CC902` | der Kernel lädt hier, wo sein Speicherpool beginnt und wie groß er ist (`0x0C17A3B0` bis `0x0C1AA3B0`) |
 | `key_init` | `.BSS` | `0x0C0CB60E` | die Init-Folge lädt die Tasteninitialisierung `0x0C0CA89A` aus dem Wort `0x0C0CB69C` und ruft sie |
@@ -796,11 +799,15 @@ Schreibzugriffe); danach startet das OS aus der Datei ohne Recovery und schreibt
 739,3 ms.
 
 **Der Dienst startet mit Patterns.** Sind Patterns und Songs im NAND ganz gelöscht (Sektoren `0x1800` bis `0x2FFF`,
-alles `0xFF`), lässt er vor dem Start einmal Korgs "All Init" auf einer eigenen Maschine ohne Anzeige laufen und startet
-aus deren NAND (`machine.with_patterns`); die NAND-Datei behält es. So entstehen 256 leere Patterns, die Songs und der
-Kopf der Samples aus dem eigenen OS, und im Repository steht nichts davon. Das gilt auch für eine Datei, die nur die
-Recovery kennt. Steht dort schon etwas, bleibt das NAND, wie es ist. `machine.py`, die Startwege und die Prüfung nehmen
-weiter ein NAND ohne Patterns, solange sie kein anderes bekommen.
+alles `0xFF`), macht er sie vor dem Start (`machine.with_patterns`); die NAND-Datei behält sie. Dafür läuft nur die
+Routine von "All Init" aus dem eigenen OS (`all_init` im [Profil](#profil-wo-die-stellen-sitzen)), auf einer CPU ohne
+Gerät darum: Füllen, Schreiben auf das NAND, den Puffer vom Kernel und die Wortsumme übernimmt Python. Das sind 5,9
+Millionen Befehle und auf einem Mac rund 0,13 s (**gemessen**). So entstehen 256 leere Patterns, die Songs und der Kopf
+der Samples, und im Repository steht nichts davon. Der Inhalt ist der eines ganzen Laufs von "All Init", bis auf die
+Prüfsumme im Kopf der Samples (Byte 12), die auch über fremden Speicher geht, und den Rest des Puffers hinter jedem
+Pattern (ein Test vergleicht beides). Das gilt auch für eine Datei, die nur die Recovery kennt. Steht dort schon etwas,
+oder kommt ein OS nicht durch die Routine, bleibt das NAND, wie es ist. `machine.py`, die Startwege und die Prüfung
+nehmen weiter ein NAND ohne Patterns, solange sie kein anderes bekommen.
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand-dir --seconds 5.2 \

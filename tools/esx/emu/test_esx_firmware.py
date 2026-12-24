@@ -233,6 +233,17 @@ class Boot(unittest.TestCase):
         kept = bytes(m.internal.image.raw)
         self.assertIs(machine.with_patterns(m.internal.image, fw), m.internal.image, "patterns that are there stay")
         self.assertEqual(bytes(m.internal.image.raw), kept)
+        # with_patterns runs only the routine behind this and must make the same: all but the sum in the header, which
+        # covers other memory too, and what the buffer still held behind each pattern (0x10B8 bytes in 16 sectors).
+        def written(image):
+            patterns = image.read(machine.PATTERN_SECTOR, 256 * 16)
+            header = image.read(machine.SAMPLE_SECTOR)
+            return ([patterns[k * 0x2000:][:0x10B8] for k in range(256)], header[:12] + header[16:],
+                    image.read(0, machine.PATTERN_SECTOR), image.read(0x2800, 0x800), image.read(0x3001, 0xD000 - 1))
+        made = machine.with_patterns(machine.Machine.internal_image(fw), fw)
+        for name, ours, korgs in zip(("patterns", "header", "firmware", "songs", "samples"), written(made),
+                                     written(m.internal.image)):
+            self.assertTrue(ours == korgs, name)
         again = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
         again.add_exit(again.profile.site("recovery"))
         self.assertEqual(again.run(1.0), sh3.STOP_LIMIT, "no Recovery")
