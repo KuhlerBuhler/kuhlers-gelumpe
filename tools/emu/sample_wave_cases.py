@@ -381,16 +381,20 @@ def case_main(payload, flash):
         back = value >= 64
         at = start + (end - start) * (value - 63 if back else value) // 64
         points = (start, at, at) if back else (at, end, at)
-        while e.dev.u32(PASS) < e.dev.u32(PASSES):
-            e.dev.m.send([2, hc.OSC_KNOB, 0, knob, 0])
-            e.dev.run(0.2)
-        seen.append((value, view, e.compare(500, int(back), points, spec.MAIN_LAYOUT)))
+        for _ in range(100):                # only a changed value keeps the window open
+            if e.dev.u32(PASS) >= e.dev.u32(PASSES):
+                break
+            for turned in (knob + 4, knob):
+                e.dev.m.send([2, hc.OSC_KNOB, 0, turned, 0])
+                e.dev.run(0.1)
+        done = e.dev.u32(PASS) >= e.dev.u32(PASSES)
+        seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT)))
     e.dev.run(3)
     closed = e.view()
     e.dev.m.send([2, KNOB_CUTOFF, 0, 90, 0])
     e.dev.run(0.3)
     other = e.view()
-    ok = [v[1:] for v in seen] == [(5, 0), (5, 0)] and seen[0][0] < 64 <= seen[1][0]
+    ok = [v[1:] for v in seen] == [(5, True, 0), (5, True, 0)] and seen[0][0] < 64 <= seen[1][0]
     return [entry("sample_start_window", ok and not e.asserts(), seen),
             entry("closed_and_other_windows", closed == 0 and other == 0 and not e.asserts(), dict(closed=closed, other=other)),
             entry("a_frame_without_a_picture", idle[0] == 0 and 0 < idle[1] < 80, dict(view=idle[0], instructions=idle[1]))]
