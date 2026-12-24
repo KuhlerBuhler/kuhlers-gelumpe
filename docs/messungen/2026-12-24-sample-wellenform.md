@@ -33,10 +33,12 @@ Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01DA
 der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Firmware und vor dem Senden ans Display.
 
 - Das Bild hat 112 Spalten, je Spalte den kleinsten und den größten Sample-Wert. Die Werte liest der Patch erst, wenn ein
-  Bild offen ist: höchstens 16 mal 256 Byte je Bild, zuerst jede Spalte einmal, dann immer dichter. Das Laden der Samples
+  Bild offen ist: höchstens 16 mal 32 Byte je Bild, zuerst jede Spalte einmal, dann immer dichter, höchstens 64 Stellen je
+  Spalte. Das Laden der Samples
   bleibt deshalb unberührt, ebenso Import, REVERSE, TURN MONO, Aufnahme und [Sample Swap](../glossary.md#sample-swap).
-- Bis ein neuer Ausschnitt zweimal ganz gelesen ist, stehen die alten Werte an ihrer neuen Stelle, damit das Bild beim
+- Bis ein neuer Ausschnitt viermal ganz gelesen ist (rund 1,1 s), stehen die alten Werte an ihrer neuen Stelle, damit das Bild beim
   Drehen nicht leer wird.
 - Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind. Langsames Drehen beginnt das Lesen so
   selten von vorn.
+- Neu gezeichnet wird beim Drehen und nach dem 1., 2., 4., 8. Durchgang und so weiter, nicht nach jedem gelesenen Wert.
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.

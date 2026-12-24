@@ -10,9 +10,10 @@
 .equ COLUMNS, 112
 .equ LEFT, 8                    ; the display column of the picture's first one: the rim of the look (load_bar.py) needs clear pixels beside it
 .equ MARGIN_SHIFT, 4            ; the section shows a 16th of START to END on either side of it
-.equ GOOD, 2                    ; passes after which a section's peaks are good enough to be shown
-.equ BLOCK_SHIFT, 8             ; a read has 256 bytes
+.equ GOOD, 4                    ; passes after which a section's peaks are good enough to be shown
+.equ BLOCK_SHIFT, 5             ; a read has 32 bytes, the 16 words the DSP's port takes at least
 .equ READS, 16                  ; reads a frame
+.equ TRIES_SHIFT, 6             ; a column with more than 64 blocks is read in 64 places
 .equ FLOOR, 1024                ; a sample quieter than this (of 32768) is not drawn at full height
 .equ NOTHING, 0x80007FFF        ; a column without a value: lowest 0x7FFF, highest 0x8000
 
@@ -28,7 +29,7 @@
 .equ PER_COL, 52                ; SPAN / COLUMNS and the rest of it
 .equ REST, 56
 .equ BLOCKS, 60                 ; blocks a column, and the next power of two
-.equ PASSES, 64
+.equ PASSES, 64                 ; at most 1 << TRIES_SHIFT
 .equ SPAN, 68
 .equ DIRTY, 72                  ; 1: the picture has to be drawn again
 .equ DRAWN, 76                  ; what it was drawn for: view, the marker, START, END, LOOP, ORIG
@@ -366,6 +367,8 @@ sr_double:
     cmp r2, r0
     movlo r2, r2, lsl #1
     blo sr_double
+    cmp r2, #1 << TRIES_SHIFT
+    movhi r2, #1 << TRIES_SHIFT
     str r2, [r4, #PASSES]
     mov r0, #0
     str r0, [r4, #PASS]
@@ -454,7 +457,7 @@ sk_next:
     orr r2, r2, r12, lsr #16
     pop {r5, pc}
 
-; the next READS blocks: the first block of every column, then the one in the middle, then the quarters, and so on
+; the next READS blocks: one near the start of every column, then one near the middle, then the quarters, and so on
 sw_scan:
     push {r5-r9, lr}
     mov r5, #READS
@@ -474,6 +477,10 @@ sc_turn:
     b sc_turn
 sc_turned:
     ldr r0, [r4, #BLOCKS]
+    cmp r0, #1 << TRIES_SHIFT
+    addhi r7, r6, r7, lsl #TRIES_SHIFT      ; the pass moves the place inside its 64th of the column: even steps miss tones of their length
+    mulhi r1, r7, r0
+    movhi r7, r1, lsr #2*TRIES_SHIFT
     cmp r7, r0
     bhs sc_pass
     ldr r8, [r4, #COL]
@@ -487,11 +494,7 @@ sc_turned:
     ldr r2, [r9]
     add r0, r4, #BUFFER
     bl sw_peaks
-    ldr r0, [r9]
-    cmp r0, r2
-    strne r2, [r9]
-    movne r0, #1
-    strne r0, [r4, #DIRTY]
+    str r2, [r9]
 sc_column:
     add r8, r8, #1
     str r8, [r4, #COL]
@@ -500,10 +503,12 @@ sc_column:
 sc_pass:
     mov r0, #0
     str r0, [r4, #COL]
-    mov r0, #1
-    str r0, [r4, #DIRTY]
     add r6, r6, #1
     str r6, [r4, #PASS]
+    sub r0, r6, #1
+    tst r0, r6
+    moveq r0, #1                    ; drawing costs more than reading: only after passes 1, 2, 4, 8 and so on
+    streq r0, [r4, #DIRTY]
 sc_more:
     subs r5, r5, #1
     bne sc_next
@@ -761,18 +766,14 @@ gl_next:
 
 ; CANVAS over the display's picture, the layout's columns and rows
 sw_blit:
-    push {r5, r7-r10, lr}
-    ldrb r7, [r6]                   ; first column, columns
-    ldrb r8, [r6, #1]
+    push {r5, r7-r11, lr}
     ldrb r9, [r6, #2]               ; first row, the row behind the last
     ldrb r10, [r6, #3]
     ldr r2, =SCREEN
-    add r2, r2, r7
     add r3, r4, #CANVAS
-    add r3, r3, r7
 bl_page:
     cmp r10, #0
-    pople {r5, r7-r10, pc}
+    pople {r5, r7-r11, pc}
     mov r0, #0xFF                   ; the page's rows of the picture
     cmp r9, #0
     movgt r0, r0, lsl r9
@@ -782,22 +783,31 @@ bl_page:
     andlt r0, r0, #0xFF
     movlt r0, r0, lsr r1
     ands r0, r0, #0xFF
+    addeq r2, r2, #128
+    addeq r3, r3, #128
     beq bl_skip
-    mov r1, r8
-bl_byte:
-    ldrb r5, [r2]
-    ldrb r12, [r3], #1
-    bic r5, r5, r0
-    and r12, r12, r0
+    orr r0, r0, r0, lsl #8          ; four columns at once
+    orr r0, r0, r0, lsl #16
+    ldr r7, =FIRST_LANES
+    and r7, r7, r0
+    ldr r8, =LAST_LANES
+    and r8, r8, r0
+    mov r1, #32
+bl_word:
+    cmp r1, #32
+    moveq r11, r7
+    movne r11, r0
+    cmp r1, #1
+    moveq r11, r8
+    ldr r5, [r2]
+    ldr r12, [r3], #4
+    bic r5, r5, r11
+    and r12, r12, r11
     orr r5, r5, r12
-    strb r5, [r2], #1
+    str r5, [r2], #4
     subs r1, r1, #1
-    bne bl_byte
-    sub r2, r2, r8
-    sub r3, r3, r8
+    bne bl_word
 bl_skip:
-    add r2, r2, #128
-    add r3, r3, #128
     sub r9, r9, #8
     sub r10, r10, #8
     b bl_page

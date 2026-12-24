@@ -80,6 +80,8 @@ ORDER = "".join(GLYPHS)
 # first column, columns, first row, the row behind the last, top of the wave, half its height, top of the text line (0 none)
 PAGE_LAYOUT = (3, 123, 10, 63, 24, 15, 11)
 MAIN_LAYOUT = (3, 123, 15, 33, 15, 8, 0)
+FIRST_LANES = 0xFFFFFFFF << 8 * PAGE_LAYOUT[0] & 0xFFFFFFFF                     # those columns in the display's first and last word
+LAST_LANES = 0xFFFFFFFF >> 8 * (128 - PAGE_LAYOUT[0] - PAGE_LAYOUT[1])
 
 
 def glyphs_of(word):
@@ -96,7 +98,7 @@ def tables():
 def source():
     equ = dict(STATE=STATE, FLUSH=FLUSH, SCREEN=SCREEN, PANEL=PANEL, KILL=KILL_SWITCH, MANAGER=MANAGER, SE_PAGE=SE_PAGE, EDITED=EDITED, DIGIT=DIGIT, MODEL_GET=MODEL_GET,
                SAMPLE_INDEX=SAMPLE_INDEX, PHYSICAL=PHYSICAL, META=META, PLAY=PLAY, ORIG_BADGE=ORIG_BADGE, ORIG_SHOWN=ORIG_SHOWN, KNOB_WINDOW=KNOB_WINDOW, KNOB_VALUE=KNOB_VALUE, PATTERN=PATTERN, PART=PART,
-               DRAWN_WAVE=DRAWN_WAVE, DSP_READ=DSP_READ, DIVIDE=DIVIDE)
+               DRAWN_WAVE=DRAWN_WAVE, DSP_READ=DSP_READ, DIVIDE=DIVIDE, FIRST_LANES=FIRST_LANES, LAST_LANES=LAST_LANES)
     head = "\n".join(f".equ {name}, {value:#x}" for name, value in equ.items())
     return f"{head}\n.org {CODE_AT:#x}\n{Path(__file__).with_suffix('.s').read_text()}\n{tables()}"
 

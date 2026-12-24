@@ -42,7 +42,7 @@ COLUMNS, LEFT = 112, 8
 VIEW, FIRST, PASS, PASSES, SPAN = (spec.STATE + at for at in (0, 20, 44, 64, 68))   # sample_wave.s
 START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF = 0
-READS = 16                      # sample_wave.s
+READS, BLOCK, TRIES = 16, 32, 64    # sample_wave.s: reads a frame, bytes a read, the most of a column
 SLOTS = {500: "mono", 501: "stereo", 502: "short", 503: "long"}
 
 
@@ -69,9 +69,20 @@ class Sample:
         self.left, self.right, self.points = left, right, points    # points: START, END, LOOP in frames
         self.frames = len(left)
 
-    def peaks(self, first, last):
-        values = self.left[first:last] + (self.right[first:last] if self.right else [])
+    def peaks(self, first, last, places=None):
+        """Lowest and highest value of the frames, or of the blocks of them at `places`."""
+        size = BLOCK // (4 if self.right else 2)
+        spans = [(first, last)] if places is None else [(first + p * size, min(first + (p + 1) * size, last)) for p in places]
+        values = [v for a, b in spans for side in (self.left, self.right or []) for v in side[a:max(a, b)]]
         return min(values), max(values)
+
+    def places(self, per_column):
+        """The blocks of a column the patch reads."""
+        blocks = per_column // (BLOCK // (4 if self.right else 2)) + 1
+        if blocks <= TRIES:
+            return range(blocks)
+        bits = TRIES.bit_length() - 1
+        return [(int(f"{n:0{bits}b}"[::-1], 2) * TRIES + n) * blocks // TRIES ** 2 for n in range(TRIES)]
 
 
 def samples():
@@ -130,7 +141,7 @@ class Edit(sc.Edit):
     def view(self):
         return self.dev.u32(VIEW)
 
-    def finish(self, seconds=15.0):
+    def finish(self, seconds=20.0):
         """Until every peak of the section was read."""
         for _ in range(int(seconds / 0.2)):
             self.dev.run(0.2)
@@ -167,7 +178,8 @@ def picture(sample, marker, points, layout, number, orig):
     if number is None:              # the main screen: its section comes from the stored points, not from OSC EDIT
         first, span = section(sample.points[0], sample.points[1], sample.frames)
     at = [first + c * (span // COLUMNS) + c * (span % COLUMNS) // COLUMNS for c in range(COLUMNS + 1)]
-    peaks = [sample.peaks(at[c], max(at[c + 1], at[c] + 1)) for c in range(COLUMNS)]
+    places = sample.places(span // COLUMNS)
+    peaks = [sample.peaks(at[c], max(at[c + 1], at[c] + 1), places) for c in range(COLUMNS)]
     gain = (half << 20) // max(1024, *(max(high, -low) for low, high in peaks))
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
     full = (2 << 2 * half) - 1
@@ -290,7 +302,7 @@ def case_long(payload, flash):
     e.dev.run(0.5)
     early = e.dev.m.shown()
     filled = sum(any(early[p * 128 + x] != early[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
-    done = e.finish(20)
+    done = e.finish(25)
     for h in hooks:
         uc.hook_del(h)
     most = max((reads.count(n) for n in set(reads)), default=0)
@@ -301,7 +313,7 @@ def case_long(payload, flash):
     e.dev.run(0.06)
     shown = e.dev.m.shown()
     kept = sum(any(shown[p * 128 + x] != shown[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
-    e.finish(20)
+    e.finish(25)
     points = e.frame_points()
     cut = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     return [entry("long_sample", opened and done and wrong == 0 and not e.asserts(), dict(opened=opened, done=done, wrong=wrong, points=points)),
