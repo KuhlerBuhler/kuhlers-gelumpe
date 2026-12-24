@@ -149,28 +149,21 @@ test (`test/anypatch.test.mjs`), open: patches from the scene.
 ### Menus in German
 
 Step 2 asks for the language of the menus on the device: English (chosen at first) or Deutsch. German adds the patch
-`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out. An update
-keeps the file's language and locks the choice when the file is German already.
+`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out.
 German is only available through the app; the files on the release page are English
 ([firmware language](firmware-sprache.md), German).
 
 ### A file that already has BLECHTRIBE
 
-A file with BLECHTRIBE of release 1.3.3 or later (dropped under "Eigene Firmware") gets the current set straight over it, no original
-needed, for Korg red, Korg blue and Hacktribe (red and blue head). `data/known-releases.json` (made by
-`tools/known-releases.mjs`, hashes and offsets only) lists every region those releases wrote. Each region must hold
-the original bytes or what a release wrote there, otherwise the file counts as unknown and nothing is patched. Free
-areas the current set no longer uses go back to FF, hook sites stay and are rewritten, effect presets of the catalog
-are written again (a preset of your own with the same name stays). Features whose hook sites are in the file cannot be
-removed this way (the device name and language options are locked). Run `tools/known-releases.mjs` with the tag of every release so
-its files can be updated later.
+Only an original file gets patched. A file that has all or part of BLECHTRIBE on it (dropped under "Eigene Firmware") is
+no base for the patcher:
 
-Only when that refuses the file: on Korg's build the app rebuilds the original from Korg's System Updater (the bytes
-the patches write are copied from Korg's file, used only on a hash match). Hacktribe has no such fallback, its own
-changes overlap BLECHTRIBE's places, so the unchanged file is needed. A partly patched Hacktribe file of no known release
-therefore names the two ways to it: the backup of your own Hacktribe file (SHA-256 `7cb4825c...`) or Korg's 2.02 with
-`hacktribe-2.patch`. Releases before 1.3.3 are left out of `known-releases.json` on purpose: with their regions a 1.3.7
-file would no longer be unambiguous (measured on Hacktribe 2.02 with the sets of 1.2.0 to 1.3.7).
+- **Korg red and blue:** the app loads Korg's original and takes it in place of the file once Korg's licence is
+  accepted. In the browser the message names Korg's unchanged `SYSTEM.VSB` 2.02 from Korg's zip.
+- **Hacktribe:** the message names the two ways to the original: your own Hacktribe file without BLECHTRIBE, or Korg's
+  2.02, which the app turns into Hacktribe with `hacktribe-2.patch`.
+
+A new version therefore always goes onto the original. You choose the device name and the language anew.
 
 **Why you bring `hacktribe-2.patch` yourself.** Hacktribe's README says that the contents of its `patch`
 directory are not open source and not covered by the GPL (checked 2026-10-14). The file is therefore neither

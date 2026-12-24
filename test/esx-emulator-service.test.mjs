@@ -35,12 +35,12 @@ describe("the ESX-1 service with the own firmware", { concurrency: slots }, () =
         bootloader: sha256(readFileSync(file(".BFS"))), os: sha256(readFileSync(file(".BSS"))), dsp: sha256(readFileSync(file(".BDS"))),
       });
       await emu.boot();
-      // A new NAND: the Recovery first, the main loop at 2237.2 ms (docs/esx-emulator.md); the service looks every 20 ms.
-      assert.ok(emu.seen.booted_ms >= 2200 && emu.seen.booted_ms <= 2260, `main loop seen at ${emu.seen.booted_ms} ms`);
+      // A new NAND has its patterns, so no Recovery: the main loop at 739.3 ms (docs/esx-emulator.md); the service looks every 20 ms.
+      assert.ok(emu.seen.booted_ms >= 720 && emu.seen.booted_ms <= 780, `main loop seen at ${emu.seen.booted_ms} ms`);
       await emu.until("the main screen", () => emu.lines()?.[1] === "A.01  ");
-      assert.deepEqual(emu.lines(), ["--------", "A.01  "]);
+      assert.deepEqual(emu.lines(), ["        ", "A.01  "]);
       assert.equal(emu.seen.displays.at(-1).length, 8 + 6 + 64, "both lines, then the CGRAM");
-      assert.ok(emu.seen.displays.some(d => d.subarray(0, 8).toString("latin1") === "Recovery"), "the Recovery was shown");
+      assert.ok(!emu.seen.displays.some(d => d.subarray(0, 8).toString("latin1") === "Recovery"), "no Recovery");
       assert.ok(Object.keys(emu.seen.leds.at(-1)).length > 0, "LEDs are lit on the main screen");
 
       await emu.press(11, 4);                                         // GLOBAL
@@ -81,13 +81,12 @@ describe("the ESX-1 service with the own firmware", { concurrency: slots }, () =
         await emu.settle(100);
         assert.equal((await emu.request("POST", "/stop", "{}")).body.state, "stopped");
         assert.equal(statSync(nand).size, NAND_BYTES);
-        return sha256(readFileSync(nand));
+        return { sha: sha256(readFileSync(nand)), saved: statSync(nand).mtimeMs };
       };
-      const first = await run();                                       // a new NAND, its Recovery, written to the file
-      const second = await run();                                      // from the file: the Recovery writes on top of it
-      assert.notEqual(second, first, "the second start booted from the saved NAND, not from a new one");
+      const first = await run();                                       // a new NAND with its patterns, written to the file
+      assert.deepEqual(await run(), first, "the second start booted from the saved NAND and wrote nothing, a new one would be saved");
       rmSync(nand);
-      assert.equal(await run(), first, "a new NAND again: the emulator writes the same bytes, the main screen none");
+      assert.equal((await run()).sha, first.sha, "a new NAND again: the emulator writes the same bytes, the main screen none");
     } finally {
       await emu.close();
     }

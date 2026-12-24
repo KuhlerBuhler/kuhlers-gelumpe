@@ -139,13 +139,10 @@ export function selectFor(patches, build) {
  * `allow` lists the field spans for the emulator check (check.py --allow).
  * `allowCode` is what the patches say runs at start, [file, length] spans for check.py --allow-code.
  * `dependencies` are hook dependencies between the patches, reported and not refused.
- * `refresh(kind, name, record)` says whether a preset an append patch names goes over the one of that name the file has, which an older release put there.
- * `accept(file, length, sha256)` may take a region as it is although it is not the one the patch expects (src/blech-update.mjs).
- * `held` lists [file, length, patch id] of hook sites an older release wrote into the file; one the patches leave out is a refusal.
  * On the ESX-1's OS the last span is the compensation word, `{patch: "word-sum", file, length: 4}`, when anything was written.
  * @returns {Promise<{ok: boolean, bytes?: Uint8Array, reasons: string[], dependencies: string[], spans: object[], allow: number[][], allowCode: number[][]}>}
  */
-export async function applyPatches(vsb, patchList, { accept, refresh = null, held = [] } = {}) {
+export async function applyPatches(vsb, patchList) {
   const reasons = [];
   const spans = [];
   const none = (why, dependencies = []) => ({ ok: false, reasons: why, dependencies, spans, allow: [], allowCode: [] });
@@ -187,8 +184,7 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
         reasons.push(`${patch.id}: 0x${at.file.toString(16)} überschneidet sich mit ${clash.patch}`);
         continue;
       }
-      const held = at.expect ? await sha256(vsb.subarray(at.file, end)) : null;
-      if (at.expect && held !== at.expect && !accept?.(at.file, at.bytes.length, held)) {
+      if (at.expect && await sha256(vsb.subarray(at.file, end)) !== at.expect) {
         reasons.push(`${patch.id}: an 0x${at.file.toString(16)} stehen andere Bytes, als der Patch erwartet`);
         continue;
       }
@@ -196,18 +192,13 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
       spans.push({ patch: patch.id, file: at.file, length: at.bytes.length, field: at.field ?? null });
     }
   }
-  for (const [file, length, id] of held) {
-    const written = new Uint8Array(length);
-    for (const s of spans) for (let at = Math.max(file, s.file); at < Math.min(file + length, s.file + s.length); at++) written[at - file] = 1;
-    if (!written.every(Boolean)) reasons.push(`${id}: an 0x${file.toString(16)} steht noch ein Sprung einer älteren BLECH-Version, den dieser Satz nicht überschreibt`);
-  }
   reasons.push(...checkRam(patches.filter(p => p?.format === PATCH_FORMAT && Array.isArray(p.changes)), { written: false }));
   reasons.push(...checkDspRam(patches.filter(p => p?.format === PATCH_FORMAT && Array.isArray(p.changes))));
   if (reasons.length) return { ok: false, reasons, dependencies, spans, allow: [], allowCode: [] };
   const allow = spans.filter(s => s.field).map(s => [s.file, s.length]);
   const allowCode = patches.flatMap(p => (p.startPhase ?? []).map(s => [s.file, s.length]));
   for (const patch of appends) {
-    const appended = appendPresets(bytes, patch, { refresh });
+    const appended = appendPresets(bytes, patch);
     if (!appended.ok) return none(appended.reasons, dependencies);
     bytes = appended.bytes;
     allow.push(...appended.allow);

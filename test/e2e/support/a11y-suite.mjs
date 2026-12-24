@@ -96,13 +96,12 @@ export function a11ySuite(index, parts) {
     assert.deepEqual(await severeViolations(page), [], "plugins, the page of a plugin");
     await page.click("#cee-detail-view-code");
     assert.deepEqual(await severeViolations(page), [], "plugins, the code of a plugin");
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     assert.deepEqual(await severeViolations(page), [], "console");
-    await page.click("#cee-tab-scripts");
-    for (const id of ["docs", "catalog"]) {
-      await page.click(`#cee-scripts-page-${id}`);
-      assert.deepEqual(await severeViolations(page), [], `plugins, ${id}`);
-    }
+    await go(page, "plugin-docs");
+    assert.deepEqual(await severeViolations(page), [], "plugins, docs");
+    await page.click("#cee-scripts-page-catalog");
+    assert.deepEqual(await severeViolations(page), [], "plugins, catalog");
     assert.deepEqual(page.errors, []);
   });
 
@@ -114,7 +113,7 @@ export function a11ySuite(index, parts) {
       const y = id => document.getElementById(id).getBoundingClientRect().top;
       return [y("cee-tab-scripts"), y("cee-sub-scripts"), y("cee-tab-baukasten")];
     });
-    assert.ok(order[0] < order[1] && order[1] < order[2], `the options are between Plugins and Baukasten: ${order}`);
+    assert.ok(order[0] < order[1] && order[1] < order[2], `the options are between Plugins and Studio: ${order}`);
   });
 
   test("the status line does not rebuild itself when the service repeats the same state", async () => {
@@ -167,7 +166,7 @@ export function a11ySuite(index, parts) {
     const page = await open();
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-scripts-page-mine");
+    await go(page, "own-plugins");
     await page.locator("#cee-script-open").focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");

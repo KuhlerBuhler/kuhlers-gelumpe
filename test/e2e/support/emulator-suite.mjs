@@ -249,7 +249,7 @@ export function emulatorSuite(index, parts) {
   test("terminal: KORG puts a picture into the emulator's display RAM and reads the screen state", async t => {
     baseScreen();
     const page = await sidebarPage();
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     fake.hooks.midiDelayMs = 200;
     t.after(() => { fake.hooks.midiDelayMs = 0; });
     const run = async code => {
@@ -691,7 +691,7 @@ export function emulatorSuite(index, parts) {
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     await page.click("label.cee-term-forward");
     return page;
   }

@@ -239,7 +239,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
-10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `BLECHTRIBE -> Samples`, oder Kartenleser).
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Dateien`, oder Kartenleser).
     SAMPLE EDIT, SELECT SAMPLE auf `[User] 2`, Seite DELETE SAMPLE (10/10): zeigt `2:` und den Namen. ENTER: "Are You Sure ?".
     EXIT: die Frage ist weg, nichts gelöscht.
 11. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`

@@ -358,7 +358,7 @@ Gebaut in `site/app/patcher.mjs`, die Logik ohne Seite in `src/patcher.mjs`. Wer
 - **Anwenden:** die Seite liest das Set `data/patches/blech.json` und die Patches, die es nennt (`loadBlechSet` in `src/patcher.mjs`, keine zweite Liste), und wendet alle im Browser an. Das Ergebnis ist byteweise das von `apply.mjs --set data/patches/blech.json` (`test/patcher.test.mjs` mit `E2_VSB`).
 - **Prüfen:** der Emulator prüft die Kopie (`POST /check` mit `allow` und `allowCode`; `allowCode` sind die `startPhase`-Spans aller Patches des Sets). Der Download ist erst nach bestandener Prüfung freigegeben.
 - **Gerätename:** ein Häkchen in Schritt 2 legt den Patch `usb-name` dazu (`USB_NAME_URLS`), auch auf eine mitgebrachte `BLECH.patch`. Aus per Voreinstellung. Ein anderes Häkchen macht eine neue Kopie, die alte Prüfung gilt dann nicht mehr.
-- **Sprache:** zwei Karten "English" (vorgewählt) und "Deutsch"; Deutsch legt den Patch `lang-de` dazu (`LANG_DE_URLS`), English lässt ihn weg. Ein Update behält die Sprache der Datei und sperrt die Wahl, wenn die Datei schon Deutsch ist. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
+- **Sprache:** zwei Karten "English" (vorgewählt) und "Deutsch"; Deutsch legt den Patch `lang-de` dazu (`LANG_DE_URLS`), English lässt ihn weg. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
 
 ### Prüfumfang
 
@@ -378,9 +378,12 @@ Drei Stufen in Schritt 2 (`site/app/patcher.mjs`): **Kurzprüfung** (Vorgabe), *
 
 ### Eine Datei, auf der schon BLECHTRIBE ist
 
-Eine Datei mit BLECHTRIBE ab Version 1.3.3 (unter "Eigene Firmware" hineingezogen) bekommt den aktuellen Satz direkt darüber, ohne Original, für Korg rot, Korg blau und Hacktribe (roter und blauer Kopf). `data/known-releases.json` (gemacht von `tools/known-releases.mjs`, nur Hashes und Offsets) nennt jede Stelle, die diese Versionen geschrieben haben. Jede Stelle muss die Originalbytes oder die Bytes einer Version halten, sonst gilt die Datei als unbekannt und es wird nichts gepatcht. Freie Bereiche, die der aktuelle Satz nicht mehr nutzt, gehen auf FF zurück, Einhaken-Stellen bleiben und werden neu geschrieben, Effekt-Presets aus dem Katalog werden neu geschrieben (ein eigenes Preset mit gleichem Namen bleibt). Funktionen, deren Einhaken-Stellen in der Datei sind, lassen sich so nicht entfernen (die Optionen Gerätename und Sprache sind gesperrt). `tools/known-releases.mjs` läuft mit dem Tag jeder Version, damit sich ihre Dateien später aktualisieren lassen.
+Gepatcht wird nur eine Originaldatei. Eine Datei, auf der BLECHTRIBE ganz oder teilweise drauf ist (unter "Eigene Firmware" hineingezogen), nimmt der Patcher nicht als Basis:
 
-Nur wenn das die Datei ablehnt: bei Korgs Build baut die App das Original aus Korgs System Updater nach (die Bytes, die die Patches schreiben, kommen aus Korgs Datei, genutzt nur bei Treffer auf den Hash). Hacktribe hat diesen Rückfall nicht, seine eigenen Änderungen überschneiden BLECHTRIBEs Stellen, dort braucht es die unveränderte Datei. Eine teils gepatchte Hacktribe-Datei, die keine bekannte Version trägt, nennt deshalb die zwei Wege dahin: die Sicherung der eigenen Hacktribe-Datei (SHA-256 `7cb4825c...`) oder Korgs 2.02 mit `hacktribe-2.patch`. Versionen vor 1.3.3 fehlen in `known-releases.json` mit Absicht: mit ihren Stellen wäre eine Datei von 1.3.7 nicht mehr eindeutig (gemessen an Hacktribe 2.02 mit den Sets von 1.2.0 bis 1.3.7).
+- **Korg rot und blau:** Die App lädt Korgs Original und nimmt es statt der Datei, sobald Korgs Lizenz angenommen ist. Im Browser nennt die Meldung Korgs unveränderte `SYSTEM.VSB` 2.02 aus Korgs Zip.
+- **Hacktribe:** Die Meldung nennt die zwei Wege zum Original: die eigene Hacktribe-Datei ohne BLECHTRIBE oder Korgs 2.02, aus der die App mit `hacktribe-2.patch` Hacktribe macht.
+
+Eine neue Version kommt also immer frisch auf das Original. Gerätename und Sprache wählt man dabei neu.
 
 ### Korgs Firmware laden
 

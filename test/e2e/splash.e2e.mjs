@@ -32,7 +32,7 @@ test("Startbild: a picture becomes <its name>.bmp, black is drawn, the guide nam
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "DesignStartbilder");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Splash ScreenKatalog");
   assert.equal(await page.locator("#cee-splash-page-editor").isHidden(), true, "the editor is a page of its own, not below the gallery");
   await page.click("#cee-splash-make");
   assert.equal(await page.locator("#cee-splash-page-gallery").isHidden(), true);
@@ -86,7 +86,7 @@ test("Startbild: with a BLECHTRIBE on USB the picture goes straight onto its car
   assert.deepEqual(page.errors, []);
 });
 
-test("Startbild: a stored Image Viewer page from before 1.5 opens Startbilder, which names the Media folder for the Image Viewer", async () => {
+test("Startbild: a stored Image Viewer page from before 1.5 opens the start images, which name the Media folder for the Image Viewer", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await page.evaluate(() => localStorage.setItem("cee.design.page", "pics"));

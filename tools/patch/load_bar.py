@@ -112,7 +112,6 @@ KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13, measured on the
 FRAME_CAP = 8000                # about 6 minutes of frames; the main screen ends it much earlier
 
 STAT_CALL = 0xC002AE60          # bl 0xC0035440, the start asks whether e2sSample.all exists
-OLD_START_HOOK = STAT_CALL + 4  # mov r4, r0: the doom-loader of BLECH up to 1.4.11 hooked the start task here
 STAT_FUNC = 0xC0035440
 PROGRESS_CALL = 0xC00366D4      # bl 0xC002D8EC in the loader's loop: the text "Loading nnn%"
 PROGRESS_FUNC = 0xC002D8EC
@@ -3013,8 +3012,6 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(MEDIA_CODE), "bytes": media.hex(), "expect": free(MEDIA_CODE, len(media)),
              "note": "reads Media/loading.blla from the card into the slot before the samples load (called by the script runtime)"},
             hook(STAT_CALL, "lb_stat", True, "the question whether e2sSample.all exists goes through the hook"),
-            {"file": file_offset(OLD_START_HOOK), "bytes": was(OLD_START_HOOK, 4).hex(), "expect": sha(was(OLD_START_HOOK, 4)),
-             "note": "the instruction as the firmware has it: BLECH up to 1.4.11 jumped to its hook from here, and an update over such a file (src/blech-update.mjs) keeps a hook site the set does not write"},
             hook(PROGRESS_CALL, "lb_progress", True, "the loader's text update goes through the hook"),
             *(hook(site, "lb_read", True, "the sample parser's read of PCM data goes through the hook") for site in READ_CALLS),
             hook(LOAD_CALL, "lb_load", True, "the call of the loader goes through the hook"),

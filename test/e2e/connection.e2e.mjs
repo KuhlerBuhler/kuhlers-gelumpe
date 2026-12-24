@@ -270,7 +270,7 @@ test("a device whose RAM cannot be read: a press on the drawing says once why it
 });
 
 async function typeCommand(page, code) {
-  await page.click("#cee-tab-console");
+  await go(page, "console");
   await page.fill("#cee-term-input", code);
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-in", { hasText: `> ${code}` }).last().waitFor();

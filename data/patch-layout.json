@@ -106,11 +106,6 @@
       "builds": [
         "synth"
       ],
-      "code": {
-        "at": "0xC00C95B8",
-        "length": 1,
-        "size": 1
-      },
       "data": {
         "at": "0xC014FC00",
         "length": 56,
@@ -122,11 +117,6 @@
         "stock",
         "hacktribe"
       ],
-      "code": {
-        "at": "0xC00E2DE0",
-        "length": 1,
-        "size": 1
-      },
       "data": {
         "at": "0xC014FC00",
         "length": 56,
@@ -268,61 +258,9 @@
         "size": 4096
       }
     },
-    "data/patches/blech-theme-synth.json": {
-      "builds": [
-        "synth"
-      ],
-      "code": {
-        "at": "0xC00AE9EE",
-        "length": 1,
-        "size": 1
-      },
-      "code2": {
-        "at": "0xC00AD63F",
-        "length": 1,
-        "size": 1
-      },
-      "code3": {
-        "at": "0xC00ADC1F",
-        "length": 1,
-        "size": 1
-      }
-    },
-    "data/patches/blech-theme.json": {
-      "builds": [
-        "stock",
-        "hacktribe"
-      ],
-      "code": {
-        "at": "0xC00C3FFE",
-        "length": 1,
-        "size": 1
-      },
-      "code2": {
-        "at": "0xC00C2C4F",
-        "length": 1,
-        "size": 1
-      },
-      "code3": {
-        "at": "0xC00C322F",
-        "length": 1,
-        "size": 1
-      }
-    },
     "data/patches/blech-version-synth.json": {
       "builds": [
         "synth"
-      ],
-      "code": {
-        "at": "0xC014FCF0",
-        "length": 16,
-        "size": 16
-      }
-    },
-    "data/patches/blech-version.json": {
-      "builds": [
-        "stock",
-        "hacktribe"
       ],
       "code": {
         "at": "0xC014FCF0",
@@ -1082,7 +1020,7 @@
       },
       "code3": {
         "at": "0xC0187800",
-        "length": 2044,
+        "length": 2048,
         "size": 2048
       },
       "store": {
@@ -1158,7 +1096,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114024,
+        "length": 114120,
         "size": 130304
       },
       "more4": {
@@ -1593,7 +1531,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114024,
+        "length": 114120,
         "size": 130304
       },
       "more4": {
