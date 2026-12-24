@@ -15,8 +15,7 @@ subscribeConsent(() => {
 });
 
 function privacyControl() {
-  const url = privacyUrl();
-  if (!url) return null;
+  const url = privacyUrl() || BUNDLED_PRIVACY_URL;
   if (url !== BUNDLED_PRIVACY_URL) return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
   const button = el("button", { type: "button", className: "btn", textContent: t("analytics.privacy") });
   button.addEventListener("click", () => {

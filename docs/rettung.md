@@ -61,24 +61,6 @@ Einschalten (Fall 2) sucht woanders: sie richtet sich nach der Kennung des Gerä
   dafür ist leer (`0xC0035720`), und der Typ im Kopf jeder VSB (`0x124` Sampler, `0x123` Synth, Byte
   `0x2C` bis `0x2E`) passt nie zu 0 (Vergleich `0xC003AD80`).
 
-## Doom
-
-SHIFT + TAP beim Einschalten startet Doom von der Karte (Patch `doom-loader`, nur mit BLECHTRIBE aus dem Patcher
-und mit `doom.bin` unter `KORG/blechtribe/Doom/`, per Kartenleser oder auf der Seite Doom per USB). Der Rückweg ist kurz und liegt in der Firmware:
-
-- **Ohne SHIFT + TAP** startet der normale Sampler. Das ist im Emulator geprüft, am Gerät nicht.
-- **EXIT beim Einschalten** hält alle Patches heraus, auch den Lader: der Lader springt nur bei genau
-  SHIFT + TAP an. Im Emulator geprüft ([Doom auf BLECHTRIBE v21](messungen/2026-10-15-doom-v21.md)), am Gerät nicht.
-- **Ohne `doom.bin` und `doom.wad` auf der Karte** (oder ohne Karte) startet mit SHIFT + TAP der normale Sampler. Im
-  Emulator geprüft, am Gerät nicht.
-- **`DOOM ERROR` mit Code** (falsche Länge oder Prüfsumme, Karte nicht lesbar), **`DOOM STOP`** nach
-  QUIT DOOM und das laufende Spiel: Ein/Aus schaltet in Doom am Gerät bisher nicht aus (25.10.: 30 s gehalten, sie blieb
-  an). Netzteil ziehen oder Batterien raus, wieder einschalten ohne SHIFT + TAP. Die Karte nicht während des Zugriffs ziehen.
-- Der Bootloader und die Update-Wege bleiben unberührt. Das Update der Firmware geht wie sonst über den
-  Ordner oben, auch mit dem Lader darin.
-- Was die Anzeigen und Fehlercodes bedeuten (`00000100`: Karte beim Start des Laders nicht eingehängt), steht in
-  [Doom auf der Electribe](hintergrund/doom.md#anzeigen-und-fehlercodes).
-
 ## Ein/Aus, wenn der Start hängt
 
 Ist die Karte beim Start nicht lesbar, kann der Start hängen bleiben. Am Gerät gesehen (18.10.): kein "Card error", das
@@ -154,7 +136,7 @@ Quelle: Messung 2026-10-19/kartenfehler-beim-start (gelöscht, `git show 03c7827
 
 Die Startseite zeigt wenige Themen vor dem Rest (`FIRST_CASES` in `data/rescue.mjs`: Hacktribe, "No File", "Invalid File", Installation, Test im Patcher), geordnet nach dem, was im Discord am häufigsten gefragt wird. Fragen zur Bedienung der App stehen darunter und kommen beim Tippen oder unter "Alle Themen zeigen": Installation und Patcher, Hacktribe, Plugins, Spiele wie Tetris, eigene Effekte, Emulator, eigene Samples (WAV), Updates, Einstellungen speichern (WRITE) und das Startbild.
 
-Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die Seiten Plugins, Baukasten, Samples, Design und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates (`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
+Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die Seiten Plugins, Studio, Dateien (Sample Manager), Splash Screen, Animationen und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates (`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
 
 ## Ablauf der Seite
 

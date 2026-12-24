@@ -7,7 +7,7 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
 0,27 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,24 s); nach "All Init"
-startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s. Das NAND lässt sich als Datei behalten, auch an einem
+startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s, so auch im Dienst. Das NAND lässt sich als Datei behalten, auch an einem
 festen Ort wie der Flash der Electribe 2. Eine [SmartMedia](glossary.md#smartmedia)-Karte steckt als Abbild oder als
 Ordner mit eigenen Dateien im Schacht und lässt sich auch im Betrieb einlegen und ziehen; das OS listet, schreibt und
 formatiert sie in seinem Kartenmenü, und von ihr laufen Korgs Updates für OS und DSP-Programm durch. Alle 22
@@ -193,6 +193,9 @@ Ergebnis `Profile`), wie es der [Emulator der Electribe 2](emulator.md#profil-wo
 | `dsp_halt` | `.BSS` | `0x0C0881C4` | die Endlosschleife des DSP-Laders: ein Assert, der Lauf endet |
 | `main_loop` | `.BSS` | `0x0C0CBCEA` | die Init-Folge kehrt in die Hauptschleife zurück: der Start ist fertig (`booted`) |
 | `recovery` | `.BSS` | `0x0C0C719E` | die Recovery, wenn der Nutzerbereich ungültig ist (nur in den Tests) |
+| `all_init` | `.BSS` | `0x0C0BCBB6` | die Routine von "All Init": löscht den Speicher der Patterns (Füllroutine `0x0C02CA1C`), macht Patterns, Songs und den Kopf der Samples und speichert sie ([Patterns beim Start](#nand-als-datei)) |
+| `save_patterns` | `.BSS` | `0x0C0B8F48` | speichert die Patterns; das Profil liest daraus, wo sie ihren Puffer holt (`0x0C0CEFB8`) |
+| `save_pair` | `.BSS` | `0x0C0B8FAA` | die Schleife darin, zwei Patterns je 32 Sektoren; daraus liest das Profil, wo sie schreibt (`0x0C004AA4`) und den Puffer zurückgibt (`0x0C0CF114`) |
 | `bss_clear` | `.BSS` | `0x0C0CC4EC` | der erste Aufruf des OS löscht sein RAM; das Profil liest daraus die zwei Bereiche (`0x0C0ED9F0` bis `0x0C17A3AF`) |
 | `kernel_pool` | `.BSS` | `0x0C0CC902` | der Kernel lädt hier, wo sein Speicherpool beginnt und wie groß er ist (`0x0C17A3B0` bis `0x0C1AA3B0`) |
 | `key_init` | `.BSS` | `0x0C0CB60E` | die Init-Folge lädt die Tasteninitialisierung `0x0C0CA89A` aus dem Wort `0x0C0CB69C` und ruft sie |
@@ -795,6 +798,17 @@ nicht, darum läuft sie bei jedem weiteren Start aus der Datei wieder, eine Mill
 Schreibzugriffe); danach startet das OS aus der Datei ohne Recovery und schreibt nichts, die Hauptschleife beginnt bei
 739,3 ms.
 
+**Der Dienst startet mit Patterns.** Sind Patterns und Songs im NAND ganz gelöscht (Sektoren `0x1800` bis `0x2FFF`,
+alles `0xFF`), macht er sie vor dem Start (`machine.with_patterns`); die NAND-Datei behält sie. Dafür läuft nur die
+Routine von "All Init" aus dem eigenen OS (`all_init` im [Profil](#profil-wo-die-stellen-sitzen)), auf einer CPU ohne
+Gerät darum: Füllen, Schreiben auf das NAND, den Puffer vom Kernel und die Wortsumme übernimmt Python. Das sind 5,9
+Millionen Befehle und auf einem Mac rund 0,13 s (**gemessen**). So entstehen 256 leere Patterns, die Songs und der Kopf
+der Samples, und im Repository steht nichts davon. Der Inhalt ist der eines ganzen Laufs von "All Init", bis auf die
+Prüfsumme im Kopf der Samples (Byte 12), die auch über fremden Speicher geht, und den Rest des Puffers hinter jedem
+Pattern (ein Test vergleicht beides). Das gilt auch für eine Datei, die nur die Recovery kennt. Steht dort schon etwas,
+oder kommt ein OS nicht durch die Routine, bleibt das NAND, wie es ist. `machine.py`, die Startwege und die Prüfung
+nehmen weiter ein NAND ohne Patterns, solange sie kein anderes bekommen.
+
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand-dir --seconds 5.2 \
   --keys 9,0+11,3@0 --keys @0.3 --keys 9,2@0.5 --keys @0.8      # All Init, in ~/.gelumpe/nand/esx.nand
@@ -819,8 +833,8 @@ Datei mit anderem OS, die es einmal bekommt und behält, eine Datei anderer Grö
 der zweite Start aus der Datei), `test/esx-emulator.test.mjs` ("All Init" über `--nand-dir` und der Start danach),
 `test_server` (die Datei im Dienst: jede Sekunde und beim Anhalten zurückgeschrieben, das OS der geladenen Dateien
 einmal hinein, eine Datei anderer Größe, ein Update, das bleibt) und `test/esx-emulator-service.test.mjs` (Anhalten und
-wieder Starten im Dienst: Der zweite Start bootet aus der Datei, ein dritter ohne sie schreibt dieselben Bytes wie der
-erste).
+wieder Starten im Dienst: Der zweite Start bootet aus der Datei und schreibt nichts, ein dritter ohne sie schreibt
+dieselben Bytes wie der erste).
 
 ## Display
 
@@ -1337,6 +1351,7 @@ braucht sie nicht.
   (hergeleitet). "USRVerUp" schreibt dort `0x1420` Sektoren aus einer `.BUS`-Datei (offline); ob das Werk diesen
   Weg nimmt, ist **offen**. Der Emulator hat nur die Vorgaben des OS im Globalblock, keine Werkspatterns und keine
   Samples. Zeile 1 des Hauptbilds zeigt keinen Patternnamen (nach der Recovery `--------`, nach All Init leer).
+  Der [Dienst](#nand-als-datei) startet darum mit den leeren Patterns von All Init.
   Ohne All Init liest das OS die Patterns aus dem gelöschten Nutzerbereich: Tempo 300,0, Length 8, Beat 16Tri. Bei
   einem Beat mit Triolen ist der letzte Step 12, und die Step-Tasten 13 bis 16 tun nichts, wie es das Owner's Manual
   der ESX-1 für das Gerät beschreibt. Nach All Init haben alle Patterns Tempo 120,0, Length 1, Beat 16 und Last Step

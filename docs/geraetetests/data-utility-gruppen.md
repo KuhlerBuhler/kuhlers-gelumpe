@@ -1,6 +1,9 @@
 # DATA UTILITY: Gruppen in BLECHTRIBE 1.5
 
-**Am Gerät offen.** Dieser Durchgang prüft die Navigation auf einer roten Electribe 2 Sampler mit Korgs 2.02 oder
+**Am Gerät geprüft:** die Gruppen auf rot und blau (Rückmeldungen aus dem Betatest). **Offen:** EXPORT PCM auf der blauen
+und das Protokoll der einzelnen Schritte unten.
+
+Dieser Durchgang prüft die Navigation auf einer roten Electribe 2 Sampler mit Korgs 2.02 oder
 [Hacktribe](../glossary.md#hacktribe) und auf einer blauen Electribe 2 mit Korgs 2.02. Jede Farbe getrennt protokollieren.
 Die Gruppierung ist Teil der BLECHTRIBE-[Firmware](../glossary.md#firmware), kein Plugin und kein abschaltbares Feature.
 
@@ -25,7 +28,7 @@ Die Liste öffnet auf der zuletzt benutzten Gruppe; beim ersten Öffnen auf PATT
 |---|---|---|---|
 | PATTERN | EXPORT PATTERN, EXPORT ALL PATTERN, IMPORT PATTERN, IMPORT ALL PATTERN, INITIALIZE PATTERN, SET INIT PATTERN | gleich | 1/6 bis 6/6; ohne init-pattern nur 1/5 bis 5/5 |
 | AUDIO | EXPORT AUDIO, EXPORT P.SET AUDIO, EXPORT CHAIN AUDIO | gleich | 1/3 bis 3/3 |
-| SAMPLE | IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL SAMPLE | IMPORT SAMPLE, SAMPLE EDIT | rot 1/3 bis 3/3, blau 1/2 bis 2/2 |
+| SAMPLE | IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL SAMPLE | IMPORT SAMPLE, SAMPLE EDIT, EXPORT PCM | 1/3 bis 3/3 |
 | BLECH | EXPORT ALL CUSTOM, EXPORT ALL PLUGINS, EXPORT ALL EFFECTS | gleich | 1/3 bis 3/3 |
 | SYSTEM | CARD FORMAT, FACTORY RESET, SOFTWARE UPDATE | gleich | 1/3 bis 3/3 |
 
@@ -44,8 +47,9 @@ Die Liste öffnet auf der zuletzt benutzten Gruppe; beim ersten Öffnen auf PATT
 | SYSTEM öffnen, SOFTWARE UPDATE (3/3) mit ENTER bis "Are You Sure ?" öffnen, EXIT | Abfrage gehört weiter zu SOFTWARE UPDATE (3/3), Abbruch ohne Update; Korgs nativer Rückweg bleibt erhalten, auch wenn ein Update-Unterbildschirm zur Ringseite zurückführt | offen |
 | CARD FORMAT (1/3) mit ENTER öffnen, EXIT | Sicherheitsabfrage ohne Formatieren; EXIT zurück zu CARD FORMAT (1/3) | offen |
 | Rot/Hacktribe: SAMPLE, IMPORT SAMPLE mit ENTER öffnen, EXIT | Korgs Dateibrowser, EXIT zurück zu IMPORT SAMPLE (1/3) | offen |
-| Blau: SAMPLE, IMPORT SAMPLE mit ENTER öffnen, EXIT | WAV-Dateibrowser, EXIT zurück zu IMPORT SAMPLE (1/2) | offen |
-| Blau: SAMPLE EDIT mit ENTER öffnen, EXIT | Sample-Edit-Seiten; EXIT zurück zu SAMPLE EDIT (2/2), weiteres EXIT zur Gruppenliste | offen |
+| Blau: SAMPLE, IMPORT SAMPLE mit ENTER öffnen, EXIT | WAV-Dateibrowser, EXIT zurück zu IMPORT SAMPLE (1/3) | offen |
+| Blau: SAMPLE EDIT mit ENTER öffnen, EXIT | Sample-Edit-Seiten; EXIT zurück zu SAMPLE EDIT (2/3), weiteres EXIT zur Gruppenliste | offen |
+| Blau: SAMPLE, EXPORT PCM (3/3) mit ENTER ausführen, eigene Testkarte | "exported", die Datei `KORG/blechtribe/PCM/PCM.VSB` hat 8388864 Byte | offen |
 | EXPORT PATTERN und die drei BLECH-Exporte mit eigener Testkarte ausführen | Dateien entstehen wie bisher; bei Rückkehr zur Funktion stimmen Gruppe und Zähler | offen |
 | AUDIO, EXPORT AUDIO mit ENTER öffnen, EXIT | SELECT TYPE öffnen und ohne Export abbrechen; Korgs EXIT führt zur Ringseite DATA UTILITY, der Gruppenkontext endet dort | offen |
 | Mit SHIFT + EDIT> zwischen Menügruppen wechseln, danach DATA UTILITY öffnen | Ringnavigation bleibt bedienbar, MENU auf DATA UTILITY öffnet die Gruppenliste | offen |

@@ -1,6 +1,6 @@
 ; First start of BLECH on a card whose KORG/blechtribe lacks Sample/e2sSample.all or the pattern backup
 ; (electribe_sampler_allpattern.e2sallpat, what EXPORT ALL PATTERN writes directly into the folder) while an old hacktribe or
-; electribe sampler folder has what it lacks (device wish 19.10.; the folder alone is no sign of samples, plugins, Doom and the
+; electribe sampler folder has what it lacks (device wish 19.10.; the folder alone is no sign of samples, plugins and the
 ; settings land there too): the display asks whether the old folder is to be copied to KORG/blechtribe, for the samples before
 ; they load, for the backup alone right after. The wheel, EDIT or PART < > choose between the two folders when both are there,
 ; MENU copies, EXIT starts as before (nothing is written). The copy takes every file and folder (up to MG_DEPTH levels; names that
@@ -1009,11 +1009,10 @@ mg_red_folders:                 ; the folders BLECH reads and writes in KORG/ble
     .asciz "Plugin"
     .asciz "Presets"
     .asciz "Gif"
-    .asciz "Doom"
     .asciz "Sample"
     .asciz "System"
     .asciz ""
-mg_blue_folders:                ; the blue: no samples, no FX collection, no Doom
+mg_blue_folders:                ; the blue: no samples, no FX collection
     .asciz "Plugin"
     .asciz "Gif"
     .asciz "System"

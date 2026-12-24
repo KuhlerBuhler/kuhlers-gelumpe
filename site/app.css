@@ -1625,6 +1625,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-primary);
 }
 
+.cee-nav-item:disabled,
 .cee-nav-item[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1666,10 +1667,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-nav-sub[hidden] {
   display: none;
-}
-
-.cee-settings-button {
-  margin-top: auto;
 }
 
 .cee-nav-badge {
@@ -2540,7 +2537,7 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
   transform: translateX(3px);
 }
 
-/* The Electribe of the emulator, tilted and floating, its display showing Blechy once the power key is pressed. */
+/* The Electribe of the emulator, tilted and floating, its display showing Blechy for a few seconds after the power key. */
 .cee-start-dev {
   position: absolute;
   z-index: 1;
@@ -3754,8 +3751,6 @@ select,
 /* Settings (settings.mjs). */
 .cee-settings { display: flex; flex-direction: column; gap: var(--space-4); }
 .cee-settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.cee-settings-button { justify-content: flex-start; gap: var(--space-2); }
-.cee-settings-button .cee-icon { flex: none; }
 .cee-midi { margin-top: var(--space-6); gap: var(--space-3); }
 .cee-midi-report { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cee-licence-text { max-height: 60vh; margin-top: var(--space-3); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -3890,6 +3885,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 /* What to press: one line after what it does, the keys in the main text colour. */
 .ui-card .cee-feature-how {
   color: var(--color-text-primary);
+}
+
+/* Zubehör (accessories.mjs): what to look out for, set like the line above. */
+.ui-card .cee-accessory-care {
+  color: var(--color-text-primary);
+}
+/* The shop button stands at the foot of the card, so a row of cards has its buttons on one line. */
+.ui-card .cee-accessory-link {
+  align-self: flex-start;
+  margin-top: auto;
 }
 
 /* Which Electribe has it, at the foot of the card: a chip each, drawn in the colour of its case. */

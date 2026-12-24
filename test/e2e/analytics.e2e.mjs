@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import { analyticsBuildConfig } from "../../tools/analytics-config.mjs";
 
 let h;
@@ -14,7 +14,7 @@ test("failed persistence warns honestly and withdrawal still stops the current s
   await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
   await page.click("#cee-analytics-choice-save");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.evaluate(() => {
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) { if (key.startsWith("cee.analytics")) throw new DOMException("blocked", "SecurityError"); return set.call(this, key, value); };
@@ -61,6 +61,11 @@ test("unconfigured analytics offers no consent prompt or enabled sharing control
   assert.equal(await page.locator("#cee-analytics-consent").count(), 0);
   assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-settings-device").isChecked(), false);
+  await page.locator("#cee-analytics-settings").getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
+  const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Discord-Konto und Profile" }).waitFor();
+  await notice.getByRole("button", { name: "Schließen" }).click();
   assert.deepEqual(requests, []);
   assert.deepEqual(page.errors, []);
 });
@@ -101,7 +106,7 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   await page.locator("#cee-analytics-choice-country").selectOption("FR");
   await page.click("#cee-analytics-choice-save");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), true);
   assert.equal(await page.locator("#cee-analytics-settings-country").inputValue(), "FR");
   await page.waitForFunction(() => !!localStorage.getItem("cee.analytics.id"));
@@ -129,7 +134,7 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   for (const payload of [viewed, started, result]) {
     for (const forbidden of ["name", "filename", "file_name", "path", "title", "source", "$current_url", "$pathname"]) assert.equal(forbidden in payload.properties, false, forbidden);
   }
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.click("#cee-analytics-settings-reject");
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), false);
   assert.equal(await page.locator("#cee-analytics-settings-country").isDisabled(), true);
@@ -222,7 +227,7 @@ test("beta consent opens the bundled notice before sharing and supports acceptan
   await consent.getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
   const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
   await notice.waitFor();
-  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzhinweise zur freiwilligen GELUMPE-Nutzungsanalyse" }).waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
   assert.equal(requests.length, 0);
   await notice.getByRole("button", { name: "Schließen" }).click();
   await consent.locator("label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
@@ -232,7 +237,7 @@ test("beta consent opens the bundled notice before sharing and supports acceptan
   await page.click("#cee-tab-scripts");
   await captured;
   assert.ok(requests.some(payload => payload.event === "page_viewed" && payload.properties.app_version === "1.5.0-beta.12"));
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.click("#cee-analytics-settings-reject");
   const count = requests.length;
   await page.click("#cee-tab-scripts");

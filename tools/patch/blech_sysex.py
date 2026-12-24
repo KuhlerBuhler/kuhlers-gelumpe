@@ -60,10 +60,7 @@ next update starts from (a patched file cannot be patched again; not .VSB, so no
 with the firmware's own function the update uses (0xC0035720, "KORG/blechtribe/" on the Sampler with BLECH, "KORG/electribe/"
 on the synth), so the file lands where Korg's update looks for it. A FILE BEGIN at offset 0 makes the file anew (and the folders of its path
 when one is missing, as on the blue's card), every other writes into the existing one; every block is read back from the card and its CRC sent. Offset plus length never passes
-0x200100, the size of a VSB. Bit 29 of the offset chooses the Doom files instead: SD:/KORG/blechtribe/Doom/doom.bin (bit 31 clear)
-and doom.wad (bit 31 set), the paths the Doom loader opens (tools/doom/runtime_abi.h); they are written like the update file (offset 0
-makes the file anew, a missing folder is made) but may be as large as the sample file, and INFO says so with bit 8 of its flags, which
-the blue Electribe 2 does not set (its set has no Doom loader). Bits 30 and 29 together name the effect collection
+0x200100, the size of a VSB. Bit 29 alone names no file and is refused. Bits 30 and 29 together name the effect collection
 SD:KORG/blechtribe/Presets/e2sFx.all, which FILE READ reads up to the sample file's limit and FILE BEGIN writes like the update file
 (offset 0 makes it anew, a missing Presets folder is made, every block read back) up to FX_LIMIT, the largest collection
 src/fx-collection.mjs can make; bit 11 of the INFO flags says so, on the blue Electribe 2 as well, whose loader reads the file
@@ -147,7 +144,7 @@ FILE_OTHER = 0x80000000         # bit 31 of a FILE offset: ORIGINAL.BIN instead 
 FILE_SAMPLE = 0x40000000        # bit 30 of a FILE offset: the sample file Sample/e2sSample.all, with bit 31 as well Sample/e2sSample.tmp
 FILE_FX = 0x60000000            # bits 30 and 29 of a FILE offset: the effect collection KORG/blechtribe/Presets/e2sFx.all
 FX_LIMIT = 0x500000             # offset plus length of a FILE write of e2sFx.all: 255 + 255 + 72 entries with their longest text (src/fx-collection.mjs MAX_FILE)
-FILE_DOOM = 0x20000000          # bit 29 of a FILE offset: the Doom program KORG/blechtribe/Doom/doom.bin, with bit 31 as well doom.wad (with bit 30 e2sFx.all)
+FILE_FX_BIT = 0x20000000        # bit 29 of a FILE offset: with bit 30 e2sFx.all (FILE_FX), without it no file
 SAMPLE_LIMIT = 0x10000000       # offset plus length of a FILE command on the sample file (256 MiB)
 COPY_MAX = 0x40000              # bytes one FILE COPY or FILE CRC works on
 COPY_CHUNK = 0x4000             # bytes the copy moves at once through BUF
@@ -182,8 +179,8 @@ REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT, REPLY_TRANSFER = 0x79, 0x7A, 0x7B, 0x7D, 0x7E, 0x7F
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0x3FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
-FLAG_DOOM = 0x100               # not on the blue Electribe 2: its set has no Doom loader (data/patches/blech-synth.json), so the files would do nothing there
+FLAGS = 0x3FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
+FLAG_FX_READ = 0x100            # FILE READ knows bit 29 (FILE_FX); the blue Electribe 2 does not set it, its FLAG_FX_WRITE says the same
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
 FLAG_FX_WRITE = 0x800           # FILE BEGIN takes e2sFx.all; a firmware without it answers out of range
@@ -446,12 +443,12 @@ media_name:
     bl media_path
     b bn_unlink
 
-; file_path for 7 and up: 8 e2sFx.all (doom_path copies it), {BOOT_FILE} the boot menu's folder, {MEDIA_BMP} and {MEDIA_BLLA} SD:KORG/blechtribe/Media/<FILE_NAME>
+; file_path for 7 and up: 8 e2sFx.all (path_copy copies it), {BOOT_FILE} the boot menu's folder, {MEDIA_BMP} and {MEDIA_BLLA} SD:KORG/blechtribe/Media/<FILE_NAME>
 ; with .bmp or .blla. Touches r0 to r3.
 path_high:
     cmp r0, #8
     ldreq r1, =fx_name
-    beq dp_go
+    beq path_copy
     cmp r0, #{BOOT_FILE}
     beq boot_path
 media_path:
@@ -1718,27 +1715,32 @@ window_no:
     mov r0, #0
     pop {{r3, r4, r5, r6, r7, r8, pc}}
 .pool
-; file_path for 5 and 6 (7 and up go on to path_high, which comes back to dp_go for e2sFx.all): the fixed paths of the Doom files into
-; FILE_PATH. Here because the sample section below is full (on the synth to the last byte).
-doom_path:
-    cmp r0, #{BOOT_FILE}
-    bhs path_high
-    ldr r1, =doom_bin_name
-    cmp r0, #6
-    ldreq r1, =doom_wad_name
-dp_go:
+; r8 = a FILE offset with its selector bits; returns r5 = which file (0 SYSTEM.VSB, 1 ORIGINAL.BIN, 3 e2sSample.all, 4 e2sSample.tmp,
+; 8 e2sFx.all) and r8 = the offset. Bits 30 and 29 name e2sFx.all; bit 29 without bit 30 (5, 6) and all three (9) name no file: r8 = -1
+; then, which every range check refuses. Touches nothing else.
+sel_file:
+    mov r5, r8, lsr #31
+    tst r8, #{FILE_SAMPLE}
+    addne r5, r5, #3
+    tst r8, #{FILE_FX_BIT}
+    addne r5, r5, #5
+    bic r8, r8, #0xE0000000
+    cmp r5, #9
+    cmpne r5, #6
+    cmpne r5, #5
+    mvneq r8, #0
+    bx lr
+
+; FILE_PATH = the text at r1 (path_high, for e2sFx.all). Here because the sample section below is full (on the synth to the last byte).
+path_copy:
     ldr r0, =FILE_PATH
-dp_copy:
+path_copy_char:
     ldrb r3, [r1], #1
     strb r3, [r0], #1
     cmp r3, #0
-    bne dp_copy
+    bne path_copy_char
     bx lr
 .pool
-doom_bin_name:
-    .asciz "SD:/KORG/blechtribe/Doom/doom.bin"
-doom_wad_name:
-    .asciz "SD:/KORG/blechtribe/Doom/doom.wad"
 fx_name:
     .asciz "SD:KORG/blechtribe/Presets/e2sFx.all"
 .align 4
@@ -2103,31 +2105,16 @@ fcrc_reply:
     add r3, r6, #S_OUT
     b reply_tail
 
-; r8 = a FILE offset with its selector bits; returns r5 = which file (0 SYSTEM.VSB, 1 ORIGINAL.BIN, 3 e2sSample.all, 4 e2sSample.tmp,
-; 5 doom.bin, 6 doom.wad, 8 e2sFx.all) and r8 = the offset. Bits 30 and 29 name e2sFx.all, with bit 31 as well no file: r8 = -1
-; then, which every range check refuses. Touches nothing else.
-sel_file:
-    mov r5, r8, lsr #31
-    tst r8, #{FILE_SAMPLE}
-    addne r5, r5, #3
-    tst r8, #{FILE_DOOM}
-    addne r5, r5, #5
-    bic r8, r8, #0xE0000000
-    cmp r5, #9
-    mvnhs r8, #0
-    bx lr
-
 ; The paths of the FILE commands moved here from the first section, to give it room.
 ; r0 = which: FILE_PATH = the update's folder (the firmware's own function, as the update builds it) + "System/SYSTEM.VSB", or
 ; "System/ORIGINAL.BIN" for 1, "Sample/e2sSample.all" for 3 and "Sample/e2sSample.tmp" for 4; for 2 the plugin file
-; SD:KORG/blechtribe/Plugin/<FILE_NAME>.blech, for 5 and 6 the path the Doom loader opens, SD:/KORG/blechtribe/Doom/doom.bin and
-; doom.wad (tools/doom/runtime_abi.h), for 8 the effect collection the start loads, SD:KORG/blechtribe/Presets/e2sFx.all
+; SD:KORG/blechtribe/Plugin/<FILE_NAME>.blech, for 8 the effect collection the start loads, SD:KORG/blechtribe/Presets/e2sFx.all
 ; (tools/patch/fx_card.s). Keeps r4 to r11.
 file_path:
     cmp r0, #2
     beq plugin_path
     cmp r0, #5
-    bhs doom_path
+    bhs path_high
     push {{r4, r5, lr}}
     mov r4, r0
     sub sp, sp, #0x10
@@ -2235,7 +2222,7 @@ def use_build(build, ref=None, vsb=None):
         raise SystemExit("the synth build needs --ref, the Sampler's SYSTEM.VSB, to find the places")
     globals()["MODEL"] = 0x23
     globals()["FOLDER_ID"] = 0x123           # the id the synth's update passes to its folder function (0xC0035304 loads it)
-    globals()["FLAGS"] = FLAGS & ~FLAG_DOOM & ~FLAG_DEV & ~FLAG_BOOT_FILES
+    globals()["FLAGS"] = FLAGS & ~FLAG_FX_READ & ~FLAG_DEV & ~FLAG_BOOT_FILES
     globals()["DEV"] = False                 # no DEV MODE page in the synth's menu
     mapped = fwmap.FirmwareMap(fwmap.load(ref), vsb[HEADER:])
     found = {}
@@ -2333,7 +2320,7 @@ def build_patch(vsb, table, build):
             {"file": file_offset(CODE_AT), "bytes": code.hex(), "expect": free(CODE_AT, len(code)),
              "note": "BLECH SysEx: the two hooks, the CRC-32, the packing, the range check and the commands"},
             {"file": file_offset(SAMPLE_AT), "bytes": sample_code.hex(), "expect": free(SAMPLE_AT, len(sample_code)),
-             "note": "BLECH SysEx: FILE COPY, FILE DELETE and FILE CRC on the sample file, the paths of the FILE commands with the Doom files, and their helpers"},
+             "note": "BLECH SysEx: FILE COPY, FILE DELETE and FILE CRC on the sample file, the paths of the FILE commands and their helpers"},
             {"file": file_offset(TABLE_AT), "bytes": bytes(table).hex(), "expect": free(TABLE_AT, len(table)),
              "note": "the protection table, cut from data/protected.mjs by src/sysex-table.mjs"},
             {"file": file_offset(CODE3_AT), "bytes": fast_code_bytes.hex(), "expect": free(CODE3_AT, len(fast_code_bytes)),

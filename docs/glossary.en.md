@@ -18,9 +18,11 @@ The main processor of the Electribe (TI AM180x). It runs the panel controller li
 
 See: [patcher.md](patcher.md) ("Was in der VSB steckt")
 
-## Baukasten
+<a id="baukasten"></a>
 
-The editor area (`BLECHTRIBE -> Baukasten`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
+## Studio
+
+The editor area (`Gerät -> Studio`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
 
 See: [effekt-katalog.md](effekt-katalog.md), `README.md`
 
@@ -104,12 +106,6 @@ See: [esx-emulator.md](esx-emulator.md)
 BLECH menu page that lets BLECH WRITE write into the firmware image in RAM (except locked areas). It is OFF after every power-on, is not saved, and does not exist on the blue Electribe.
 
 See: [patcher.md](patcher.md) (patch `blech-sysex`), `data/dev-closed.mjs`
-
-## Doom loader
-
-The `doom-loader` patch: on SHIFT + TAP at power-on it reads `KORG/blechtribe/Doom/doom.bin` from the card, checks length and SHA-256 and jumps into it.
-
-See: `tools/patch/doom_loader.py`
 
 ## DSP
 
