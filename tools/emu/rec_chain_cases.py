@@ -110,7 +110,7 @@ class RBox(Box):
             self.run(step)
         return None
 
-    def marks(self):
+    def only_in_ram(self):
         """The patterns marked as only in RAM."""
         data = self.dev.read(rec_chain.MARKS_AT, rec_chain.MARKS_SIZE)
         return [n for n in range(256) if not data[n >> 3] >> (n & 7) & 1]
@@ -169,8 +169,8 @@ def case_notes(payload, flash):
     apart = None if None in times else round(times[1] - times[0], 2)
     return [entry("chain_switches_while_recording", None not in times and abs(apart - PASS) < 0.05 and states == [4, 4, 4] and not b.m.asserts,
                   f"patterns 1 and 2 reached: {None not in times}, {apart} s apart; transport {states}, crashes {b.m.asserts}"),
-            entry("each_pattern_keeps_its_notes", all(steps(x) for x in got) and b.marks() == [0, 1],
-                  f"steps of part 1 in patterns 0, 1 and the running one: {[steps(x) for x in got]}, only in RAM {b.marks()}"),
+            entry("each_pattern_keeps_its_notes", all(steps(x) for x in got) and b.only_in_ram() == [0, 1],
+                  f"steps of part 1 in patterns 0, 1 and the running one: {[steps(x) for x in got]}, only in RAM {b.only_in_ram()}"),
             entry("nothing_else_is_recorded", not any(changed(x, y, True) for x, y in zip(got, b.before)) and b.bank(3) == b.before[3],
                   f"other bytes that changed: {[len(changed(x, y, True)) for x, y in zip(got, b.before)]}")]
 
@@ -186,8 +186,8 @@ def case_stays(payload, flash):
         b.pad()
         there = b.switched(1, 4.0, 0.1)
         state = b.transport()
-        out.append(entry(f"{name}_stays", there is None and state == 4 and steps(b.live()) and b.bank(0) == b.before[0] and not b.marks() and not b.m.asserts,
-                         f"after two passes pattern {b.running()}, transport {state}, steps {steps(b.live())}, only in RAM {b.marks()}"))
+        out.append(entry(f"{name}_stays", there is None and state == 4 and steps(b.live()) and b.bank(0) == b.before[0] and not b.only_in_ram() and not b.m.asserts,
+                         f"after two passes pattern {b.running()}, transport {state}, steps {steps(b.live())}, only in RAM {b.only_in_ram()}"))
     return out
 
 
@@ -212,8 +212,8 @@ def case_motion(payload, flash):
     got = [lanes(b.bank(n)) for n in (0, 1)]
     return [entry("motion_goes_on", all(times) and set(states) == {4, 5} and after in (4, 5) and not b.m.asserts,
                   f"switched {times}, transport states {sorted(set(states))}, in the third pattern {after}, crashes {b.m.asserts}"),
-            entry("each_pattern_keeps_its_motion", got == [1, 1] and third <= 1 and b.marks() == [0, 1],
-                  f"motion lanes in patterns 0 and 1: {got}, in the running one {third}, only in RAM {b.marks()}")]
+            entry("each_pattern_keeps_its_motion", got == [1, 1] and third <= 1 and b.only_in_ram() == [0, 1],
+                  f"motion lanes in patterns 0 and 1: {got}, in the running one {third}, only in RAM {b.only_in_ram()}")]
 
 
 def case_boundary(payload, flash):
@@ -258,8 +258,8 @@ def case_carried(payload, flash):
     zero = b.bank(0)
     return [entry("the_group_carries_while_recording", seen == [(True, 1, 1), (True, 1, 1)] and not b.m.asserts,
                   f"switched, mute, sample difference in patterns 1 and 2: {seen}, crashes {b.m.asserts}"),
-            entry("the_edit_stays_in_its_pattern", (zero[part3 + MUTE], zero[part3 + SAMPLE] ^ sample) == (1, 1) and b.marks() == [0],
-                  f"pattern 0: mute {zero[part3 + MUTE]}, sample difference {zero[part3 + SAMPLE] ^ sample}, only in RAM {b.marks()}"),
+            entry("the_edit_stays_in_its_pattern", (zero[part3 + MUTE], zero[part3 + SAMPLE] ^ sample) == (1, 1) and b.only_in_ram() == [0],
+                  f"pattern 0: mute {zero[part3 + MUTE]}, sample difference {zero[part3 + SAMPLE] ^ sample}, only in RAM {b.only_in_ram()}"),
             entry("a_carried_value_is_no_edit", b.bank(1) == b.before[1] and b.bank(2) == b.before[2],
                   f"patterns 1 and 2 changed in {len(changed(b.bank(1), b.before[1]))} and {len(changed(b.bank(2), b.before[2]))} bytes")]
 
@@ -292,8 +292,8 @@ def case_punch_out(payload, flash):
     after = b.transport()
     again = b.switched(2)
     b.dev.press(STOP, 0.4)
-    return [entry("notes_stay_after_rec_is_off", state == 1 and there is not None and after == 1 and steps(b.bank(0)) and b.marks() == [0],
-                  f"REC off: transport {state}; pattern 1 reached {there is not None}, transport {after}, steps in pattern 0 {steps(b.bank(0))}, only in RAM {b.marks()}"),
+    return [entry("notes_stay_after_rec_is_off", state == 1 and there is not None and after == 1 and steps(b.bank(0)) and b.only_in_ram() == [0],
+                  f"REC off: transport {state}; pattern 1 reached {there is not None}, transport {after}, steps in pattern 0 {steps(b.bank(0))}, only in RAM {b.only_in_ram()}"),
             entry("playback_records_nothing", again is not None and b.bank(1) == b.before[1] and not b.m.asserts,
                   f"pattern 2 reached {again is not None}, pattern 1 changed {len(changed(b.bank(1), b.before[1]))} bytes")]
 
@@ -310,7 +310,7 @@ def case_unsaved(payload, flash):
     b.pad(0.3)
     b.switched(2)
     b.dev.press(STOP, 0.4)
-    marked = b.marks()
+    marked = b.only_in_ram()
     b.turn(3, 0.6)                                          # pattern 5, as it is in the flash
     same = not changed(b.live(), b.bank(b.running()))
     away, elsewhere = b.led_values(), b.running()
@@ -320,7 +320,7 @@ def case_unsaved(payload, flash):
     browsing = b.view()
     b.key("exit")
     b.save()
-    left, in_flash, dark = b.marks(), [b.flash_block(n) == b.bank(n) for n in range(4)], b.led_values()
+    left, in_flash, dark = b.only_in_ram(), [b.flash_block(n) == b.bank(n) for n in range(4)], b.led_values()
     kept_bank = b.bank(3) == b.before[3]
     out = [entry("led_breathes_on_another_pattern", there is not None and marked == [0, 1] and same and breathes(away),
                  f"only in RAM {marked}; pattern {elsewhere} without a change {same}, WRITE LED {away}"),
@@ -342,7 +342,7 @@ def case_never_saved(payload, flash):
     b.pad()
     there = b.switched(1)
     b.dev.press(STOP, 0.4)
-    marked = b.marks()
+    marked = b.only_in_ram()
     after = bytes(b.m.flash.mem[PATTERN_BANK_FLASH:PATTERN_BANK_FLASH + 250 * SIZE])
     again = Box(payload, bytes(b.m.flash.mem))
     fresh = again.dev.read(rec_chain.MARKS_AT, rec_chain.MARKS_SIZE)
