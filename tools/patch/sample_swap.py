@@ -65,6 +65,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import build_mode  # noqa: E402
+import build_orders  # noqa: E402
 import ramdecl  # noqa: E402
 import sample_swap_io  # noqa: E402
 import sample_store  # noqa: E402
@@ -219,7 +221,7 @@ SE_MODEL_PTR = 0xC0345A08       # the sample model's pointer (0xC0035AD8 creates
 SITES = [
     (0xC0038D50, None, 0xC0035440, "native_library_path", True, True,
      "the boot path is kept even when no sample library exists"),
-    (native_sample_import.CALL, None, native_sample_import.NATIVE, "native_wav_import", True, False,
+    (native_sample_import.CALL, None, native_sample_import.NATIVE, "bld_wav_import", True, False,
      "WAV import appends to the library and defers PCM until selection"),
     (0xC0039708, 0xE1A06826, None, "native_save_command", False, False,
      "sample WRITE confirms its snapshot only after the card transaction"),
@@ -320,22 +322,24 @@ CALLED = (
 def halfword(source):
     """ldrh/strh with an immediate or register offset as .word lines; the assembler knows no half word transfers."""
     def one(m):
-        op, rd, rn, off = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
+        op, rd, rn, off = m.group(1), int(m.group(3)), int(m.group(4)), m.group(5)
+        cond = {None: 0xE, "eq": 0, "ne": 1}[m.group(2)] << 28
         load = op == "ldrh"
         if off is None or off.startswith("#"):
             imm = int(off[1:], 0) if off else 0
             assert 0 <= imm < 256, m.group(0)
-            word = 0xE1C000B0 | load << 20 | rn << 16 | rd << 12 | (imm >> 4) << 8 | imm & 15
+            word = cond | 0x01C000B0 | load << 20 | rn << 16 | rd << 12 | (imm >> 4) << 8 | imm & 15
         else:
-            word = 0xE18000B0 | load << 20 | rn << 16 | rd << 12 | int(off[1:])
+            word = cond | 0x018000B0 | load << 20 | rn << 16 | rd << 12 | int(off[1:])
         return f".word {word:#010x}"
-    return re.sub(r"\b(ldrh|strh) r(\d+), \[r(\d+)(?:, (#\w+|r\d+))?\]", one, source)
+    return re.sub(r"\b(ldrh|strh)(eq|ne)? r(\d+), \[r(\d+)(?:, (#\w+|r\d+))?\]", one, source)
 
 
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
              "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE, "SEEK_CODE": SEEK_CODE,
+             "ORDERS_CODE": build_mode.ORDERS_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ANCHOR": ANCHOR, "ANCHOR_TAG": ANCHOR_TAG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
              "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
@@ -1056,7 +1060,7 @@ can_evict_prepared:
     cmp r0, #0
     beq ce_no
     mov r0, r4
-    bl swap_slot
+    bl bld_swap_slot
     cmp r0, #0
     beq ce_no
     mov r0, r4
@@ -1085,7 +1089,7 @@ ce_row:
     ldr r1, =DSP_END
     cmp r0, r1
     bhs ce_no
-    add r6, r11, #PROT
+    bl bld_kept_slots
     mov r7, #32
 ce_pattern:
     ldrh r0, [r6]
@@ -1474,7 +1478,7 @@ st_work:
     ldr r0, [r11, #J_STATE]
     cmp r0, #1
     beq st_chunk
-    bl pick
+    bl bld_pick
     cmp r0, #0
     beq st_ret
     b st_budget
@@ -2118,7 +2122,7 @@ sp_have:
     ldr r0, =ARENA_U
     cmp r6, r0
     blo sp_lower
-    ldr r1, =ARENA_U_END
+    bl bld_arena_end
     cmp r6, r1
     bhi sp_fail
     add r2, r6, r5
@@ -3226,6 +3230,7 @@ ss_round:
     ldr r12, =UICARD_ON
     cmp r3, r12
     beq sv_skip
+    bl bld_orders
     bl save_requested
     bl ss_step
 sv_free:
@@ -4111,7 +4116,8 @@ def source(screens):
                                         mode=STATE + OFF['MODE'], generation=STATE + OFF['GEN'],
                                         gate=STATE + OFF['INSTEP'], session=STATE + OFF['SESSION'],
                                         owner=FILE_OWNER, gate_owner=STATE + OFF['INSTEP_TASK'])
-    guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True) + sample_export_fault.source(STATE + OFF["TSTATE"])
+    guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True,
+                                  build_active=build_mode.at("ACTIVE"), build_slot=build_mode.at("SLOT_T")) + sample_export_fault.source(STATE + OFF["TSTATE"])
     main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + sample_names.dest_source() + "\n.org CODE2")
     main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + sample_names.dest_name_source() + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
@@ -4128,6 +4134,7 @@ def source(screens):
     body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
     body += PLACEMENT + FIRST_FIT
     body += SAMPLE_PICK + CORNER
+    body += "\n.org ORDERS_CODE\n" + build_orders.source()
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -4148,6 +4155,7 @@ AREAS = ((CODE1, CODE1_END, "CODE1_END"), (CODE2, CODE2_END, "CODE2_END"), (CODE
          (PROTECTION_CODE, PROTECTION_CODE_END, "PROTECTION_CODE_END"),
          (PERSISTENCE_CODE, PERSISTENCE_CODE_END, "PERSISTENCE_CODE_END"),
          (SEEK_CODE, SEEK_CODE_END, "SEEK_CODE_END"),
+         (build_mode.ORDERS_CODE, build_mode.ORDERS_CODE_END, "AREAS"),
          (TRANSPORT, TRANSPORT_END, "TRANSPORT_END"))
 
 
@@ -4226,7 +4234,7 @@ def build_patch(vsb, build=None):
         selection = stub == 'ss_selection'
         chain = "sample-swap-native-dsp" if native else "sample-swap-native-sample" if guard else "sample-swap-mutations" if mutation else "pattern-set" if selection else "sample-swap"
         hooks.append({"site": f"0x{site:08X}", "kind": "instruction", "chain": chain, "position": "after" if selection else "before",
-                      "swallow": native or guard or mutation or stub in ("native_save_command", "native_delete_command", "native_wav_import", "ss_skip", "ss_parse", "ss_cmd", "ss_gate_chain") or stub.startswith("ss_mem_"), "note": note})
+                      "swallow": native or guard or mutation or stub in ("native_save_command", "native_delete_command", "bld_wav_import", "ss_skip", "ss_parse", "ss_cmd", "ss_gate_chain") or stub.startswith("ss_mem_"), "note": note})
     initial = sample_owner.INITIAL + bytes(8)
     if was(FILE_OWNER, len(initial)) != bytes([255]) * len(initial):
         raise SystemExit('the file ownership state is not free in this VSB')
@@ -4250,6 +4258,7 @@ def build_patch(vsb, build=None):
         "startPhase": start,
         "hooks": hooks,
         "ram": ram,
+        "shares": [ramdecl.share(build_mode.BLOCK, build_mode.BLOCK_BYTES, "build-mode", "Build Mode's orders, their results, the leased part of the upper cache and its two slots", "tools/patch/build_orders.py")],
     }
 
 
