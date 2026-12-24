@@ -27,8 +27,13 @@ from tools.patch import script_hooks
 c = rig.c
 
 
+def node_requests():
+    """Every answer this module asks Node for (node_json.py); tools/emu/node_results.py collects them."""
+    return node_json.compiled({}, probed=True)
+
+
 def runtime_symbols(payload):
-    include = node_json.compiled({}, probed=True)["include"]
+    include = node_requests()["include"]
     return script_hooks.build(include, build=c.firmware.identify(bytes(payload)).build).symbols
 
 
@@ -167,8 +172,12 @@ def probe_resample_bf(payload):
     with tempfile.TemporaryDirectory() as work:
         capture = Path(work) / "tx.raw"
         os.environ["BLECH_SPORT_TX_CAPTURE"] = str(capture)
+        # the firmware does not finish its start on an input of zeros; one 24-bit step up and down is silence in 16 bits
+        quiet = Path(work) / "rx.raw"
+        quiet.write_bytes(array.array("i", [0x100] * 4 + [-0x100] * 4).tobytes())
+        os.environ["BLECH_SPORT_RX_SOURCE"] = str(quiet)
         with BlackfinPort(blackfin_worker.find(), operating=True, timeout=60, rom=SysControl(),
-                          sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="lcg"), host_transport="fifo") as port:
+                          sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="file"), host_transport="fifo") as port:
             word = lambda at: int.from_bytes(dsp.read(at, 4), "little")
             regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, *range(0xFF90320C, 0xFF903228, 4))}
             box = rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500] + [0] * 15,
@@ -217,6 +226,10 @@ def probe_resample_bf(payload):
                     words = os.path.getsize(capture) // max(dsp.sport_status()["tx_frames"], 1) // 4
                     file.seek(tx * words * 4)
                     heard = array.array("i", file.read((tx_end - tx) * words * 4))
+                if TAKES:
+                    (TAKES / f"{name}.take").write_bytes(pcm)
+                    (TAKES / f"{name}.out").write_bytes(heard.tobytes())
+                    row["output_words"] = words
                 row["output_peak"] = max((abs(v) for v in heard), default=0) / 2 ** 31
                 if on:
                     first = row["take"]["first"] or 0
@@ -231,6 +244,7 @@ def probe_resample_bf(payload):
                 show()
 
             take("sample", 0.6, 0, True)
+            take("silent_pattern", 0.6, 0, False)
             take("click_on_silent_pattern", 0.6, 4, False)
             take("limit_before_start", 0.4, 0, True, limit=19200, before=True)
             write_end(top)
@@ -240,6 +254,7 @@ def probe_resample_bf(payload):
     return out
 
 
+TAKES = None
 PROBES = {name[6:]: f for name, f in list(globals().items()) if name.startswith("probe_")}
 
 
@@ -247,7 +262,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", choices=sorted(PROBES))
     parser.add_argument("--patched", required=True, type=Path)
+    parser.add_argument("--takes", type=Path, help="folder for the PCM of each take and of the output beside it")
     args = parser.parse_args()
+    global TAKES
+    TAKES = args.takes
     print(json.dumps(PROBES[args.name](args.patched.read_bytes()[c.HEADER:]), indent=1, ensure_ascii=False, default=str))
 
 
