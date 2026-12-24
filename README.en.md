@@ -28,10 +28,11 @@
 - [The emulator](#the-emulator)
 - [Safety](#safety-before-you-put-anything-on-the-device)
 - [Contributing](#contributing)
+- [Support the developer](#support-the-developer)
 
 ## Frequently asked questions
 
-- **Does it cost anything?** No. If you like it, a [donation](https://www.paypal.me/kuhlerbuhler) is welcome.
+- **Does it cost anything?** No.
 - **Is it safe?** The app checks the new firmware in the emulator before making it available. That catches many errors, but it cannot guarantee the result on every real device. Back up your original firmware and your data first. Hold **EXIT while powering on** (the [emergency switch](docs/glossary.en.md#notschalter)) to start without BLECHTRIBE and reinstall your original firmware.
 - **Do I need a computer?** Yes, once to patch the file. You can use the Electribe without the computer afterwards.
 - **Are samples included?** No. BLECHTRIBE contains no samples. Your own samples stay on your card. On the first start, the Electribe offers to take over your existing sample folder.
@@ -177,8 +178,6 @@ GELUMPE is the app behind BLECHTRIBE: an editor, emulator and firmware patcher f
 ## Who I am
 
 I am Kuhler Buhler, aka Pascal, a software developer and live act. After installing Hacktribe I noticed you could edit the MFX and IFX presets. Then I spent a few months in a development frenzy, and this is what came out of it. BLECHTRIBE is its own patch on Korg's original, not a Hacktribe offshoot. Korg left so much of the Electribe 2's potential unused that, with BLECHTRIBE, I practically built the Electribe 3 that never happened.
-
-If this is useful to you, a [donation via PayPal](https://www.paypal.me/kuhlerbuhler) is welcome.
 
 ## What you can do
 
@@ -355,6 +354,10 @@ AI agents also work on this project. The rules for them are in [AGENTS.md](AGENT
 Pull requests go to `develop`, not to `main`. The rules are in [CONTRIBUTING.md](CONTRIBUTING.md); the most important
 one: no Korg data in the repository, ever. A check closes a pull request that carries any. If you find something that
 can damage a device, report it privately ([SECURITY.md](SECURITY.md)).
+
+## Support the developer
+
+If you want to support my work, you can do so [via PayPal](https://www.paypal.me/kuhlerbuhler).
 
 ## Licence
 

@@ -320,7 +320,7 @@ test("the drawing sits at the same height on the emulator page and on the real d
 test("the welcome has its sections in heading order and the donate link opens outside the app", async () => {
   const page = await h.page();
   await page.goto(h.url);
-  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Das steckt im GELUMPE", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Spenden"]);
+  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Das steckt im GELUMPE", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Unterstütz den Entwickler"]);
   assert.equal(await page.getAttribute("#cee-start-rescue-more", "href"), "#rescue", "Geht was schief? has its button to the rescue page");
   assert.equal(await page.getAttribute("#cee-start-more", "href"), "#features", "the button leads to the page of all functions");
   await page.click("#cee-start-more");

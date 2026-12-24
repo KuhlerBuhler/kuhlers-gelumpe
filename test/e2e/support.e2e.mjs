@@ -21,7 +21,7 @@ test("the donate button opens the page Support me: PayPal, an issue, a pull requ
   await page.click("#cee-tab-support");
   await page.locator("#cee-support-page").waitFor();
   assert.equal(await page.locator("#cee-nav-title").textContent(), "Support me");
-  assert.deepEqual(await page.locator("#cee-support-page h2").allTextContents(), ["Spenden", "Bug gefunden oder eine Idee?", "Dein Plugin für alle?", "Erzähl's weiter"]);
+  assert.deepEqual(await page.locator("#cee-support-page h2").allTextContents(), ["Unterstütz den Entwickler", "Bug gefunden oder eine Idee?", "Dein Plugin für alle?", "Erzähl's weiter"]);
   assert.equal(await page.getAttribute("#cee-support-paypal", "href"), "https://www.paypal.me/kuhlerbuhler");
   assert.equal(await page.getAttribute("#cee-support-issues", "href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new");
   assert.equal(await page.getAttribute("#cee-support-pr", "href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/compare/develop");
