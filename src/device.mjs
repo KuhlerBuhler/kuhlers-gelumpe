@@ -23,6 +23,9 @@ import { menuLength, presetRoom, setMenuLength } from "./presets.mjs";
 /** Where the emulator's firmware kept the LED table (measure:2026-10-14/led-zustand-ram); the stand-in starts with all LEDs dark. */
 const LED = BLOCKS.get("ledState");
 const LED_TABLE = 0xc06c2b14;
+/** The queue of the panel's messages (measure:2026-10-29/test-modus-fernsteuerung); the stand-in starts with an empty one. */
+const PANEL_QUEUE = BLOCKS.get("panelQueue");
+const PANEL_RING = 0xc06ac168;
 
 /** The three sample tables sit behind the image; each is plain memory of count * stride bytes. */
 const SAMPLE_TABLES = ["sampleName", "samplePlayback", "sampleMeta"].map(name => BLOCKS.get(name).meta.table);
@@ -35,6 +38,8 @@ const WORK_RAM = [
   { start: LED.meta.pointer.at, size: 4 },
   { start: LED.meta.synth.pointer.at, size: 4 },
   { start: LED_TABLE, size: LED.size },
+  { start: PANEL_QUEUE.meta.ram, size: PANEL_QUEUE.size },
+  { start: PANEL_RING, size: PANEL_QUEUE.meta.entry * PANEL_QUEUE.meta.entries },
 ];
 
 export const CMD = {
@@ -138,8 +143,21 @@ export class SimDevice {
     this.work.find(w => w.start === ledPointer).bytes.set(u32le(LED_TABLE - LED.meta.offset));
     const leds = this.work.find(w => w.start === LED_TABLE).bytes;
     for (let i = 0; i < LED.meta.count; i++) leds[i * LED.meta.stride] = i;
+    const queue = this.work.find(w => w.start === PANEL_QUEUE.meta.ram).bytes;
+    queue.set(u32le(PANEL_RING), 0x04);
+    queue[0x0c] = PANEL_QUEUE.meta.entry;
+    queue.set(u32le(PANEL_QUEUE.meta.entry * PANEL_QUEUE.meta.entries - 1).slice(0, 2), 0x18);
     this.pattern = pattern ? Uint8Array.from(pattern) : blankPattern();
     this.global = global ? Uint8Array.from(global) : blankGlobal(channel);
+  }
+
+  /** A message of the panel (type and four data bytes), as turning a control puts it into the firmware's queue. */
+  panelMessage(message) {
+    const { ram, entry, entries } = PANEL_QUEUE.meta;
+    const queue = this.work.find(w => w.start === ram).bytes;
+    const at = queue[0x10] | (queue[0x11] << 8);
+    this.work.find(w => w.start === PANEL_RING).bytes.set(Uint8Array.from({ length: entry }, (_, i) => message[i] ?? 0), at);
+    queue.set(u32le((at + entry) % (entry * entries)).slice(0, 2), 0x10);
   }
 
   get head() { return [0x42, 0x30 + this.channel, 0x00, 0x01, this.model]; }

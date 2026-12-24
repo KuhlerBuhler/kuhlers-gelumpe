@@ -1,6 +1,6 @@
 # 59. Sample-Editor am Gerät
 
-Status: offen, nichts gebaut. Zurück zu den [Ideen](../ideen.md).
+Status: Wellenform beim Schneiden gebaut (rot), der Rest ist offen. Zurück zu den [Ideen](../ideen.md).
 
 Wunsch: Ein Sample am Gerät bearbeiten, ohne Rechner. Das Sample kommt ins RAM, dort wird es geschnitten,
 normalisiert, umgedreht, ein- und ausgeblendet, danach geht es zurück auf seinen Platz.
@@ -28,39 +28,20 @@ ist damit eine Kopie.
 ## Offen
 
 - Wohin der Editor im Menü gehört: zu SAMPLE EDIT der Firmware oder als eigener Punkt in BLECH.
-- Die Bedienung am Display: Wellenform auf 128 x 64 Pixeln, Start und Ende auf den Reglern.
 - Ob der Arbeitspuffer frei ist, solange kein Import läuft. Dann reichen auch die 26 MiB darin, sonst nur der Bereich darüber.
 - Die offenen Punkte der [RAM-Messung](../messungen/2026-10-22-ram-frei.md): der Stack bei `0xC274E000` und ein langer Lauf.
 
 ## Wellenform beim Schneiden (rot)
 
-Wunsch: beim Einstellen von Start und Ende eines Samples zeigt das Display die Wellenform und den eingestellten Ausschnitt, auf dem Hauptbildschirm und in SAMPLE EDIT. Nur untersucht, nichts gebaut. Marker: **gemessen**, **hergeleitet**, **ungeprüft**.
+Gebaut für die rote (Korg und [Hacktribe](../glossary.md#hacktribe)), im Emulator gemessen, am Gerät offen: SAMPLE EDIT zeigt auf START POINT, END POINT
+und LOOP START POINT das Sample mit Markern, OSC EDIT zeigt auf dem Hauptbildschirm, wo das Sample einsetzt. Das Bild zoomt
+mit START und END mit. Aufbau und Zahlen: [Wellenform beim Schneiden](../messungen/2026-12-24-sample-wellenform.md).
 
-### Befund
+Für die blaue fehlt:
 
-- Hauptbildschirm: der Regler OSC EDIT (Regler 9) schreibt das Part-Byte `0xC06B2F9C + 0x330*part + 0x0B`, 0 bis 127
-  (`data/map/pattern.mjs`). Dass es auf der roten START POINT ist, steht so im Korg-Handbuch. (gemessen / ungeprüft)
-- SAMPLE EDIT ist Bildschirm 37, mit den Seiten 1/10 bis 10/10, darunter START POINT (`docs/messungen/2026-10-09-menuezustand.md`,
-  `2026-10-22-sync-und-menues.md`). Welches Feld die offene Seite meldet, ist noch nicht gefunden. (gemessen / ungeprüft)
-- Start, Loop und Ende je Sample stehen in der Abspieltabelle `0xC0362EE8 + i*0x10` (+0, +4, +8), die Länge in der
-  Metadatentabelle `0xC036AD88 + i*0x45C` +4, Stereo +9 (`2026-10-07-sample-metadaten-ram.md`). Die Einheit ist nicht
-  gemessen. (gemessen)
-- **Das PCM liegt nach dem Laden nur im [DSP](../glossary.md#dsp).** Der Loader liest 64-KiB-Blöcke in einen Arbeitspuffer und schreibt sie per
-  `0xC004EF28` in den DSP. Zurücklesen geht (rund 6 MiB/s), aber der [Host-Port](../glossary.md#host-port) hat schon gehangen und es muss im
-  Kommando-Task laufen (Sample Swap). (hergeleitet / gemessen)
-- Zeichnen geht wie bei der Ladeanimation am Display-Hook `0xC008370C` in den Bildpuffer `0xC031B310`, vor dem Look.
-  (gebaut für andere Patches)
-
-### Vorschlag
-
-- **Übersicht beim Laden:** am DSP-Schreibaufruf des Loaders (`0xC003631C`, `0xC00363E0`) je Sample 128 Spitzenwerte aus dem
-  Block berechnen, solange er im ARM-RAM liegt. 1000 Samples x 128 Byte = 128 KB im freien RAM. Kein Extra-Lesen von Karte
-  oder DSP. Sample Swap lädt über denselben Weg, ist also mit abgedeckt.
-- **Hauptbildschirm:** dreht man START POINT, kommt für etwa 1,5 s ein Fenster mit der Wellenform (gespiegelte Spitzen), einer
-  Linie am Startpunkt und dem abgeschnittenen Teil ausgegraut.
-- **SAMPLE EDIT:** auf den Seiten START, LOOP und END bleibt die Wellenform stehen, mit drei Markern; der Text der Firmware
-  bleibt oben. Kein Zoom in der ersten Fassung.
-- Nur rot (Sampler, Korg und Hacktribe).
+- Ihr SAMPLE EDIT gehört zur Laufzeit von `user-samples`, nicht zu Korgs Bildschirm 38; die Seiten und Punkte liegen dort.
+- Eigene Adressen für Bildschirm, Wertefenster, Sample-Tabellen und das Lesen aus dem [DSP](../glossary.md#dsp).
+- Ein eigener Platz für Code und Zustand im Abbild der blauen.
 
 ## Time-Stretch am Gerät
 

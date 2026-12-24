@@ -96,6 +96,24 @@ test("connected: the drawing shows the real device's display only while the swit
   assert.deepEqual(page.errors, []);
 });
 
+test("connected: a knob turned on the device turns in the drawing, and nothing goes back to the device", async () => {
+  const page = await open({ query: "?remote&vsb=remote.vsb" });
+  await page.evaluate(() => window.__ceeSim.device.panelMessage([2, 3, 0, 40]));
+  await connect(page);
+  const turnsTo = value => page.waitForFunction(v => document.querySelector("#cee-e2-resonance").getAttribute("aria-valuenow") === v, value, { timeout: 5000 });
+  const angle = () => page.evaluate(() => Number(document.querySelector("#cee-e2-resonance").style.getPropertyValue("--cee-e2-angle")));
+  await turnsTo("20");
+  const before = await angle();
+  await page.evaluate(() => window.__ceeSim.device.panelMessage([2, 3, 0, 255]));
+  await turnsTo("127");
+  assert.ok(await angle() > before, "the marker turns clockwise");
+  assert.equal(await page.locator("#cee-e2-level").getAttribute("aria-valuenow"), "64", "a knob nobody turned stays");
+  await page.locator("#cee-e2-resonance").press("ArrowDown");
+  await page.waitForFunction(() => window.__ceeRemote.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.__ceeRemote), [{ message: [2, 3, 0, 252, 0] }], "the device got only what was turned in the drawing");
+  assert.deepEqual(page.errors, []);
+});
+
 test("a start after a connected session: the switch is off and the real device stays out of the panel", async () => {
   const page = await open();
   await connect(page);

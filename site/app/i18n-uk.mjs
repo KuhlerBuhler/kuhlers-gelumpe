@@ -1870,6 +1870,7 @@ export default {
   "patcher.patch.valuePopup": "Кнопки закривають вікно значення",
   "patcher.patch.stage2Memory": "Власна пам’ять для ступеня 2 insert-ефектів",
   "patcher.patch.voiceRefresh": "Менше навантаження на процесор, коли звучить багато партій",
+  "patcher.patch.sampleWave": "Форма хвилі під час обрізання семпла",
   "patcher.patch.eggSample": "Семпл 500 з пасхалки",
   "patcher.patch.tubeCurve": "Лампова крива на виході",
   "patcher.patch.ifxQuiet": "Відпочинок DSP для тихих партій і вимкненого IFX",

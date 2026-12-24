@@ -1870,6 +1870,7 @@ export default {
   "patcher.patch.valuePopup": "Les touches ferment la fenêtre de valeur",
   "patcher.patch.stage2Memory": "Mémoire propre pour l'étage 2 des effets d'insert",
   "patcher.patch.voiceRefresh": "Moins de charge processeur quand beaucoup de parties sonnent",
+  "patcher.patch.sampleWave": "Forme d’onde pendant la découpe d’un sample",
   "patcher.patch.eggSample": "Sample 500 de l'œuf de Pâques",
   "patcher.patch.tubeCurve": "Courbe à lampe en sortie",
   "patcher.patch.ifxQuiet": "Repos du DSP pour les parts muettes et IFX coupé",

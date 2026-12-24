@@ -17,6 +17,12 @@ Beschreibung für Nutzer: [Test-Modus](../test-modus.md).
   die CsTask lief nicht). Der Aufruf `0xC0000E9C` verlangt Tiefe 0 (blau `0xC0000CC4`, dieselben geprüften 92 Byte);
   damit holt die CsTask die Nachricht sofort (**gemessen**). Die Tiefe wurde auch am
   [IRQ-Einstieg](2026-10-08-boot-pattern-speicher.md) geprüft.
+- **Aufbau der Warteschlange (gemessen, 2026-12-24, Hacktribe, Korg rot und blau, blau mit BLECH):** Zeiger auf den Puffer bei
+  `+0x04`, Eintragsgröße 8 bei `+0x0C`, Schreibstelle bei `+0x10`, Lesestelle bei `+0x12`, Anzahl der Plätze 1024 bei `+0x16`,
+  Maske `0x1FFF` bei `+0x18` (je 16 Bit, die Stellen in Byte). Die Schreibstelle läuft nach 1024 Nachrichten auf 0. Entnommene
+  Einträge bleiben stehen, deshalb liest die App die Reglerstellungen des Geräts hier mit (`src/inputs.mjs`).
+  Byte 5 bis 7 einer Nachricht liest die Firmware nicht. Dort steht `0xB7`, wenn der Regler nicht am Gerät gedreht wurde: in Byte 7 von
+  einem Plugin, in Byte 5 von der Zeichnung in der App.
 - Die Warteschlange hat keinen Schutz gegen zwei Schreiber. Die Laufzeit kopiert deshalb mit gesperrten Interrupts und
   setzt das Ereignis danach.
 - Jedes Byte vom Panel startet die 4 Stunden von Auto Power Off neu (`0xC00282D8`, **offline**). Die Warteschlange

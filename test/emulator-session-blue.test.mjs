@@ -96,3 +96,12 @@ test("blue emulator session: the LEDs read from RAM are the ones the firmware se
   await press(0x01);                               // STOP
   assert.equal((await agree())[0x09], undefined, "PLAY is dark again");
 });
+
+test("blue emulator session: the knobs turned on the panel are read from RAM", { skip }, async () => {
+  const s = await session();
+  for (let i = 0; i < 16; i++) await s.readInputs();
+  await emu.input({ kind: "knob", index: 3, value: 200 });
+  await emu.input({ kind: "knob", index: 10, value: 7 });
+  await settle(100);
+  assert.deepEqual(await s.readInputs(), { 3: 200, 10: 7 });
+});

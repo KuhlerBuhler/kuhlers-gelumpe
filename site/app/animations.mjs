@@ -4,7 +4,7 @@
  * folder. What a clip is and how it becomes the file: src/anim-clip.mjs, the board: pixel-editor.mjs.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
@@ -216,7 +216,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   }
 
   // ---- Start: how to begin, and the own animations ----------------------------------------------------------------
-  const fileInput = el("input", { type: "file", id: "cee-anim-file", accept: ".gif,.GIF,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.bmp,.BMP,.blla", multiple: true, hidden: true });
+  const fileInput = el("input", { type: "file", id: "cee-anim-file", accept: fileAccept(".blla", ".gif,.GIF,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.bmp,.BMP"), multiple: true, hidden: true });
   const importCard = startCard("cee-anim-import", "folder", t("anim.create.import"), t("anim.create.import.text"), () => fileInput.click());
   importCard.addEventListener("dragover", e => e.preventDefault());
   importCard.addEventListener("drop", e => { e.preventDefault(); void importFiles([...e.dataTransfer?.files ?? []]); });

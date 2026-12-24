@@ -134,6 +134,7 @@ Insert- und Master-Effekte, zweite Stufe, Pegel und der DSP selbst.
 - [IFX-Last im DSP: Zyklen je Part-Zustand, Schalter 0 spart den IFX, IFX ON = 0 nicht, im Simulator](2026-11-24-ifx-dsp-last.md)
 - [Looper: erster Griff nach dem MFX-Wechsel macht stumm, im Emulator nicht nachgestellt](2026-11-27-looper-erster-griff.md)
 - [Ruhe-Takt: ein Part, dessen Werte stehen, wird nur bei jedem 8. Besuch aufgefrischt, Last und DSP-Nachrichten im Emulator](2026-12-03-voice-refresh.md)
+- [Wellenform beim Schneiden: SAMPLE EDIT und SAMPLE START zeigen das Sample, gelesen beim Zeichnen aus dem DSP, im Emulator](2026-12-24-sample-wellenform.md)
 
 ## SysEx, USB und Transport
 
