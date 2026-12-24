@@ -102,7 +102,7 @@ export async function findLink(taken) {
 }
 
 /** Where the app is downloaded: the newest release on GitHub. */
-const DOWNLOAD = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+export const DOWNLOAD = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
 
 /**
  * Whether this page has an emulator service behind it: the page server of `npm start` (and docker-compose) answers

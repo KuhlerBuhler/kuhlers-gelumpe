@@ -40,6 +40,7 @@ const KEYED = [
   "src/sample-file.mjs",
   "src/usb-sample-file.mjs",
   "src/usb-update.mjs",
+  "src/card-files.mjs",
   "src/firmware.mjs",
   "data/script/presets.mjs",
   "data/script/describe.mjs",
@@ -142,6 +143,8 @@ const ALLOWED = {
   // The default name of a sample as the device writes it.
   "sampleset.mjs": ["Sample{}"],
   "samples.mjs": ["Sample{}"],
+  // The type name a drag carries when it holds files (DataTransfer.types).
+  "card-files.mjs": ["Files"],
   // Names: the BLECHTRIBE mascot, and the gallery's pictures and their makers from the Discord channel #splash-screens.
   "splash.mjs": ["Blechy", "Kuhler Buhler", "Psytrance", "Psychosis", "Watch Dogs", "Rules for Terror", "Crank", "Acey", "Josie"],
   // A heading of docs/plugins.md, found by its text.

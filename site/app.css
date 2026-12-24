@@ -4858,3 +4858,20 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   padding: var(--space-4);
   overflow-wrap: anywhere;
 }
+
+/* SD card page: the path as a row of links, one ui-row per folder or file. */
+.cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
+.cee-card-view[hidden] { display: none; }
+.cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
+.cee-card-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-card-path .cee-text-link:not(:last-child)::after { content: "/"; margin-inline-start: var(--space-2); color: var(--color-text-muted); }
+.cee-card-path [aria-current] { color: var(--color-text-primary); text-decoration: none; }
+.cee-card-name { overflow-wrap: anywhere; text-align: start; }
+.cee-card-page { align-self: flex-start; font-size: var(--text-sm); }
+.cee-card-text { min-height: 50vh; font-family: var(--font-mono); resize: vertical; }
+
+@media (max-width: 720px) {
+  .cee-card-view { gap: var(--space-3); }
+  .cee-card-row { flex-wrap: wrap; }
+  .cee-card-row .ui-row-actions { margin-inline-start: auto; }
+}

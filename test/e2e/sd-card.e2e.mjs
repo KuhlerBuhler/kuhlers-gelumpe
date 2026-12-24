@@ -1,0 +1,205 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { setUp, connectReal } from "./harness.mjs";
+import { makeFirmware } from "../helpers.mjs";
+
+// The page SD-Karte (site/app/card-files.mjs) in Chrome against the simulated device (src/card-sim.mjs).
+let h;
+before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
+after(async () => { await h.tearDown(); });
+
+const FIRMWARE = "KORG/blechtribe/System/SYSTEM.VSB";
+const SAMPLES = "KORG/blechtribe/Sample/e2sSample.all";
+const text = s => Array.from(new TextEncoder().encode(s));
+const CARD = { [FIRMWARE]: text("firmware"), [SAMPLES]: text("samples"), "KORG/blechtribe/settings.bin": [1, 2, 3], "Notes/set.txt": text("one\r\ntwo\r\n"), "Notes/take.wav": Array(5000).fill(7), "Notes/Old": null, "readme.txt": text("hi") };
+
+const names = page => page.locator(".cee-card-name").allTextContents();
+const onCard = (page, path) => page.evaluate(p => { const f = window.__ceeFiles.get(p); return f ? Array.from(f) : null; }, path);
+const row = (page, name) => page.locator(`.cee-card-row[data-name="${name}"]`);
+const act = (page, name, what) => row(page, name).locator(`[data-act=${what}]`).click();
+const said = (page, part) => page.locator("#app-toasts .cee-toast", { hasText: part }).first().waitFor();
+const dialog = page => page.locator("dialog[open]").last();
+const answer = (page, label) => dialog(page).getByRole("button", { name: label, exact: true }).click();
+const listed = (page, want) => page.waitForFunction(w => [...document.querySelectorAll(".cee-card-name")].map(n => n.textContent).join() === w && !document.querySelector("#cee-card-reload").disabled, want.join());
+
+/** The page with the simulated Electribe attached and its card holding `files`, the tab SD-Karte open. */
+async function open({ files = CARD, query = "cardfiles", folder = null } = {}) {
+  const page = await h.page({ device: true });
+  await page.goto(`${h.url}?${query}#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  await page.evaluate(all => { for (const [p, b] of Object.entries(all)) window.__ceeFiles?.put(p, b); }, files);
+  await connectReal(page);
+  await page.click("#cee-tab-card");
+  if (folder) { await row(page, folder).locator("button.cee-card-name").click(); await page.waitForFunction(f => document.querySelector("#cee-card-path [aria-current]").textContent === f, folder); }
+  return page;
+}
+
+test("on the website the page says where the card is edited, and nothing else of it shows", async () => {
+  const page = await h.page();
+  await page.route("**/emu.json", route => route.fulfill({ status: 404, contentType: "text/html", body: "Not found" }));
+  await page.goto(`${h.url}#card`);
+  const note = page.locator("#cee-card-web");
+  await note.waitFor();
+  assert.match(await note.textContent(), /in der App GELUMPE/);
+  assert.equal(await note.locator("a").getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
+  for (const id of ["#cee-card-connect", "#cee-card-old", "#cee-card-list", "#cee-card-upload"]) assert.equal(await page.locator(id).isVisible(), false, id);
+  assert.deepEqual(page.errors.filter(e => !/status of 404/.test(e)), []);
+});
+
+test("without a device it says to connect one, with an older firmware where the new one is", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#card`);
+  await page.locator("#cee-card-connect").waitFor();
+  assert.equal(await page.locator("#cee-card-web").isVisible(), false);
+  const old = await open({ query: "card" });
+  await old.locator("#cee-card-old").waitFor();
+  assert.equal(await old.locator("#cee-card-list").isVisible(), false);
+  await old.locator("#cee-card-old button").click();
+  assert.equal(await old.locator("#cee-area-patcher").isVisible(), true);
+});
+
+test("folders open by a click and by the path, with sizes and the room that is left", async () => {
+  const page = await open();
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  assert.match(await row(page, "readme.txt").locator(".ui-row-meta").textContent(), /^2 B, /);
+  assert.match(await page.locator("#cee-card-summary").textContent(), /^Einträge: 3\. Frei: /);
+  await row(page, "Notes").locator("button.cee-card-name").click();
+  await listed(page, ["Old", "set.txt", "take.wav"]);
+  assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "Notes"]);
+  await page.locator("#cee-card-path button").first().click();
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a file comes to the computer as it is on the card", async () => {
+  const page = await open({ folder: "Notes" });
+  const got = page.waitForEvent("download");
+  await act(page, "take.wav", "download");
+  const file = await got;
+  assert.equal(file.suggestedFilename(), "take.wav");
+  assert.deepEqual([...readFileSync(await file.path())], CARD["Notes/take.wav"]);
+});
+
+test("files are uploaded, an existing one only after the question", async () => {
+  const page = await open({ folder: "Notes" });
+  const pick = async (name, bytes) => page.setInputFiles("#cee-card-file", { name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pick("new.bin", Array(9000).fill(3));
+  await said(page, "new.bin ist auf der Karte");
+  await listed(page, ["new.bin", "Old", "set.txt", "take.wav"].sort((a, b) => (a === "Old" ? -1 : b === "Old" ? 1 : a.localeCompare(b))));
+  assert.deepEqual(await onCard(page, "Notes/new.bin"), Array(9000).fill(3));
+  await pick("take.wav", [1]);
+  await answer(page, "Abbrechen");
+  assert.equal((await onCard(page, "Notes/take.wav")).length, 5000);
+  await pick("take.wav", [1]);
+  await answer(page, "Ersetzen");
+  await said(page, "take.wav ist auf der Karte");
+  assert.deepEqual(await onCard(page, "Notes/take.wav"), [1]);
+  await pick("Grüße.txt", [2]);
+  assert.match(await dialog(page).textContent(), /Gruesse\.txt/);
+  await dialog(page).locator("input").fill("Gruesse.txt");
+  await answer(page, "Hochladen");
+  await said(page, "Gruesse.txt ist auf der Karte");
+  assert.equal(await onCard(page, "KORG/blechtribe/upload.tmp"), null);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a stopped upload leaves the file that was there", async () => {
+  const page = await open({ folder: "Notes", query: "cardfiles&latency=30" });
+  await page.setInputFiles("#cee-card-file", { name: "take.wav", mimeType: "audio/wav", buffer: Buffer.alloc(3000000, 9) });
+  await answer(page, "Ersetzen");
+  await page.click("#cee-card-cancel");
+  await said(page, "Abgebrochen");
+  assert.equal((await onCard(page, "Notes/take.wav")).length, 5000);
+  assert.equal(await onCard(page, "KORG/blechtribe/upload.tmp"), null);
+});
+
+test("a text file is edited in the page and keeps its line ends", async () => {
+  const page = await open({ folder: "Notes" });
+  assert.equal(await row(page, "take.wav").locator("[data-act=pencil]").count(), 0);
+  await act(page, "set.txt", "pencil");
+  const area = page.locator("#cee-card-text");
+  assert.equal(await area.inputValue(), "one\ntwo\n");
+  await area.fill("one\nthree\n");
+  await page.keyboard.press("Escape");
+  await answer(page, "Abbrechen");
+  assert.equal(await area.inputValue(), "one\nthree\n", "Escape asks before it throws the change away");
+  await page.click("#cee-card-editor-save");
+  await said(page, "set.txt ist auf der Karte");
+  assert.deepEqual(await onCard(page, "Notes/set.txt"), text("one\r\nthree\r\n"));
+  assert.equal(await page.locator("#cee-card-editor").count(), 0);
+});
+
+test("folders and text files are made, names changed, files deleted after the question", async () => {
+  const page = await open({ folder: "Notes" });
+  await page.click("#cee-card-new-folder");
+  await dialog(page).locator("input").fill("a:b");
+  await answer(page, "Anlegen");
+  await page.waitForFunction(() => /Zeichen :/.test([...document.querySelectorAll("dialog[open]")].at(-1)?.textContent ?? ""));
+  await dialog(page).locator("input").fill("Live");
+  await answer(page, "Anlegen");
+  await listed(page, ["Live", "Old", "set.txt", "take.wav"]);
+  await page.click("#cee-card-new-text");
+  await dialog(page).locator("input").fill("list.txt");
+  await answer(page, "Anlegen");
+  await page.locator("#cee-card-text").fill("Kick");
+  await page.click("#cee-card-editor-save");
+  await listed(page, ["Live", "Old", "list.txt", "set.txt", "take.wav"]);
+  await act(page, "list.txt", "type");
+  await dialog(page).locator("input").fill("set.txt");
+  await answer(page, "Umbenennen");
+  await said(page, "set.txt gibt es in diesem Ordner schon");
+  await act(page, "list.txt", "type");
+  await dialog(page).locator("input").fill("order.txt");
+  await answer(page, "Umbenennen");
+  await listed(page, ["Live", "Old", "order.txt", "set.txt", "take.wav"]);
+  await act(page, "order.txt", "trash");
+  await answer(page, "Abbrechen");
+  assert.ok(await onCard(page, "Notes/order.txt"));
+  await act(page, "order.txt", "trash");
+  await answer(page, "Löschen");
+  await listed(page, ["Live", "Old", "set.txt", "take.wav"]);
+  await page.locator("#cee-card-path button").first().click();
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  await act(page, "Notes", "trash");
+  await answer(page, "Löschen");
+  await said(page, "Im Ordner Notes liegt noch etwas");
+  assert.deepEqual(page.errors, []);
+});
+
+test("what the device lives from is guarded: samples have their page, a firmware file its size and a warning", async () => {
+  const page = await open();
+  await row(page, "KORG").waitFor();
+  assert.equal(await row(page, "KORG").locator("[data-act]").count(), 0, "the folder of the device is neither renamed nor deleted");
+  for (const f of ["KORG", "blechtribe", "System"]) { await row(page, f).locator("button.cee-card-name").click(); await page.waitForFunction(n => document.querySelector("#cee-card-path [aria-current]").textContent === n, f); }
+  await page.setInputFiles("#cee-card-file", { name: "SYSTEM.VSB", mimeType: "application/octet-stream", buffer: Buffer.alloc(500) });
+  assert.match(await dialog(page).textContent(), /SOFTWARE UPDATE/);
+  await answer(page, "Ersetzen");
+  await said(page, "Die Größe stimmt nicht");
+  assert.deepEqual(await onCard(page, FIRMWARE), text("firmware"));
+  await act(page, "SYSTEM.VSB", "trash");
+  assert.match(await dialog(page).textContent(), /SOFTWARE UPDATE/);
+  await answer(page, "Abbrechen");
+  await page.locator("#cee-card-path button").nth(2).click();
+  await row(page, "Sample").locator("button.cee-card-name").click();
+  await row(page, "e2sSample.all").waitFor();
+  assert.deepEqual(await row(page, "e2sSample.all").locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["download"]);
+  await row(page, "e2sSample.all").locator(".cee-card-page").click();
+  assert.equal(await page.locator("#cee-area-sampleset").isVisible(), true);
+});
+
+test("a running recording, a full card and a pulled cable end in a message, not in a dead page", async () => {
+  const page = await open({ folder: "Notes" });
+  await page.evaluate(() => { window.__ceeFiles.busy = true; });
+  await act(page, "take.wav", "trash");
+  await answer(page, "Löschen");
+  await said(page, "nimmt gerade auf");
+  await page.evaluate(() => { window.__ceeFiles.busy = false; window.__ceeFiles.free = 0; });
+  await page.click("#cee-card-reload");
+  await page.waitForFunction(() => /Frei: 0 B/.test(document.querySelector("#cee-card-summary").textContent));
+  await page.setInputFiles("#cee-card-file", { name: "big.wav", mimeType: "audio/wav", buffer: Buffer.alloc(5000) });
+  await said(page, "big.wav passt nicht auf die Karte");
+  await page.evaluate(() => { const out = window.__ceeSim.access.outputs.get("sim-out"); out.state = "disconnected"; window.__ceeSim.access.onstatechange?.({ port: out }); });
+  await page.locator("#cee-card-connect").waitFor();
+  assert.equal(await page.locator("#cee-card-list").isVisible(), false);
+});

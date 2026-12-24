@@ -106,9 +106,11 @@ export class SimDevice {
    * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.transfer] TRANSFER takes the total of a file write for the display (FLAG_TRANSFER), kept in `transfers`; off, a BLECHTRIBE from before it
    * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
+   * @param {import("./card-sim.mjs").SimCard} [opts.cardFiles] the whole card for CARD (FLAG_CARD); without it, a BLECHTRIBE from before the command
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, model = 0x24 } = {}) {
+  constructor({ transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, cardFiles = null, model = 0x24 } = {}) {
+    this.cardFiles = cardFiles;
     this.model = model;
     this.stub = stub || model !== 0x23;
     this.fxSlot = fxSlot;
@@ -192,7 +194,7 @@ export class SimDevice {
     const cmd = body[5];
     const payload = syxDec(body.slice(6));
 
-    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.fxSlot && cmd === BLECH.FX_SLOT) || (this.transfer && cmd === BLECH.TRANSFER) || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC || (this.pipeline && cmd === BLECH.FILE_READ_STREAM) || ((this.bootFiles || this.mediaFiles) && (cmd === BLECH.PLUGIN_BEGIN || cmd === BLECH.FOLDER_LIST))))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
+    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.fxSlot && cmd === BLECH.FX_SLOT) || (this.cardFiles && cmd === BLECH.CARD) || (this.transfer && cmd === BLECH.TRANSFER) || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC || (this.pipeline && cmd === BLECH.FILE_READ_STREAM) || ((this.bootFiles || this.mediaFiles) && (cmd === BLECH.PLUGIN_BEGIN || cmd === BLECH.FOLDER_LIST))))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
     // The firmware with BLECH drops Hacktribe's commands (tools/patch/blech_sysex.py); only EXIT at power-on lets them through.
     if (this.blech && cmd >= CMD.READ_RAM && cmd <= CMD.EXECUTE) return null;
     if (!this.hacktribe && cmd >= CMD.READ_RAM && cmd <= 0x58) return this.unknown(cmd);
@@ -252,8 +254,20 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0) | (this.cardFiles ? BLECH.FLAG_CARD : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
+    }
+    if (cmd === BLECH.CARD) {
+      const { replies, upload } = this.cardFiles.handle(payload, this.blech.maxBlock);
+      if (upload !== undefined) this.blechPending = upload && { card: upload };
+      const [first, ...rest] = replies.map(([func, words, bytes]) => [0xf0, ...this.head, func, ...syxEnc([...words.flatMap(u32le), ...bytes]), 0xf7]);
+      this.followUp = rest;
+      return first ?? null;
+    }
+    if (cmd === BLECH.DATA && this.blechPending?.card) {
+      const upload = this.blechPending.card;
+      this.blechPending = null;
+      return this.blechReply(BLECH.R_DATA, ...this.cardFiles.data(upload, payload));
     }
     if (cmd === BLECH.FLASH) return this.blechFlash(payload);
     if (cmd === BLECH.EXEC) return this.blechExec(payload);
