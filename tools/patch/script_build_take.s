@@ -2,6 +2,17 @@
 ; slot W, the questions behind it, saving, going back to a step, recording older steps again and clearing the history.
 .equ TAKE_LEAD, 48              ; frames cut off the front: the first step sounds 53 to 101 frames after the recording began
 .equ TAKE_SPARE, 2              ; frames a take is longer than the selection: the DSP ends one frame early or late
+.equ OUTSIDE_SPARE, 6000        ; frames more with an external clock: its first pulse comes up to 125 ms after the start
+.equ OUTSIDE_AHEAD, 24          ; 96ths of a step: the first pulse releases 16 at once, so the sequencer runs that far ahead
+.equ FO_ON, 0                   ; BLD_FOLLOW: 0 the device's own clock, else where a take under an external one is
+.equ FOLLOW_WAITS, 1            ; for its first pulse
+.equ FOLLOW_RUNS, 2
+.equ FOLLOW_OVER, 3             ; the selection is over
+.equ FO_LEAD, 4                 ; frames in front of the first step in this take
+.equ FO_T1, 8                   ; two moments of the take: milliseconds since the start, 96ths of a step played by then
+.equ FO_P1, 12
+.equ FO_T2, 16
+.equ FO_P2, 20
 .equ TAKE_HEAD, 0x4A0           ; the descriptor in front of an entry's PCM
 .equ TAKE_DSP_END, 0xFF903208
 .equ TAKE_SILENCE, 33           ; -60 dBFS
@@ -198,6 +209,16 @@ bld_take_size:
     bl bld_frames
     cmp r1, #0
     addne r0, r0, #1
+    str r0, [r10, #BLD_FRAMES]
+    bl bld_outside_tempo
+    ldr r1, =BLD_FOLLOW
+    cmp r0, #0
+    movne r0, #FOLLOW_WAITS
+    str r0, [r1, #FO_ON]
+    ldr r0, [r10, #BLD_FRAMES]
+    addne r0, r0, r0, lsr #3    ; room for a clock that gets slower
+    ldrne r1, =OUTSIDE_SPARE
+    addne r0, r0, r1
     str r0, [r10, #BLD_FRAMES]
     add r0, r0, #TAKE_LEAD+TAKE_SPARE
     ldrb r1, [r10, #BLD_SET]
@@ -408,6 +429,9 @@ bld_take_start:
     moveq r0, #2
     streq r0, [r10, #BLD_ACTIVE]
     bl bld_forget_keys
+    ldr r1, =BLD_FOLLOW
+    mov r0, #TAKE_LEAD
+    str r0, [r1, #FO_LEAD]
     ldr r12, =BLD_SOURCE_MANAGER
     blx r12
     ldrb r1, [r10, #BLD_SET]
@@ -471,6 +495,14 @@ bld_st_take_runs:
     bl bld_called_off
     movne r0, #TAKE_STUCK
     bne btr_drop
+    ldr r0, =BLD_FOLLOW
+    ldr r0, [r0, #FO_ON]
+    cmp r0, #0
+    beq btr_time
+    bl bld_follow
+    cmp r0, #0
+    bne btr_stop
+btr_time:
     ldr r0, [r10, #BLD_FRAMES]
     add r0, r0, #TAKE_LEAD+TAKE_SPARE
     mov r1, #48
@@ -482,12 +514,21 @@ bld_st_take_runs:
     sub r1, r1, r2
     cmp r1, r0
     poplo {pc}
+btr_stop:
     bl bld_stop_transport
     ldr r0, =HW_TRANSPORT
     ldr r0, [r0]
     cmp r0, #TW_DONE
     popne {pc}
 btr_read:
+    ldr r1, =BLD_FOLLOW
+    ldr r1, [r1, #FO_ON]
+    cmp r1, #FOLLOW_WAITS       ; no pulse ever came
+    moveq r0, #NT_FAILED
+    beq btr_drop
+    cmp r1, #FOLLOW_RUNS        ; the recording's end came before the selection's
+    moveq r0, #NT_LONG
+    beq btr_drop
     bl bld_free_dsp_end
     ldrh r0, [r10, #BLD_SLOT_T]
     strh r0, [r10, #BLD_OSLOT]
@@ -509,6 +550,104 @@ btr_drop:
     mov r0, #ST_TAKE_WINDOW
     bl bld_go
     pop {pc}
+
+; A take under an external clock ends when the sequencer has played the selection. How long a step was and when the first one
+; began follow from two moments of the take, not from the tempo: that jumps with every pulse. SEQ_DOWN stands at 1 until the
+; first pulse; SWING and GROOVE shift a part's step counter against it, so that one is read only at the start.
+; -> r0 = 1 once the selection is over, FRAMES and FO_LEAD are true then. Clobbers r1 to r3 and r12.
+bld_follow:
+    push {r4-r8, lr}
+    ldr r4, =BLD_FOLLOW
+    ldr r0, =LM_OS_TICKS
+    ldr r7, [r0]
+    ldr r0, [r10, #BLD_PLAYED]
+    sub r7, r7, r0
+    ldr r0, =BLD_SEQ_DOWN
+    ldr r1, =HW_STEP
+bfo_read:                       ; the sequencer's task may run in between
+    ldr r5, [r0]
+    ldr r6, [r1]
+    ldr r2, [r0]
+    cmp r2, r5
+    bne bfo_read
+    ldrb r8, [r10, #BLD_SEL]
+    ldr r0, [r4, #FO_ON]
+    cmp r0, #FOLLOW_WAITS
+    bne bfo_runs
+    cmp r5, #1
+    cmpne r6, #4
+    bhs bfo_waits
+    rsb r5, r5, #96
+    add r6, r6, r6, lsl #1
+    add r6, r5, r6, lsl #5
+    str r7, [r4, #FO_T1]
+    str r6, [r4, #FO_P1]
+    mov r0, #FOLLOW_RUNS
+    str r0, [r4, #FO_ON]
+    b bfo_keep
+bfo_waits:
+    mov r0, #0
+    pop {r4-r8, pc}
+bfo_runs:
+    rsb r5, r5, #96
+    mov r0, #1
+    bl bld_frames
+    mov r1, r0
+    ldr r2, [r4, #FO_T2]
+    sub r2, r7, r2
+    ldr r0, =48*96
+    mul r0, r2, r0
+    bl bld_divide
+    ldr r6, [r4, #FO_P2]
+    add r6, r6, r0              ; about here, and SEQ_DOWN tells where exactly
+    sub r0, r5, r6
+    add r0, r0, #96*1024
+    add r0, r0, #48
+    mov r1, #96
+    bl bld_divide
+    add r6, r6, r1
+    sub r6, r6, #48
+bfo_keep:
+    str r7, [r4, #FO_T2]
+    str r6, [r4, #FO_P2]
+    add r0, r8, r8, lsl #1
+    mov r0, r0, lsl #5
+    add r0, r0, #OUTSIDE_AHEAD
+    cmp r6, r0
+    blo bfo_waits
+    mov r0, #FOLLOW_OVER
+    str r0, [r4, #FO_ON]
+    ldr r5, [r4, #FO_P1]
+    subs r1, r6, r5
+    beq bfo_nominal
+    ldr r2, [r4, #FO_T1]
+    sub r2, r7, r2
+    mov r0, #48*96*8
+    mul r0, r2, r0
+    bl bld_divide
+    b bfo_length
+bfo_nominal:                    ; over at the first look: the tempo of the last pulse
+    mov r0, #8
+    bl bld_frames
+bfo_length:
+    mov r6, r0                  ; eighths of a frame in a step
+    mul r0, r6, r8
+    add r0, r0, #7
+    mov r0, r0, lsr #3
+    str r0, [r10, #BLD_FRAMES]
+    mul r0, r6, r5
+    mov r1, #96*8
+    bl bld_divide
+    ldr r1, [r4, #FO_T1]
+    add r1, r1, r1, lsl #1
+    rsb r0, r0, r1, lsl #4
+    cmp r0, #0
+    movlt r0, #0
+    add r0, r0, #TAKE_LEAD
+    str r0, [r4, #FO_LEAD]
+    mov r0, #1
+    pop {r4-r8, pc}
+.pool
 
 bld_st_take_read:
     push {lr}
@@ -607,7 +746,8 @@ bld_st_take_lost:
 
 ; ---- the take's shape: where it starts and ends, how loud it is, its fade. In the lease, at most 10 ms a frame.
 bld_shape_begin:
-    mov r0, #TAKE_LEAD
+    ldr r0, =BLD_FOLLOW
+    ldr r0, [r0, #FO_LEAD]
     str r0, [r10, #BLD_PPOS]
     mov r0, #0
     str r0, [r10, #BLD_PPEAK]
@@ -627,7 +767,9 @@ bld_shape_end:
     mov r0, r0, lsr #1
     movne r0, r0, lsr #1
     ldr r2, [r10, #BLD_FRAMES]
-    add r2, r2, #TAKE_LEAD
+    ldr r3, =BLD_FOLLOW
+    ldr r3, [r3, #FO_LEAD]
+    add r2, r2, r3
     cmp r0, r2
     movhi r0, r2
     pop {pc}
@@ -697,7 +839,8 @@ bsn_end:
 ; The points of the sample go into the descriptor and into the step's row. r6 the end of the selection, r5 bytes a frame.
 bld_shape_points:
     push {r4, r7-r9, lr}
-    mov r7, #TAKE_LEAD
+    ldr r7, =BLD_FOLLOW
+    ldr r7, [r7, #FO_LEAD]
     mov r8, r6
     ldrb r0, [r10, #BLD_SET]
     ldr r1, [r10, #BLD_PFIRST]
@@ -711,7 +854,9 @@ bsp_loop:
     ldr r9, [r10, #BLD_LOOP]
     cmn r9, #1
     beq bsp_one_shot
-    add r9, r9, #TAKE_LEAD
+    ldr r0, =BLD_FOLLOW
+    ldr r0, [r0, #FO_LEAD]
+    add r9, r9, r0
     cmp r7, r9
     movhi r7, r9
     add r0, r9, #48             ; at least a millisecond of loop is left

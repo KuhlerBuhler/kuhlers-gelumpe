@@ -1524,6 +1524,10 @@ bdv_bit:
 ; r0 steps (0 to 64) -> r0 their length in frames at the pattern's tempo and beat, rounded down; r1 = 0 when that is exact.
 ; Clobbers r2, r3, r12.
 bld_frames:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_outside_tempo
+    mov r3, r0
     ldr r12, =SC_PATPTR
     ldr r12, [r12]
     add r12, r12, #4
@@ -1534,13 +1538,34 @@ bld_frames:
     ldrb r1, [r2, r1]
     cmp r1, #0
     moveq r1, #6
-    mul r2, r0, r1
-    ldr r3, =1200000
-    mul r0, r2, r3
-    ldrh r1, [r12, #34]
+    mul r2, r4, r1
+    ldr r0, =1200000
+    mul r0, r2, r0
+    movs r1, r3
+    ldrheq r1, [r12, #34]
     cmp r1, #0
     moveq r1, #1200
+    pop {r4, lr}
     b bld_divide
+
+; -> r0 the tempo of an external clock in tenths of a BPM as its last pulse set it, 0 while the device's own clock counts.
+; Clobbers r1 to r3 and r12.
+bld_outside_tempo:
+    push {lr}
+    ldr r12, =BLD_CLOCK_MODE
+    blx r12
+    sub r0, r0, #2
+    cmp r0, #2
+    movhi r0, #0
+    pophi {pc}
+    ldr r1, =BLD_CLOCK_PERIOD
+    ldr r1, [r1]
+    movs r1, r1, lsr #12
+    moveq r0, #0
+    popeq {pc}
+    ldr r0, =63578287           ; 260416666660 >> 12: tenths of a BPM times the period
+    bl bld_divide
+    pop {pc}
 .pool
 
 ; r0 frames -> r0 the most steps (0 to 64) that are no longer. Clobbers r1 to r3 and r12.

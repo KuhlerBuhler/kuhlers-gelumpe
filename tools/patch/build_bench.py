@@ -25,7 +25,7 @@ SOURCES = [Path(__file__).with_name(name) for name in ("script_build.s", "script
 # What the two files take from the rest of the runtime. The words and the firmware's functions are where they really are; the
 # runtime's own routines only need an address of their own here.
 SYMBOLS = {
-    "HW_PANEL_KEY": 0xC0042BB8, "HW_TRANSPORT": 0xC06BC318, "LM_OS_TICKS": 0xC06A292C, "MG_VRAM": 0xC031B310,
+    "HW_PANEL_KEY": 0xC0042BB8, "HW_STEP": 0xC06904B0, "HW_TRANSPORT": 0xC06BC318, "LM_OS_TICKS": 0xC06A292C, "MG_VRAM": 0xC031B310,
     "SCREEN_MANAGER": 0xC03404C0, "SC_LEDMGR": 0xC0345A1C, "SC_LEDSEND": 0xC00875F4, "SC_LOAD": 0xC004AB84,
     "SC_PART_OBJ": 0xC009AF20, "SC_PART_SOUND": 0xC0099FFC, "SC_PATPTR": 0xC033E6A4, "SWITCH_SCREEN": 0xC0083D28,
     "HOOK_RUNTIME": 0xC01AE000, "MG_MARK": 0xC001531C, "MENU_STATE": 0xC01D6E00, "DISPLAY_FB": 0xC01D6704,

@@ -382,7 +382,7 @@ class BuildHistory(unittest.TestCase):
             for step, value in ((2, 12), (1, 11), (3, 13)):
                 s.turn(step - s.b.word("STEP"))
                 self.assertEqual(s.b.pattern_byte(0x900), value)
-            self.assertEqual(s.b.row(1)[1], ((4 + clicks) * 6000 + 2) * 2)
+            self.assertEqual(s.b.row(1)[1], (LEAD + (4 + clicks) * 6000 + 2) * 2)
 
     def test_exit_in_a_chain_keeps_what_is_done(self):
         s = Sampler().steps(3)
@@ -488,6 +488,67 @@ class BuildShape(unittest.TestCase):
         s.key(WRITE)
         self.assertEqual(s.b.row(0)[6:8], [LEAD, LEAD + 24000])
         self.assertFalse(any(s.result(1)[HEAD:]))
+
+
+class OutsideClock(Sampler):
+    """A sampler whose sequencer follows an external clock: `bpm` is how fast it really is, `shown` what its last pulse says,
+    `pulse_ms` how long after the start the sequencer begins; below 0 it runs ahead."""
+
+    def __init__(self, bpm, pulse_ms=13, shown=None, beat=0, down=1):
+        super().__init__(tail=0)
+        self.step_ms = 60000 / bpm * (6, 3, 8, 4)[beat] / 24
+        self.pulse_ms, self.shown, self.down = pulse_ms, shown or bpm, down
+        self.b.pattern_byte(38, beat)
+        self.b.stubs[build_mode.FIRMWARE["CLOCK_MODE"]] = lambda *_: 3
+
+    def start(self, *args):
+        self.began = self.b.read(self.b.symbols["LM_OS_TICKS"])
+        return super().start(*args)
+
+    def stop(self, b, *_):
+        if self.transport() == 11:
+            size = int((b.read(b.symbols["LM_OS_TICKS"]) - self.began) * 48) * (4 if self.stereo else 2)
+            self.sound = self.sound[:size]
+        super().stop(b)
+
+    def frame(self, count=1):
+        b = self.b
+        for n in range(count):
+            jitter = (0.98, 1.02)[b.read(b.symbols["LM_OS_TICKS"]) // 40 % 2]
+            b.write(build_mode.FIRMWARE["CLOCK_PERIOD"], int(60e12 / 2304 / (self.shown * jitter)))
+            step, down = 0, self.down
+            if self.transport() == 11:
+                played = b.read(b.symbols["LM_OS_TICKS"]) + 40 - self.began - self.pulse_ms
+                if self.pulse_ms is not None and played >= 0:
+                    ticks = int(played * 96 / self.step_ms)
+                    step, down = ticks // 96 % 16, 96 - ticks % 96
+            b.write(build_mode.FIRMWARE["SEQ_DOWN"], down)
+            b.write(b.symbols["HW_STEP"], step)
+            super().frame()
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildOutsideClock(unittest.TestCase):
+    def test_length_and_start_follow_the_sequencer(self):
+        for bpm, steps, beat, pulse_ms in ((123.4, 16, 0, 13), (87, 4, 2, 0), (200, 1, 0, 9), (240, 7, 1, 5), (120, 16, 0, -14)):
+            with self.subTest(bpm=bpm, steps=steps):
+                s = OutsideClock(bpm, pulse_ms, beat=beat)
+                s.b.set(SEL=steps, SET=0)
+                s.key(WRITE)
+                self.assertEqual(s.b.word("PROMPT"), CONTINUE, s.b.word("NOTE"))
+                start, end = s.b.row(0)[6:8]
+                self.assertAlmostEqual(start, LEAD + max(pulse_ms, 0) * 48, delta=100)
+                self.assertLessEqual(end * 2, len(s.sound))
+                length = steps * s.step_ms * 48
+                self.assertAlmostEqual(end - start, length, delta=max(150, length * 0.03 if steps == 1 else 0))
+                s.check_lease(self)
+
+    def test_a_clock_that_gets_much_slower_or_never_comes_drops_the_take(self):
+        for s, note in ((OutsideClock(90, shown=130), "LONG"), (OutsideClock(120, pulse_ms=10 ** 6), "FAILED")):
+            s.b.set(SEL=16)
+            s.key(WRITE)
+            self.assertEqual((s.b.word("NOTE"), s.b.word("ACTIVE"), s.result(1)), (NOTES[note], 1, None))
+            self.assertEqual(s.limit, DSP_TOP - 4)
 
 
 class BuildWords(unittest.TestCase):

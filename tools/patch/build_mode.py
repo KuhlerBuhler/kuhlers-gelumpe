@@ -35,6 +35,7 @@ HEAD_PATTERN = 0xC3FF9000       # the pattern that was open before
 TABLE = 0xC3FF8000              # ROW_BYTES per step, up to 17 rows; row 0 is the base where there is one
 PATTERN_BYTES = 0x4000
 ROW_BYTES = 64
+FOLLOW = TABLE + 0x800          # script_build_take.s: FO_*, how the running take follows an external clock
 MAX_STEPS = 16
 
 SWAP_MARK = 0xC019E000          # sample_swap.py:CODE1, the first word of the swap's code
@@ -76,6 +77,9 @@ FIRMWARE = {
     "DSP_READ": 0xC00141F8,      # (r0 DSP address, r1 buffer, r2 halfwords, r3 2)
     "DSP_WRITE": 0xC0014284,     # (r0 DSP address, r1 buffer, r2 halfwords, at least 16: fewer are not written)
     "DSP_TOP": 0xC004E238,       # the end of the sample memory in the DSP; a recording stops 4 bytes below
+    "CLOCK_MODE": 0xC002B8F0,    # -> r0 the clock that counts now: 0 its own, 2 USB, 3 MIDI, 4 SYNC; CLOCK MODE "Auto" is resolved
+    "CLOCK_PERIOD": 0xC0340388,  # picoseconds of 1/2304 of a quarter note, set anew by every pulse of an external clock
+    "SEQ_DOWN": 0xC068FC80,      # runs from 96 to 1 within each step, whatever SWING and GROOVE do; 1 before the first tick
     "CURSOR_AT": 0xC00F9C80,     # the end of the used sample memory: where a recording begins
     "UI_MESSAGE": 0xC0070AF0,    # (r0 buffer, r1 type, r2 screen, r3 page): what SWITCH_SCREEN posts behind its checks
     "UI_POST": 0xC0083FE8,       # (r0 buffer)
@@ -92,7 +96,7 @@ def constants():
     lines = [f".equ BLD, {BLOCK:#x}", f".equ BLD_MAGIC_AT, {MAGIC_AT:#x}", f".equ BLD_MAGIC, {MAGIC:#x}",
              f".equ BLD_SWAP_MARK, {SWAP_MARK:#x}", f".equ BLD_SWITCH_MARK, {SWITCH_MARK:#x}",
              f".equ BLD_LEASE, {LEASE:#x}", f".equ BLD_LEASE_END, {LEASE_END:#x}", f".equ BLD_HEAD, {HEAD_PATTERN:#x}",
-             f".equ BLD_ROWS, {TABLE:#x}", f".equ BLD_ROW_BYTES, {ROW_BYTES}", f".equ BLD_MAX_STEPS, {MAX_STEPS}",
+             f".equ BLD_ROWS, {TABLE:#x}", f".equ BLD_FOLLOW, {FOLLOW:#x}", f".equ BLD_ROW_BYTES, {ROW_BYTES}", f".equ BLD_MAX_STEPS, {MAX_STEPS}",
              f".equ BLD_PATTERN_BYTES, {PATTERN_BYTES:#x}"]
     lines += [f".equ BLD_SWAP, {SWAP_STATE:#x}"] + [f".equ SW_{name}, {offset:#x}" for name, offset in SWAP_WORDS.items()]
     lines += [f".equ BLD_{name}, {address:#x}" for name, address in FIRMWARE.items()]
