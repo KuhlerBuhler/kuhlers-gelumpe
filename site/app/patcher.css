@@ -207,10 +207,11 @@
   margin: 0;
 }
 
-/* Step 4: the download is the main action, a row of its own across the full width. A width, not a flex-basis: on
-   phones the design system turns .actions into a column. */
-.cee-patch-download {
+/* Step 4: the download is the main action, a row of its own across the full width, also where a phone puts two buttons
+   on a line. */
+.cee-patch-result > .btn.cee-patch-download {
   box-sizing: border-box;
+  flex-basis: 100%;
   width: 100%;
 }
 
