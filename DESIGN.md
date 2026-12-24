@@ -14,7 +14,7 @@ colors:
   on-surface: "#f4f4f5"
   surface-navbar: "#0e0e10"
   surface-popover: "#121212f1"
-  surface-card: "#212728cc"
+  surface-card: "#232728cc"
   surface-panel: "#ffffff0f"
   surface-panel-alt: "#ffffff0a"
   surface-item-muted: "#ffffff14"
