@@ -1,6 +1,6 @@
 ; Build Mode, second part (behind script_build.s): what takes a step's result and moves it. A take, the way of a result to
 ; slot W, the questions behind it, saving, going back to a step, recording older steps again and clearing the history.
-.equ TAKE_LEAD, 0               ; frames between the start of the recording and the sound of the first step
+.equ TAKE_LEAD, 48              ; frames cut off the front: the first step sounds 53 to 101 frames after the recording began
 .equ TAKE_SPARE, 2              ; frames a take is longer than the selection: the DSP ends one frame early or late
 .equ TAKE_HEAD, 0x4A0           ; the descriptor in front of an entry's PCM
 .equ TAKE_DSP_END, 0xFF903208
@@ -402,7 +402,6 @@ bld_take_refused:
 ; r0 the bytes the DSP records -> r0 = 1 when the recording and the sequencer run. Clobbers r1 to r3 and r12.
 bld_take_start:
     push {r4, r5, lr}
-    sub sp, sp, #8
     mov r4, r0
     ldr r0, [r10, #BLD_ACTIVE]
     cmp r0, #1
@@ -419,12 +418,7 @@ bld_take_start:
     ldr r0, =BLD_CURSOR_AT
     ldr r0, [r0]
     add r0, r0, r4
-    str r0, [sp]
-    ldr r0, =TAKE_DSP_END
-    mov r1, sp
-    mov r2, #2
-    ldr r12, =BLD_DSP_WRITE
-    blx r12
+    bl bld_set_dsp_end
     ldr r12, =BLD_TRANSPORT
     blx r12
     mov r1, #1
@@ -434,9 +428,36 @@ bld_take_start:
     ldr r0, =LM_OS_TICKS
     ldr r0, [r0]
     str r0, [r10, #BLD_PLAYED]
+    cmp r5, #0
+    bleq bld_free_dsp_end
     mov r0, r5
-    add sp, sp, #8
     pop {r4, r5, pc}
+
+; Back to the end of the sample memory: the firmware never writes this word again, its own RESAMPLING would stop at the take's end.
+bld_free_dsp_end:
+    ldr r0, =BLD_DSP_TOP
+    ldr r0, [r0]
+    sub r0, r0, #4
+; r0 the DSP address a recording stops at. Only while nothing records: DSP_WRITE drops fewer than 16 halfwords, so the words behind
+; the end go back as they were read. Clobbers r1 to r3 and r12.
+bld_set_dsp_end:
+    push {r4, lr}
+    sub sp, sp, #32
+    mov r4, r0
+    ldr r0, =TAKE_DSP_END
+    mov r1, sp
+    mov r2, #16
+    mov r3, #2
+    ldr r12, =BLD_DSP_READ
+    blx r12
+    str r4, [sp]
+    ldr r0, =TAKE_DSP_END
+    mov r1, sp
+    mov r2, #16
+    ldr r12, =BLD_DSP_WRITE
+    blx r12
+    add sp, sp, #32
+    pop {r4, pc}
 
 ; The DSP stops on its own at the end it was given; the firmware's stop follows once that time is over.
 bld_st_take_runs:
@@ -467,6 +488,7 @@ bld_st_take_runs:
     cmp r0, #TW_DONE
     popne {pc}
 btr_read:
+    bl bld_free_dsp_end
     ldrh r0, [r10, #BLD_SLOT_T]
     strh r0, [r10, #BLD_OSLOT]
     ldr r0, [r10, #BLD_TAKE]
@@ -515,6 +537,7 @@ bld_st_take_window:
     bl bld_waited
     poplo {pc}
 btw_press:
+    bl bld_free_dsp_end
     bl bld_press_exit
     mov r0, #ST_TAKE_CLOSE
     bl bld_go

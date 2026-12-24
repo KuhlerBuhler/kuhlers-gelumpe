@@ -10,6 +10,8 @@ from tools.patch import build_bench, build_mode
 
 HEAD = 0x4A0
 W, T = 998, 997
+LEAD = 48           # TAKE_LEAD
+DSP_TOP = 0x1C65EC0
 EXIT, STOP, MENU, WRITE, BACK, LEFT, RIGHT, PLAY = range(8)
 LEAVE, CONTINUE, NAME, CLEAR = range(1, 5)
 NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7)
@@ -31,13 +33,14 @@ class Sampler:
         self.peak, self.free, self.tail = peak, free, tail
         self.loaded, self.saved, self.log = {}, {}, []
         self.fail = {}          # order -> how many more times it fails
-        self.limit = self.window = 0
+        self.window = 0
+        self.dsp = bytearray(struct.pack("<8I", DSP_TOP - 4, *range(1, 8)))       # what stands from 0xFF903208 on
         self.source = 0xC1020000
         stubs = {
             build_mode.FIRMWARE["TRANSPORT"]: lambda b, *_: b.symbols["HW_TRANSPORT"],
             build_mode.FIRMWARE["STOP"]: self.stop, build_mode.FIRMWARE["START_TAKE"]: self.start,
             build_mode.FIRMWARE["SOURCE_MANAGER"]: lambda b, *_: self.source,
-            build_mode.FIRMWARE["DSP_WRITE"]: lambda b, at, buffer, *_: setattr(self, "limit", b.read(buffer)),
+            build_mode.FIRMWARE["DSP_READ"]: self.dsp_read, build_mode.FIRMWARE["DSP_WRITE"]: self.dsp_write,
             build_mode.FIRMWARE["FREE_NATIVE"]: lambda b, *_: self.free,
             build_mode.FIRMWARE["SET_LENGTH"]: lambda b, pattern, bars, *_: b.write(pattern + 4 + 37, bars, 1),
             "SC_LOAD": lambda b, _, source, *__: b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, bytes(b.uc.mem_read(source, 0x4000))),
@@ -52,6 +55,7 @@ class Sampler:
         b.call("bld_keep_live")
         b.write(b.symbols["LM_OS_TICKS"], 1000)
         b.write(build_mode.FIRMWARE["CURSOR_AT"], 0x100000)
+        b.write(build_mode.FIRMWARE["DSP_TOP"], DSP_TOP)
 
     # ---- the firmware
     def transport(self, value=None):
@@ -63,6 +67,19 @@ class Sampler:
     def screen(self, window):
         self.window = window
         self.b.write(build_bench.SCREENS + 0x24, window)
+
+    def dsp_read(self, b, at, buffer, halfwords, area):
+        assert (at, halfwords, area) == (0xFF903208, 16, 2)
+        b.uc.mem_write(buffer, bytes(self.dsp))
+
+    def dsp_write(self, b, at, buffer, halfwords, *_):
+        assert at == 0xFF903208 and self.transport() != 11
+        if halfwords >= 16:
+            self.dsp[:] = b.uc.mem_read(buffer, halfwords * 2)
+
+    @property
+    def limit(self):
+        return struct.unpack_from("<I", self.dsp)[0]
 
     def start(self, b, transport, variant, *_):
         assert variant == 1 and b.read(self.source + 0x708) == 1
@@ -209,7 +226,8 @@ class BuildSteps(unittest.TestCase):
         self.assertEqual(s.transport(), 0)
         s.check_lease(self)
         # 4 steps at 120 BPM and 6 24ths a step: half a second, and the spare frames the DSP needs
-        self.assertEqual(s.b.row(0)[1], (24000 + 2) * 2)
+        self.assertEqual(s.b.row(0)[1], (LEAD + 24000 + 2) * 2)
+        self.assertEqual(struct.unpack("<8I", s.dsp), (DSP_TOP - 4, *range(1, 8)), "Korg's own recording needs the end back")
 
     def test_continue_opens_an_empty_step_on_the_result(self):
         s = Sampler().steps(1)
@@ -288,6 +306,7 @@ class BuildFailures(unittest.TestCase):
             s.key(which)
             self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT"), s.b.word("NOTE") % 255, s.transport(), s.window), (1, 0, 0, 0, 0))
             self.assertIsNone(s.result(1))
+            self.assertEqual(s.limit, DSP_TOP - 4)
 
     def test_a_take_that_cannot_be_read(self):
         s = Sampler()
@@ -440,8 +459,9 @@ class BuildShape(unittest.TestCase):
         frames = 24000
         for stereo in (0, 1):
             s, points, pcm, size, one_shot = self.shaped(tail=0, SET=2 | stereo, FADE=10, LOOP=-1)
-            raw = struct.unpack(f"<{len(s.sound) // 2}h", s.sound)
             channels = 1 + stereo
+            raw = struct.unpack(f"<{len(s.sound) // 2}h", s.sound)[LEAD * channels:]
+            pcm = pcm[LEAD * channels:]
             peak = max(abs(v) for v in raw[:frames * channels])
             gain = (32393 << 16) // peak
             for i in (0, 500, 4000, 23000, 23290, 23295, frames - 480, frames - 100, frames - 1):
@@ -450,23 +470,23 @@ class BuildShape(unittest.TestCase):
                     want = want * ((frames - 1 - i) * ((1 << 24) // 480) >> 8) >> 16
                 self.assertAlmostEqual(pcm[i * channels], want, delta=1, msg=i)
             self.assertLessEqual(max(map(abs, pcm[:frames * channels])), 32393)
-            self.assertEqual((points[0], points[2], points[1], one_shot), (0, (frames - 1) * size, (frames - 1) * size, 1))
+            self.assertEqual((points[0], points[2], points[1], one_shot), (LEAD * size, (frames - 1) * size, (frames - 1) * size, 1))
 
     def test_cut_silence(self):
         _, points, *_ = self.shaped(SET=2 | 3 << 2)
         self.assertAlmostEqual(points[0] // 2, 500, delta=3)
-        self.assertAlmostEqual((points[0] + points[2]) // 2, 24002 - 700 - 1, delta=3)
+        self.assertAlmostEqual((points[0] + points[2]) // 2, LEAD + 24002 - 700 - 1, delta=3)
 
     def test_loop_keeps_the_end_free_of_the_fade(self):
         s, points, pcm, _, one_shot = self.shaped(SET=0, LOOP=12000)
-        self.assertEqual((points[0], points[1], one_shot), (0, 24000, 0))
+        self.assertEqual((points[0], points[1], one_shot), (LEAD * 2, 24000, 0))
         self.assertEqual(struct.pack(f"<{len(pcm)}h", *pcm), s.sound)
 
     def test_a_silent_take_stays_as_it_is(self):
         s = Sampler(peak=0)
         s.b.set(SET=2 | 3 << 2)
         s.key(WRITE)
-        self.assertEqual(s.b.row(0)[6:8], [0, 24000])
+        self.assertEqual(s.b.row(0)[6:8], [LEAD, LEAD + 24000])
         self.assertFalse(any(s.result(1)[HEAD:]))
 
 

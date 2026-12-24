@@ -73,7 +73,9 @@ FIRMWARE = {
     "BEATS": 0xC00E2DDC,         # a byte per BEAT setting: the length of a step in 24ths of a quarter note
     "SOURCE_MANAGER": 0xC0035AD8,  # -> r0 what a recording takes: +0x704 1 stereo, +0x708 1 the master
     "START_TAKE": 0xC0082F1C,    # (r0 transport object, r1 1 with the sequencer) -> 1 when it records
-    "DSP_WRITE": 0xC0014284,     # (r0 DSP address, r1 buffer, r2 halfwords)
+    "DSP_READ": 0xC00141F8,      # (r0 DSP address, r1 buffer, r2 halfwords, r3 2)
+    "DSP_WRITE": 0xC0014284,     # (r0 DSP address, r1 buffer, r2 halfwords, at least 16: fewer are not written)
+    "DSP_TOP": 0xC004E238,       # the end of the sample memory in the DSP; a recording stops 4 bytes below
     "CURSOR_AT": 0xC00F9C80,     # the end of the used sample memory: where a recording begins
     "UI_MESSAGE": 0xC0070AF0,    # (r0 buffer, r1 type, r2 screen, r3 page): what SWITCH_SCREEN posts behind its checks
     "UI_POST": 0xC0083FE8,       # (r0 buffer)

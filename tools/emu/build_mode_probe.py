@@ -170,11 +170,12 @@ def probe_resample_bf(payload):
         with BlackfinPort(blackfin_worker.find(), operating=True, timeout=60, rom=SysControl(),
                           sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="lcg"), host_transport="fifo") as port:
             word = lambda at: int.from_bytes(dsp.read(at, 4), "little")
-            regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, 0xFF90320C, 0xFF903210)}
+            regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, *range(0xFF90320C, 0xFF903228, 4))}
             box = rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500] + [0] * 15,
                           cap=blackfin_swap_cases.CAP, before_boot=show_boot, dsp_backend=port, boot_limit_s=60)
             dsp = port.backend     # there once the firmware has sent the DSP its program
             uc, live = box.m.uc, box.u32(c.PATPTR) + 4
+            top = word(rig.DSP_LIMIT)
             out["booted"] = dict(seconds=box.now(), regs=regs())
             show = lambda: print(json.dumps(out, default=str), flush=True)
             show()
@@ -185,14 +186,18 @@ def probe_resample_bf(payload):
                 box.dev.call(0xC004AB84, live - 4, live, 1)
                 box.run(0.1)
 
+            def write_end(end):
+                box.dev.call(0xC00141F8, rig.DSP_LIMIT, 0xC1008000, 16, 2)
+                uc.mem_write(0xC1008000, struct.pack("<I", end))
+                box.dev.call(0xC0014284, rig.DSP_LIMIT, 0xC1008000, 16)
+
             def take(name, seconds, metronome, on, limit=None, before=False):
                 box.dev.call(0xC00471B0, box.u32(0xC0691324), metronome, 1)
                 steps(on)
                 start = box.u32(c.CURSOR)
 
                 def set_end():
-                    uc.mem_write(0xC1008000, struct.pack("<I", start + limit))
-                    box.dev.call(0xC0014284, rig.DSP_LIMIT, 0xC1008000, 2)
+                    write_end(start + limit)
                 if limit and before:
                     set_end()
                 tx = dsp.sport_status()["tx_frames"]
@@ -227,8 +232,10 @@ def probe_resample_bf(payload):
 
             take("sample", 0.6, 0, True)
             take("click_on_silent_pattern", 0.6, 4, False)
-            take("limit_after_start", 0.4, 0, True, limit=19200)
             take("limit_before_start", 0.4, 0, True, limit=19200, before=True)
+            write_end(top)
+            out["end_put_back"] = regs()
+            take("after_it", 0.4, 0, True)
             out["asserts"] = list(map(str, box.m.asserts))
     return out
 

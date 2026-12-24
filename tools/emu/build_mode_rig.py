@@ -235,11 +235,14 @@ back:""", slot)
         """Wait until the transport records; False when it does not."""
         return self.until(lambda: self.tword() == RECORDS, limit, 0.01)
 
+    def recording_end(self):
+        """Where in its memory the DSP stops a recording."""
+        return self.m.dsp_mem[DSP_LIMIT] | self.m.dsp_mem[DSP_LIMIT + 2] << 16
+
     def feed_recording(self, number=0):
         """What the DSP leaves behind when it stops at the end address the take gave it. Returns the PCM, another one per `number`."""
         start, stereo = self.u32(c.CURSOR), self.word("SET") & 1
-        end = self.m.dsp_mem[DSP_LIMIT] | self.m.dsp_mem[DSP_LIMIT + 2] << 16
-        frames = (end - start) // (4 if stereo else 2)
+        frames = (self.recording_end() - start) // (4 if stereo else 2)
         pcm = tone(frames, 2 if stereo else 1, 9000 + 500 * number, (300 + number, 500))
         self.feed_take(pcm, start)
         return pcm

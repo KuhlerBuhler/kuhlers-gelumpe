@@ -324,6 +324,9 @@ def case_pages(payload):
     return checks
 
 
+LEAD = 48       # script_build_take.s: TAKE_LEAD
+
+
 def shaped(pcm, frames, fade=480, peak=32393):
     """The take as Build Mode leaves it: the selection at -0.3 dBFS with a fade behind it. One bit of rounding is left open."""
     values = struct.unpack(f"<{len(pcm) // 2}h", pcm)[:frames]
@@ -355,15 +358,16 @@ def case_take(payload):
     if pcm is None:
         return checks | dict(note=(box.word("NOTE"), box.word("WSTEP"), box.tword()))
     w, t, frames = box.word("SLOT_W"), box.word("SLOT_T"), box.word("FRAMES")
-    checks["length"] = frames == 24000 and len(pcm) == (frames + 2) * 2 or (frames, len(pcm))
+    checks["length"] = frames == 24000 and len(pcm) == (LEAD + frames + 2) * 2 or (frames, len(pcm))
     checks["asks"] = (box.word("PROMPT"), box.word("CHOICE"), box.word("ACTIVE")) == (2, 1, 4) or (box.word("PROMPT"), box.word("NOTE"), box.word("ACTIVE"))
     checks["no_window"] = box.window() == 0 and box.tword() == 0 and box.m.screen() == 1
     checks["take_slot_empty"] = not box.resident(t)
     result = box.result(1)
-    checks["shaped"] = result is not None and close_to(result, shaped(pcm, frames))
+    checks["shaped"] = result is not None and close_to(result[LEAD * 2:], shaped(pcm[LEAD * 2:], frames))
     checks["on_w"] = box.on_dsp(w, len(pcm)) == result
     checks["one_sample"] = box.u32(rig.c.CURSOR) - cursor < len(pcm) + 64 and box.no_overlap()[0]
-    checks["end_point"] = box.row(1)[4:7] == (0, frames, frames)
+    checks["end_point"] = box.row(1)[4:7] == (LEAD, LEAD + frames, LEAD + frames) or box.row(1)[4:7]
+    checks["korgs_end_back"] = box.recording_end() == box.u32(spec.FIRMWARE["DSP_TOP"]) - 4 or hex(box.recording_end())
     checks["part_plays_it"] = int.from_bytes(box.live()[0x808:0x80A], "little") == w
     checks["locked"] = box.save_locked(w)
     box.tap("exit", 0.0)
