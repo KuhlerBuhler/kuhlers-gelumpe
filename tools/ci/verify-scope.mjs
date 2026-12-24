@@ -82,14 +82,15 @@ export const TABLE = [
   [/^tools\/emu\/native_sample_persistence_cases\.py$/, ["swap_cases"]],
   [/^tools\/patch\/native_sample_persistence\.py$/, ["swap_cases"]],
   [/^tools\/emu\/tap_motion_cases\.py$/, ["tap_motion_cases", "beat_eighth_cases", "remote_cases"]],
-  [/^tools\/emu\/sample_error_cases\.py$/, ["sample_error_cases", "import_slots_cases", "paint_osc_cases", "import_preview_cases"]],
+  [/^tools\/emu\/sample_error_cases\.py$/, ["sample_error_cases", "import_slots_cases", "paint_osc_cases", "import_preview_cases", "build_mode_cases"]],
   [/^tools\/emu\/ht_osc_cases\.py$/, ["ht_osc_cases", "sample_category_cases", "shortcut_cases", "ifx_idle_cases", "remote_cases", "paint_osc_cases"]],
   [/^tools\/emu\/tube_cases\.py$/, ["tube_cases", "remote_cases"]],   // remote_cases: plugin_api41_cases imports it
   [/^tools\/emu\/user_samples_cases\.py$/, ["user_samples_cases", "blue_resampling_cases"]],
   [/^tools\/emu\/loadbar_cases\.py$/, ["loadbar_cases", "loadbar_synth_cases", "power_off_cases"]],
   [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/card_error_cases\.py$/, ["card_error_cases", "power_off_cases"]],
-  [/^tools\/emu\/import_slots_cases\.py$/, ["import_slots_cases", "paint_osc_cases", "import_preview_cases"]],
+  [/^tools\/emu\/import_slots_cases\.py$/, ["import_slots_cases", "paint_osc_cases", "import_preview_cases", "build_mode_cases"]],
+  [/^tools\/emu\/import_preview_cases\.py$/, ["import_preview_cases", "build_mode_cases"]],
   [/^tools\/emu\/ifx_quiet_cases\.py$/, ["ifx_quiet_cases", "native_ifx_quiet_cases"]],
   ...CASE_MODULES.map(m => [new RegExp(`^tools/emu/${m}\\.py$`), [m]]),
   [/^tools\/emu\/testmode_cases\.py$/, ["remote_cases"]],      // runs as a group of remote_cases
@@ -132,7 +133,7 @@ export const TABLE = [
   [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "transfer_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/node_results\.py$/, []],
   // the DSP model (dsp_model.py): the case modules that ask it
-  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases", "ifx_quiet_cases", "native_ifx_quiet_cases"])]],
+  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "build_mode_cases"])]],
   // the device tools sysex_cases imports for its hot patch groups
   [/^tools\/device\/(hot_patch|make_hot_fixtures|remote_press|patch_path|flash_dump|screen_check)\.py$/, ["sysex_cases", "transfer_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   // the DSP interface cases run with the start scenarios on every copy
