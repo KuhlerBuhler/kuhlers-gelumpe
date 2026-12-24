@@ -4176,7 +4176,7 @@ menu_text_splash_value:
     bne menu_text_status_value
     pop {r4, r5, r6, r7, pc}
 ; IMPORT SAMPLE (68, the blue): first the .wav files of KORG/blechtribe/Sample as SPLASH IMPORT shows its .bmp files, ENTER then
-; asks for the [User] number the file goes to: "n:" and the sample there now, or that the number is new (menu_us_pick)
+; asks for the slot the file goes to: "501:" and the sample there now, or that the slot is new (menu_us_pick)
 menu_text_is:
     add r0, r5, #M_TITLE
     ldr r1, =str_import_sample
@@ -4200,20 +4200,21 @@ menu_text_is_k:
     pop {r4, r5, r6, r7, pc}
 .pool
 
-; r0 = destination, r1 = a [User] number, r2 = the name of the sample there, or 0 when the number is free -> "2:(new)" or
-; "1:KICK", cut to the 14 characters the value line holds. The firmware draws the third line on the value's row from column 28
+; r0 = destination, r1 = a [User] number, r2 = the name of the sample there, or 0 when the number is free -> its slot as on
+; the red, "502:(new)" or "501:KICK", cut to the 14 characters the value line holds. The firmware draws the third line on the value's row from column 28
 ; (menu_texts), so a number and its name share the value. Clobbers r0 to r3 and r12.
 menu_us_pick:
     push {r4, r5, lr}
     mov r4, r0
     mov r5, r2
+    add r1, r1, #500            ; [User] n is slot 500 + n
     bl menu_dec
     mov r1, #0x3A               ; ':'
     strb r1, [r0], #1
     movs r1, r5
     ldreq r1, =str_is_new
     sub r3, r0, r4
-    rsb r3, r3, #14             ; "100:" leaves 10
+    rsb r3, r3, #14             ; "501:" leaves 10
     bl menu_copy_loop
     pop {r4, r5, pc}
 .pool
@@ -4226,7 +4227,7 @@ menu_text_ue_entry:
     cmp r1, #0
     bne menu_text_status_value
     b menu_text_press
-; SAMPLE EDIT's pages (70, r7 the page): SELECT SAMPLE shows "n:" and the name (menu_us_pick); the points in sample frames, SAMPLE TUNE
+; SAMPLE EDIT's pages (70, r7 the page): SELECT SAMPLE shows "501:" and the name (menu_us_pick); the points in sample frames, SAMPLE TUNE
 ; -63 to 63, PLAY LEVEL +0dB or +12dB, ONE SHOT, REVERSE and DECLICK OFF or ON; what user-samples said in place of the value
 menu_text_ue:
     add r0, r5, #M_TITLE

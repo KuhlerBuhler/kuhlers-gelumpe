@@ -217,6 +217,7 @@ export const CHAINS = {
   "osc-group-start": [{ id: "first", sites: [0xC003B958] }],       // the first oscillator of the group the next-group step found
   "osc-prev-group": [{ id: "wrap", sites: [0xC003BA3C] }],
   "osc-step": [{ id: "wrap", sites: [0xC003BB3C] }],
+  "osc-page-number": [{ id: "add", sites: [0xC006B8EC] }],          // the number the synth's OSC TYPE page shows
   "pattern-write": [
     { id: "write-command", sites: [0xC00383E0, 0xC00344BC] },   // the second is the synth build's
     { id: "entry", sites: [0xC004C28C, 0xC0046090] },   // the second is the synth build's

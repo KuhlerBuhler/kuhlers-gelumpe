@@ -1,8 +1,9 @@
 /**
  * One file out of a zip archive, for Korg's System Updater: the user can drop the zip as Korg ships it and the page takes
  * SYSTEM.VSB out of it. Stored and deflated entries (the browser's DecompressionStream, or inflateRaw where it is missing), read through the central
- * directory; no zip64, no encryption, which Korg's archives do not use.
+ * directory; no zip64, no encryption, which Korg's archives do not use. zipFiles is the other way, stored only.
  */
+import { crc32 } from "./script/blob.mjs";
 
 const u16 = (b, at) => b[at] | (b[at + 1] << 8);
 const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
@@ -165,4 +166,25 @@ export async function unzipFirmware({ name, bytes }) {
   if (!isZip(bytes)) return [{ name, bytes }];
   const entries = await unzipEntries(bytes, path => /(^|\/)(SYSTEM\.VSB|[^/]+\.(BFS|BSS|BDS))$/i.test(path) && !path.startsWith("__MACOSX/"));
   return entries.map(entry => ({ name: entry.name.split("/").pop(), bytes: entry.bytes }));
+}
+
+/** A zip of `files` ({ name, bytes }), stored: WAVs hardly shrink. */
+export function zipFiles(files) {
+  const names = files.map(f => new TextEncoder().encode(f.name));
+  const out = new Uint8Array(files.reduce((sum, f, i) => sum + 30 + 46 + 2 * names[i].length + f.bytes.length, 22));
+  const view = new DataView(out.buffer);
+  const offsets = [];
+  let at = 0;
+  const put16 = n => { view.setUint16(at, n, true); at += 2; };
+  const put32 = n => { view.setUint32(at, n, true); at += 4; };
+  const put = bytes => { out.set(bytes, at); at += bytes.length; };
+  // version, flags (UTF-8 names), stored, time, date (1980-01-01), CRC-32, both sizes, name length, extra length
+  const facts = i => { put16(20); put16(0x800); put16(0); put16(0); put16(0x21); put32(crcs[i]); put32(files[i].bytes.length); put32(files[i].bytes.length); put16(names[i].length); put16(0); };
+  const crcs = files.map(f => crc32(f.bytes));
+  files.forEach((f, i) => { offsets.push(at); put32(0x04034b50); facts(i); put(names[i]); put(f.bytes); });
+  const directory = at;
+  files.forEach((_, i) => { put32(0x02014b50); put16(20); facts(i); put16(0); put16(0); put16(0); put32(0); put32(offsets[i]); put(names[i]); });
+  const size = at - directory;
+  put32(0x06054b50); put16(0); put16(0); put16(files.length); put16(files.length); put32(size); put32(directory); put16(0);
+  return out;
 }
