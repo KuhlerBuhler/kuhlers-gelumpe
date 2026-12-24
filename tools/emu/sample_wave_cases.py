@@ -49,7 +49,8 @@ START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF, KNOB_DECAY = 0, 8
 OSC_EDIT, ATTACK, DECAY, AMP_EG, OSC_PITCH = 0x0B, 0x14, 0x15, 0x1A, 0x24      # in a part's record
 POINTS, MODE = spec.STATE + 32, spec.STATE + 0x274
-NOTE = 60                       # what a pad plays
+NOTE = 60                       # what a pad plays REVERSE_PAGES = 9               # from START POINT on to REVERSE
+REVERSE_PAGES = 8               # from START POINT on to REVERSE
 PATTERNS, PATTERNS_SIZE = 0xC06B0000, 0x10000       # RAM with the pattern the display shows and the one that sounds
 RATES = {"hacktribe": 0xC00E89E0, "synth": 0xC00CED48}      # the rate of DECAY's 128 values
 PIXELS = 12                     # of a faded picture's 2100 the reference may round to the other side
@@ -169,9 +170,9 @@ class Edit(sc.Edit):
         start, end, loop = self.points()[:3]
         return start, end, loop
 
-    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None):
+    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=None):
         """Pixels of the display that are not as the reference has them."""
-        want = picture(self.bodies[slot], marker, points, layout, number, orig, level)
+        want = picture(self.bodies[slot], marker, points, layout, number, orig, level, turned)
         return differs(self.dev.m.shown(), want, layout)
 
 
@@ -204,9 +205,10 @@ def section(start, end, frames):
     return (first, last - first) if last > first else (0, frames)
 
 
-def picture(sample, marker, points, layout, number, orig, level=None):
+def picture(sample, marker, points, layout, number, orig, level=None, turned=None):
     """The rows of the display's columns as the patch has to draw them: a list of 128 columns, bit 0 the top row;
-    `level`: how loud the note is (0 to 1) that many frames after its start, points[2]."""
+    `level`: how loud the note is (0 to 1) that many frames after its start, points[2]; `turned`: a note that plays backwards has its
+    "wave" the other way round and the points where they are, or "all" of it."""
     _, _, _, _, top, half, text = layout
     first, span = section(points[0], points[1], sample.frames)
     if number is None:              # the main screen: its section comes from the stored points, not from OSC EDIT
@@ -220,7 +222,9 @@ def picture(sample, marker, points, layout, number, orig, level=None):
     if level:
         level = [level(abs(a - points[2])) if points[0] <= a < points[1] else 1 for a in at]
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
-    columns = drawn(peaks, marks, marker, layout, level)
+    columns = drawn(peaks[::-1] if turned == "wave" else peaks, marks, marker, layout, level)
+    if turned == "all":
+        columns[LEFT:LEFT + COLUMNS] = columns[LEFT:LEFT + COLUMNS][::-1]
     if number is not None:
         put(columns, LEFT, text, ("START", "END", "LOOP")[marker])
         put(columns, LEFT + COLUMNS - 5 - 6 * (len(str(number)) - 1), text, str(number))
@@ -329,6 +333,26 @@ def case_kinds(payload, flash):
         out.append(entry(f"{name}_sample", opened and done and points == e.bodies[slot].points and wrong == 0 and not e.asserts(),
                          dict(opened=opened, done=done, points=points, wrong=wrong)))
     return out
+
+
+def case_reversed(payload, flash):
+    """REVERSE turned ON in SAMPLE EDIT, then START again: the picture is that of the sample turned round, the points stay."""
+    e = Edit(payload, flash, ("mono",))
+    opened = e.open(500)
+    e.finish()
+    for _ in range(REVERSE_PAGES):
+        e.key("edit_next")
+    page = e.turn(1)
+    e.dev.run(0.5)
+    for _ in range(REVERSE_PAGES):
+        e.key("edit_prev")
+    done, points = e.finish(), e.frame_points()
+    forwards = e.bodies[500]
+    plain = e.compare(500, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
+    e.bodies[500] = Sample(forwards.left[::-1], forwards.points)
+    wrong = e.compare(500, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
+    return [entry("start_page_after_reverse", opened and done and e.page() == START and points == forwards.points and wrong == 0 < plain
+                  and not e.asserts(), dict(page=page, done=done, points=points, wrong=wrong, plain=plain))]
 
 
 class Counter:
@@ -510,7 +534,7 @@ def case_main(payload, flash):
                 e.dev.m.send([2, hc.OSC_KNOB, 0, turned, 0])
                 e.dev.run(0.1)
         done = e.read_whole()
-        seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT)))
+        seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT, turned="wave" if back else None)))
     e.dev.run(3)
     closed = e.view()
     e.dev.m.send([2, KNOB_CUTOFF, 0, 90, 0])
@@ -631,7 +655,7 @@ def case_decay_gate(payload, flash):
         gate = d.note - frames if d.back else d.note + frames
         points = d.shown_points()
         line = points[0 if d.back else 1]
-        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT)
+        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT, turned="all" if d.back else None)
         seen.append((value, put, d.view(), round(gate), line, points[2] == d.note, wrong))
     ok = all(view == 6 and abs(gate - line) < 60 and start < line < end and note and wrong == 0 for _, _, view, gate, line, note, wrong in seen)
     out = [entry("gate_line", ok and not d.asserts(), seen)]
@@ -702,8 +726,8 @@ def case_decay_level(payload, flash):
         wave = d.dev.m.shown(), d.view()
         envelope = Envelope(d.dev, put.get("attack", 0), value, d.speed)
         points = (start, d.note, d.note) if d.back else (d.note, end, d.note)
-        want = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False, envelope.level)
-        plain = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False)
+        want = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False, envelope.level, "all" if d.back else None)
+        plain = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False, None, "all" if d.back else None)
         seen.append((value, put, wave[1], differs(wave[0], want, spec.MAIN_LAYOUT), differs(wave[0], plain, spec.MAIN_LAYOUT)))
     ok = all(view == 6 and wrong <= PIXELS < plain for _, _, view, wrong, plain in seen)
     out = [entry("decay_of_a_one_shot", ok and not d.asserts(), seen)]
@@ -737,7 +761,7 @@ def case_kill_switch(payload, flash):
                   dict(screen=e.screen(), page=page, untouched=state == b"\xff" * spec.STATE_SIZE))]
 
 
-GROUPS = [case_pages, case_kinds, case_long, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone]
+GROUPS = [case_pages, case_kinds, case_reversed, case_long, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone]
 SYNTH_GROUPS = [case_decay_tone]
 
 

@@ -61,6 +61,7 @@ sw_osc_edit:
     cmp r3, #0
     blt sw_closed
     str r3, [r4, #ACTIVE]
+    str r3, [r4, #MODE]             ; BACKWARDS
     add r2, r4, #POINTS
     str r1, [r2, r3, lsl #2]
     str r1, [r4, #POINTS+8]
@@ -159,6 +160,7 @@ dc_scaled:
     mov r3, #3
     b dc_shown
 dc_gate:
+    str r9, [r4, #MODE]
     ldrb r0, [r7, #25]
     and r0, r0, #0x7F
     cmp r0, #127                    ; the firmware never ends that one
