@@ -46,7 +46,7 @@ Das Werkzeug füllt und prüft den Bereich mit dem Muster. Es nutzt nur `0xC274F
 (die Tabelle passt in das erste KiB bei `0xC1000000`) und läuft nur bei ausgeschalteter MMU und ausgeschaltetem D-Cache. Es ruft
 je einmal Füllen oder Prüfen auf der Hauptseite bei STOP auf und verlangt `--execute --operation fill --ram-overwrite-confirmed
 --port-idle-confirmed --stopped-main-confirmed`. Sieben Codebereiche werden mit dem Original verglichen, das ist eine
-Abbruchprüfung und kein Beweis der Gleichheit. Zusätzlicher Code (Doom-Lader `0xC017CC00`, Plugin-Code `0xC0150300`, Versionsbereich,
+Abbruchprüfung und kein Beweis der Gleichheit. Zusätzlicher Code (Plugin-Code `0xC0150300`, Versionsbereich,
 Varianten-Literal) lässt es abbrechen, vier synthetische Gegenfälle brechen vor dem ersten Aufruf ab. Voraussetzung ist ein frischer,
 bekannter Minimal-Build. Nach der Sitzung folgt ein Neustart. Nach dem Plan werden Füllen und danach getrennte Prüfungen nach
 Aufnahme, Resampling, Import, Export und USB bei STOP auf der Hauptseite gemacht. Quelle: Messung 2026-11-05/sample-pcm-fehler und

@@ -5,7 +5,7 @@
  * files of the ESX-1 on the ESX-1's (`npm run emu:esx`); the area shows the
  * front of the device whose firmware was chosen last.
  */
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
@@ -15,6 +15,8 @@ import { LCD_WIDTH } from "../../data/panel-esx.mjs";
 import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
 import { appLog, emuBase, parseEmuLink, phoneEmulator, withService } from "./emu-link.mjs";
+import { firmwareDialog } from "./firmware-dialog.mjs";
+import { unzipFirmware } from "../../src/zip.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -537,7 +539,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
 
   // A VSB for the Electribe 2, or the three files of the ESX-1 together.
-  const vsbInput = el("input", { type: "file", className: "ui-sr-only", id: "cee-emu-vsb", accept: ".VSB,.vsb,.BFS,.bfs,.BSS,.bss,.BDS,.bds", multiple: true, tabIndex: -1 });
+  const vsbInput = el("input", { type: "file", className: "ui-sr-only", id: "cee-emu-vsb", accept: fileAccept(".VSB,.vsb,.BFS,.bfs,.BSS,.bss,.BDS,.bds"), multiple: true, tabIndex: -1 });
   vsbInput.setAttribute("aria-hidden", "true");
   const vsbInfo = el("span", { className: "ui-dropzone-files ui-sr-only", id: "cee-emu-vsb-info" });
 
@@ -683,6 +685,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
     // After a crash what ran is booted again, but not a firmware that takes the service down each time.
     if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    // boot() does nothing while an earlier one still waits for the service that is gone.
+    await booting;
     // Android starts no service for an app in the background.
     if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
     if (model !== which || linkOf(which)) return;
@@ -792,7 +796,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     onModel(model);
   }
 
-  /** The ESX-1's three files, in any order: each checked by its head (src/firmware.mjs esxPart). */
+  /** The ESX-1's three files, in any order: each checked by its head (src/firmware.mjs esxPart). True when they are taken. */
   async function takeEsx(files) {
     const parts = {};
     for (const { name, bytes } of files) {
@@ -801,11 +805,11 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
         : part.model !== ESX_MODEL ? t("emu.esx.model", { name, model: `0x${part.model.toString(16)}` })
           : !part.sumOk ? t("emu.esx.sum", { name })
             : parts[part.kind] ? t("emu.esx.twice", { kind: part.kind }) : null;
-      if (wrong) { showInfo(wrong, true); return; }
+      if (wrong) { showInfo(wrong, true); return false; }
       parts[part.kind] = { name, bytes, version: part.version };
     }
     const missing = ESX_KINDS.filter(kind => !parts[kind]);
-    if (missing.length) { showInfo(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), true); return; }
+    if (missing.length) { showInfo(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), true); return false; }
     esx = parts;
     esxPushed = null;
     keep.put("esx", parts);
@@ -814,21 +818,25 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (lastState !== "running" && lastState !== "hung") showStatus({ state: "loaded" });
     renderOffer();
     onFirmware();
+    return true;
   }
 
-  vsbInput.addEventListener("change", async () => {
-    const chosen = [...(vsbInput.files ?? [])];
-    if (!chosen.length) return;
-    vsbInput.value = "";
-    const files = await Promise.all(chosen.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
-    if (files.some(f => esxPart(f.bytes))) { await takeEsx(files); return; }
+  /** The chosen files: a VSB, the ESX-1's three files, or Korg's zip with either. True when the shown device can start with them. */
+  async function takeFiles(chosen) {
+    if (fake) endFake();
+    const files = [];
+    for (const file of chosen) {
+      try { files.push(...await unzipFirmware(file)); } catch (e) { showInfo(t("patcher.zip.error", { file: file.name, error: e.message }), true); return false; }
+    }
+    if (!files.length) { showInfo(t("emu.zip.none", { file: chosen[0].name }), true); return false; }
+    if (files.some(f => esxPart(f.bytes))) return takeEsx(files);
     const [{ name, bytes }] = files;
     const file = { name };
     // A file that is no VSB leaves the ESX-1 shown, and both devices' files, as they are.
     if (bytes.length !== VSB_SIZE && model === "esx") {
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
       toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
-      return;
+      return false;
     }
     useModel("e2");
     vsb = null;
@@ -839,7 +847,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
       toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
       showStatus({ state: "empty" });
-      return;
+      return false;
     }
     const id = await identify(bytes);
     showInfo(describe(file.name, id, false), unknown(id));
@@ -849,13 +857,27 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (lastState !== "running" && lastState !== "hung") showStatus({ state: "loaded" });
     renderOffer();
     onFirmware();
+    return true;
+  }
+
+  // What starts a device that has no firmware; the emulator's own window in the app may not load Korg's (korg.rs).
+  const firmwareAsk = firmwareDialog({
+    take: takeFiles, start: () => boot(), pick: () => vsbInput.click(),
+    korg: document.documentElement.dataset.ceeView !== "emulator" || !window.__GELUMPE_APP,
+  });
+  vsbInput.addEventListener("change", async () => {
+    const chosen = [...(vsbInput.files ?? [])];
+    if (!chosen.length) return;
+    vsbInput.value = "";
+    const files = await Promise.all(chosen.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+    if (firmwareAsk.open) await firmwareAsk.use(files); else await takeFiles(files);
   });
 
-  let booting = false;
+  let booting = null;         // the boot under way, a promise
   let fake = null;
   /**
-   * No firmware loaded: the device lights its display for a few seconds, says so and goes off again. The ESX-1's display
-   * has 8 and 6 characters, so it names the files it lacks.
+   * No firmware loaded: the device lights its display for a few seconds, says so and goes off again, and the dialog in
+   * front of it offers one. The ESX-1's display has 8 and 6 characters, so it names the files it lacks.
    */
   function startFake() {
     if (model === "esx") drawCharacters(esxCanvas, characterScreen(["NO", "FILES"]));
@@ -863,6 +885,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     front().setPower(true);
     fake = setTimeout(endFake, FAKE_BOOT_MS);
     renderOffer();
+    firmwareAsk.show(model);
   }
   function endFake() {
     clearTimeout(fake);
@@ -874,7 +897,10 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   async function boot() {
     if (booting) return;
     if (model === "esx" ? !esx : !vsb) { startFake(); return; }
-    booting = true;
+    booting = bootService().finally(() => { booting = null; });
+    await booting;
+  }
+  async function bootService() {
     // the device that starts stays shown until its service answered: the switch waits
     for (const input of Object.values(modelInputs)) input.disabled = true;
     try {
@@ -884,12 +910,13 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
       // keys held from power on choose the bootloader's start mode (PATTERN and STEP EDIT: ND VerUp)
       const held = model === "esx" ? esxFront.held() : [];
-      showStatus(await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json"));
+      const asked = linkOf(model)?.port;
+      const answer = await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json");
+      if (linkOf(model)?.port === asked) showStatus(answer);   // a service that is gone by now runs nothing
     } catch (e) {
       say("error", t("common.error"), e.message);
       toast(e.message, "error");
     } finally {
-      booting = false;
       for (const input of Object.values(modelInputs)) input.disabled = false;
     }
   }

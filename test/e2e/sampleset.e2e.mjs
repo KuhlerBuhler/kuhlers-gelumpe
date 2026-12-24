@@ -21,7 +21,7 @@ const saved = (page, click) => h.download(page, click);
 
 test("the tab is in the sidebar, says to restart the device, and lists the samples of an opened file", async () => {
   const page = await open();
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Samples");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Dateien");
   assert.match(await page.locator("#cee-sampleset").textContent(), /nur beim Start/);
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat"]);
   assert.deepEqual(await page.locator(".cee-sf-nr").allTextContents(), ["501", "502", "503"]);

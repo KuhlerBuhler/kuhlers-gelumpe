@@ -51,7 +51,6 @@ NAMES = {
     "paint_osc_cases": "DRAW WAVE",
     "import_preview_cases": "Vorhören beim Import",
     "update_guard_cases": "Update-Schutz",
-    "doom_loader_cases": "Doom-Lader",
     "card_error_cases": "Kartenfehler",
     "preset_cases": "Presets",
     "dsp_cases": "DSP-Schnittstelle",

@@ -32,7 +32,7 @@ from firmware import MODEL_ESX1, Firmware, ProfileError, identify, read_part  # 
 from flashstore import FlashError  # noqa: E402
 import http_service  # noqa: E402
 from http_service import Conflict  # noqa: E402
-from machine import Machine, NAND_BYTES, firmware_shas, load_nand, nand_store  # noqa: E402
+from machine import Machine, NAND_BYTES, firmware_shas, load_nand, nand_store, with_patterns  # noqa: E402
 import native  # noqa: E402
 import sh3  # noqa: E402
 import ssfdc  # noqa: E402
@@ -168,7 +168,12 @@ def assert_text(a):
 
 
 def real_machine(fw, internal):
-    return Machine(fw, internal=internal)
+    if internal is None:
+        internal = Machine.internal_image(fw)
+    filled = with_patterns(internal, fw)
+    m = Machine(fw, internal=filled)
+    m.internal.dirty = filled is not internal       # the NAND file keeps them
+    return m
 
 
 def real_check(base, patched, bfs, bds, allow, allow_code=(), boot_nand=None, progress=None, quick=False, foreign=False):

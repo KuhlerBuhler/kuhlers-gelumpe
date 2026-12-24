@@ -61,7 +61,7 @@ test("phone: the power key starts the service, and nothing starts before it", as
   await page.click("#cee-sd-open");
   assert.equal(app.calls.at(-1), "emulator_card e2", "the phone's file manager shows the card");
   assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.click("#cee-emu-log");
   assert.equal(app.calls.at(-1), "emulator_log", "the log goes to another app");
 });
@@ -211,4 +211,26 @@ test("phone: a crash of the ESX-1's service leaves the Electribe 2's alone", asy
   await page.click("#cee-e2-power");
   await running();
   assert.equal(starts("e2"), 1);
+});
+
+test("phone: a crash before the start was answered: the new service gets the firmware, the late answer does not count", async () => {
+  const { page, app, starts } = await phonePage();
+  await page.setInputFiles("#cee-emu-vsb", ESX_FILES.map(([name, bytes]) => h.file(name, bytes)));
+  let answer;
+  const late = new Promise(ok => { answer = ok; });
+  await page.route("**/start", async route => {
+    const response = await route.fetch();
+    await late;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await page.click("#cee-esx-power");
+  await esxOn(page);
+  app.why = "crashed";
+  end(app.services[0]);
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power !== "on");
+  await page.waitForTimeout(500);
+  answer();
+  await esxOn(page);
+  assert.equal(starts("esx"), 2);
+  assert.equal(app.services[1].seen.firmware, 3 * 512);
 });

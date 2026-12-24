@@ -30,9 +30,9 @@ Siehe: [esx-patcher.md](esx-patcher.md), [Wortsumme und Ausgleichswort](messunge
 
 <a id="baukasten"></a>
 
-## Baukasten
+## Studio
 
-Der Bereich im Editor (`BLECHTRIBE -> Baukasten`), in dem Effekte und Modulationen aus DSP-Bausteinen mit echten Einheiten gebaut, auf die Karte exportiert oder live per USB geschickt werden. Hier liegt auch der Effekt-Katalog.
+Der Bereich im Editor (`Gerät -> Studio`), in dem Effekte und Modulationen aus DSP-Bausteinen mit echten Einheiten gebaut, auf die Karte exportiert oder live per USB geschickt werden. Hier liegt auch der Effekt-Katalog.
 
 Siehe: [effekt-katalog.md](effekt-katalog.md), `README.md`
 
@@ -126,14 +126,6 @@ Siehe: [emulator.md](emulator.md) (Abschnitt "Virtuelle SD-Karte")
 Seite im BLECH-Menü, mit der BLECH WRITE in das Firmware-Abbild im RAM schreiben darf (außer in gesperrte Bereiche). Nach jedem Einschalten ist sie AUS, sie wird nicht gespeichert und es gibt sie auf dem blauen Electribe nicht.
 
 Siehe: [patcher.md](patcher.md) (Patch `blech-sysex`), `data/dev-closed.mjs`
-
-<a id="doom-loader"></a>
-
-## Doom-Lader
-
-Der Patch `doom-loader`: Bei SHIFT + TAP beim Einschalten liest er `KORG/blechtribe/Doom/doom.bin` von der Karte, prüft Länge und SHA-256 und springt hinein.
-
-Siehe: `tools/patch/doom_loader.py`
 
 <a id="dsp"></a>
 

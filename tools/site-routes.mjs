@@ -7,6 +7,5 @@ export const ROUTES = [
   ["/data/", "data/"],
   ["/assets/blechy/", "assets/blechy/"],
   ["/docs/", "docs/"],
-  ["/third_party/doom/", "third_party/doom/"],
   ["/", "site/"],
 ];

@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 
 let h;
@@ -68,7 +68,7 @@ test("settings: the button opens their page, particles go off and stay off, moti
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(h.url);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), "reduce", "the system preference is the default");
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   const dialog = page.locator("#cee-area-settings:not([hidden])");
   await dialog.waitFor();
   assert.equal(await dialog.locator("#cee-set-motion").inputValue(), "system");
@@ -87,7 +87,7 @@ test("settings: the button opens their page, particles go off and stay off, moti
   const blocked = await h.page();
   await blocked.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; });
   await blocked.goto(h.url);
-  assert.equal(await blocked.locator("#cee-settings-button").isVisible(), true, "the page works without storage");
+  assert.equal(await blocked.locator("#cee-account-button").isVisible(), true, "the page works without storage");
   assert.deepEqual(blocked.errors.filter(e => !/blocked/.test(e)), []);
 });
 
@@ -112,7 +112,7 @@ test("toasts: success goes by itself, an error stays until it is closed, live re
 test("the documentation page shows docs/plugins.md, is searchable and carries the names table", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
-  await page.click("#cee-scripts-page-docs");
+  await go(page, "plugin-docs");
   await page.locator("#cee-docs-article h2", { hasText: "Plugins für die Electribe" }).waitFor();
   assert.ok(await page.locator("#cee-docs-article .cee-doc-section").count() > 10, "all the sections");
   assert.ok(await page.locator("#cee-docs-article .cee-doc-code").count() >= 3, "code blocks");
@@ -126,16 +126,16 @@ test("the documentation page shows docs/plugins.md, is searchable and carries th
   await page.fill("#cee-docs-search", "");
   assert.ok(await page.locator("#cee-docs-article kbd.cee-key", { hasText: "EXIT" }).count() > 0, "keys of the device stand out in the text");
   assert.equal(await page.locator("#cee-docs-toc").evaluate(n => n.open && getComputedStyle(n).position), "sticky", "on a wide window the contents stay open beside the text");
-  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation"]);
+  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Editor", "Dokumentation"]);
   await page.locator("#cee-plugin-docs").evaluate(n => { n.scrollTop = n.scrollHeight / 2; n.dispatchEvent(new Event("scroll")); });
-  await page.waitForFunction(() => document.querySelectorAll("#cee-nav-title .cee-crumb").length === 2);
+  await page.waitForFunction(() => document.querySelectorAll("#cee-nav-title .cee-crumb").length === 3);
   assert.deepEqual(await severeViolations(page), [], "documentation");
 });
 
 test("the console greets with one line, help lists the commands and Tab completes korg and KORG names", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
-  await page.click("#cee-tab-console");
+  await go(page, "console");
   assert.equal(await page.locator("#cee-term-help").count(), 0, "no Hilfe disclosure");
   assert.equal(await page.locator("#cee-term-log .cee-term-line").first().textContent(), "Tippe „help“ für die Befehlsliste, „start“ schaltet den Emulator ein.");
   await page.fill("#cee-term-input", "help");

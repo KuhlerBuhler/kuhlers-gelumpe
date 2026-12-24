@@ -256,7 +256,7 @@ test("every other sentence comes in part by part, like the first: the text rises
   assert.deepEqual(page.errors, []);
 });
 
-test("the drawn Electribe keeps its place under every sentence, its display is lit and the power key switches it", async () => {
+test("the drawn Electribe keeps its place under every sentence, the power key shows Blechy on its display for a few seconds", async () => {
   const page = await returning(await h.page());
   const place = () => page.locator(".cee-start-dev").evaluate(n => n.offsetTop);
   const tall = () => page.locator("#cee-start-hero").evaluate(n => n.offsetHeight);
@@ -266,11 +266,10 @@ test("the drawn Electribe keeps its place under every sentence, its display is l
   assert.ok(await tall() < long, "Be Unique.: the hero is only as tall as its text");
   assert.equal(await place(), at);
   const lit = () => page.locator(".cee-start-dev-display").evaluate(n => n.classList.contains("is-on"));
-  assert.equal(await lit(), true);
-  await page.locator("#cee-start-power").evaluate(n => n.click());
-  assert.equal(await lit(), false);
+  assert.equal(await lit(), false, "the display is dark until the key is pressed");
   await page.locator("#cee-start-power").evaluate(n => n.click());
   assert.equal(await lit(), true);
+  await page.waitForFunction(() => !document.querySelector(".cee-start-dev-display").classList.contains("is-on"), null, { timeout: 15000 });
   assert.deepEqual(page.errors, []);
 });
 

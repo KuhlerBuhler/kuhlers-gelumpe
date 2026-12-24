@@ -97,7 +97,7 @@ function requiredGroups(patches, build) {
   const byId = { "splash-editor": "splash_cases", "mfx-switch": "mfx_cases", "script-runtime": "menu_cases", "pattern-switch": "pswitch_cases",
     "tap-motion": "tap_motion_cases", "note-assistant": "note_assist_cases", dice: "dice_cases", "ifx-idle": "ifx_idle_cases", "load-bar": "loadbar_cases",
     "sample-errors": "sample_error_cases", "synth-filters": "synth_filter_cases", "power-off": "power_off_cases", "blech-sysex": "sysex_cases", "preset-tables": "preset_cases",
-    "last-pattern": "last_pattern_cases", "init-pattern": "init_pattern_cases", "doom-loader": "doom_loader_cases",
+    "last-pattern": "last_pattern_cases", "init-pattern": "init_pattern_cases",
     "stereo-pad": "stereo_pad_cases", "tube-curve": "tube_cases", "ht-osc": "ht_osc_cases", "touch-scale-zero": "touch_scale_zero_cases", "import-slots": "import_slots_cases",
     "value-popup": "value_popup_cases", "voice-refresh": "voice_refresh_cases", "build-mode": "build_mode_cases", "grooves-scales": "grooves_scales_cases",
     "update-guard": "update_guard_cases", "usb-interrupts": "sysex_cases" };
