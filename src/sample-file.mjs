@@ -22,10 +22,12 @@ const WAV_FORMATS = new Set([16, 24]);
 
 /**
  * The blue Electribe 2 with the user samples patch (tools/patch/user_samples.py) loads at most 64 samples of the same file at
- * every start, in slot order, as 16-bit mono at their own rate, into the DSP's PCM window behind the factory waves. It takes
+ * every start, slots 501 to 999 in their order, as 16-bit mono at their own rate, into the DSP's PCM window behind the factory waves. It takes
  * 16 bit only (24 is skipped), averages stereo, and skips one that does not fit and goes on with the next.
  */
 export const BLUE_MAX = 64;
+/** The number n of the oscillator [User] n on the blue for a zero-based slot: 1 for slot 501, always; null when it has none. */
+export const blueNumber = slot => (slot >= FIRST_USER && slot <= LAST_USER ? slot - FIRST_USER + 1 : null);
 /** The room behind the factory waves: the window's end 0x1365AE0 minus 0xE03E60, where the waves end in the emulator's
  * rebuild (docs/messungen/2026-11-12-blau-sample-import.md). The device computes it from its own tables, so it is an estimate. */
 export const BLUE_ROOM = 0x1365ae0 - 0xe03e60;
@@ -285,17 +287,18 @@ export function toMono16(pcm, channels, bits, frames) {
 
 /**
  * What the blue Electribe 2 makes of the samples of a file at its next start: in slot order, each loaded or skipped with
- * a reason ("format": not 16-bit PCM laid out as the firmware writes it; "room": does not fit; "max": 64 are loaded),
- * and the room the loaded ones take. Mirrors the loader of tools/patch/user_samples.py.
+ * a reason ("slot": below 501, so no [User] number; "format": not 16-bit PCM laid out as the firmware writes it; "room": does
+ * not fit; "max": 64 are loaded), and the room the loaded ones take. A skipped one changes no other's number (blueNumber). Mirrors the loader of tools/patch/user_samples.py.
  * @param {{ slot: number, problem: string|null, tagNo?: number, layout?: boolean, bits: number, channels: number, rate: number, dataSize?: number }[]} samples
  * @param {number} [room]
- * @returns {{ used: number, room: number, loaded: number, skip: Map<number, "format"|"room"|"max"> }}
+ * @returns {{ used: number, room: number, loaded: number, skip: Map<number, "slot"|"format"|"room"|"max"> }}
  */
 export function blueLoad(samples, room = BLUE_ROOM) {
   const skip = new Map();
   let used = 0;
   let loaded = 0;
   for (const s of [...samples].sort((a, b) => a.slot - b.slot)) {
+    if (blueNumber(s.slot) === null) { skip.set(s.slot, "slot"); continue; }
     if (loaded >= BLUE_MAX) { skip.set(s.slot, "max"); continue; }
     const ok = !s.problem && (s.tagNo ?? 1) === 1 && s.layout !== false && s.bits === 16 && (s.channels === 1 || s.channels === 2) && s.rate >= 1000 && s.rate <= 192000;
     const bytes = ok ? Math.floor((s.dataSize ?? s.frames * s.channels * 2) / s.channels) & ~1 : 0;
