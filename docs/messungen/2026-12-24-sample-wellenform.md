@@ -33,11 +33,13 @@ Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01DA
 der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Firmware und vor dem Senden ans Display.
 
 - Das Bild hat 112 Spalten, je Spalte den kleinsten und den größten Sample-Wert. Die Werte liest der Patch erst, wenn ein
-  Bild offen ist: höchstens 16 mal 32 Byte je Bild, zuerst jede Spalte einmal, dann immer dichter, höchstens 64 Stellen je
-  Spalte. Das Laden der Samples bleibt deshalb unberührt, ebenso Import, REVERSE, TURN MONO, Aufnahme und
-  [Sample Swap](../glossary.md#sample-swap).
-- Bis ein neuer Ausschnitt viermal ganz gelesen ist (rund 1,1 s), stehen die alten Werte an ihrer neuen Stelle, damit das Bild beim
-  Drehen nicht leer wird.
+  Bild offen ist, in Stücken von 32 Byte: zuerst jede Spalte einmal, dann immer dichter, höchstens 64 Stellen je Spalte. In den
+  ersten vier Bildern eines neuen Ausschnitts sind es 112 Stücke je Bild, danach höchstens 16. Das Laden der Samples bleibt
+  deshalb unberührt, ebenso Import, REVERSE, TURN MONO, Aufnahme und [Sample Swap](../glossary.md#sample-swap).
+- Bis ein neuer Ausschnitt viermal ganz gelesen ist (0,13 bis 0,16 s, gemessen im Emulator, Hacktribe, langes Sample), stehen die
+  alten Werte an ihrer neuen Stelle, damit das Bild beim Drehen nicht leer wird.
+- Last auf SAMPLE EDIT ohne laufendes Pattern, wenn sich der Ausschnitt in jedem Bild ändert: 17,3 % statt 8,3 % (gemessen im
+  Emulator, Hacktribe, je zwei Abschnitte).
 - Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind. Langsames Drehen beginnt das Lesen so
   selten von vorn.
 - Neu gezeichnet wird beim Drehen und nach dem 1., 2., 4., 8. Durchgang und so weiter, nicht nach jedem gelesenen Wert.
