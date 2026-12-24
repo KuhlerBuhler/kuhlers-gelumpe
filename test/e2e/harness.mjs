@@ -19,7 +19,11 @@ const open = new Set();
 afterEach(async () => {
   const contexts = [...open];
   open.clear();
-  await Promise.all(contexts.map(c => c.close().catch(() => {})));
+  await Promise.all(contexts.map(async c => {
+    // A route handler still at work when its page closes rejects, and node --test counts that against the whole file.
+    await c.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+    await c.close().catch(() => {});
+  }));
 });
 
 /**
