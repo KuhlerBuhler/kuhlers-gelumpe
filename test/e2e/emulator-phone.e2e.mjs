@@ -49,6 +49,18 @@ async function phonePage() {
   return { page, app, starts, running };
 }
 
+test("phone: no file field names a type Android knows next to one it does not, its chooser would hide the second", async () => {
+  const { page } = await phonePage();
+  for (const [area, id] of [["anim", "cee-anim-file"], ["own-ifx", "cee-bk-open"]]) {
+    await go(page, area);
+    await page.locator(`#${id}`).waitFor({ state: "attached" });
+  }
+  const known = /^(image\/.*|\.(gif|png|jpe?g|webp|bmp|json|zip|wav))$/i;
+  const mixed = await page.locator("input[type=file][accept]").evaluateAll((fields, source) => fields
+    .filter(f => new Set(f.accept.split(",").map(x => new RegExp(source, "i").test(x))).size > 1).map(f => `${f.id}: ${f.accept}`), known.source);
+  assert.deepEqual(mixed, []);
+});
+
 test("phone: the power key starts the service, and nothing starts before it", async () => {
   const { page, app, starts, running } = await phonePage();
   assert.equal(starts(), 0);
