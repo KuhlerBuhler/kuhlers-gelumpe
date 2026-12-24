@@ -2,6 +2,7 @@ pub mod account;
 pub mod blech_card;
 pub mod card;
 pub mod korg;
+pub mod links;
 pub mod midi;
 pub mod open_file;
 pub mod save;

@@ -7,6 +7,7 @@ import android.app.ApplicationExitInfo
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
@@ -22,6 +23,11 @@ import app.tauri.plugin.Plugin
 @InvokeArg
 class DeviceArgs {
   lateinit var device: String
+}
+
+@InvokeArg
+class BrowseArgs {
+  lateinit var url: String
 }
 
 @InvokeArg
@@ -75,6 +81,17 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve()
     } catch (error: ActivityNotFoundException) {
       invoke.reject("Keine Dateien-App gefunden, die die Karte zeigen kann.")
+    }
+  }
+
+  /** Opens an outside page in the phone's browser, for the page's links (mobile.rs). */
+  @Command
+  fun browse(invoke: Invoke) {
+    try {
+      activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(invoke.parseArgs(BrowseArgs::class.java).url)))
+      invoke.resolve()
+    } catch (error: ActivityNotFoundException) {
+      invoke.reject("Kein Browser gefunden.")
     }
   }
 

@@ -9,6 +9,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::{FsExt, OpenOptions};
 
+use crate::links::outside;
 use crate::midi::{self, trusted_origin, Config as MidiConfig, MidiService, NativeDriver};
 use crate::open_file::sent_file;
 
@@ -86,10 +87,19 @@ pub fn run() {
         .plugin(crate::emulator::init())
         .setup(|app| {
             let version = app.package_info().version.to_string();
+            let handle = app.handle().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .initialization_script(format!(
                     "window.__GELUMPE_MOBILE = {{ version: \"{version}\", platform: \"android\" }};"
                 ))
+                // The WebView has no second window, so a link with target="_blank" arrives here too.
+                .on_navigation(move |url| {
+                    if outside(url) {
+                        crate::emulator::browse(&handle, url.to_string());
+                        return false;
+                    }
+                    true
+                })
                 .build()?;
             Ok(())
         })
