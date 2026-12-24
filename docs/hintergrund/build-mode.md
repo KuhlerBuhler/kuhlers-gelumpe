@@ -63,3 +63,13 @@ Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs R
   bleibt dabei ganz still.
 
 Quelle: Messung (`tools/emu/build_mode_probe.py`, `resample_bf`)
+
+## Weiterbauen
+
+Der neue Schritt spielt das Ergebnis des vorigen auf Part 1, Step 1, mit MIDI-Note 60 (im Pattern steht die Note plus 1, 0 heißt
+ohne Note). Bei dieser Note behält eine Aufnahme mit 48 kHz ihre Tonhöhe.
+
+- **Gemessen im Emulator** (Hacktribe): Ein Schritt, der nur das Ergebnis des vorigen spielt, nimmt es ohne Versatz und in
+  gleicher Tonhöhe wieder auf, Korrelation 0,997.
+
+Quelle: Messung (`tools/emu/build_mode_probe.py`, `layers_bf`)

@@ -6,6 +6,7 @@
 
 import argparse
 import array
+import contextlib
 import json
 import math
 import os
@@ -166,9 +167,9 @@ def show_boot(box):
     threading.Thread(target=watch, daemon=True).start()
 
 
-def probe_resample_bf(payload):
-    """Korg's resampling in the executed DSP: the end word, the click, the offset of step 1 and a take of fixed length."""
-    out = {}
+@contextlib.contextmanager
+def executed_dsp():
+    """(port, file its output goes to) of a worker that runs the DSP's program."""
     with tempfile.TemporaryDirectory() as work:
         capture = Path(work) / "tx.raw"
         os.environ["BLECH_SPORT_TX_CAPTURE"] = str(capture)
@@ -178,82 +179,127 @@ def probe_resample_bf(payload):
         os.environ["BLECH_SPORT_RX_SOURCE"] = str(quiet)
         with BlackfinPort(blackfin_worker.find(), operating=True, timeout=60, rom=SysControl(),
                           sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="file"), host_transport="fifo") as port:
-            word = lambda at: int.from_bytes(dsp.read(at, 4), "little")
-            regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, *range(0xFF90320C, 0xFF903228, 4))}
-            box = rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500] + [0] * 15,
-                          cap=blackfin_swap_cases.CAP, before_boot=show_boot, dsp_backend=port, boot_limit_s=60)
-            dsp = port.backend     # there once the firmware has sent the DSP its program
-            uc, live = box.m.uc, box.u32(c.PATPTR) + 4
-            top = word(rig.DSP_LIMIT)
-            out["booted"] = dict(seconds=box.now(), regs=regs())
-            show = lambda: print(json.dumps(out, default=str), flush=True)
+            yield port, capture
+
+
+def executed_box(payload, port, cap=None):
+    return rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500] + [0] * 15,
+                   cap=cap, before_boot=show_boot, dsp_backend=port, boot_limit_s=60)
+
+
+def probe_resample_bf(payload):
+    """Korg's resampling in the executed DSP: the end word, the click, the offset of step 1 and a take of fixed length."""
+    out = {}
+    with executed_dsp() as (port, capture):
+        word = lambda at: int.from_bytes(dsp.read(at, 4), "little")
+        regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, *range(0xFF90320C, 0xFF903228, 4))}
+        box = executed_box(payload, port, blackfin_swap_cases.CAP)
+        dsp = port.backend     # there once the firmware has sent the DSP its program
+        uc, live = box.m.uc, box.u32(c.PATPTR) + 4
+        top = word(rig.DSP_LIMIT)
+        out["booted"] = dict(seconds=box.now(), regs=regs())
+        show = lambda: print(json.dumps(out, default=str), flush=True)
+        show()
+
+        def steps(on):
+            for part in range(16):
+                for step in range(64):
+                    uc.mem_write(live + 0x830 + 0x330 * part + 12 * step, b"\0")
+            if on:
+                uc.mem_write(live + 0x830, bytes([1, 96, 96, 0, 0x3D]))
+            box.dev.call(0xC004AB84, live - 4, live, 1)
+            box.run(0.1)
+
+        def write_end(end):
+            box.dev.call(0xC00141F8, rig.DSP_LIMIT, 0xC1008000, 16, 2)
+            uc.mem_write(0xC1008000, struct.pack("<I", end))
+            box.dev.call(0xC0014284, rig.DSP_LIMIT, 0xC1008000, 16)
+
+        def take(name, seconds, metronome, on, limit=None, before=False):
+            box.dev.call(0xC00471B0, box.u32(0xC0691324), metronome, 1)
+            steps(on)
+            start = box.u32(c.CURSOR)
+
+            def set_end():
+                write_end(start + limit)
+            if limit and before:
+                set_end()
+            tx = dsp.sport_status()["tx_frames"]
+            started = box.start_take(variant=1)
+            if limit and not before:
+                set_end()
+            row = dict(started=started, after_start=regs(), step=box.u32(0xC06904B0))
+            box.run(seconds)
+            row.update(running=regs(), tword=box.tword(), step_later=box.u32(0xC06904B0))
+            tx_end = dsp.sport_status()["tx_frames"]
+            box.dev.call(rig.STOP_TAKE, box.transport_at)
+            row["stopped"] = dict(regs=regs(), tword=box.tword(), bytes=box.u32(c.CURSOR) - start)
+            box.until(box.window, 1.0)
+            pcm = dsp.read(start, min(box.u32(c.CURSOR) - start, 400000) & ~3)
+            row["take"] = take_shape(pcm)
+            with open(capture, "rb") as file:
+                words = os.path.getsize(capture) // max(dsp.sport_status()["tx_frames"], 1) // 4
+                file.seek(tx * words * 4)
+                heard = array.array("i", file.read((tx_end - tx) * words * 4))
+            if TAKES:
+                (TAKES / f"{name}.take").write_bytes(pcm)
+                (TAKES / f"{name}.out").write_bytes(heard.tobytes())
+                row["output_words"] = words
+            row["output_peak"] = max((abs(v) for v in heard), default=0) / 2 ** 31
+            if on:
+                first = row["take"]["first"] or 0
+                values = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+                source = struct.unpack("<12000h", c.wav_pcm(500, 12000))
+                row["source_first"] = take_shape(c.wav_pcm(500, 12000))["first"]
+                row["match"] = max(((round(abs(correlation(values[first + lag:first + lag + 6000], source[:6000])), 4), lag)
+                                    for lag in range(-min(first, 40), 41)), default=None)
+            box.tap("exit", 0.5)
+            row["dropped"] = dict(tword=box.tword(), cursor_back=box.u32(c.CURSOR) == start, window=box.window())
+            out[name] = row
             show()
 
-            def steps(on):
-                for part in range(16):
-                    for step in range(64):
-                        uc.mem_write(live + 0x830 + 0x330 * part + 12 * step, b"\0")
-                if on:
-                    uc.mem_write(live + 0x830, bytes([1, 96, 96, 0, 0x3D]))
-                box.dev.call(0xC004AB84, live - 4, live, 1)
-                box.run(0.1)
+        take("sample", 0.6, 0, True)
+        take("silent_pattern", 0.6, 0, False)
+        take("click_on_silent_pattern", 0.6, 4, False)
+        take("limit_before_start", 0.4, 0, True, limit=19200, before=True)
+        write_end(top)
+        out["end_put_back"] = regs()
+        take("after_it", 0.4, 0, True)
+        out["asserts"] = list(map(str, box.m.asserts))
+    return out
 
-            def write_end(end):
-                box.dev.call(0xC00141F8, rig.DSP_LIMIT, 0xC1008000, 16, 2)
-                uc.mem_write(0xC1008000, struct.pack("<I", end))
-                box.dev.call(0xC0014284, rig.DSP_LIMIT, 0xC1008000, 16)
 
-            def take(name, seconds, metronome, on, limit=None, before=False):
-                box.dev.call(0xC00471B0, box.u32(0xC0691324), metronome, 1)
-                steps(on)
-                start = box.u32(c.CURSOR)
-
-                def set_end():
-                    write_end(start + limit)
-                if limit and before:
-                    set_end()
-                tx = dsp.sport_status()["tx_frames"]
-                started = box.start_take(variant=1)
-                if limit and not before:
-                    set_end()
-                row = dict(started=started, after_start=regs(), step=box.u32(0xC06904B0))
-                box.run(seconds)
-                row.update(running=regs(), tword=box.tword(), step_later=box.u32(0xC06904B0))
-                tx_end = dsp.sport_status()["tx_frames"]
-                box.dev.call(rig.STOP_TAKE, box.transport_at)
-                row["stopped"] = dict(regs=regs(), tword=box.tword(), bytes=box.u32(c.CURSOR) - start)
-                box.until(box.window, 1.0)
-                pcm = dsp.read(start, min(box.u32(c.CURSOR) - start, 400000) & ~3)
-                row["take"] = take_shape(pcm)
-                with open(capture, "rb") as file:
-                    words = os.path.getsize(capture) // max(dsp.sport_status()["tx_frames"], 1) // 4
-                    file.seek(tx * words * 4)
-                    heard = array.array("i", file.read((tx_end - tx) * words * 4))
-                if TAKES:
-                    (TAKES / f"{name}.take").write_bytes(pcm)
-                    (TAKES / f"{name}.out").write_bytes(heard.tobytes())
-                    row["output_words"] = words
-                row["output_peak"] = max((abs(v) for v in heard), default=0) / 2 ** 31
-                if on:
-                    first = row["take"]["first"] or 0
-                    values = struct.unpack(f"<{len(pcm) // 2}h", pcm)
-                    source = struct.unpack("<12000h", c.wav_pcm(500, 12000))
-                    row["source_first"] = take_shape(c.wav_pcm(500, 12000))["first"]
-                    row["match"] = max(((round(abs(correlation(values[first + lag:first + lag + 6000], source[:6000])), 4), lag)
-                                        for lag in range(-min(first, 40), 41)), default=None)
-                box.tap("exit", 0.5)
-                row["dropped"] = dict(tword=box.tword(), cursor_back=box.u32(c.CURSOR) == start, window=box.window())
-                out[name] = row
-                show()
-
-            take("sample", 0.6, 0, True)
-            take("silent_pattern", 0.6, 0, False)
-            take("click_on_silent_pattern", 0.6, 4, False)
-            take("limit_before_start", 0.4, 0, True, limit=19200, before=True)
-            write_end(top)
-            out["end_put_back"] = regs()
-            take("after_it", 0.4, 0, True)
-            out["asserts"] = list(map(str, box.m.asserts))
+def probe_layers_bf(payload):
+    """Build Mode in the executed DSP: step 1 records a sample, step 2 records nothing but the result of step 1."""
+    out = {}
+    with executed_dsp() as (port, _):
+        box = executed_box(payload, port)
+        uc, live = box.m.uc, box.u32(c.PATPTR) + 4
+        out["entered"] = box.enter()
+        uc.mem_write(live + 0x808, struct.pack("<H", 500))
+        uc.mem_write(live + 0x830, bytes([1, 96, 96, 1, 0x3D]))
+        box.dev.call(0xC004AB84, live - 4, live, 1)
+        out["loaded"] = box.until(lambda: box.resident(500), 10.0)
+        results = []
+        for step in (1, 2):
+            box.tap("write", 0.0)
+            row = dict(records=box.recording(), idle=box.idle(), prompt=box.word("PROMPT"), note=box.word("NOTE"))
+            pcm = box.result(step)
+            out[f"step_{step}"] = row
+            if pcm is None:
+                break
+            row.update(take_shape(pcm), step_data=bytes(uc.mem_read(live + 0x830, 8)).hex())
+            results.append(struct.unpack(f"<{len(pcm) // 2}h", pcm))
+            if TAKES:
+                (TAKES / f"layer{step}.take").write_bytes(pcm)
+            print(json.dumps(out, default=str), flush=True)
+            if step == 1:
+                box.tap("write", 0.0)
+                out["continued"] = box.idle()
+        if len(results) == 2:
+            first, second = results
+            out["match"] = max((round(abs(correlation(second[200 + lag:12200 + lag], first[200:12200])), 4), lag) for lag in range(-150, 151, 1))
+        out["asserts"] = list(map(str, box.m.asserts))
     return out
 
 
