@@ -327,7 +327,11 @@ export function samplesFilePage(root, { device = null } = {}) {
     else render();
   };
   sessionChanged();
-  return { sessionChanged };
+  return {
+    sessionChanged,
+    /** Shows the samples of the card; changes that are not written yet stay as they are. */
+    openFromDevice: () => { if (!busy && !dirty()) loadFromDevice(); },
+  };
 }
 
 /** One entry as a file of its own, so the parser can read its facts. */

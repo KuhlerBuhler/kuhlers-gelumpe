@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setUp, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
+import { file } from "../support/sample-file.mjs";
 
 // The page SD-Karte (site/app/card-files.mjs) in Chrome against the simulated device (src/card-sim.mjs).
 let h;
@@ -193,7 +194,7 @@ test("in the desktop app a file opens in a program, and what it saves goes on th
   assert.deepEqual(await (await offers(page, "settings.bin")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
   await page.keyboard.press("Escape");
   await press(page, "Sample");
-  assert.deepEqual(await (await offers(page, "e2sSample.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["page", "download"], "the device refuses to write the samples this way");
+  assert.deepEqual(await (await offers(page, "e2sSample.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download"], "the device refuses to write the samples this way");
   assert.deepEqual(page.errors, []);
 });
 
@@ -251,9 +252,19 @@ test("what the device lives from is guarded: samples have their page, a firmware
   await press(page, "Sample");
   await tile(page, "e2sSample.all").waitFor();
   const samples = await offers(page, "e2sSample.all");
-  assert.deepEqual(await samples.locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["page", "download"]);
-  await samples.locator("[data-act=page]").click();
+  assert.deepEqual(await samples.locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download"]);
+  await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Kick", 501: "Snare" })));
+  await samples.locator("[data-act=open]").click();
   assert.equal(await page.locator("#cee-area-sampleset").isVisible(), true);
+  await page.locator(".cee-sf-row").first().waitFor();
+  assert.deepEqual(await page.locator(".cee-sf-row .cee-sf-name").allTextContents(), ["Kick", "Snare"]);
+
+  await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
+  await page.click("[data-slot='501']");
+  await page.click("#cee-tab-card");
+  await act(page, "e2sSample.all", "open");
+  assert.equal(await page.locator("#cee-sf-job").isVisible(), false);
+  assert.equal(await page.locator(".cee-sf-row[data-state=removed]").count(), 1, "a change that is not written yet stays");
 });
 
 test("a running recording, a full card and a pulled cable end in a message, not in a dead page", async () => {

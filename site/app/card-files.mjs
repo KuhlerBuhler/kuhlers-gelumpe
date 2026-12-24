@@ -43,8 +43,8 @@ const KINDS = [
 const round = (value, unit) => `${number(value, { maximumFractionDigits: 1 })} ${unit}`;
 const size = bytes => (bytes >= 1 << 30 ? round(bytes / (1 << 30), "GB") : bytes >= 1 << 20 ? round(bytes / (1 << 20), "MB") : bytes >= 1024 ? round(bytes / 1024, "KB") : `${bytes} B`);
 
-/** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page. */
-export function cardFilesPage(root, { device, web, go }) {
+/** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page, `openSamples()` the sample file on its page. */
+export function cardFilesPage(root, { device, web, go, openSamples }) {
   let onWebsite = false;
   let shown = false;
   let busy = false;
@@ -368,10 +368,11 @@ export function cardFilesPage(root, { device, web, go }) {
   function chooseFor(row) {
     const target = path.entry(row);
     const fixed = locked(row, target);
-    const page = row.folder ? null : PAGES.find(([pattern]) => pattern.test(target.text));
+    const samples = cardRole(target.text) === "samples";
+    const page = row.folder || samples ? null : PAGES.find(([pattern]) => pattern.test(target.text));
     const date = row.when ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(row.when) : null;
     choose("cee-card-actions", row.name, [row.folder ? t("card.folder") : size(row.size), date].filter(Boolean).join(", "), [
-      row.folder || cardRole(target.text) === "samples" ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
+      samples ? ["open", "popout", t("common.open"), openSamples] : row.folder ? null : canOpen() ? ["open", "popout", t("common.open"), () => openRow(row)]
         : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
       page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
       row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
