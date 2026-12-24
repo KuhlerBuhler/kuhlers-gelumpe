@@ -4,7 +4,7 @@
 ;
 ; All of it runs in the UI task, once a frame, after the firmware drew its screen and before the display is sent. The picture's
 ; section follows START and END, so it goes in and out while they are set. The peaks are read from the DSP while a picture is
-; open: one pair (lowest, highest sample) a column, a few short reads a frame. Until the peaks of a new section are good enough
+; open: one pair (lowest, highest sample) a column, in short reads. Until the peaks of a new section are good enough
 ; (sw_ready), the ones of the section before are drawn at their new place.
 
 .equ COLUMNS, 112
@@ -12,7 +12,8 @@
 .equ MARGIN_SHIFT, 4            ; the section shows a 16th of START to END on either side of it
 .equ GOOD, 4                    ; passes after which a section's peaks are good enough to be shown
 .equ BLOCK_SHIFT, 5             ; a read has 32 bytes, the 16 words the DSP's port takes at least
-.equ READS, 16                  ; reads a frame
+.equ READS, 16                  ; reads a frame that refine a section
+.equ BURST, COLUMNS             ; reads a frame until sw_ready: every column once, so a new section shows its own peaks after GOOD frames
 .equ TRIES_SHIFT, 6             ; a column with more than 64 blocks is read in 64 places
 .equ FLOOR, 1024                ; a sample quieter than this (of 32768) is not drawn at full height
 .equ NOTHING, 0x80007FFF        ; a column without a value: lowest 0x7FFF, highest 0x8000
@@ -457,10 +458,12 @@ sk_next:
     orr r2, r2, r12, lsr #16
     pop {r5, pc}
 
-; the next READS blocks: one near the start of every column, then one near the middle, then the quarters, and so on
+; the next blocks: one near the start of every column, then one near the middle, then the quarters, and so on
 sw_scan:
     push {r5-r9, lr}
-    mov r5, #READS
+    bl sw_ready
+    movhs r5, #READS
+    movlo r5, #BURST
 sc_next:
     ldr r6, [r4, #PASS]
     ldr r0, [r4, #PASSES]

@@ -42,7 +42,8 @@ COLUMNS, LEFT = 112, 8
 VIEW, FIRST, PASS, PASSES, SPAN = (spec.STATE + at for at in (0, 20, 44, 64, 68))   # sample_wave.s
 START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF = 0
-READS, BLOCK, TRIES = 16, 32, 64    # sample_wave.s: reads a frame, bytes a read, the most of a column
+READS, BLOCK, TRIES = 16, 32, 64    # sample_wave.s: reads a frame once a section is good, bytes a read, the most of a column
+GOOD = 4                        # sample_wave.s: passes after which a section shows its own peaks
 SLOTS = {500: "mono", 501: "stereo", 502: "short", 503: "long"}
 
 
@@ -305,7 +306,7 @@ def case_long(payload, flash):
     done = e.finish(25)
     for h in hooks:
         uc.hook_del(h)
-    most = max((reads.count(n) for n in set(reads)), default=0)
+    counts = [reads.count(n) for n in sorted(set(reads))]
     points = e.frame_points()
     wrong = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     row = e.dev.call(spec.PHYSICAL, e.dev.call(spec.SAMPLE_INDEX, 503))
@@ -313,12 +314,15 @@ def case_long(payload, flash):
     e.dev.run(0.06)
     shown = e.dev.m.shown()
     kept = sum(any(shown[p * 128 + x] != shown[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
+    e.dev.run(0.16)
+    passes = e.dev.u32(PASS)
     e.finish(25)
     points = e.frame_points()
     cut = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     return [entry("long_sample", opened and done and wrong == 0 and not e.asserts(), dict(opened=opened, done=done, wrong=wrong, points=points)),
             entry("long_sample_has_every_column_soon", filled >= COLUMNS - 3, filled),
-            entry("few_reads_a_frame", 0 < most <= READS, most),
+            entry("few_reads_a_frame", counts and max(counts) <= COLUMNS and max(counts[GOOD + 1:]) <= READS, counts[:GOOD + 4]),
+            entry("moved_end_has_its_own_peaks_soon", passes >= GOOD, passes),
             entry("moved_end_keeps_a_picture", kept >= COLUMNS - 3 and points[1] == 150000 and cut == 0, dict(kept=kept, points=points, cut=cut))]
 
 
