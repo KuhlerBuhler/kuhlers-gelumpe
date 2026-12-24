@@ -112,7 +112,7 @@ export function emptySampleFile() {
 
 /**
  * The same list as parseSampleFile, from a file that is not here: `read(offset, length)` returns the bytes (fewer at the end of the
- * file), `size` is the file's size. It reads the header and, for each sample, the first 44 bytes and the name in the record behind
+ * file), `size` is the file's size. It reads the header and, for each sample, the first 44 bytes and the start of the record behind
  * the audio, a few bytes each, not the audio. An entry laid out otherwise than the firmware writes it (fmt, data, korg) is listed
  * with its length from the RIFF header and a problem, so it can still be removed.
  * @param {(offset: number, length: number) => Promise<Uint8Array>} read

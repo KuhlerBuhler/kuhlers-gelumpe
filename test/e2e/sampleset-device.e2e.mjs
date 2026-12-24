@@ -124,6 +124,8 @@ test("removing over USB compacts the file on the card and reads the list again",
   await dialog.waitFor();
   assert.match(await page.locator("body").textContent(), /Tauschdatei/, "the question says how a removal is done");
   await dialog.click();
+  await page.locator("#app-toasts .cee-toast", { hasText: "nur beim Start" }).first().waitFor();
+  await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);
   await listed(page, "Kick,Hat,Clap");
   const after = await cardFile(page, SAMPLE);
   const parsed = parseSampleFile(after);

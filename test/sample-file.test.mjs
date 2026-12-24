@@ -160,7 +160,7 @@ test("a file read in pieces lists the same samples as the file in memory, from t
   const local = parseSampleFile(bytes);
   assert.deepEqual(remote.samples.map(s => [s.slot, s.offset, s.length, s.name, s.rate, s.channels, s.bits, s.frames, s.problem]), local.samples.map(s => [s.slot, s.offset, s.length, s.name, s.rate, s.channels, s.bits, s.frames, s.problem]));
   assert.deepEqual(asked.slice(0, 1), [HEADER]);
-  assert.ok(Math.max(...asked.slice(1)) <= 44, "no read of audio");
+  assert.ok(Math.max(...asked.slice(1)) <= 96, "no read of audio");
   assert.equal(remote.header.length, HEADER);
 });
 
