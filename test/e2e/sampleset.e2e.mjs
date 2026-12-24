@@ -126,12 +126,16 @@ test("for the blue a 24-bit stereo WAV is added as 16-bit mono, and the list say
   const page = await open();
   assert.equal(await page.locator("#cee-sf-blue-note").isHidden(), true, "red is the default");
   await page.click("#cee-sf-model-blue");
-  assert.match(await page.locator("#cee-sf-blue-note").textContent(), /höchstens 64 Samples, nur 16 Bit/);
+  assert.match(await page.locator("#cee-sf-blue-note").textContent(), /höchstens 64 Samples, nur 16 Bit.*Platz 501 ist immer \[User\] 1, Platz 502 ist \[User\] 2/);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /Auf der blauen: 3 von höchstens 64 geladen/);
   await page.setInputFiles("#cee-sf-wav", h.file("Deep.wav", wav({ frames: 90, bits: 24, channels: 2 })));
   await page.locator("#app-toasts .cee-toast", { hasText: "16 Bit mono umgewandelt" }).waitFor();
   const added = page.locator(".cee-sf-row[data-state=new]");
   assert.match(await added.textContent(), /48 kHz, 16 Bit, Mono/);
+  for (const row of await page.locator(".cee-sf-row").all()) {
+    const slot = Number(await row.locator(".cee-sf-nr").textContent());
+    assert.match(await row.textContent(), new RegExp(`\\[User\\] ${slot - 500}, `), `slot ${slot}`);
+  }
   const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
   assert.deepEqual(next.samples.map(s => [s.name, s.bits, s.channels, s.frames]).at(-1), ["Deep", 16, 1, 90]);
   assert.deepEqual(page.errors, []);
@@ -156,4 +160,5 @@ test("on the blue a 24-bit sample of the file is marked as skipped, and switchin
   await page.click("#cee-sf-model-red");
   await page.locator(".cee-sf-row[data-state=new]", { hasText: "Stereo" }).waitFor();
   assert.equal(await page.locator("#cee-sf-blue-note").isHidden(), true);
+  assert.doesNotMatch(await page.locator("#cee-sf-list").textContent(), /\[User\]/, "the red has no [User] numbers");
 });

@@ -45,7 +45,7 @@
 .equ MX_LOUD_PHASE, -0x17      ; 2 bytes (low, high), the hue of METER LOUD RAINBOW in 1/256 steps, a round a bar at the tempo
 .equ METER_OFF, 9              ; METER STILL only: the still meter stays dark (bit 1 of byte 5 of the settings file)
 .equ METER_RAINBOW, 8          ; METER STILL and LOUD: the colours turn round the wheel (STILL bit 30 of the settings flags, LOUD bit 0 of byte 5)
-.equ MX_SAVE_CLR, -0x14        ; 4 bytes, as M_BL_CLR for power save; -0x10 to -0x05 behind them are free (the table was 16 bytes)
+.equ MX_SAVE_CLR, -0x14        ; 4 bytes, as M_BL_CLR for power save; behind them MX_CUT_PART, M_IS_K and M_UE, -0x0F to -0x0D and -0x08 to -0x05 are free
 .equ MX_FLAGS2, -0x15          ; byte, byte 7 of a version 4 settings file (FLAGS2_*), 0 without one
 .equ FLAGS2_LOAD_METER, 1      ; LOAD METER on (CUSTOMIZATION)
 .equ FLAGS2_IDLE_OFF, 2        ; IDLE POWER SAVE OFF in the file (POWER SAVE); clear is ON or BATTERY ONLY; in RAM M_IDLE holds the page and this bit stays clear
@@ -59,10 +59,11 @@
 .equ M_PC, 0x158              ; a word between where the two settings buffers were up to 1.3.7 (now at MENU_FILE_A, MENU_FILE_B)
 .equ PS_SETTING, 0xC0180F10
 .equ M_IS_STEP, 0xDC          ; byte: IMPORT SAMPLE (kind 68, the blue): 0 the browser of the .wav files, 1 the [User] number the file goes to
-.equ M_IS_K, 0xDD             ; byte: that number, 1 to one behind the last [User] sample (at most US_MAX)
-.equ M_UE, 0xDF              ; byte: SAMPLE EDIT (kind 69, the blue): bits 0 to 6 the [User] sample it edits, bit 7 set while a point or TUNE changed since the file has it
+.equ M_IS_K, -0x0C            ; 2 bytes: that number, 1 to US_NUMBERS
+.equ M_UE, -0x0A             ; 2 bytes: SAMPLE EDIT (kind 69, the blue): the [User] sample it edits, UE_DIRTY set while a point or TUNE changed since the file has it
 .equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
-.equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
+.equ UE_DIRTY, 0x8000
+.equ US_NUMBERS, 499          ; [User] 1 to 499, the slots 501 to 999 of the sample file (tools/patch/user_samples.py USER_NUMBERS)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
 .equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe/Media
 .equ M_SPLASH_OPEN, 0x10E     ; byte: 1 while SPLASH IMPORT shows the browser of the .bmp files (ENTER opened it), 0 "press [ Enter ]"
@@ -3736,7 +3737,7 @@ menu_dev_state:
     movne r0, #0
     bx lr
 ; -> r0 = the vector of user-samples' run time code (US_API from the build profile: +0 IMPORT, +4 SET, +8 STORE, +12 US_MAGIC,
-; +16 INFO), 0 where the build has none or the set left it out (FF there). Clobbers r1.
+; +16 INFO, +52 STEP, +56 FIRST), 0 where the build has none or the set left it out (FF there). Clobbers r1.
 menu_us_api:
     ldr r0, =US_API
     cmp r0, #0
@@ -3762,6 +3763,35 @@ menu_us_info:
     add r12, r12, #16
     blx r12
     pop {r4, pc}
+; r0 = a [User] number, r1 = steps -> r0 = the number with a sample that many of them on (0 steps: this one, or the nearest), 0
+; without a sample. Clobbers r1 to r3 and r12.
+menu_us_step:
+    push {r0, r1, lr}
+    bl menu_us_api
+    movs r12, r0
+    pop {r0, r1, lr}
+    moveq r0, #0
+    bxeq lr
+    add r12, r12, #52
+    bx r12
+; -> r0 = the first free [User] number, 1 when all are taken. Clobbers r1 to r3 and r12.
+menu_us_first:
+    push {lr}
+    bl menu_us_api
+    cmp r0, #0
+    addne r12, r0, #56
+    blxne r12
+    cmp r0, #0
+    moveq r0, #1
+    pop {pc}
+; r0 = a [User] number, r5 = the dial's steps -> r0 = the number it goes to, 1 to US_NUMBERS. Clobbers r1.
+menu_us_dial:
+    ldr r1, =US_NUMBERS
+    adds r0, r0, r5
+    movle r0, #1
+    cmp r0, r1
+    movhi r0, r1
+    bx lr
 ; r0 = 1 for the .wav files of IMPORT SAMPLE, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
 ; splash_cache); a change drops the names kept. Clobbers r1.
 menu_brw_mode:
@@ -4161,16 +4191,16 @@ menu_text_is:
     bl menu_brw_mode
     b menu_text_splash_pick
 menu_text_is_k:
-    ldrb r0, [r5, #M_IS_K]
+    ldrh r0, [r5, #M_IS_K]
     bl menu_us_info
     mov r2, r0
-    ldrb r1, [r5, #M_IS_K]
+    ldrh r1, [r5, #M_IS_K]
     add r0, r5, #M_VALUE
     bl menu_us_pick
     pop {r4, r5, r6, r7, pc}
 .pool
 
-; r0 = destination, r1 = a [User] number, r2 = the name of the sample there, or 0 when the number is new -> "2:(new)" or
+; r0 = destination, r1 = a [User] number, r2 = the name of the sample there, or 0 when the number is free -> "2:(new)" or
 ; "1:KICK", cut to the 14 characters the value line holds. The firmware draws the third line on the value's row from column 28
 ; (menu_texts), so a number and its name share the value. Clobbers r0 to r3 and r12.
 menu_us_pick:
@@ -4208,8 +4238,8 @@ menu_text_ue:
     beq menu_text_ue_sure
     cmp r1, #0
     bne menu_text_status_value
-    ldrb r0, [r5, #M_UE]
-    and r0, r0, #0x7F
+    ldrh r0, [r5, #M_UE]
+    bic r0, r0, #UE_DIRTY
     bl menu_us_info
     cmp r2, #0
     popeq {r4, r5, r6, r7, pc}
@@ -4217,8 +4247,8 @@ menu_text_ue:
     cmpne r7, #UE_DELETE
     bne menu_text_ue_field
     mov r2, r0
-    ldrb r1, [r5, #M_UE]
-    and r1, r1, #0x7F
+    ldrh r1, [r5, #M_UE]
+    bic r1, r1, #UE_DIRTY
     add r0, r5, #M_VALUE
     bl menu_us_pick
     pop {r4, r5, r6, r7, pc}
@@ -7858,23 +7888,18 @@ menu_value_splash:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; IMPORT SAMPLE: the browser as SPLASH IMPORT; the number from 1 to one behind the last [User] sample, at most US_MAX
+; IMPORT SAMPLE: the browser as SPLASH IMPORT; the [User] number the file goes to, any of them
 menu_value_is:
     ldrb r0, [r6, #M_IS_STEP]
     cmp r0, #0
     beq menu_value_splash_page
-    bl menu_is_last
-    mov r1, r0
-    ldrb r0, [r6, #M_IS_K]
-    adds r0, r0, r5
-    movle r0, #1
-    cmp r0, r1
-    movhi r0, r1
-    strb r0, [r6, #M_IS_K]
+    ldrh r0, [r6, #M_IS_K]
+    bl menu_us_dial
+    strh r0, [r6, #M_IS_K]
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; SAMPLE EDIT's pages. SELECT SAMPLE: 1 to the last [User] sample, what the dial changed on the one before goes into the file first.
+; SAMPLE EDIT's pages. SELECT SAMPLE: the [User] numbers with a sample, what the dial changed on the one before goes into the file first.
 ; The points: a step of the dial moves delta * |delta| times 1/8192 of the sample (at least one frame), so a fast turn goes far;
 ; user-samples keeps them within the sample and in order. TUNE -63 to 63. Points and TUNE play at once and go into the file at
 ; EXIT or the next SELECT SAMPLE; ONE SHOT, PLAY LEVEL, REVERSE and DECLICK (the dial up ON, down OFF) store at once.
@@ -7888,21 +7913,17 @@ menu_value_ue:
     bne menu_value_ue_field
     bl menu_ue_save
     str r0, [r6, #M_STATUS]
-    mov r0, #0
-    bl menu_us_info             ; r1 = how many [User] samples
-    ldrb r0, [r6, #M_UE]
-    adds r0, r0, r5
-    movle r0, #1
-    cmp r0, r1
-    movhi r0, r1
-    strb r0, [r6, #M_UE]
+    ldrh r0, [r6, #M_UE]
+    mov r1, r5
+    bl menu_us_step
+    strh r0, [r6, #M_UE]
     b menu_value_done
 menu_value_ue_field:
     ldr r1, =ue_fields
     ldrb r0, [r1, r0]
     push {r0}
-    ldrb r0, [r6, #M_UE]
-    and r0, r0, #0x7F
+    ldrh r0, [r6, #M_UE]
+    bic r0, r0, #UE_DIRTY
     bl menu_us_info             ; r2 = its record of the run time table
     pop {r1}
     cmp r2, #0
@@ -7935,10 +7956,10 @@ menu_value_ue_flag:
     movgt r0, #63
 menu_value_ue_dirty:
     mov r2, r0
-    ldrb r0, [r6, #M_UE]
-    orr r3, r0, #0x80
-    strb r3, [r6, #M_UE]
-    and r0, r0, #0x7F
+    ldrh r0, [r6, #M_UE]
+    orr r3, r0, #UE_DIRTY
+    strh r3, [r6, #M_UE]
+    bic r0, r0, #UE_DIRTY
     b menu_value_ue_set
 menu_value_ue_switch:
     ldr r12, =ue_flag_at
@@ -7949,8 +7970,8 @@ menu_value_ue_switch:
     movle r2, #0
     cmp r0, r2
     beq menu_value_done
-    ldrb r0, [r6, #M_UE]
-    and r0, r0, #0x7F
+    ldrh r0, [r6, #M_UE]
+    bic r0, r0, #UE_DIRTY
 menu_value_ue_set:              ; r0 = [User] number, r1 = field, r2 = value: user-samples' SET; what went wrong stands as the value
     push {r0, r1, r2}
     bl menu_us_api
@@ -7965,34 +7986,25 @@ menu_value_ue_set:              ; r0 = [User] number, r1 = field, r2 = value: us
     str r0, [r6, #M_STATUS]
     b menu_value_done
 ; -> r0 = 0, or 0x60 + what user-samples' STORE said when it failed: the points and TUNE of SAMPLE EDIT's sample go into the file
-; when they changed since (M_UE bit 7). Clobbers r1 to r3 and r12.
+; when they changed since (UE_DIRTY). Clobbers r1 to r3 and r12.
 menu_ue_save:
     push {r4, lr}
     ldr r4, =MENU_STATE
-    ldrb r0, [r4, #M_UE]
-    tst r0, #0x80
+    ldrh r0, [r4, #M_UE]
+    tst r0, #UE_DIRTY
     moveq r0, #0
     popeq {r4, pc}
-    and r0, r0, #0x7F
-    strb r0, [r4, #M_UE]
+    bic r0, r0, #UE_DIRTY
+    strh r0, [r4, #M_UE]
     bl menu_us_api
     movs r12, r0
     popeq {r4, pc}
-    ldrb r0, [r4, #M_UE]
+    ldrh r0, [r4, #M_UE]
     add r12, r12, #8
     blx r12
     cmp r0, #0
     addne r0, r0, #0x60
     pop {r4, pc}
-; -> r0 = the highest number IMPORT SAMPLE offers: one behind the last [User] sample, at most US_MAX. Clobbers r1 to r3 and r12.
-menu_is_last:
-    push {lr}
-    mov r0, #0
-    bl menu_us_info
-    add r0, r1, #1
-    cmp r0, #US_MAX
-    movhi r0, #US_MAX
-    pop {pc}
 ; TAP MOTION acts at once as well: the word of the patch tap-motion follows, WRITE keeps it
 menu_value_tm:
     ldr r1, [r6, #M_TM]
@@ -8570,7 +8582,7 @@ menu_keys_splash_said:
     add r0, r0, #0x40           ; 0x40 stored, 0x41 no file, 0x42 not such a BMP, 0x43 the flash write failed
     str r0, [r1, #M_STATUS]
     b menu_keys_done
-; IMPORT SAMPLE: ENTER on a file asks for the number (the next free one first), ENTER on the number imports the file there (it waits
+; IMPORT SAMPLE: ENTER on a file asks for the number (the first free one first), ENTER on the number imports the file there (it waits
 ; for the card and the DSP); what it did stands over the file's name. 0x5F no .wav file, 0x60 + user-samples' result (E_OK to E_K).
 menu_keys_is:
     cmp r6, #0x09
@@ -8585,7 +8597,7 @@ menu_keys_is:
     str r0, [r5, #M_STATUS]
     b menu_keys_done
 menu_keys_is_open:
-    bl rs_ip_drop               ; a WAV the pads play goes before the number is counted (script_resample.s)
+    bl rs_ip_drop               ; a WAV the pads play goes before the number is chosen (script_resample.s)
     mov r0, #1
     bl menu_brw_mode
     ldr r0, [r5, #M_SPLASH_SEL]
@@ -8603,8 +8615,8 @@ menu_keys_is_open:
     bl wav_enter
     b menu_keys_done
 menu_keys_is_file:
-    bl menu_is_last
-    strb r0, [r5, #M_IS_K]
+    bl menu_us_first
+    strh r0, [r5, #M_IS_K]
     mov r0, #1
     strb r0, [r5, #M_IS_STEP]
     mov r0, #0
@@ -8624,7 +8636,7 @@ menu_keys_is_go:
     bl menu_working             ; the file is read into the sample memory and written into the [User] group
     ldr r0, [r6, #20]
     add r0, r0, #WAV_FILE
-    ldrb r1, [r5, #M_IS_K]
+    ldrh r1, [r5, #M_IS_K]
     blx r6
     mov r6, r0
     bl menu_working_end
@@ -8647,13 +8659,11 @@ menu_keys_ue:
     moveq r0, #0x5E
     streq r0, [r5, #M_STATUS]
     beq menu_keys_done
-    ldrb r0, [r5, #M_UE]
-    and r0, r0, #0x7F
-    cmp r0, r1
-    movhi r0, r1
-    cmp r0, #0
-    moveq r0, #1
-    strb r0, [r5, #M_UE]
+    ldrh r0, [r5, #M_UE]
+    bic r0, r0, #UE_DIRTY
+    mov r1, #0
+    bl menu_us_step
+    strh r0, [r5, #M_UE]
     mov r0, #M_LEVEL_UE
     str r0, [r5, #M_LEVEL]
     mov r0, #0

@@ -54,8 +54,9 @@ der blauen. Er nutzt nur das belegte Fenster bis `0x1365AE0`; der Zusatzbereich 
 - Haken am Ende der PCM-Ladung (`0xC00473D0`): der Lader liest [`Sample/e2sSample.all`](../glossary.md#e2ssampleall) aus dem Ordner der Firmware in Blöcken von
   16 KiB und schreibt die Werte über den Host-Port des DSP hinter die letzte Werkswelle (größtes `SMPR`-Ende, auf 32 Byte), 64 Byte
   Nullen dahinter. Jedes WAV wird ein Eintrag in `SMPR`, `MSRL`, `MSPR` und `MSVS` und ein Oszillator in der Gruppe `[User]`. **gemessen (Emulator)**
-- Oszillator-Liste: Tabelle (409 auf 473 Einträge) und Part-Array (A, B, Flag je Oszillator) ziehen in freien Platz um, die Grenze
-  `0x198` gilt an 11 Prüfstellen bis `0x1D8`, an den 3 Stellen des Rads bis zum letzten geladenen Sample. Freie Einträge spielen SAW. **gelesen, gemessen (Emulator)**
+- Oszillator-Liste: Tabelle (409 auf 913 Einträge) und Part-Array (A, B, Flag je Oszillator, `0xC01E8000`) ziehen in freien Platz um, die
+  Grenze `0x198` gilt an 11 Prüfstellen bis `0x390`, an den 3 Stellen des Rads bis zur höchsten belegten Nummer. `[User]` n ist Eintrag
+  `0x198` + n und Platz 500 + n der Datei. Leere Einträge haben keinen Namen und Korgs stille Welle 0; Rad und Gruppenwahl überspringen sie. **gelesen, gemessen (Emulator)**
 - Tonhöhe: `256 * (60 + 12 * log2(48000 / Rate))`, Wurzeltaste C4. Im Emulator weicht das Wort höchstens um 1 vom genauen Wert ab. **gemessen (Emulator)**
 - Fälle im Emulator (Korgs blaue 2.02 allein und im ganzen Satz): Werte im DSP bitgleich, Stereo gemittelt, Schleife aus `esli`,
   ohne `esli` One-Shot, Pad spielt die Startadresse des Samples, zu groß und 8 Bit werden übersprungen und gezählt, EXIT beim
@@ -69,13 +70,13 @@ der blauen. Er nutzt nur das belegte Fenster bis `0x1365AE0`; der Zusatzbereich 
   schließt. Alles gut oder EXIT beim Einschalten: kein Fenster. Fälle `usersamples:window_*`. **gemessen (Emulator)**
 - Pattern: das Objekt hält den Oszillator von Part 1 als u16 an `+0x80C` (Pattern-Block ab `+4`). WRITE speichert `409` (erster
   `[User]`-Platz), nach einem Neustart mit derselben Karte steht dort wieder `409` und das Pad spielt dasselbe Sample. Ohne die Datei
-  oder mit EXIT beim Einschalten bleibt die Nummer stehen, der Eintrag ist ein freier und spielt SAW; ein Schritt am Rad geht auf
+  oder mit EXIT beim Einschalten bleibt die Nummer stehen, der Eintrag ist leer und still; ein Schritt am Rad geht auf
   einen gültigen Oszillator. Fälle `usersamples:pattern_*`. **gemessen (Emulator)**
 - Dasselbe Pattern auf Korgs Original: die Prüfstellen (`cmp #0x198`, z. B. `0xC0086BEC`) weisen den Platz ab, die Wellen-Abfrage
   gibt dann keinen gültigen Eintrag; kein Absturz, keine Assertion, der Part startet keine PCM-Welle, ein Schritt am Rad geht auf 1.
   Was der Part dann hörbar macht, sagt der Emulator nicht. **gelesen, gemessen (Emulator, Skript, nicht in den Fällen: die laufen nur auf gepatchten Kopien)**
 - Samples werden nur beim Start geladen: eine andere Karte (auch nach dem Stecken im Betrieb) bringt ihre Samples erst nach einem
-  Neustart. Die Plätze zählen in der Reihenfolge der Datei; wer die Datei umsortiert, ändert, welches Sample ein Pattern spielt. **hergeleitet**
+  Neustart. Ein Pattern spielt das Sample auf dem Platz seiner Nummer, die Reihenfolge der Einträge in der Datei zählt nicht. **hergeleitet**
 - Am Gerät noch nicht geprüft: Klang, Ladezeit beim Start, Pattern mit `[User]`-Oszillator auf Korgs Original. **offen**
 
 ## Offen
