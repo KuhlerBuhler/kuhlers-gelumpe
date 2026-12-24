@@ -120,8 +120,10 @@ test("the drawing places every key, LED beside a key, knob, analog knob and disp
 });
 
 test("no key, knob or display lies over another, and all of them lie on the drawing", () => {
-  const places = Object.entries({ ...KEY_PLACES, ...KNOB_PLACES, power: POWER_PLACE, screen: SCREEN_PLACE });
+  const places = Object.entries({ ...KEY_PLACES, ...KNOB_PLACES, screen: SCREEN_PLACE });
   for (const [id, [x, y, w, h]] of places) assert.ok(x >= 0 && y >= 0 && x + w <= SPACE.width && y + h <= SPACE.height, id);
+  assert.ok(POWER_PLACE[1] < 0 && POWER_PLACE[1] + POWER_PLACE[3] > 0, "the power switch stands out over the upper edge");
+  places.push(["power", POWER_PLACE]);
   places.forEach(([id, [x, y, w, h]], n) => {
     for (const [other, [x2, y2, w2, h2]] of places.slice(n + 1)) {
       assert.ok(x + w <= x2 || x2 + w2 <= x || y + h <= y2 || y2 + h2 <= y, `${id} and ${other}`);

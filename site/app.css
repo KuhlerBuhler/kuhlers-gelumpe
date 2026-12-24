@@ -939,8 +939,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   container-type: inline-size;
   position: relative;
   box-sizing: border-box;
-  width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 900);
-  margin-inline: auto;
+  /* 24 of the 924 units of height are the power switch that stands out over the upper edge. */
+  --cee-esx-width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 924);
+  width: var(--cee-esx-width);
+  margin: calc(var(--cee-esx-width) * 24 / 1280) auto 0;
   aspect-ratio: 1280 / 900;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-xl);
@@ -1394,36 +1396,89 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .btn.cee-esx-power {
+  left: calc(var(--x) / 1280 * 100%);
   width: calc(var(--w) / 1280 * 100%);
   height: calc(var(--h) / 900 * 100%);
   min-width: 0;
   min-height: 0;
+  display: block;
   padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  background: var(--color-bg-page-deep);
-  box-shadow: inset 0 0.25cqw 0.6cqw color-mix(in srgb, var(--color-bg-page-deep) 60%, black);
+  border: 0;
+  background: none;
   touch-action: none;
 }
 
-.cee-esx-power .cee-icon {
-  width: 55%;
-  height: 55%;
+/* The scrolling frame around the drawing would cut off a ring outside the switch. */
+.btn.cee-esx-power:focus-visible {
+  outline-offset: -2px;
 }
 
-.cee-esx-power[data-down="true"] {
-  border-color: var(--color-accent-primary);
+/* The case hides the part of the cap that is pressed in. */
+.cee-esx-power-well {
+  position: absolute;
+  inset: 0 30% 40%;
+  overflow: hidden;
 }
 
-.cee-esx-power-label {
+.cee-esx-power-cap {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--color-text-muted);
+  border-bottom: 0;
+  border-radius: 0.4cqw 0.4cqw 0 0;
+  background: var(--color-surface-item-bright);
 }
 
-.cee-esx-power-label .cee-icon {
-  width: 1cqw;
-  height: 1cqw;
+.cee-esx-power-cap .cee-icon {
+  width: 1.1cqw;
+  height: 1.1cqw;
+}
+
+.cee-esx[data-power="on"] .cee-esx-power-cap {
+  transform: translateY(50%);
+}
+
+.cee-esx[data-power="on"] .cee-esx-power-cap .cee-icon {
+  visibility: hidden;
+}
+
+.cee-esx .cee-esx-power[data-down="true"] .cee-esx-power-cap {
+  border-color: var(--color-accent-primary);
+  transform: translateY(65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cee-esx-power-cap {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.cee-esx-power-print {
+  position: absolute;
+  inset: 62% 0 6%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.6cqw;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cee-esx-power-print .cee-esx-shape {
+  width: 1.2cqw;
+  height: 0.72cqw;
+}
+
+.cee-esx-power-print .cee-esx-shape:not(:first-child) {
+  margin-inline-start: 0.35cqw;
 }
 
 /* The display: the characters on the canvas, the symbols of the glass around them in the same colours. */

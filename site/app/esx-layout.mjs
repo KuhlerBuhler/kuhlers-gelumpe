@@ -36,7 +36,7 @@ export const KEY_PLACES = {
 
 /** Knobs, the endless dial, the Effect switch, the slider and the ribbon. */
 export const KNOB_PLACES = {
-  masterVolume: round(150, 92, KNOB_R), tubeGain: round(256, 92, KNOB_R), audioInLevel: round(392, 92, KNOB_R),
+  masterVolume: round(100, 92, KNOB_R), tubeGain: round(212, 92, KNOB_R), audioInLevel: round(362, 92, KNOB_R),
   dial: round(556, 270, 52),
   effect: round(738, 324, 40), fxEdit1: round(690, 448, KNOB_R), fxEdit2: round(786, 448, KNOB_R),
   pitch: round(896, 100, KNOB_R), pan: round(994, 100, KNOB_R), egTime: round(896, 188, KNOB_R), level: round(994, 188, KNOB_R),
@@ -46,7 +46,8 @@ export const KNOB_PLACES = {
   slider: [196, 660, 40, 200], ribbon: [56, 660, 88, 200],
 };
 
-export const POWER_PLACE = round(62, 92, 22);
+/** The power switch on the back stands out over the upper edge of the case; its print lies below that edge. */
+export const POWER_PLACE = [1064, -24, 104, 40];
 export const SCREEN_PLACE = [68, 180, 232, 160];
 /** The pages of a mode, printed above its key. */
 export const pagesPlace = id => [KEY_PLACES[id][0], 380, 84, 72];

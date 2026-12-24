@@ -45,11 +45,11 @@ function showHeld(node, on, was = null) {
   else node.setAttribute("aria-pressed", was);
 }
 
-/** The shapes printed beside the LEDs of MODULATION TYPE and AMP EG and at the stops of EG INT, in a box of 20 x 12. */
+/** The shapes printed beside the LEDs of MODULATION TYPE and AMP EG, at the stops of EG INT and at the power switch, in a box of 20 x 12. */
 const SHAPES = {
   modSaw: "M1 11 8 1V11L15 1V11", modSquare: "M1 11V1H6V11H11V1H16V11", modTriangle: "M1 11 5 1 10 11 15 1 19 11",
   modSampleHold: "M1 8H5V3H9V11H13V5H18", modEg: "M1 11 4 1C6 8 11 11 18 11", ampEgDecay: "M1 11 4 1C6 8 11 11 18 11", ampEgGate: "M1 11V1H14V11H18",
-  egInverted: "M1 1 4 11C6 4 11 1 18 1",
+  egInverted: "M1 1 4 11C6 4 11 1 18 1", switchOut: "M2 11H18M6 11V1H14V11", switchIn: "M2 11H18M6 11V7H14V11",
 };
 
 const NS = "http://www.w3.org/2000/svg";
@@ -334,8 +334,12 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     return node;
   };
 
-  // The power switch sits on the back of the device; the drawing puts it in the top left corner.
-  const power = holdable(el("button", { type: "button", className: "btn icon cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }), down => send({ kind: "power", down }));
+  // Pressed in the switch stays in, as a ballpoint pen does, and the ESX-1 is on.
+  const power = holdable(el("button", { type: "button", className: "btn cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }, [
+    el("span", { className: "cee-esx-power-well" }, [el("span", { className: "cee-esx-power-cap" }, [icon("power")])]),
+    el("span", { className: "cee-esx-power-print", ariaHidden: "true" }, [shape("switchOut"), "STANDBY", shape("switchIn"), "ON"]),
+  ]), down => send({ kind: "power", down }));
+  power.setAttribute("aria-pressed", "false");
   power.setAttribute("aria-label", t("panel.power"));
 
   const section = ([name, place]) => at(set(el("span", { className: `cee-esx-section${place[3] ? "" : " cee-esx-section-line"}` }, [el("span", { className: "cee-esx-section-name", textContent: name })]), { "aria-hidden": "true" }), ...place);
@@ -375,12 +379,10 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
           ...BAR_GROUPS.map(([name, bars]) => el("span", { className: "cee-esx-bracket", textContent: name, style: `grid-column: span ${bars}` })),
         ]),
       ]);
-      const [powerX, powerY, powerW] = POWER_PLACE;
       const body = el("div", { className: "cee-esx-body" }, [
         chassis(),
         ...SECTIONS.map(section),
         at(power, ...POWER_PLACE),
-        at(set(el("span", { className: "cee-esx-label cee-esx-power-label" }, [icon("power")]), { "aria-hidden": "true" }), powerX, powerY - 20, powerW, 14),
         dummy(A.masterVolume), dummy(A.tubeGain), dummy(A.audioInLevel),
         at(screen, ...SCREEN_PLACE),
         ...["audioInThru", "tempoLock", "bpmScan"].flatMap(id => keyAt(id, { fit: true })), ...keyAt("write"),
@@ -451,6 +453,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         settled = setTimeout(() => delete root.dataset.settling, 400);
       }
       powered = on;
+      power.setAttribute("aria-pressed", String(on));
       for (const show of restings) show();
       if (!on) popup.close();
     },
