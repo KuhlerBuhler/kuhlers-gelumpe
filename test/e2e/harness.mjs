@@ -133,8 +133,8 @@ const WAYS = {
   settings: ["#cee-account-button", "#cee-account-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
   "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-editor", "#cee-docs-open"],
-  splash: ["#cee-tab-baukasten", "#cee-studio-card-splash .ui-card-link"],
-  anim: ["#cee-tab-baukasten", "#cee-studio-card-anim .ui-card-link"],
+  splash: ["#cee-tab-baukasten", "#cee-baukasten-page-splash"],
+  anim: ["#cee-tab-baukasten", "#cee-baukasten-page-anim"],
   "own-ifx": ["#cee-tab-baukasten", "#cee-studio-card-ifx .ui-card-link"],
   "own-mfx": ["#cee-tab-baukasten", "#cee-studio-card-mfx .ui-card-link"],
   "own-mod": ["#cee-tab-baukasten", "#cee-studio-card-mod .ui-card-link"],
@@ -147,7 +147,7 @@ const WAYS = {
 export async function go(page, id) {
   if (WAYS[id]) {
     for (const step of WAYS[id]) await page.click(step);
-    if (id === "splash" || id === "anim") await page.locator(`#cee-area-${id}`).waitFor();   // these cards change the address, the page follows
+    if (id === "splash" || id === "anim") await page.locator(`#cee-area-${id}`).waitFor();   // these change the address, the page follows
     return;
   }
   if (id !== "device") {

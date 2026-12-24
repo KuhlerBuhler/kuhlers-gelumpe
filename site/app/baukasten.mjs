@@ -114,8 +114,8 @@ const CREATORS = {
   mfx: { title: "bk.page.mfx", text: "studio.mfx.text", icon: "layers", presets: "bk.plural.mfx", mine: "bk.mine.fx" },
   mod: { title: "bk.page.editorMod", text: "studio.mod.text", icon: "wave", presets: "bk.plural.mod", mine: "bk.mine.mod" },
 };
-/** The sub-items in the sidebar. The home opens with the entry itself. */
-const PAGES = [...Object.entries(CREATORS).map(([id, c]) => [id, c.title, c.icon]), ["export", "bk.page.export", "download"]];
+/** The sub-items in the sidebar. The home opens with the entry itself; splash and anim are pages of the app. */
+const PAGES = [["splash", "nav.splash", "image"], ["anim", "nav.anim", "film"], ...Object.entries(CREATORS).map(([id, c]) => [id, c.title, c.icon]), ["export", "bk.page.export", "download"]];
 /** The home, section by section: a card opens a page of the app (`area`) or a creator (`creator`); without either the page is still to come. */
 const HOME = [
   { id: "design", title: "nav.groupDesign", cards: [
@@ -123,7 +123,7 @@ const HOME = [
     { id: "anim", title: "nav.anim", text: "studio.anim.text", icon: "film", area: "anim" },
     { id: "theme", title: "nav.theme", text: "studio.theme.text", icon: "palette" },
   ] },
-  { id: "sound", title: "studio.sound", exports: true, cards: [
+  { id: "sound", title: "studio.sound", cards: [
     { id: "ifx", title: "studio.ifx", text: "studio.ifx.text", icon: "sliders", creator: "ifx" },
     { id: "mfx", title: "studio.mfx", text: "studio.mfx.text", icon: "layers", creator: "mfx" },
     { id: "mod", title: "bk.kind.mod", text: "studio.mod.text", icon: "wave", creator: "mod" },
@@ -216,16 +216,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     ]);
   }
 
-  /** The title of a page and, beside it, the way to the export. */
-  const head = title => el("div", { className: "cee-catalog-head" }, [title, exportLink()]);
-  function exportLink() {
-    return el("button", { type: "button", className: "btn cee-bk-to-export", onclick: () => toExport() }, [icon("download"), t("bk.page.export")]);
-  }
-  function toExport() {
-    if (["creator", "presets", "editor", "detail"].includes(shown)) pickExport(kind);
-    page("export");
-  }
-
   // ---- Home ---------------------------------------------------------------------------
   function homeCard({ id, title, text, icon: symbol, area, creator }) {
     const go = area ? () => { location.hash = area; } : creator ? () => create(creator) : null;
@@ -236,10 +226,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       go ? null : el("p", { className: "muted", textContent: t("nav.soon") }),
     ]);
   }
-  const homePage = el("div", { className: "cee-home", id: "cee-bk-page-home" }, HOME.map(({ id, title, exports, cards }) => {
-    const h2 = el("h2", { textContent: t(title) });
-    return el("section", { className: "cee-sec", id: `cee-studio-${id}` }, [exports ? head(h2) : h2, el("ul", { className: "ui-card-grid cee-grid-three" }, cards.map(homeCard))]);
-  }));
+  const homePage = el("div", { className: "cee-home", id: "cee-bk-page-home" }, HOME.map(({ id, title, cards }) => el("section", { className: "cee-sec", id: `cee-studio-${id}` }, [
+    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.map(homeCard)),
+  ])));
 
   // ---- Presets ------------------------------------------------------------------------
   const browse = (id, items, order, words) => catalogBrowse({
@@ -254,7 +243,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     mod: browse("cee-bk-mod-catalog", MOD_CATALOG, TARGETS.map(([, key]) => key), { searchLabel: t("bk.catalog.searchLabel.mod"), all: t("bk.catalog.all.mod"), none: t("bk.catalog.none.mod") }),
   };
   const presetsTitle = el("h1", { className: "cee-home-title" });
-  const presetsPage = el("div", { className: "cee-home", id: "cee-bk-page-presets" }, [el("div", { className: "cee-sec" }, [head(presetsTitle), ...Object.values(catalogs)])]);
+  const presetsPage = el("div", { className: "cee-home", id: "cee-bk-page-presets" }, [el("div", { className: "cee-sec" }, [presetsTitle, ...Object.values(catalogs)])]);
 
   // ---- Editor: effect ---------------------------------------------------------------
   const blocks = el("div", { className: "cee-bk-blocks", id: "cee-bk-blocks" });
@@ -269,7 +258,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   let fxHelp = null;
   const fxMeta = metaFields("cee-bk-fx", () => fx);
   const fxEditor = el("div", { className: "cee-bk-builder", id: "cee-bk-fx-builder", hidden: true }, [
-    el("div", { className: "cee-bk-head" }, [head(nameField(fxName)), fxKind]),
+    el("div", { className: "cee-bk-head" }, [nameField(fxName), fxKind]),
     fxMeta.node,
     fxHelp = el("p", { className: "muted", id: "cee-bk-fx-help", textContent: t("bk.fx.help") }),
     blocks,
@@ -691,7 +680,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       if (isMod) openMod(view, id); else openFx(view, id);
     } });
     detailHead.replaceChildren(...[
-      head(el("h2", { className: "cee-detail-title", id: "cee-bk-detail-title", textContent: view.name })),
+      el("h2", { className: "cee-detail-title", id: "cee-bk-detail-title", textContent: view.name }),
       view.description ? el("p", { textContent: localize(view.description) }) : null,
       el("dl", { className: "cee-detail-facts" }, [
         el("dt", { textContent: t("levels.kind") }), el("dd", { textContent: t(KIND_WORD[view.kind]) }),
@@ -699,7 +688,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
         el("dt", { textContent: t("plugins.by") }), el("dd", {}, creatorName(view.creator, view.creatorUrl) ?? "?"),
       ]),
       el("div", { className: "actions" }, [download, usb, own]),
-      isMod ? el("p", { className: "muted", textContent: t("bk.mod.noLive") }) : null,
+      isMod ? el("p", { className: "muted", textContent: t("bk.mod.noLive", { page: t("bk.page.export") }) }) : null,
     ].filter(Boolean));
     detailBlocks.replaceChildren();
     page("detail");
@@ -739,7 +728,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const modSave = el("button", { type: "button", className: "btn cee-primary", id: "cee-bk-mod-save", textContent: t("common.save") });
   const modDownload = el("button", { type: "button", className: "btn", id: "cee-bk-mod-download", textContent: t("bk.downloadFile") });
   const modEditor = el("div", { className: "cee-bk-builder", id: "cee-bk-mod-builder", hidden: true }, [
-    el("div", { className: "cee-bk-head" }, [head(nameField(modName)), el("p", { className: "cee-bk-kind muted", textContent: t(KIND_WORD.mod) })]),
+    el("div", { className: "cee-bk-head" }, [nameField(modName), el("p", { className: "cee-bk-kind muted", textContent: t(KIND_WORD.mod) })]),
     modMeta.node,
     modBody,
     el("div", { className: "actions" }, [modSave, modDownload, el("button", { type: "button", className: "btn", id: "cee-bk-mod-cancel", textContent: t("common.cancel"), onclick: () => leave("mod") })]),
@@ -825,7 +814,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (!writeOwn(list)) { toast(t("bk.noStorage"), "error"); return null; }
     renderMine();
     renderExport();
-    toast(t(ready.preset.kind === "mod" ? "bk.saved.mod" : "bk.saved.fx", { name: ready.preset.name }), "ok");
+    toast(t(ready.preset.kind === "mod" ? "bk.saved.mod" : "bk.saved.fx", { name: ready.preset.name, page: t("bk.page.export") }), "ok");
     return entry.id;
   }
 
@@ -836,7 +825,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   function renderMine() {
     renderFirmware();
     const list = ownList().filter(o => o.kind === kind);
-    mineEmpty.hidden = list.length > 0;
+    mine.hidden = !list.length;
+    mineEmpty.hidden = !mine.hidden;
     mineEmpty.textContent = t(kind === "mod" ? "bk.mine.empty.mod" : "bk.mine.empty.fx");
     mine.replaceChildren(...list.map(o => {
       const p = parse(o);
@@ -916,7 +906,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   fwAll.addEventListener("click", () => {
     const added = takeOver(fwPieces());
-    toast(t(kind === "mod" ? "bk.takenAll.mod" : "bk.takenAll.fx", { count: added }), "ok");
+    toast(t(kind === "mod" ? "bk.takenAll.mod" : "bk.takenAll.fx", { count: added, page: t("bk.page.export") }), "ok");
   });
   async function takeFirmware(file) {
     const got = firmwarePresets(new Uint8Array(await file.arrayBuffer()), await loadUnits());
@@ -935,7 +925,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const creatorText = el("p", { id: "cee-bk-creator-text" });
   const creatorPage = el("div", { className: "cee-home", id: "cee-bk-page-creator" }, [
     el("div", { className: "cee-sec" }, [
-      head(creatorTitle), creatorText,
+      creatorTitle, creatorText,
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-bk-start" }, [
         startCard("cee-bk-new", "plus", "bk.create.new", "bk.create.new.text", async () => { if (await mayReplace(editorOf())) startNew(); }),
         startCard("cee-bk-from-presets", "grid", "bk.create.preset", "bk.create.preset.text", () => page("presets")),
@@ -1322,7 +1312,12 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   /** A page out of the sidebar or the home. A creator with unsaved changes in its editor goes on there. */
   function create(id) {
-    if (id === "export") { toExport(); return; }
+    if (id === "splash" || id === "anim") { location.hash = id; return; }
+    if (id === "export") {
+      if (["creator", "presets", "editor", "detail"].includes(shown)) pickExport(kind);   // the places of the kind one comes from
+      page(id);
+      return;
+    }
     setKind(id);
     page(unsaved(editorOf()) && pieceOf(editorOf()).kind === id ? "editor" : "creator");
   }

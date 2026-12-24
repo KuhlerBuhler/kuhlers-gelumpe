@@ -706,7 +706,7 @@ function boot() {
     id: `cee-${tab}-pages`,
     label: t("nav.options", { area: $(`#cee-tab-${tab} [data-i18n]`).textContent }),
     items: [{ id, title, icon }],
-    pick: () => { areas?.select(id); drawer.close(); },
+    pick: () => areas?.select(id),
     owns: [id],
   });
   const ownedPages = [
@@ -799,7 +799,7 @@ function boot() {
       if (id === "start") start?.opened();
     },
   }) : null;
-  $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
+  $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
   // The Studio's home has no sub-item: the entry leads to it, also while another page of the Studio is open.
   $("#cee-tab-baukasten").addEventListener("click", () => baukasten?.page("home"));
   if (areas) {

@@ -47,14 +47,16 @@ test("the Studio's home: three rows of three cards, a card opens its page, what 
     await page.click("#cee-tab-baukasten");
     await page.locator("#cee-bk-page-home").waitFor();
   }
-  // Splash Screen opens from the Studio: the entry stays marked, the breadcrumb leads back.
+  // Splash Screen is a page of the Studio in the sidebar too, its own pages open below it; the breadcrumb leads back.
   await go(page, "splash");
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "data-active"), "");
-  assert.equal(await page.locator("#cee-baukasten-pages").isVisible(), false, "its own sub-pages stand under Studio");
+  assert.deepEqual(await page.locator("#cee-sub-baukasten button:visible").evaluateAll(l => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(b => b.textContent)), ["Splash Screen", "Katalog", "Custom", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
+  assert.deepEqual(await page.locator("#cee-sub-baukasten [aria-current]:visible").allTextContents(), ["Katalog"], "one mark");
   await page.locator("#cee-nav-title .cee-crumb-link", { hasText: "Studio" }).click();
   await page.locator("#cee-bk-page-home").waitFor();
-  assert.equal(await page.locator("#cee-baukasten-pages").isVisible(), true);
-  // The same creator from the card and from the sidebar, each with its own export.
+  assert.equal(await page.locator("#cee-sub-baukasten button:visible").count(), 6, "the pages of Splash Screen are folded again");
+  assert.equal(await page.locator("#cee-sub-baukasten [aria-current]:visible").count(), 0);
+  // The same creator from the card and from the sidebar; the export opens at its places.
   for (const [id, title, mine] of [["ifx", "IFX Creator", "Meine Effekte"], ["mfx", "MFX Creator", "Meine Effekte"], ["mod", "Modulation Creator", "Meine Modulationen"]]) {
     for (const way of [`#cee-studio-card-${id} .ui-card-link`, `#cee-baukasten-page-${id}`]) {
       await page.click("#cee-tab-baukasten");
@@ -66,7 +68,7 @@ test("the Studio's home: three rows of three cards, a card opens its page, what 
       assert.equal(await page.locator("#cee-bk-own h2").textContent(), mine);
       assert.equal(await page.locator("#cee-bk-fw").isVisible(), false, "nothing from a firmware before one was imported");
     }
-    await page.click("#cee-bk-page-creator .cee-bk-to-export");
+    await page.click("#cee-baukasten-page-export");
     assert.equal(await page.isChecked(`#cee-bk-export-tab-${id} input`), true, "the export opens at this kind's places");
   }
   assert.deepEqual(page.errors, []);
@@ -139,6 +141,9 @@ test("the preset catalogs filter by category and search, by keyboard too, and fi
   assert.equal(await page.locator("#cee-bk-ifx-catalog .cee-catalog-group").count(), 6, "back to the groups");
 
   // The other kinds have their own.
+  await page.click("#cee-menu");
+  await page.click("#cee-baukasten-page-mfx");
+  assert.equal(await page.locator("#cee-sidebar").getAttribute("data-open"), null, "a sub-item shuts the drawer");
   await page.setViewportSize({ width: 1280, height: 860 });
   await go(page, "mfx-presets");
   assert.equal(await page.locator("#cee-bk-ifx-catalog").isVisible(), false);
@@ -156,7 +161,7 @@ test("the Studio is open without firmware; a preset opens in the editor and save
   const page = await h.page();
   await open(page);
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "aria-disabled"), null, "no firmware needed");
-  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["IFX Creator", "MFX Creator", "Modulation Creator", "Export all"]);
+  assert.deepEqual(await page.locator("#cee-baukasten-pages button:visible").allTextContents(), ["Splash Screen", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
   await go(page, "mfx-presets");
   assert.equal(await page.locator("#cee-bk-mfx-catalog-group-Echo").textContent(), "Echo", "the effects stand by category, as in the plugin catalog");
   const first = page.locator("#cee-bk-mfx-catalog li", { hasText: "Short Delay" });
@@ -331,7 +336,7 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.locator("#cee-bk-blocks .cee-knob").first().waitFor();
 
   await page.click("#cee-tab-baukasten");
-  await page.click("#cee-studio-sound .cee-bk-to-export");
+  await page.click("#cee-baukasten-page-export");
   assert.equal(await page.locator("#cee-nav-state #cee-bk-collection").isVisible(), true, "Exportieren sits in the navbar");
   assert.equal(await page.locator("#cee-bk-slots-ifx li").count(), 100, "the insert places first");
   assert.equal(await page.locator("#cee-bk-slots-mfx").count(), 0, "one kind of place at a time");

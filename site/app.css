@@ -3721,6 +3721,11 @@ select,
   border-color: var(--color-border-accent-strong);
 }
 
+/* A sub page with options of its own below it: the open option has the frame. */
+.cee-nav-subitem[data-active] {
+  color: var(--color-text-accent);
+}
+
 /* One page of Plugins other than the editor: as tall as the editor workspace, scrolls inside. */
 .cee-plug-page {
   box-sizing: border-box;
@@ -3989,6 +3994,7 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 [data-device="red"],
 [data-device="esx"] { --cee-device-tone: var(--color-status-error); }
 [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
+[data-device="neutral"],
 [data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
 [data-device="black"] { --cee-device-tone: var(--color-text-muted); }
 
