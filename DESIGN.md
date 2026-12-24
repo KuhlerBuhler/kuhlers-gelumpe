@@ -141,6 +141,10 @@ Interface: die Tokens in `site/design/root.min.css` und `colors.min.css`, die Re
 `site/design/DESIGN.md`, die Bausteine `site/design/COMPONENTS.md`. Diese Datei legt fest, was
 der Editor darüber hinaus festlegt: die Abstände und die `cee-*`-Bausteine.
 
+Alle Tokens und Bausteine zum Ansehen zeigt die Design-System-Seite: `npm start`, dann
+`http://127.0.0.1:8737/designsystem/`. Sie liegt in `tools/designsystem/`, nimmt das CSS und die Module der
+App selbst und zeigt unter jedem Beispiel sein Markup oder seinen Code.
+
 ## Colors
 
 Ein Farbschema, aus dem Interface übernommen. Hintergrund fast schwarz (`{colors.background}`),
@@ -226,7 +230,11 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 
-Eine neue `cee-*`-Klasse ist erst fertig, wenn feststeht, welche Ebene sie hat und welchen Token.
+Wie ein Baustein aussieht und mit welchem Markup er gebaut wird, steht auf der Design-System-Seite
+(`tools/designsystem/index.html`, im Browser `/designsystem/`). Schau dort nach, bevor du etwas Neues baust.
+
+Eine neue `cee-*`-Klasse ist erst fertig, wenn feststeht, welche Ebene sie hat und welchen Token. Ein neuer
+Baustein bekommt ein Beispiel auf der Design-System-Seite; `test/design.test.mjs` prüft das für die `ui-*`-Bausteine.
 
 ## Do's and Don'ts
 
