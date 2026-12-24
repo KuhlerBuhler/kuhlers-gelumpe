@@ -186,16 +186,18 @@ def case_keys(payload):
     box = booted(payload)
     checks = dict(entered=box.enter())
     writes, undo, dial = box.counted(PATTERN_WRITE), box.counted(0xC0070164), box.counted(0xC006513C)
-    name_screens = []
+    name_screens, asked = [], []
     live = box.live()
     for keys in (("write",), ("shift", "write"), ("exit", "write"), ("shift", "left")):
         box.chord(*keys) if len(keys) == 2 else box.tap(*keys)
         name_screens.append(box.m.screen())
         if box.word("PROMPT") == 1:
+            asked.append(keys)
             box.tap("exit")
         if box.word("WSTEP") != 0xFF:
             box.until(lambda: box.word("WSTEP") == 0xFF, 10.0)
     checks["stays_on_main"] = set(name_screens) == {1}
+    checks["exit_write_only_asks"] = asked == [("exit", "write")] and box.word("ACTIVE") == 1
     checks["no_pattern_write"] = not writes
     checks["no_korg_undo"] = not undo
     box.turn(1)
@@ -203,8 +205,7 @@ def case_keys(payload):
     box.tap("menu")
     checks["menu_taken"] = box.m.screen() == 1
 
-    while box.word("PAGE") != 1:
-        box.tap("right")
+    checks["steps_page"] = to_page(box, 1)
     box.m.send([4, 5, 0, 100, 1])
     box.run(0.2)
     checks["pad_taken"] = box.word("PADS") == 1 << 5 and box.word("SEL") == 6
@@ -472,8 +473,9 @@ def case_layers(payload):
     patterns, results = {}, {}
     for step in (1, 2):
         box.m.uc.mem_write(box.u32(rig.c.PATPTR) + 4 + 0x900, bytes([10 + step]))
+        patterns[step] = box.live()         # on CONTINUE? the live block is the one the pads play the result from
         checks[f"take_{step}"] = box.record(step) is not None and box.word("PROMPT") == 2
-        patterns[step], results[step] = box.live(), box.result(step)
+        results[step] = box.result(step)
         box.tap("write", 0.0)
         checks[f"open_{step + 1}"] = box.idle() and (box.word("STEP"), box.word("COUNT"), box.word("ACTIVE")) == (step + 1, step, 1)
         live = box.live()

@@ -206,7 +206,9 @@ bru_no_window:
     beq bru_count
     cmp r2, #BLD_K_WRITE
     bne bru_menu
-    cmp r3, #0
+    ldr r0, [r5, #BLD_KEYS]     ; EXIT + WRITE saves a pattern elsewhere: here the WRITE must not answer the question EXIT opened
+    tst r0, #0x2000             ; 1 << BLD_K_EXIT
+    cmpeq r3, #0
     bne bru_take
     mov r0, #KEYS_WRITE
     b bru_count
