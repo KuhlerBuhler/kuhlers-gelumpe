@@ -41,4 +41,7 @@ der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Fir
 - Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind. Langsames Drehen beginnt das Lesen so
   selten von vorn.
 - Neu gezeichnet wird beim Drehen und nach dem 1., 2., 4., 8. Durchgang und so weiter, nicht nach jedem gelesenen Wert.
+- Last mit offenem Bild auf dem Hauptbildschirm, während OSC EDIT dreht, 16 Parts spielen und ein langes Sample gelesen wird:
+  58,0 % statt 57,3 % (gemessen im Emulator, Hacktribe, drei Abschnitte mit und vier ohne Wellenform zu je 6 s im Wechsel).
+  Einzelne Abschnitte schwanken um bis zu 2 Punkte.
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.
