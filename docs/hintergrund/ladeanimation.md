@@ -270,6 +270,8 @@ Eine Animation ist in der App eine Reihe von Bildern mit zwei Angaben (`src/anim
 - **Zeichenfläche:** Stift, Radierer, Linie, Rechteck, Füllen, Text und Auswählen. Eine Auswahl lässt sich verschieben,
   vergrößern, ausschneiden, kopieren und einfügen, auch in ein anderes Bild. Text gibt es in der 5 x 7 Pixelschrift der
   Plugins (`src/pixel-text.mjs`) und in einer glatten Schrift; kyrillischer Text nimmt immer die glatte.
+  Zwei Finger zoomen (bis 8-fach) und verschieben die Ansicht; ein schon begonnener Strich wird dabei verworfen. Am Computer
+  zoomt Strg mit dem Mausrad, die Lupe springt auf 4-fach und zurück.
 - **Import:** ein GIF läuft im Kreis, mehrere Einzelbilder kommen nach Namen sortiert und laufen einmal. Mehr als 128 Bilder
   werden gleichmäßig ausgedünnt. "Importierte Bilder anpassen" stellt Helligkeit, Raster und Umkehren für alle Bilder, auf
   denen noch nichts gezeichnet ist. Eine `.blla`-Datei lässt sich auch öffnen.

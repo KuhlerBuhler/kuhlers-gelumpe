@@ -14,6 +14,7 @@ const UNDO_STEPS = 100;
 /** How far from a corner of the frame the pointer still takes it, in pixels of the screen. */
 const GRIP = 20;
 const LONGEST = 8 * SPLASH_W;
+const ZOOM_MAX = 8, ZOOM_STEP = 4;
 const TEXT_MAX = 40;
 /** The smooth font for text, and its line as parts of the font size. */
 const face = size => `700 ${size}px "IBM Plex Sans", sans-serif`;
@@ -81,6 +82,10 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   let undone = [], done = [];
   let selected = null;   // { x, y, width, height } of a frame, or with `piece` the id of one
   let drag = null;
+  let before = null;      // what takeBack brings back
+  const fingers = new Map();
+  let pinch = null;
+  let view = { zoom: 1, x: 0, y: 0 };   // x and y: how far the board is pushed out to the left and top, in stages
   let last = null;
   let settingOpen = false;
   let pieceIds = 0;
@@ -96,6 +101,7 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   const size = segmented(`${id}-brush`, ["1", "2", "4", "8"].map(n => [n, n]), t("draw.size"));
   const undo = iconButton(`${id}-undo`, "undo", t("draw.undo"));
   const redo = iconButton(`${id}-redo`, "redo", t("draw.redo"));
+  const zoomer = iconButton(`${id}-zoom`, "zoomIn", t("draw.zoomIn"));
   const cutOut = iconButton(`${id}-cut`, "scissors", t("draw.cut"));
   const copy = iconButton(`${id}-copy-part`, "copy", t("draw.copy"));
   const paste = iconButton(`${id}-paste`, "clipboard", t("draw.paste"));
@@ -135,12 +141,15 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   ]);
   const help = el("p", { className: "ui-field-help", id: `${id}-select-help`, textContent: t("draw.select.help"), hidden: true });
 
+  const zoomHelp = el("p", { className: "ui-field-help", id: `${id}-zoom-help`, textContent: t("draw.zoom.help"), hidden: true });
+
   // ---- layers and undo -------------------------------------------------------------------
   const pixels = () => flatten(layers, AREA);
   const pieceOf = s => (s?.piece ? layers.find(l => l.id === s.piece) : null) ?? null;
   function render() {
     paint(board, pixels());
-    onChange();
+    // A stroke counts once the finger is up: until then a second one may take it back.
+    if (!drag) onChange();
     undo.disabled = !done.length;
     redo.disabled = !undone.length;
     const piece = pieceOf(selected);
@@ -434,21 +443,27 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
     last = to;
     render();
   }
+  function pour(at) {
+    const now = pixels();
+    const list = fillPixels(now, at, AREA);
+    if (!list.size) return;
+    step();
+    put(strokes(), list, now[list.values().next().value] ^ 1);
+    render();
+  }
   board.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch") {
+      fingers.set(e.pointerId, e);
+      if (fingers.size === 2) { takeBack(); beginPinch(); }
+      if (pinch) { e.preventDefault(); return; }
+    }
     if (drag || e.button) return;
     e.preventDefault();
     board.focus({ preventScroll: true });
     const to = at(e);
-    if (tool.value() === "fill") {
-      const now = pixels();
-      const list = fillPixels(now, to, AREA);
-      if (!list.size) return;
-      step();
-      put(strokes(), list, now[list.values().next().value] ^ 1);
-      render();
-      return;
-    }
     board.setPointerCapture?.(e.pointerId);
+    before = { layers, done: [...done], undone, selected, spot };
+    if (tool.value() === "fill") { drag = { kind: "fill", from: to }; return; }
     if (tool.value() === "select" || tool.value() === "text") { take(e); return; }
     step();
     const drawn = strokes();
@@ -457,6 +472,8 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
     draw(to);
   });
   board.addEventListener("pointermove", e => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+    if (pinch) { spread(); return; }
     if (!drag) {
       const box = ["select", "text"].includes(tool.value()) ? pieceOf(selected) ?? selected : null;
       const grabbed = box && corner(e, box);
@@ -464,18 +481,65 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
       return;
     }
     if (!e.buttons) return;
-    if (drag.kind === "draw") draw(at(e)); else pull(e);
+    if (drag.kind === "draw") draw(at(e)); else if (drag.kind !== "fill") pull(e);
   });
   function letGo() {
     const was = drag;
     drag = null;
     last = null;
-    if (was && tool.value() === "text" && !was.moved) { render(); askText(); }
+    if (was?.kind === "fill") pour(was.from);
+    else if (was && tool.value() === "text" && !was.moved) { render(); askText(); }
     else if (was?.kind === "frame" && !selected) choose(was.from);
     else if (was?.kind === "move" && !was.moved && selected) again(was.from);
     else if (was) render();
   }
-  for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) board.addEventListener(end, letGo);
+  /** What the pointer has done since it went down never happened. */
+  function takeBack() {
+    if (!drag) return;
+    ({ layers, done, undone, selected, spot } = before);
+    drag = null;
+    last = null;
+    render();
+  }
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) board.addEventListener(end, e => {
+    fingers.delete(e.pointerId);
+    // The finger that stays on the board after a zoom does not draw.
+    if (!fingers.size) pinch = null;
+    if (end === "pointercancel") takeBack(); else letGo();
+  });
+
+  // ---- zoom ------------------------------------------------------------------------------
+  /** Shows the board `zoom` times as large, its point `on` (0 to 1 of its width and height) at the point `under` of the stage. */
+  function look(zoom, on, under) {
+    const z = Math.max(1, Math.min(ZOOM_MAX, zoom));
+    const [x, y] = [0, 1].map(i => Math.max(0, Math.min(z - 1, on[i] * z - under[i])));
+    view = { zoom: z, x, y };
+    Object.assign(sheet.style, { width: `${z * 100}%`, left: `${-x * 100}%`, top: `${-y * 100}%` });
+    const near = z > 1;
+    zoomHelp.hidden = !near;
+    zoomer.replaceChildren(icon(near ? "zoomOut" : "zoomIn"));
+    zoomer.title = t(near ? "draw.zoomOut" : "draw.zoomIn");
+    zoomer.setAttribute("aria-label", zoomer.title);
+  }
+  const onStage = (x, y) => { const r = stage.getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height]; };
+  const onBoard = ([x, y]) => [(view.x + x) / view.zoom, (view.y + y) / view.zoom];
+  function twoFingers() {
+    const [a, b] = fingers.values();
+    return { middle: onStage((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2), apart: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) };
+  }
+  function beginPinch() {
+    const { middle, apart } = twoFingers();
+    pinch = { on: onBoard(middle), apart, zoom: view.zoom };
+  }
+  function spread() {
+    if (fingers.size !== 2) return;
+    const { middle, apart } = twoFingers();
+    look(pinch.zoom * apart / pinch.apart, pinch.on, middle);
+  }
+  zoomer.addEventListener("click", () => {
+    const box = pieceOf(selected) ?? selected ?? { x: 0, y: 0, ...AREA };
+    look(view.zoom > 1 ? 1 : ZOOM_STEP, [(box.x + box.width / 2) / SPLASH_W, (box.y + box.height / 2) / SPLASH_H], [0.5, 0.5]);
+  });
 
   // ---- buttons, files --------------------------------------------------------------------
   undo.addEventListener("click", () => travel(done, undone));
@@ -493,7 +557,19 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   const clear = button("clear", t("splash.anim.reset"), () => { step(); layers = []; select(null); });
   const insertFiles = async list => insert(await readPictures(list, toast));
   files.addEventListener("change", () => { void insertFiles([...files.files]).finally(() => { files.value = ""; }); });
-  const stage = el("div", { className: "cee-draw-stage" }, [board, frame]);
+  const sheet = el("div", { className: "cee-draw-sheet" }, [board, frame]);
+  const stage = el("div", { className: "cee-draw-stage" }, [sheet]);
+  // The browser reports the two-finger zoom of a touchpad as a wheel with Ctrl.
+  stage.addEventListener("wheel", e => {
+    const zooms = e.ctrlKey || e.metaKey;
+    if (!zooms && view.zoom === 1) return;
+    e.preventDefault();
+    const unit = e.deltaMode ? 16 : 1;
+    const under = onStage(e.clientX, e.clientY);
+    if (zooms) { look(view.zoom * Math.exp(-Math.max(-30, Math.min(30, e.deltaY * unit)) / 100), onBoard(under), under); return; }
+    const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+    look(view.zoom, onBoard([dx * unit / stage.clientWidth, dy * unit / stage.clientHeight]), [0, 0]);
+  }, { passive: false });
   stage.addEventListener("dragover", e => e.preventDefault());
   stage.addEventListener("drop", e => { e.preventDefault(); void insertFiles([...e.dataTransfer?.files ?? []]); });
   const elsewhere = e => !node.getClientRects().length || !!e.target.closest?.("input[type=text], input[type=number], textarea, dialog");
@@ -512,9 +588,10 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   });
 
   const node = el("div", { className: "cee-draw", id: `${id}-draw` }, [
-    el("div", { className: "cee-draw-bar" }, [undo, redo, cutOut, copy, paste]),
+    el("div", { className: "cee-draw-bar" }, [undo, redo, zoomer, cutOut, copy, paste]),
     stage,
     tool.node,
+    zoomHelp,
     help,
     settings,
     el("div", { className: "cee-draw-tools" }, [size.node, button("insert", t("draw.picture"), () => files.click(), "image"), invert, clear, files]),
@@ -540,6 +617,7 @@ export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
       if (!keepTool) {
         pick("pen");
         size.inputs[0].checked = true;
+        look(1, [0, 0], [0, 0]);
       }
       if (label) board.setAttribute("aria-label", label);
       render();

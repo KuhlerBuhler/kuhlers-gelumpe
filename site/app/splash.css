@@ -129,8 +129,19 @@
 /* The frame lies over the board: its place and size come from the page in percent of the board. */
 .cee-draw-stage {
   position: relative;
+  aspect-ratio: 2 / 1;
   overflow: hidden;
   border-radius: var(--radius-sm);
+}
+
+/* The board and its frame; zoomed in it is larger than the stage, which shows a part of it. */
+.cee-draw-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* With reduced motion the page gives every element a short transition; the zoom would trail the fingers. */
+  transition-property: none;
 }
 
 .cee-draw-frame {

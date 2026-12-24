@@ -215,6 +215,50 @@ test("Startbild: text is written where the board is tapped, changed later, and l
   assert.deepEqual(page.errors, []);
 });
 
+test("Startbild: two fingers zoom and leave no stroke, one finger then draws single pixels", async () => {
+  const page = await h.page();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(h.url);
+  await go(page, "splash");
+  await page.setViewportSize({ width: 412, height: 800 });
+  await page.click("#cee-splash-new");
+  const cdp = await page.context().newCDPSession(page);
+  let only;   // the id of a single finger, else they count from 0
+  const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], i) => ({ x, y, id: only ?? i })) });
+  const stage = await page.locator("#cee-splash-board").boundingBox();
+  const at = (x, y) => [stage.x + x * stage.width, stage.y + y * stage.height];
+  const width = async () => (await page.locator("#cee-splash-board").evaluate(node => node.getBoundingClientRect().width)) / stage.width;
+
+  await drag(page, [100, 5], [100, 5]);
+  await page.click("#cee-splash-undo");
+  for (const tool of ["pen", "rect", "fill", "select", "text"]) {
+    await page.locator(`#cee-splash-tool-${tool}`).check({ force: true });
+    await touch("touchStart", at(0.4, 0.5));
+    await touch("touchMove", at(0.35, 0.5));
+    await touch("touchStart", at(0.35, 0.5), at(0.6, 0.5));
+    await touch("touchMove", at(0.25, 0.5), at(0.75, 0.5));
+    await touch("touchEnd", at(0.25, 0.5));
+    only = 1;
+    await touch("touchMove", at(0.9, 0.2));
+    await touch("touchEnd");
+    only = undefined;
+    assert.ok(await width() > 1.8, `${tool}: zoomed in`);
+    assert.equal(await page.locator("#cee-splash-redo").isEnabled(), true, `${tool}: the way back and forth is as before`);
+    await page.click("#cee-splash-zoom");
+    assert.equal(Math.round(await width()), 1, `${tool}: the whole picture again`);
+  }
+  assert.equal((await savedPixels(page)).includes(1), false, "nothing drawn");
+
+  await page.locator("#cee-splash-tool-pen").check({ force: true });
+  await page.click("#cee-splash-zoom");
+  assert.equal(await page.locator("#cee-splash-zoom-help").isVisible(), true);
+  await touch("touchStart", at(0.5 + 2.5 * 4 / 128, 0.5 + 0.5 * 4 / 64));
+  await touch("touchEnd");
+  const px = await savedPixels(page);
+  assert.deepEqual([...px.keys()].filter(i => px[i]), [32 * 128 + 66], "the pixel under the finger");
+  assert.deepEqual(page.errors, []);
+});
+
 test("Startbild: several pictures on one drawing, each can be taken again, moved, resized and cut anew", async () => {
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });   // an opened page slides into place, the board with it
