@@ -12,7 +12,7 @@ import {
   KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, KNOB_MAX, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../../data/panel-esx.mjs";
 import { t } from "./i18n.mjs";
-import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, DISPLAY_PLATE, TRANSPORT, pagesPlace, stepGroupPlace } from "./esx-layout.mjs";
+import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, POWER_PRINT_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, DISPLAY_PLATE, TRANSPORT, pagesPlace, stepGroupPlace } from "./esx-layout.mjs";
 
 const byId = list => Object.fromEntries(list.map(c => [c.id, c]));
 const K = byId(KEYS);
@@ -337,7 +337,6 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   // Pressed in the switch stays in, as a ballpoint pen does, and the ESX-1 is on.
   const power = holdable(el("button", { type: "button", className: "btn cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }, [
     el("span", { className: "cee-esx-power-well" }, [el("span", { className: "cee-esx-power-cap" }, [icon("power")])]),
-    el("span", { className: "cee-esx-power-print", ariaHidden: "true" }, [shape("switchOut"), "STANDBY", shape("switchIn"), "ON"]),
   ]), down => send({ kind: "power", down }));
   power.setAttribute("aria-pressed", "false");
   power.setAttribute("aria-label", t("panel.power"));
@@ -358,7 +357,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   const PART_NAMES = { drum: "DRUM PART", keyboard: "KEYBOARD PART", stretch: "STRETCH PART" };
   const partName = id => {
     const group = Object.keys(PART_NAMES).find(g => id.startsWith(g) && id !== "keyboard");
-    return group ? `${PART_NAMES[group]} ${K[id].label}` : K[id].label;
+    return group ? `${PART_NAMES[group]} ${K[id].print ?? K[id].label}` : K[id].label;
   };
 
   return {
@@ -383,6 +382,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         chassis(),
         ...SECTIONS.map(section),
         at(power, ...POWER_PLACE),
+        at(set(el("span", { className: "cee-esx-power-print" }, [shape("switchOut"), "STANDBY", shape("switchIn"), "ON"]), { "aria-hidden": "true" }), ...POWER_PRINT_PLACE),
         dummy(A.masterVolume), dummy(A.tubeGain), dummy(A.audioInLevel),
         at(screen, ...SCREEN_PLACE),
         ...["audioInThru", "tempoLock", "bpmScan"].flatMap(id => keyAt(id, { fit: true })), ...keyAt("write"),

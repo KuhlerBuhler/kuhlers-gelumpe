@@ -1458,8 +1458,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-esx-power-print {
-  position: absolute;
-  inset: 62% 0 6%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1470,6 +1468,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .cee-esx-power-print .cee-esx-shape {
