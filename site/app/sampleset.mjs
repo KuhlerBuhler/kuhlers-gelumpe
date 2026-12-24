@@ -62,7 +62,7 @@ const labelled = (node, label) => { node.setAttribute("aria-label", label); retu
 function openMenu(x, y, entries, opener) {
   document.querySelector(".cee-sf-menu")?.dispatchEvent(new Event("close"));
   const own = new AbortController();
-  const menu = el("div", { className: "cee-sf-menu", role: "menu" }, entries.map(([label, act, props]) => el("button", { type: "button", role: "menuitem", textContent: label, onclick: () => { close(true); act(); }, ...props })));
+  const menu = el("div", { className: "cee-sf-menu", role: "menu", popover: "manual" }, entries.map(([label, act, props]) => el("button", { type: "button", role: "menuitem", textContent: label, onclick: () => { close(true); act(); }, ...props })));
   const close = refocus => { own.abort(); menu.remove(); if (refocus) opener.focus({ preventScroll: true }); };
   const buttons = [...menu.children];
   menu.addEventListener("close", () => close(false));
@@ -79,6 +79,8 @@ function openMenu(x, y, entries, opener) {
   const top = opener.getBoundingClientRect().top;
   window.addEventListener("scroll", () => { if (opener.getBoundingClientRect().top !== top) close(false); }, { capture: true, signal: own.signal });
   document.body.append(menu);
+  // In the top layer, above the toasts.
+  menu.showPopover();
   menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;
   menu.style.top = `${y + menu.offsetHeight > innerHeight ? Math.max(0, y - menu.offsetHeight) : y}px`;
   buttons.find(b => !b.disabled)?.focus({ preventScroll: true });
@@ -310,7 +312,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     const files = ids.map(edits.get).map(i => ({ name: fileName(i), bytes: edits.entryBytes(i, raw.get(i.id)) }));
     const analytics = { feature: "sample_set" };
     if (files.length === 1) saveFile(files[0].bytes, files[0].name, { type: "audio/wav", analytics });
-    else saveFile(zipFiles(files), "samples.zip", { type: "application/zip", analytics });
+    else saveFile(zipFiles(files), "e2s-samples.zip", { type: "application/zip", analytics });
   }
 
   /** Makes samples again from their own audio: at half the length, or as they are in the format every Electribe loads. */
@@ -499,7 +501,8 @@ export function samplesFilePage(root, { device = null } = {}) {
     row.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > HOLD_SLOP) cancel(); });
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(type, cancel);
     row.addEventListener("click", e => {
-      if (busy || held || e.target.closest(control)) return;
+      // The path, not the target: the play button has already swapped its icon, so the target may be out of the page.
+      if (busy || held || e.composedPath().some(n => n.matches?.(control))) return;
       if (selected.size) toggle(); else openDetail(s.id);
     });
     row.addEventListener("contextmenu", e => {
