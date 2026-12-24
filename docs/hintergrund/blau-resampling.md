@@ -12,8 +12,8 @@ Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
    Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter. PLAY und REC leuchten, wie auf der roten.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
-4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
-   die nächste freie Nummer. Eine belegte wird ersetzt.
+4. Das Drehrad wählt den Platz `[User] n` von 1 bis 499, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder
+   `2:(new)` für einen freien. Vorgeschlagen ist die erste freie Nummer, eine belegte wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
    verwirft sie und gibt den Speicher frei. Danach öffnet MENU wieder das Menü, das vor SHIFT + REC offen war, nicht RESAMPLING.
 
