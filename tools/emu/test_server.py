@@ -454,6 +454,7 @@ class ServiceTest(unittest.TestCase):
         self.emu.load_firmware(bytes(VSB_SIZE))
         began = time.monotonic()
         self.emu.start()
+        self.wait_for(lambda: self.emu.start_events is not None)      # start() returns before the machine's thread runs
         late = self.emu.subscribe()
         shown, booted, deadline = {}, None, time.monotonic() + 20
         while len(shown) < 29 and time.monotonic() < deadline:
