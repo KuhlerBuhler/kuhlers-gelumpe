@@ -266,7 +266,7 @@ class BuildSteps(unittest.TestCase):
         s = Sampler().steps(1)
         self.assertEqual((s.b.word("STEP"), s.b.word("COUNT"), s.b.word("ACTIVE"), s.b.word("PROMPT")), (2, 1, 1, 0))
         self.assertEqual(s.b.pattern_byte(0x808, size=2), W)
-        self.assertEqual((s.b.pattern_byte(0x830), s.b.pattern_byte(0x833), s.b.pattern_byte(0x801), s.b.pattern_byte(37)), (1, 1, 0, 3))
+        self.assertEqual((s.b.pattern_byte(0x830), s.b.pattern_byte(0x833), s.b.pattern_byte(0x834), s.b.pattern_byte(0x801), s.b.pattern_byte(37)), (1, 1, 61, 0, 3))
         self.assertEqual(s.b.pattern_byte(0x900), 0)
         self.assertEqual(s.b.pattern_byte(34, size=2), 1200)
         s.check_lease(self)

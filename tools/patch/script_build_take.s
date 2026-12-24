@@ -23,6 +23,7 @@
 .equ TW_RECORDS, 11             ; the transport's word while and after a recording
 .equ TW_DONE, 12
 .equ W_STEP_NOTE, 0x830         ; part 1 in a pattern: its first step, its mute and its sample
+.equ W_NOTE_PLUS_1, 61         ; MIDI note 60, where a take keeps its pitch; 0 is a step without a note
 .equ W_PART_MUTE, 0x801
 .equ W_PART_SAMPLE, 0x808
 
@@ -1248,6 +1249,8 @@ bld_new_pattern:
     mov r0, #1
     strb r0, [r1]
     strb r0, [r1, #3]
+    mov r0, #W_NOTE_PLUS_1
+    strb r0, [r1, #4]
     mov r0, r4
     bl bld_load_live
     ldr r0, =SC_PATPTR

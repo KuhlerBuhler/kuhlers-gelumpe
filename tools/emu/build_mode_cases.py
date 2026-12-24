@@ -450,7 +450,7 @@ def case_layers(payload):
         checks[f"open_{step + 1}"] = box.idle() and (box.word("STEP"), box.word("COUNT"), box.word("ACTIVE")) == (step + 1, step, 1)
         live = box.live()
         checks[f"empty_{step + 1}"] = live[0x900] != 10 + step and live[37] == 3 and live[0x10:0x19] == f"BUILD {step + 1}/{step + 1}".encode()
-        checks[f"trigger_{step + 1}"] = (int.from_bytes(live[0x808:0x80A], "little"), live[0x830]) == (box.word("SLOT_W"), 1)
+        checks[f"trigger_{step + 1}"] = (int.from_bytes(live[0x808:0x80A], "little"), live[0x830], live[0x834]) == (box.word("SLOT_W"), 1, 61)
     w = box.word("SLOT_W")
     checks["carries_2"] = box.on_dsp(w, len(results[2])) == results[2] and results[1] != results[2]
 
