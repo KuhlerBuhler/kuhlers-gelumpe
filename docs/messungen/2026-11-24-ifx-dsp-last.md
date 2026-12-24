@@ -231,6 +231,8 @@ gekoppelter Emulatorstart, kein Gerät).
 
 ## Nachtrag 2. Dezember: IFX aus im QEMU-Worker
 
+Die Budget-Zahlen und den Ablauf im Dispatcher ersetzt der Nachtrag vom 23. Dezember.
+
 Alle Werte aus dem QEMU-Worker, kein Gerät; Budget 516096000 / 48000 = 10752
 Zyklen je Sample. Quelle: Messung (`tools/dsp/ifx_quiet_qemu.py`).
 
@@ -304,6 +306,10 @@ schreibt der Originalcode CC, bevor er es wieder liest. Der Effekt-Dispatcher
 liest im L1 das Aus-Wort `STATE + 0x1c` und Wort 92; erst wenn Wort 92 auf 0
 steht, auch Wort 93. Das ungünstigste Sample bleibt 229 Zyklen (HT/Rot) und
 337 Zyklen (Blau) unter dem Budget von 10752.
+
+**Welche Effekte entfallen (gelesen, `gate_not_off` in `tools/patch/ifx_quiet_dsp.s`):** nur einstufige. Das zweite Feld ist leer
+(Unit 0 oder 4), und die Unit des ersten Felds steht in der Maske `0x017F87DE` (1 bis 4, 6 bis 10, 15 bis 22, 24). Der Reset löscht
+nur das erste Feld, deshalb laufen zweistufige Effekte und der Limiter (Unit 5) auch bei IFX ON aus weiter.
 
 ## Nachtrag 23. Dezember: Daten-Cache des DSP
 
