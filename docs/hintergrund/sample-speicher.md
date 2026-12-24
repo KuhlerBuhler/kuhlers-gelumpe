@@ -125,6 +125,11 @@ Seiten NORMALIZE oder TRUNCATE, Start, Ende und Loop sind echte Punkte. Quelle: 
 | `0xC004E63C` | nativer Startpunkt-Getter |
 | `0xC007EC74` | Auswahlwechsel |
 
+**Gespeicherte Werte je Platz (gemessen im Emulator):** ORIG in SAMPLE EDIT vergleicht nicht mit der Sicherung, sondern mit der
+Tabelle `0xC034C7CC`, 16 Byte je Platz: START, `+4` END, `+8` LOOP START, `+12` Stimmung, `+13` Pegel. `0xC004CC50` füllt den
+Eintrag beim Start, beim Import, bei WRITE und nach jedem Nachladen des Sample Swaps. In `+14` (Kategorie) und `+15` (Byte 15 der
+Spieltabelle) schreibt BLECH (`se_stored_hook`). Quelle: [Messung](../messungen/2026-11-21-sample-kategorie.md).
+
 Aufrufparameter des Schnappschusses: r0 interner Platz, r1 Ziel `0xC0345A2C`, r2 DSP-Byte-Basis (aus), r3 PCM-Länge (aus), fünftes
 Stack-Argument 0, Rückgabe 1 = gültig geladen. `0xC0345A20`/`0xC0345A28` werden beim Öffnen oder bei der Slice-Vorbereitung gesetzt,
 ohne den Inhalt zu ändern, ein unverändertes WRITE braucht also einen Inhaltsvergleich.

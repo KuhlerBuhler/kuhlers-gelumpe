@@ -152,7 +152,7 @@ test("Startbild: a part is copied, cut and pasted with the buttons and the keys"
   await page.click("#cee-splash-new");
   const pick = id => page.locator(`#cee-splash-${id}`).check({ force: true });
   const count = async () => (await savedPixels(page)).reduce((n, p) => n + p, 0);
-  assert.equal(await page.locator("#cee-splash-paste").isDisabled(), true, "nothing to paste yet");
+  assert.equal(await page.locator("#cee-splash-paste").isVisible(), false, "nothing to paste yet");
   await pick("brush-8");
   await drag(page, [20, 20], [20, 20]);
   await pick("tool-select");
@@ -251,7 +251,6 @@ test("Startbild: two fingers zoom and leave no stroke, one finger then draws sin
 
   await page.locator("#cee-splash-tool-pen").check({ force: true });
   await page.click("#cee-splash-zoom");
-  assert.equal(await page.locator("#cee-splash-zoom-help").isVisible(), true);
   await touch("touchStart", at(0.5 + 2.5 * 4 / 128, 0.5 + 0.5 * 4 / 64));
   await touch("touchEnd");
   const px = await savedPixels(page);

@@ -11,6 +11,8 @@ export function segmented(name, options, label) {
   return { node, inputs, value: () => inputs.find(i => i.checked)?.value };
 }
 
+/** A button with a symbol and its text; on a phone only the symbol shows. */
+export const symbolButton = (id, glyph, text) => el("button", { type: "button", className: "btn cee-symbol-button", id, title: text }, [icon(glyph), el("span", { textContent: text })]);
 export const iconButton = (id, glyph, label) => {
   const b = el("button", { type: "button", className: "btn icon", id, title: label }, [icon(glyph)]);
   b.setAttribute("aria-label", label);
