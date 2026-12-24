@@ -1882,6 +1882,7 @@ export default {
   "patcher.patch.version": "BLECHTRIBE-versie in het menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE weigert een onvolledige SYSTEM.VSB",
   "patcher.patch.usbInterrupts": "Stabiele USB-verbinding tijdens het overzetten",
+  "patcher.patch.eventQueue": "Betrouwbaar opstarten",
   "patcher.usbName": "Apparaatnaam: Electribe 3",
   "patcher.usbName.note": "De computer toont de Electribe dan als Electribe 3. DAW-koppelingen die aan de oude poortnaam hangen, moet je opnieuw koppelen. Windows kan de oude naam houden tot je het apparaat één keer verwijdert in Apparaatbeheer.",
   "patcher.langDe": "Apparaatmenu's in het Duits",

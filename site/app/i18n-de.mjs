@@ -1924,6 +1924,7 @@ export default {
   "patcher.patch.version": "BLECHTRIBE-Version im Menü (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE lehnt eine unvollständige SYSTEM.VSB ab",
   "patcher.patch.usbInterrupts": "Stabile USB-Verbindung beim Übertragen",
+  "patcher.patch.eventQueue": "Zuverlässiger Start",
   "patcher.usbName": "Gerätename: Electribe 3",
   "patcher.usbName.note": "Der Rechner zeigt die Electribe dann als Electribe 3. DAW-Zuordnungen, die am alten Portnamen hängen, musst du neu verknüpfen. Windows kann den alten Namen behalten, bis du das Gerät einmal im Geräte-Manager entfernst.",
   "patcher.langDe": "Gerätemenüs auf Deutsch",
