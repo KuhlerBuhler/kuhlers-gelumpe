@@ -152,6 +152,11 @@
         "length": 1012,
         "size": 1024
       },
+      "code2": {
+        "at": "0xC01F3000",
+        "length": 3088,
+        "size": 3088
+      },
       "state": {
         "at": "0xC0191000",
         "length": 256,
@@ -166,6 +171,11 @@
         "at": "0xC019F000",
         "length": 4096,
         "size": 4096
+      },
+      "state_card_ram": {
+        "at": "0xC01F4000",
+        "length": 3072,
+        "size": 3072
       }
     },
     "data/patches/blech-sysex-synth.json": {
@@ -197,6 +207,11 @@
         "length": 1012,
         "size": 1024
       },
+      "code2": {
+        "at": "0xC01F3000",
+        "length": 3008,
+        "size": 3008
+      },
       "state": {
         "at": "0xC0191000",
         "length": 256,
@@ -211,6 +226,11 @@
         "at": "0xC019F000",
         "length": 4096,
         "size": 4096
+      },
+      "state_card_ram": {
+        "at": "0xC01F4000",
+        "length": 3072,
+        "size": 3072
       }
     },
     "data/patches/blech-sysex.json": {
@@ -242,6 +262,11 @@
         "length": 1012,
         "size": 1024
       },
+      "code2": {
+        "at": "0xC01F3000",
+        "length": 3088,
+        "size": 3088
+      },
       "state": {
         "at": "0xC0191000",
         "length": 256,
@@ -256,6 +281,11 @@
         "at": "0xC019F000",
         "length": 4096,
         "size": 4096
+      },
+      "state_card_ram": {
+        "at": "0xC01F4000",
+        "length": 3072,
+        "size": 3072
       }
     },
     "data/patches/blech-version-synth.json": {
@@ -1080,7 +1110,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114024,
+        "length": 114048,
         "size": 130304
       },
       "more4": {
@@ -1295,7 +1325,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105820,
+        "length": 105844,
         "size": 130304
       },
       "more4": {
@@ -1515,7 +1545,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114024,
+        "length": 114048,
         "size": 130304
       },
       "more4": {

@@ -65,6 +65,8 @@ class NativeSysex:
         self.uc.mem_write(fast_at, fast_code)
         boot_at, boot_code = b.build_boot_code()
         self.uc.mem_write(boot_at, boot_code)
+        card_at, card_code = b.build_card_code()
+        self.uc.mem_write(card_at, card_code)
         self.uc.mem_write(b.TABLE_AT, table if table is not None else protection(build))
         self.build = build
         self.message, self.panel, self.folder_at = 0xc0100000, 0xc0101000, 0xc0102000
