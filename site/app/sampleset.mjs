@@ -87,7 +87,8 @@ function openMenu(x, y, entries, opener) {
 }
 
 export function samplesFilePage(root, { device = null } = {}) {
-  let source = "file";
+  let source = "file";               // "file" on the computer, "device" the one the Electribe reads, "card" a copy of it on the card
+  let copy = null;                   // that copy: { path, read, write }
   let busy = false;
   let base = null;
   let parsed = null;
@@ -400,7 +401,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     wavs.disabled = !parsed || busy;
     if (!parsed) { batch.hidden = true; return null; }
     const dirty = edits.dirty();
-    save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
+    save.textContent = source === "file" ? t("common.save") : t("sampleset.device.write");
     save.disabled = reset.disabled = !dirty || busy;
     undo.disabled = !edits.canUndo || busy;
     redo.disabled = !edits.canRedo || busy;
@@ -409,7 +410,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     const load = blue ? blueLoad(items) : null;
     const used = load ? load.used : items.reduce((sum, s) => sum + memory(s), 0);
     const total = load ? load.room : SAMPLE_MAX;
-    summary.textContent = t("sampleset.summary", { count: items.length });
+    summary.textContent = `${copy ? `${copy.path}: ` : ""}${t("sampleset.summary", { count: items.length })}`;
     roomText.textContent = t(used > total ? "sampleset.room.swap" : "sampleset.room", { used: size(used), total: size(total) });
     window.ui?.setMeter(meter, Math.min(100, (used / total) * 100), { label: t("sampleset.room.label"), valueText: roomText.textContent, warnAt: 90 });
     blueSummary.hidden = !blue;
@@ -749,9 +750,10 @@ export function samplesFilePage(root, { device = null } = {}) {
     render();
   }
 
-  function load(bytes) {
+  function load(bytes, from = null) {
     const file = parseSampleFile(bytes);
-    source = "file";
+    source = from ? "card" : "file";
+    copy = from;
     show(bytes, file);
   }
 
@@ -813,6 +815,7 @@ export function samplesFilePage(root, { device = null } = {}) {
         }
       }
       source = "device";
+      copy = null;
       show(got.header, got.parsed);
       toast(t("sampleset.device.read.done", { count: parsed.samples.length }), "ok");
     });
@@ -852,6 +855,41 @@ export function samplesFilePage(root, { device = null } = {}) {
       toast(t("sampleset.device.written", { restart: restart() }), "ok");
       await loadFromDevice();
     } else if (session()) await loadFromDevice();
+  }
+
+  /** Writes the changed copy back to its place on the card. */
+  async function saveToCard() {
+    if (!session()) { toast(t("sampleset.device.gone"), "error"); return; }
+    const to = copy;
+    const out = applyPlan(base, edits.plan());
+    if (!(await window.ui?.confirm({ title: t("card.changed.title", { name: to.path }), text: t("card.replace.text"), confirmLabel: t("sampleset.device.confirm.label") }))) return;
+    const stop = new AbortController();
+    const ok = await busyWith(t("sampleset.device.write"), async p => {
+      await to.write(session(), out, (done, total) => p.step(t("card.step", { done: size(done), total: size(total) }), done, total), stop.signal);
+      return true;
+    }, stop);
+    if (!ok) return;
+    load(out, to);
+    toast(t("card.written", { name: to.path }), "ok");
+  }
+
+  /**
+   * Shows a sample file of the card: `from` is a copy, null the file the device reads. Asks before changes to another file are lost.
+   * @returns {Promise<boolean>} whether this page has something to show for it
+   */
+  async function openFromCard(from) {
+    if (busy) return true;
+    if (edits?.dirty()) {
+      if (from ? copy?.path === from.path : source === "device") return true;
+      if (!(await window.ui?.confirm({ title: t("card.discard.title"), text: t("card.discard.text"), confirmLabel: t("card.discard.confirm"), danger: true }))) return false;
+    }
+    if (!from) { void loadFromDevice(); return true; }
+    const bytes = await from.read();
+    if (!bytes) return false;
+    try { load(bytes, from); }
+    catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
+    toast(t("sampleset.read", { name: from.path, count: parsed.samples.length }), "ok");
+    return true;
   }
 
   async function openPicked(file) {
@@ -894,6 +932,7 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   save.addEventListener("click", () => {
     if (source === "device") { saveToDevice(); return; }
+    if (source === "card") { saveToCard(); return; }
     const out = applyPlan(base, edits.plan());
     saveFile(out, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
     load(out);
@@ -911,5 +950,5 @@ export function samplesFilePage(root, { device = null } = {}) {
     render();
   };
   sessionChanged();
-  return { sessionChanged };
+  return { sessionChanged, openFromCard };
 }

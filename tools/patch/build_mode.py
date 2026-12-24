@@ -26,8 +26,8 @@ BLOCK_END = MAGIC_AT + 4
 
 CODE = 0xC01EB000               # tools/patch/script_build.s, in the 128 KiB kept for code; the blue's A/B table is there, and Build Mode is not on it
 CODE_END = 0xC01F3000
-ORDERS_CODE = CODE_END          # tools/patch/build_orders.py, assembled with the sample swap
-ORDERS_CODE_END = 0xC01F5000
+ORDERS_CODE = 0xC01E9000        # tools/patch/build_orders.py, assembled with the sample swap
+ORDERS_CODE_END = CODE
 
 LEASE = 0xC27A0000              # the swap's upper cache, Build Mode's while it is open: takes from below, patterns from above
 LEASE_END = 0xC3FFD000

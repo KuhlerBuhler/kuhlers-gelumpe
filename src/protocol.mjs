@@ -86,6 +86,19 @@ export const BLECH = {
    * file's name alone.
    */
   FLAG_TRANSFER: 0x20000,
+  /**
+   * INFO flag: CARD, one command for every folder and file of the card (tools/patch/card_files.py). A request is always CARD_REQUEST bytes:
+   * the operation (CARD_OP), three words and the path from the card's root. A file is written through one upload file and gets its name in
+   * the last step, so a transfer that ends early leaves nothing under it. 0x40000 is taken by the recordings of a later firmware.
+   */
+  FLAG_CARD: 0x80000,
+  CARD: 0x78, R_CARD: 0x7c,
+  CARD_OP: { LIST: 0, READ: 1, SPACE: 2, BEGIN: 3, COMMIT: 4, RENAME: 5, DELETE: 6, MKDIR: 7 },
+  CARD_REQUEST: 512,
+  /** bytes of a path, and of the new name behind it, with their closing zeros */
+  CARD_TEXT: 496,
+  /** the next entry in the answer of the last page of a folder */
+  CARD_LIST_END: 0xffffffff,
   /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
   FILE_MEDIA: 0x40000000,
   /** bit 29 as well: <name>.blla */
@@ -99,7 +112,7 @@ export const BLECH = {
   /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
   FLAG_PIPELINE: 0x1000,
   STREAM_MAX: 8,
-  STATUS: { OK: 0, BAD_CRC: 1, REFUSED: 2, RANGE: 3, FLASH: 4, VERIFY: 5, FILE: 6 },
+  STATUS: { OK: 0, BAD_CRC: 1, REFUSED: 2, RANGE: 3, FLASH: 4, VERIFY: 5, FILE: 6, BUSY: 7 },
   /** INFO flag: FLASH READ, in pieces of up to FLASH_MAX bytes */
   FLAG_FLASH: 0x08,
   FLASH_MAX: 0x1000,
@@ -139,9 +152,9 @@ export const BLECH = {
   FILE_OTHER: 0x80000000,
   VERSION: 1,
 };
-const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card" };
+const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card", 7: "sysex.status.busy" };
 // The code FILE READ and the DATA of a file write carry with status 6: FatFs' result, or 0x80/0x81 of tools/patch/blech_sysex.py.
-const CARD_TEXT = { 1: "sysex.card.disk", 3: "sysex.card.notReady", 4: "sysex.card.noFile", 5: "sysex.card.noPath", 7: "sysex.card.denied", 13: "sysex.card.noFs", 0x80: "sysex.card.never", 0x81: "sysex.card.full" };
+const CARD_TEXT = { 1: "sysex.card.disk", 3: "sysex.card.notReady", 4: "sysex.card.noFile", 5: "sysex.card.noPath", 6: "sysex.card.badName", 7: "sysex.card.denied", 8: "sysex.card.exists", 13: "sysex.card.noFs", 0x80: "sysex.card.never", 0x81: "sysex.card.full" };
 const statusText = (status, code) => {
   if (status === BLECH.STATUS.FILE && code) return text("sysex.status.cardWhy", { why: text(CARD_TEXT[code] ?? "sysex.card.other"), code });
   return STATUS_TEXT[status] ? text(STATUS_TEXT[status]) : text("sysex.status.other", { status });
@@ -203,12 +216,12 @@ export function classify(msg, channel) {
   // the Sampler's model byte, or the blue Electribe 2's for BLECH's own replies (its update file goes the same way)
   const ours = channel != null && [DEVICE_ID, 0x23].some(model => head(channel, model).every((b, i) => d[1 + i] === b));
   if (!ours) return "other";
-  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT].includes(d[6])) return "other";
+  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT, BLECH.R_CARD].includes(d[6])) return "other";
   return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
     [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
-    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot", [BLECH.R_TRANSFER]: "blech-transfer" }[d[6]] ?? "other";
+    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot", [BLECH.R_TRANSFER]: "blech-transfer", [BLECH.R_CARD]: "blech-card" }[d[6]] ?? "other";
 }
 
 function checkHead(d, channel, func, model = DEVICE_ID) {
@@ -333,6 +346,13 @@ export function blechFxSlot(channel, kind, slot, model = DEVICE_ID) {
 /** The number of bytes the coming file writes put onto the card (FLAG_TRANSFER), 0 when they end early. */
 export const blechTransfer = (channel, total, model = DEVICE_ID) => blechFrame(channel, BLECH.TRANSFER, words(total), model);
 
+/** A CARD request (FLAG_CARD): `op` of CARD_OP, `path` the bytes of the path from the card's root, `more` the new name of RENAME. */
+export function blechCard(channel, op, path, { a = 0, b = 0, c = 0, more = [], model = DEVICE_ID } = {}) {
+  const body = [...path, 0, ...more, 0];
+  if (body.length > BLECH.CARD_TEXT) throw new RangeError(`card path of ${body.length} bytes`);
+  return blechFrame(channel, BLECH.CARD, [...words(op, a, b, c), ...body, ...new Array(BLECH.CARD_TEXT - body.length).fill(0)], model);
+}
+
 /** The names of BLECH's commands in its reply errors. */
 const READ = text("sysex.op.blechRead");
 const FLASH_READ = text("sysex.op.blechFlashRead");
@@ -343,6 +363,7 @@ const FILE_COPY = text("sysex.op.fileCopy");
 const FILE_DELETE = text("sysex.op.fileDelete");
 const FILE_CHECK = text("sysex.op.fileCheck");
 const FOLDER_LIST = text("sysex.op.folderList");
+const CARD_OP = text("sysex.op.card");
 const FX_SLOT = text("sysex.op.fxSlot");
 const WRITE_ADDRESS = text("sysex.op.blechWriteAddress");
 const WRITE_DATA = text("sysex.op.blechWriteData");
@@ -403,6 +424,33 @@ export function parseBlechFileRead(msg, channel, length, model = DEVICE_ID) {
 export function fileReadEnds(msg, channel, length, model = DEVICE_ID) {
   const { word } = blechWords(msg, channel, BLECH.R_FILE_READ, 5, FILE_READ, model);
   return word(0) !== BLECH.STATUS.OK || word(2) < length;
+}
+
+/** The five words of a CARD answer and the bytes behind them; anything but ok is thrown with the card's reason as `code`. */
+export function parseBlechCard(msg, channel, model = DEVICE_ID) {
+  const { payload, word } = blechWords(msg, channel, BLECH.R_CARD, 5, CARD_OP, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), CARD_OP, word(0) === BLECH.STATUS.FILE ? word(3) : 0);
+  return { words: [0, 1, 2, 3, 4].map(word), bytes: Uint8Array.from(payload.slice(20)) };
+}
+
+/** A block of a CARD READ, checked against its length and CRC, and the size of the whole file. */
+export function parseBlechCardRead(msg, channel, length, model = DEVICE_ID) {
+  const { words: [, offset, count, crc, size], bytes } = parseBlechCard(msg, channel, model);
+  if (bytes.length !== count || count > length) throw new ReplyError("sysex.size", { what: CARD_OP, got: bytes.length, want: count });
+  if (crc32(bytes) !== crc) throw new BlechError(BLECH.STATUS.BAD_CRC, CARD_OP);
+  return { offset, bytes, size };
+}
+
+/** True when a CARD READ answer ends a stream, as fileReadEnds. */
+export function cardReadEnds(msg, channel, length, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_CARD, 5, CARD_OP, model);
+  return word(0) !== BLECH.STATUS.OK || word(2) < length;
+}
+
+/** The answer to CARD's BEGIN: ok, or why not, with the card's reason where it made the upload file at once. */
+export function parseBlechCardBegin(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FILE_BEGIN, 3, CARD_OP, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), CARD_OP, word(0) === BLECH.STATUS.FILE ? word(2) : 0);
 }
 
 /** The answer to FILE BEGIN: ok, or why the write was refused before any byte was sent. */

@@ -13,7 +13,7 @@ import { t } from "./i18n.mjs";
  */
 export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
-  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
+  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
   { title: "nav.groupSamples", items: [
     { soon: "sample-catalog", title: "plugins.page.catalog", icon: "grid" }, "sampleset", { soon: "stems", title: "nav.stems", icon: "layers" },
     { soon: "bpm", title: "nav.bpm", icon: "gauge" }, { soon: "sample-editor", title: "plugins.page.editor", icon: "scissors" }, { soon: "sample-ai", title: "nav.sampleAi", icon: "sparkles" },
