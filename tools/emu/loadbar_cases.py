@@ -682,12 +682,12 @@ CC_CUTOFF = 74                  # a CC the parts take on the global channel: it 
 SEARCH = bytes([0xF0, 0x42, 0x50, 0x00, 0x00, 0xF7])   # Korg's search device request (sysex_cases.SEARCH)
 
 
-def under_overlay(payload, flash, usb=False):
-    """A device with a fast start (16 of 200 samples, the progress jumps to the end): the overlay plays its pictures over the
+def under_overlay(payload, flash, usb=False, samples=200):
+    """A device with a fast start (on the red 16 of 200 samples, the progress jumps to the end): the overlay plays its pictures over the
     main screen for several seconds, the window in which the main screen could take input. None when it never got there."""
     dev = WatchedDev(bytes(payload), flash, 0)
-    dev.m.insert_card(card_with(cardstore.card_folder(payload), 200, 4))
-    livepattern.name(dev.m, sorted(sampleset.sized(200, 4 * 48000))[:livepattern.PARTS])
+    dev.m.insert_card(card_with(cardstore.card_folder(payload), samples, 4))
+    livepattern.name(dev.m, sorted(sampleset.sized(samples, 4 * 48000))[:livepattern.PARTS])
     if usb:
         dev.m.usb_connect()
     for _ in range(1000):
@@ -703,7 +703,7 @@ def device_state(dev, part=HW_PART):
     return dev.screen()["number"], dev.u32(part), hashlib.sha256(dev.read(obj, 0x4004)).hexdigest()[:12]
 
 
-def case_input_locked(payload, flash):
+def case_input_locked(payload, flash, samples=200):
     """While the loading animation plays every panel input does nothing (Pascal: "Waehrend die Animation da spielt, soll man gar
     nichts anderes machen koennen."): a key, the dial, a knob, a pad and the touch pad, also over the main screen while the last
     pictures play (before, MENU opened the GLOBAL menu under the overlay, which then drew on over it). MIDI over DIN and USB does
@@ -711,7 +711,7 @@ def case_input_locked(payload, flash):
     overlay is over input works at once; a key held across the end does nothing until it is let go and pressed again."""
     out = []
     part = synthaddr.tr(HW_PART) if synthaddr.is_synth(payload) else HW_PART
-    dev = under_overlay(payload, flash, usb=True)
+    dev = under_overlay(payload, flash, usb=True, samples=samples)
     if dev is None:
         return [entry("input_locked_under_the_overlay", False, "the overlay never stood over the main screen")]
     m = dev.m
@@ -771,7 +771,7 @@ def case_input_locked(payload, flash):
     out.append(entry("input_works_after_the_overlay", midi[2] != before[2] and menu not in (None, 1) and not m.asserts,
                      f"after the overlay a CC edits the pattern ({before[2]} -> {midi[2]}) and MENU opens screen {menu}"))
     held = WatchedDev(bytes(payload), flash, KILL)
-    held.m.insert_card(card_with(cardstore.card_folder(payload), 200, 4))
+    held.m.insert_card(card_with(cardstore.card_folder(payload), samples, 4))
     for _ in range(1000):
         held.run(SAMPLE)
         if held.screen()["number"] == 1:
