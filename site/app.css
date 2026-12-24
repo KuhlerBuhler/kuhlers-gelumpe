@@ -939,8 +939,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   container-type: inline-size;
   position: relative;
   box-sizing: border-box;
-  width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 900);
-  margin-inline: auto;
+  /* 24 of the 924 units of height are the power switch that stands out over the upper edge. */
+  --cee-esx-width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 924);
+  width: var(--cee-esx-width);
+  margin: calc(var(--cee-esx-width) * 24 / 1280) auto 0;
   aspect-ratio: 1280 / 900;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-xl);
@@ -994,7 +996,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   box-sizing: border-box;
 }
 
-/* What is printed on the case: the face plate, the window with the tubes, the plate of the transport keys. */
+/* What is printed on the case: the face plate, the window with the tubes, the plates of the display and the transport keys. */
 .cee-esx-chassis {
   position: absolute;
   inset: 0;
@@ -1012,7 +1014,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-esx-window,
-.cee-esx-transport {
+.cee-esx-dark-plate {
   fill: var(--color-bg-page-deep);
 }
 
@@ -1092,6 +1094,60 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   white-space: pre-line;
 }
 
+/* The pages of a mode above its key: a line each, a rule on the left as on the front. */
+.cee-esx-pages {
+  padding-inline-start: 0.35cqw;
+  border-inline-start: 1px solid var(--color-border-strong);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.66cqw;
+  line-height: calc(100cqw * 72 / 7 / 1280);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* A name in the middle of a bracket that opens upwards, to the keys or bars it is for. */
+.cee-esx-bracket {
+  display: flex;
+  align-items: center;
+  gap: 0.3cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62cqw;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-bracket::before,
+.cee-esx-bracket::after {
+  content: "";
+  flex: 1;
+  align-self: flex-start;
+  height: 50%;
+  border: 0 solid var(--color-border-strong);
+  border-bottom-width: 1px;
+}
+
+.cee-esx-bracket::before {
+  border-left-width: 1px;
+}
+
+.cee-esx-bracket::after {
+  border-right-width: 1px;
+}
+
+.cee-esx-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .cee-esx-btn {
   transition: none;
   display: flex;
@@ -1166,7 +1222,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   outline-offset: 2px;
 }
 
-/* An LED beside a key: a dot and, next to it or below it, what is printed there. */
+/* An LED beside a key: a dot and, next to it or above it, what is printed there. */
 .cee-esx-lamp {
   display: flex;
   align-items: center;
@@ -1174,8 +1230,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   pointer-events: none;
 }
 
-.cee-esx-lamp-below {
-  flex-direction: column;
+.cee-esx-lamp-above {
+  flex-direction: column-reverse;
+  justify-content: flex-start;
   gap: 0.15cqw;
 }
 
@@ -1339,36 +1396,75 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .btn.cee-esx-power {
+  left: calc(var(--x) / 1280 * 100%);
   width: calc(var(--w) / 1280 * 100%);
   height: calc(var(--h) / 900 * 100%);
   min-width: 0;
   min-height: 0;
+  display: block;
   padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  background: var(--color-bg-page-deep);
-  box-shadow: inset 0 0.25cqw 0.6cqw color-mix(in srgb, var(--color-bg-page-deep) 60%, black);
+  border: 0;
+  background: none;
   touch-action: none;
 }
 
-.cee-esx-power .cee-icon {
-  width: 55%;
-  height: 55%;
+/* The scrolling frame around the drawing would cut off a ring outside the switch. */
+.btn.cee-esx-power:focus-visible {
+  outline-offset: -2px;
 }
 
-.cee-esx-power[data-down="true"] {
+/* The case hides the part of the cap that is pressed in. */
+.cee-esx-power-well {
+  position: absolute;
+  inset: 0 30% 40%;
+  overflow: hidden;
+}
+
+.cee-esx-power-cap {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--color-text-muted);
+  border-bottom: 0;
+  border-radius: 0.4cqw 0.4cqw 0 0;
+  background: var(--color-surface-item-bright);
+}
+
+.cee-esx[data-power="on"] .cee-esx-power-cap {
+  transform: translateY(50%);
+}
+
+.cee-esx .cee-esx-power[data-down="true"] .cee-esx-power-cap {
   border-color: var(--color-accent-primary);
+  transform: translateY(65%);
 }
 
-.cee-esx-power-label {
-  display: flex;
+@media (prefers-reduced-motion: no-preference) {
+  .cee-esx-power-cap {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.cee-esx-power-print {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
   align-items: center;
   justify-content: center;
+  gap: 0.1cqw 0.3cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.6cqw;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.cee-esx-power-label .cee-icon {
-  width: 1cqw;
-  height: 1cqw;
+.cee-esx-power-print .cee-esx-shape {
+  width: 1.2cqw;
+  height: 0.72cqw;
 }
 
 /* The display: the characters on the canvas, the symbols of the glass around them in the same colours. */
@@ -1377,9 +1473,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   flex-direction: column;
   gap: 0.25cqw;
   padding: 0.6cqw;
-  border: 1px solid var(--color-border-strong);
-  border-radius: min(var(--radius-xs), 0.9cqw); /* raw-ok: as the keys, it shrinks with the drawing */
-  background: var(--color-bg-page-deep);
 }
 
 .cee-esx-glass {
