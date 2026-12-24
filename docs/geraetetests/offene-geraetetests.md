@@ -468,7 +468,7 @@ Electribe, Karte mit eigenen Samples, vorher sichern.
 11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
     Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
 
-Quelle: hergeleitet aus dem Bau, Emulator offen
+Quelle: Emulator 2026-12-24 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
 
 ## 10. SD-Karte in der App
 

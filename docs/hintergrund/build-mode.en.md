@@ -3,8 +3,8 @@
 Building a sound layer by layer: the red Electribe records a short pattern, puts the result on part 1 of an empty pattern, and the
 next layer goes on top. This happens in a workspace beside the 250 patterns. German: [build-mode.md](build-mode.md).
 
-Built for 1.6, for Hacktribe and Korg's red 2.02. The flow is checked with a model (`tools/patch/test_script_build.py`); the run in
-the emulator (`tools/emu/build_mode_cases.py`) and on the device is **open**.
+Built for 1.6, for Hacktribe and Korg's red 2.02. The flow is checked with a model (`tools/patch/test_script_build.py`) and in
+the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open**.
 
 ## How to use it
 

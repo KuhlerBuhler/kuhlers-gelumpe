@@ -4,8 +4,8 @@ Einen Klang Schicht für Schicht bauen: Die rote Electribe nimmt ein kurzes Patt
 Patterns, und darauf kommt die nächste Schicht. Das geschieht in einem Arbeitsbereich neben den 250 Patterns. Englisch:
 [build-mode.en.md](build-mode.en.md).
 
-Gebaut für 1.6, für Hacktribe und Korgs rote 2.02. Der Ablauf ist mit einem Modell geprüft (`tools/patch/test_script_build.py`),
-der Lauf im Emulator (`tools/emu/build_mode_cases.py`) und am Gerät ist **offen**.
+Gebaut für 1.6, für Hacktribe und Korgs rote 2.02. Der Ablauf ist mit einem Modell (`tools/patch/test_script_build.py`) und
+im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist **offen**.
 
 ## Bedienung
 
