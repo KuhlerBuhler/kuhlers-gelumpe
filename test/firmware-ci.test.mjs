@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ESX_FIRMWARE, firmwareMatrix } from "../tools/ci/firmware-matrix.mjs";
-import { workflowPaths } from "../tools/ci/verify-scope.mjs";
+import { DSP_CASES, ESX_FIRMWARE, firmwareMatrix } from "../tools/ci/firmware-matrix.mjs";
+import { CASE_MODULES, scopeOf, workflowPaths } from "../tools/ci/verify-scope.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = path => readFileSync(`${root}${path}`, "utf8");
@@ -203,4 +203,41 @@ test("the shard join still runs when the optional DSP worker is skipped", () => 
   const workflow = read(".github/workflows/firmware-check.yml");
   const join = workflow.match(/\n  join:\n([\s\S]*?)\n  [a-z-]+:\n/)[1];
   assert.match(join, /if: \$\{\{ !cancelled\(\) && needs\.shard\.result == 'success' \}\}/);
+});
+
+test("a firmware gets the Blackfin worker when one of its DSP cases is selected", () => {
+  const dsp = options => { const m = firmwareMatrix(8, options); return [m.dsp, ...m.firmwares.filter(f => f.dsp).map(f => f.name)]; };
+  const all = [true, "hacktribe", "red", "blue"];
+  assert.deepEqual(dsp(), all);
+  assert.deepEqual(dsp({ full: true, cases: "" }), all);
+  assert.deepEqual(dsp({ full: false, cases: "all" }), all);
+  assert.deepEqual(dsp({ full: false, cases: "native_ifx_quiet_cases" }), all);
+  assert.deepEqual(dsp({ full: false, cases: "blue_resampling_cases,user_samples_cases" }), [true, "blue"]);
+  assert.deepEqual(dsp({ full: false, cases: "blackfin_swap_cases" }), [true, "hacktribe", "red"]);
+  assert.deepEqual(dsp({ full: false, cases: "menu_cases,paint_osc_dsp_cases" }), [true, "hacktribe", "red"]);
+  assert.deepEqual(dsp({ full: false, cases: "tube_cases" }), [true]);   // the job dsp-tube, no shard
+  assert.deepEqual(dsp({ full: false, cases: "menu_cases" }), [false]);
+  assert.deepEqual(dsp({ full: false, cases: "" }), [false]);
+  assert.ok(firmwareMatrix(8).smokes.filter(f => f.name === "hacktribe-blue").every(f => !f.dsp));
+});
+
+test("every case module that needs the Blackfin worker is listed, and a change to the worker runs it", () => {
+  const listed = [...new Set(Object.values(DSP_CASES).flat())].sort();
+  const need = readdirSync(`${root}tools/emu`).filter(f => /_cases\.py$/.test(f)).map(f => f.slice(0, -3))
+    .filter(m => CASE_MODULES.includes(m) && read(`tools/emu/${m}.py`).includes("GELUMPE_DSP_REQUIRED")).sort();
+  assert.deepEqual(listed, need);
+  for (const f of ["tools/dsp/build_qemu.py", ".github/actions/dsp-worker/action.yml"]) assert.deepEqual([...scopeOf(f)].sort(), listed, f);
+});
+
+test("the shards and the join always plan the DSP cases, the worker comes from the matrix", () => {
+  const shared = lf(".github/workflows/firmware-check.yml");
+  const job = name => shared.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)`))[1];
+  assert.match(job("plan"), /dsp: \$\{\{ steps\.matrix\.outputs\.dsp \}\}/);
+  assert.match(job("dsp-worker"), /needs: plan\n\s+if: needs\.plan\.outputs\.dsp == 'true'\n/);
+  assert.match(job("shard"), /- id: dsp\n\s+if: matrix\.firmware\.dsp\n\s+uses: \.\/\.github\/actions\/dsp-worker\n/);
+  for (const name of ["shard", "join"]) assert.match(job(name), /\n\s+GELUMPE_DSP_REQUIRED: "1"\n/, name);
+  assert.equal([...shared.matchAll(/GELUMPE_DSP_REQUIRED:/g)].length, 2);
+  const out = spawnSync(process.execPath, ["tools/ci/firmware-matrix.mjs", "8", "false", "blue_resampling_cases"], { cwd: root, encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^dsp=true$/m);
 });
