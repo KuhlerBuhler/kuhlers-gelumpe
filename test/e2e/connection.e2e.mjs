@@ -218,6 +218,35 @@ test("with a running emulator, switching off ends the rehearsal too and a new co
   assert.equal(await page.locator("#cee-emu-status", { hasText: "läuft" }).count(), 1, "the emulator kept running");
 });
 
+test("back from the real device, the drawing shows the emulator's LEDs, display and knobs of now", async () => {
+  const page = await open({ emulator: true, run: true, query: "?remote&vsb=remote.vsb" });
+  const lit = id => page.getAttribute(`#cee-e2-${id}`, "data-lit");
+  const pixels = () => page.evaluate(() => {
+    const c = document.querySelector("#cee-emu-lcd");
+    return [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data].join();
+  });
+  await page.waitForFunction(() => document.querySelector("#cee-e2-sequencer").dataset.lit === "on");
+  const before = await pixels();
+  await page.locator("#cee-e2-level").press("ArrowUp");
+  await connect(page);
+  await page.evaluate(() => window.__ceeSim.device.panelMessage([2, 3, 0, 40]));
+  await page.waitForFunction(() => document.querySelector("#cee-e2-resonance").getAttribute("aria-valuenow") === "20", null, { timeout: 5000 });
+
+  const us = ms => ms * 1000;
+  fake.broadcast("leds", { 35: 255, 34: 255 });          // SEQUENCER and TRIGGER
+  fake.broadcast("ledtrace", { now: us(5020), first: 1, changes: [[us(5010), us(5011), 35, 0]] });
+  fake.broadcast("display", Buffer.alloc(1024).toString("base64"));
+  await page.waitForTimeout(300);
+  await disconnectReal(page);
+
+  await page.waitForFunction(() => document.querySelector("#cee-e2-trigger").dataset.lit === "on", null, { timeout: 3000 });
+  assert.equal(await lit("sequencer"), "off", "a change that came meanwhile counts");
+  assert.notEqual(await pixels(), before, "the display is the one the emulator sent meanwhile");
+  assert.equal(await page.getAttribute("#cee-e2-resonance", "aria-valuenow"), "64", "a knob turned on the real device stands where the emulator has it");
+  assert.equal(await page.getAttribute("#cee-e2-level", "aria-valuenow"), "65");
+  assert.deepEqual(page.errors, []);
+});
+
 test("unplugging while connected turns the switch off", async () => {
   const page = await open();
   await connect(page);
