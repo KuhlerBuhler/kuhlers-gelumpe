@@ -1124,6 +1124,21 @@
         "size": 4
       }
     },
+    "data/patches/sample-wave-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01D9000",
+        "length": 2184,
+        "size": 6144
+      },
+      "state": {
+        "at": "0xC01E4000",
+        "length": 1664,
+        "size": 16384
+      }
+    },
     "data/patches/sample-wave.json": {
       "builds": [
         "stock",
@@ -1131,8 +1146,8 @@
       ],
       "code": {
         "at": "0xC01D9000",
-        "length": 3064,
-        "size": 4096
+        "length": 4724,
+        "size": 6144
       },
       "state": {
         "at": "0xC01E4000",

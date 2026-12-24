@@ -357,9 +357,27 @@ abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. 
 5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
 6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
 7. Hauptbildschirm, ein Part mit diesem Sample, OSC EDIT drehen: das Fenster SAMPLE START zeigt die Wellenform, die Linie
-   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts.
+   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und die Welle ist gespiegelt.
 8. Dasselbe, während ein volles Pattern spielt: kein Aussetzer, kein Knacken.
 9. Mit EXIT einschalten: SAMPLE EDIT sieht aus wie bei Korg.
+
+Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
+
+### 3.7 Bild beim Drehen von DECAY/RELEASE
+
+Rot (BLECHTRIBE auf Hacktribe-Basis) und blau (über das Boot-Menü der roten, Abschnitt 6), am Gerät nicht gelaufen. Schreibt nichts.
+
+Rot, ein Part mit einem Sample von etwa einer Sekunde:
+
+1. ONE SHOT an, AMP EG aus, DECAY/RELEASE drehen: das Fenster "Gate Time:" zeigt die Welle, die Linie wandert mit. Pad: der Ton endet
+   dort, wo die Linie steht. Bei 127 keine Linie, das Sample klingt ganz aus.
+2. AMP EG an: die Welle wird nach rechts leiser, beim Aufdrehen weniger. Pad: der Ton klingt so aus wie im Bild.
+3. OSC EDIT ganz nach rechts (rückwärts), dann 1 und 2 noch einmal: das Bild ist gespiegelt und passt zum Ton.
+4. Ein Sample mit Loop und AMP EG an: die Schleife läuft im Bild weiter und wird leiser.
+5. Ein Oszillator mit AMP EG an: ein Block, der ausklingt. Mit AMP EG aus bleibt das Fenster der Firmware.
+6. Ein volles Pattern spielt, DECAY/RELEASE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
+
+Blau: Schritt 5 und 6.
 
 Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
 

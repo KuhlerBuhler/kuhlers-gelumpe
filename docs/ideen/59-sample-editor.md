@@ -35,13 +35,12 @@ ist damit eine Kopie.
 
 Gebaut für die rote (Korg und [Hacktribe](../glossary.md#hacktribe)), im Emulator gemessen, am Gerät offen: SAMPLE EDIT zeigt auf START POINT, END POINT
 und LOOP START POINT das Sample mit Markern, OSC EDIT zeigt auf dem Hauptbildschirm, wo das Sample einsetzt. Das Bild zoomt
-mit START und END mit. Aufbau und Zahlen: [Wellenform beim Schneiden](../messungen/2026-12-24-sample-wellenform.md).
+mit START und END mit. DECAY/RELEASE zeigt, wie der Ton ausklingt, auf der roten und an Oszillatoren der blauen. Aufbau und Zahlen: [Wellenform beim Schneiden](../messungen/2026-12-24-sample-wellenform.md).
 
-Für die blaue fehlt:
+Für die eigenen Samples der blauen fehlt:
 
 - Ihr SAMPLE EDIT gehört zur Laufzeit von `user-samples`, nicht zu Korgs Bildschirm 38; die Seiten und Punkte liegen dort.
-- Eigene Adressen für Bildschirm, Wertefenster, Sample-Tabellen und das Lesen aus dem [DSP](../glossary.md#dsp).
-- Ein eigener Platz für Code und Zustand im Abbild der blauen.
+- Eigene Adressen für die Sample-Tabellen und das Lesen aus dem [DSP](../glossary.md#dsp).
 
 ## Time-Stretch am Gerät
 
