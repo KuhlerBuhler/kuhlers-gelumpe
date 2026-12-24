@@ -1885,6 +1885,7 @@ export default {
   "patcher.patch.version": "Verze BLECHTRIBE v menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE odmítne neúplný SYSTEM.VSB",
   "patcher.patch.usbInterrupts": "Stabilní připojení USB při přenosu",
+  "patcher.patch.eventQueue": "Spolehlivý start",
   "patcher.usbName": "Název zařízení: Electribe 3",
   "patcher.usbName.note": "Počítač pak zobrazí Electribe jako Electribe 3. Přiřazení v DAW navázaná na starý název portu musíš propojit znovu. Windows může ponechat starý název, dokud zařízení jednou neodebereš ve Správci zařízení.",
   "patcher.langDe": "Menu přístroje v němčině",

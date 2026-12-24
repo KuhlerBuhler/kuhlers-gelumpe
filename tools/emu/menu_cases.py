@@ -1235,7 +1235,66 @@ def list_reads_part(payload, flash=None):
     return out
 
 
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part)
+QUEUE_PUT = 0xC0070978                  # puts an event (r1) into Korg's event queue (r0), tools/patch/event_queue.py
+
+
+def event_queue_part(payload, flash=None):
+    """Two events put at the same time both arrive: the firmware's put runs on its own, and at each of its instructions where interrupts
+    are on, another task puts a whole event in between. Also across the wrap of the index, and the caller's interrupt state comes back."""
+    put = synthaddr.tr(QUEUE_PUT) if synthaddr.is_synth(payload) else QUEUE_PUT
+    queue, first, second, stack, back = 0xC0700000, 0xC0702000, 0xC0702100, 0xC0704000, 0xC0705000
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+    uc.mem_map(IMAGE, 0x800000)
+    uc.mem_write(IMAGE, bytes(payload))
+    uc.mem_write(first, struct.pack("<4I", 0, 0x11, 0x1111, 0x111111))
+    uc.mem_write(second, struct.pack("<4I", 0, 0x22, 0x2222, 0x222222))
+
+    def execute(begin, until):
+        uc.ctl_flush_tb()          # a block translated before runs past an end inside it
+        uc.emu_start(begin, until)
+
+    def run(start, cpsr, other_at=put):
+        """The put, with the other task's put before the instruction at `other_at` if interrupts are on there. -> (whether it got in,
+        the events in the queue, CPSR at the end)"""
+        uc.mem_write(queue, bytes(0x10 + 256 * 16))
+        uc.mem_write(queue + 4, struct.pack("<2I", start, start))
+        for reg, value in ((arm_const.UC_ARM_REG_CPSR, cpsr), (arm_const.UC_ARM_REG_SP, stack), (arm_const.UC_ARM_REG_LR, back),
+                           (arm_const.UC_ARM_REG_R0, queue), (arm_const.UC_ARM_REG_R1, first)):
+            uc.reg_write(reg, value)
+        if other_at != put:
+            execute(put, other_at)
+        entered = other_at != put and not uc.reg_read(arm_const.UC_ARM_REG_CPSR) & 0x80
+        if entered:
+            task = uc.context_save()
+            uc.reg_write(arm_const.UC_ARM_REG_R0, queue)
+            uc.reg_write(arm_const.UC_ARM_REG_R1, second)
+            execute(put, back)
+            uc.context_restore(task)
+        execute(other_at, back)
+        write, read = struct.unpack("<2I", uc.mem_read(queue + 4, 8))
+        places = [(read + i) & 0xFF for i in range((write - read) & 0xFF)]
+        events = [struct.unpack("<B3x2I", uc.mem_read(queue + 0x10 + 16 * at, 12)) for at in places]
+        return entered, sorted(events), uc.reg_read(arm_const.UC_ARM_REG_CPSR)
+
+    one, two = (0x11, 0x1111, 0x111111), (0x22, 0x2222, 0x222222)
+    lost, entered, plain = [], 0, []
+    for start in (0, 254, 255):
+        for cpsr in (0x13, 0x93):        # supervisor mode, interrupts on and off
+            _, events, after = run(start, cpsr)
+            plain.append(events == [one] and after & 0xFF == cpsr)
+        at = put + 4
+        while struct.unpack_from("<I", payload, at - 4 - IMAGE)[0] != 0xE12FFF1E:        # up to the function's bx lr
+            came, events, _ = run(start, 0x13, at)
+            entered += came
+            if came and events != [one, two]:
+                lost.append((start, (at - put) // 4, events))
+            at += 4
+    return [{"id": "menu:event_queue_puts_one", "ok": all(plain), "detail": str(plain)},
+            {"id": "menu:event_queue_keeps_both", "ok": entered > 0 and not lost,
+             "detail": f"{entered} interruptions, lost at (index, instruction, events) {lost[:6]}"}]
+
+
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part, event_queue_part)
 
 
 def cases(payload, flash=None, settings=True):

@@ -64,6 +64,13 @@ def cases_task():
     os.remove(path)
     return [{"id": "d", "ok": True, "nonce": uuid.uuid4().hex}]
 '''
+TOY_E = '''
+import uuid
+import blackfin_worker
+
+def cases_task(i):
+    return [{"id": f"e{i}", "ok": blackfin_worker.find() is not None, "nonce": uuid.uuid4().hex}]
+'''
 
 
 class TaskCacheTest(unittest.TestCase):
@@ -71,7 +78,7 @@ class TaskCacheTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.code = self.folder / "code"
         self.code.mkdir()
-        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C), ("toy_d", TOY_D)):
+        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C), ("toy_d", TOY_D), ("toy_e", TOY_E)):
             (self.code / f"{name}.py").write_text(textwrap.dedent(text))
         (self.code / "toy_data.txt").write_text("one")
         sys.path.insert(0, str(self.code))
@@ -84,7 +91,7 @@ class TaskCacheTest(unittest.TestCase):
 
     def tearDown(self):
         sys.path.remove(str(self.code))
-        for name in ("toy_a", "toy_b", "toy_c", "toy_d"):
+        for name in ("toy_a", "toy_b", "toy_c", "toy_d", "toy_e"):
             sys.modules.pop(name, None)
         for k, v in self.env.items():
             if v is None:
@@ -121,6 +128,24 @@ class TaskCacheTest(unittest.TestCase):
         third, _ = self.nonces()
         self.assertEqual(third[0], again[0])
         self.assertNotEqual(third[1], again[1], "a change to its own module runs toy_b again")
+
+    def test_a_result_holds_only_for_the_blackfin_worker_it_ran_with(self):
+        tasks = [("toy_e", "cases_task", (1,)), ("toy_e", "cases_task", (2,))]      # two, so that each gets a process of its own
+        # A missing file in the temp folder counts as a file of the run, so the folder of the worker lies in the repository
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as home, mock.patch.dict(os.environ, {"GELUMPE_DSP": home}):
+            os.environ.pop("BFIN_WORKER", None)
+            without, out = self.nonces(tasks=tasks)
+            self.assertFalse(out[0][0]["ok"])
+            self.assertFalse(set(self.nonces(tasks=tasks)[0]) & set(without), "a result without a worker is not kept")
+            worker = Path(home) / "worker/qemu-bfin-worker"
+            worker.parent.mkdir()
+            worker.write_text("one")
+            worker.chmod(0o755)
+            first, out = self.nonces(tasks=tasks)
+            self.assertTrue(out[0][0]["ok"])
+            self.assertEqual(self.nonces(tasks=tasks)[0], first)
+            worker.write_text("another build")
+            self.assertFalse(set(self.nonces(tasks=tasks)[0]) & set(first), "another build of the worker runs the tasks again")
 
     def test_other_inputs_and_the_switch_run_everything(self):
         first, _ = self.nonces()
