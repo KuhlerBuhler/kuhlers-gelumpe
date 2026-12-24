@@ -21,7 +21,7 @@ pascal.fritzsche@morgenschiss.de
 
 Die fertige Anbieterkennzeichnung muss für die betroffenen Oberflächen leicht erkennbar, unmittelbar erreichbar und ständig verfügbar sein. Keine private Steuernummer als Ersatz für gesetzlich verlangte Unternehmensangaben veröffentlichen.
 
-Die Anbieterkennzeichnung ersetzt weder die [Datenschutzhinweise](datenschutz-entwurf.md) noch die Einwilligung in optionale Analyse. Eine frühere europäische Online-Streitbeilegungsplattform nicht ungeprüft aus einer alten Vorlage übernehmen. Etwaige verbraucherrechtliche Informationspflichten sind nach der tatsächlichen Tätigkeit zu prüfen.
+Die Anbieterkennzeichnung ersetzt weder die [Datenschutzhinweise](datenschutz.md) noch die Einwilligung in optionale Analyse. Eine frühere europäische Online-Streitbeilegungsplattform nicht ungeprüft aus einer alten Vorlage übernehmen. Etwaige verbraucherrechtliche Informationspflichten sind nach der tatsächlichen Tätigkeit zu prüfen.
 
 ## Vor Veröffentlichung entscheiden
 

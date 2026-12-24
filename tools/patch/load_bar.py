@@ -112,6 +112,7 @@ KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13, measured on the
 FRAME_CAP = 8000                # about 6 minutes of frames; the main screen ends it much earlier
 
 STAT_CALL = 0xC002AE60          # bl 0xC0035440, the start asks whether e2sSample.all exists
+OLD_START_HOOK = STAT_CALL + 4  # mov r4, r0: the doom-loader of BLECH up to 1.4.11 hooked the start task here
 STAT_FUNC = 0xC0035440
 PROGRESS_CALL = 0xC00366D4      # bl 0xC002D8EC in the loader's loop: the text "Loading nnn%"
 PROGRESS_FUNC = 0xC002D8EC
@@ -450,7 +451,7 @@ SOURCE = """
 .equ GPIO_BASE, 0x01E26000
 .equ GPIO_WRITE, 0xC0016BB4     ; (base, 0, 3, mask): clears the pins in mask; 0x08000000 is GPIO 7.11, the power hold
 .equ POWER_HOLD, 0x08000000
-.equ POWER_MS, 7000             ; as the firmware: 2 s until the panel reports the key, then 5 s more (script_hooks.s, Doom)
+.equ POWER_MS, 7000             ; as the firmware: 2 s until the panel reports the key, then 5 s more (script_hooks.s)
 .equ TICKS, @TICKS@             ; the operating system's tick count, one per millisecond
 .equ MENU_STATE, @MENU_STATE@   ; the BLECH menu (script runtime): M_ON 1 when armed, M_INV 1 with DISPLAY INVERT ON
 .equ M_ON, 0
@@ -2322,7 +2323,7 @@ ov_out:
 ; The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key, which
 ; script_hooks.s waits for during the start, does not come in this phase. So the pin is read here, every frame of the overlay
 ; until the main screen has come, and in every step of the bar while the load from the flash draws:
-; held POWER_MS without a break, the power hold (GPIO 7.11) is let go, as the start and Doom do. Let go earlier, nothing happens.
+; held POWER_MS without a break, the power hold (GPIO 7.11) is let go, as the start does. Let go earlier, nothing happens.
 ; Clobbers r0 to r3 and r12.
 lb_power:
     ldr r2, =STATE
@@ -3012,6 +3013,8 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(MEDIA_CODE), "bytes": media.hex(), "expect": free(MEDIA_CODE, len(media)),
              "note": "reads Media/loading.blla from the card into the slot before the samples load (called by the script runtime)"},
             hook(STAT_CALL, "lb_stat", True, "the question whether e2sSample.all exists goes through the hook"),
+            {"file": file_offset(OLD_START_HOOK), "bytes": was(OLD_START_HOOK, 4).hex(), "expect": sha(was(OLD_START_HOOK, 4)),
+             "note": "the instruction as the firmware has it: BLECH up to 1.4.11 jumped to its hook from here, and an update over such a file (src/blech-update.mjs) keeps a hook site the set does not write"},
             hook(PROGRESS_CALL, "lb_progress", True, "the loader's text update goes through the hook"),
             *(hook(site, "lb_read", True, "the sample parser's read of PCM data goes through the hook") for site in READ_CALLS),
             hook(LOAD_CALL, "lb_load", True, "the call of the loader goes through the hook"),

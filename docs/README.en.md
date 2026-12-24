@@ -23,10 +23,9 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [tastenkombinationen.md](tastenkombinationen.md) | Key combinations of the firmware: SHIFT, hold and power-on |
 | [test-modus.md](test-modus.md) | Test mode (the device looks switched off) and operating the device over USB |
 | [plugins.en.md](plugins.en.md) | Plugins: language, events, functions, card format, the BLECH menu, the editor page ([German](plugins.md), [French](plugins.fr.md)) |
-| [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Baukasten catalog and what an effect cannot do |
+| [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Studio catalog and what an effect cannot do |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
-| [doom-lizenz.md](doom-lizenz.md) | Doom on the card: parts, licences and what is missing for redistribution |
 | [geraetetests/](geraetetests/README.md) | Step-by-step guides to test BLECHTRIBE and the card functions on your own device |
 
 ## How it is built
@@ -36,7 +35,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [development.md](development.md) | Build, test, build the desktop app, release |
 | [konto.md](konto.md) | Discord account: sign-in, roles, sign-out, deletion and server setup (German) |
 | [analytics.md](analytics.md) | Optional app analytics: scope, configuration and checks before activation (German) |
-| [datenschutz-entwurf.md](datenschutz-entwurf.md) | Privacy notice draft to complete before publication (German) |
+| [datenschutz.md](datenschutz.md) | Privacy notice for the website and app (German and English) |
 | [impressum-entwurf.md](impressum-entwurf.md) | Legal notice draft and required operator details (German) |
 | [architektur.md](architektur.md) | Gatekeeper, send path, rehearsal, terminal, error catalog, design |
 | [patcher.en.md](patcher.en.md) | Patching the firmware: patch format, hooks, rules, emergency switch, patch table ([German](patcher.md)) |
@@ -70,7 +69,6 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Confirming a pattern change and the gap that a change has |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: voices, DSP requests, eviction, waits, checks |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample memory: upper RAM, import, PCM write paths and protection, file ownership, journal |
-| [hintergrund/doom.md](hintergrund/doom.md) | Doom on the device: start, picture, pads, sound, runtime |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: descriptor, endpoints, drivers, SysEx bottleneck |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korg's own SysEx commands, where their data lands, no path to the card |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | The Blackfin DSP: boot, memory access, DMA, RTOS, QEMU and simulator |

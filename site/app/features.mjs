@@ -110,9 +110,6 @@ export const FEATURES = [
   { group: "features.group.plugins", id: "play-plugins", title: "features.playPlugins.title", where: BOTH, image: "img/features/play-plugins.svg",
     text: "features.playPlugins.text",
     how: "features.playPlugins.how" },
-  { group: "features.group.plugins", id: "doom", title: "features.doom.title", where: RED, image: "img/features/doom.svg",
-    text: "features.doom.text",
-    how: "features.doom.how" },
 
   { group: "features.group.safe", id: "rescue-switch", title: "features.rescueSwitch.title", where: BOTH, image: "img/features/rescue-switch.svg",
     text: "features.rescueSwitch.text",

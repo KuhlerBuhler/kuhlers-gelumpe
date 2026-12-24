@@ -95,7 +95,7 @@ jobs:
         id: sidecar
         with:
           path: src-tauri/binaries
-          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/esx/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
+          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/esx/**', 'tools/patch/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
       - run: npm run setup:emu
         if: steps.sidecar.outputs.cache-hit != 'true'
       # With the secret TAURI_SIGNING_PRIVATE_KEY the build signs the updater files (.sig beside each bundle, the Mac
@@ -112,7 +112,13 @@ jobs:
             npm run app:build -- --bundles "$BUNDLES"
           fi
           node tools/verify-account-build.mjs
+          node tools/verify-analytics-build.mjs
         env:
+          GELUMPE_ANALYTICS_BETA_ENABLED: ${{ vars.GELUMPE_ANALYTICS_BETA_ENABLED }}
+          GELUMPE_ANALYTICS_PROJECT_KEY: ${{ vars.GELUMPE_ANALYTICS_PROJECT_KEY }}
+          GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
+          GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
+          GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
           SIDECAR_CACHED: ${{ steps.sidecar.outputs.cache-hit }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

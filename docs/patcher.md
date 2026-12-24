@@ -76,7 +76,6 @@ offline geprüft; Gerätezeiten, endgültige Ringwahl und Langzeitabnahme sind o
 | `update-guard` | SOFTWARE UPDATE lehnt eine `SYSTEM.VSB` ab, die nicht ganz ist (eine abgebrochene Kopie würde sonst den Flash löschen) | rot, blau | [Messung](messungen/2026-11-13-update-schutz.md) |
 | `usb-interrupts` | der USB-Handler löscht nur die Interrupts, die er gelesen hat. Korgs Handler löscht alle; kommt einer genau dazwischen, steht die USB-Verbindung, bis das Kabel neu gesteckt wird (im Emulator gemessen, am Gerät offen) | rot, blau | [USB](hintergrund/usb.md#verlorene-interrupts) |
 | `blech-version` | BLECH > VERSION zeigt die Version und die Firmware, für die das Menü gebaut ist; `node tools/set-version.mjs` baut die Dateien neu | rot, blau | |
-| `doom-loader` | Doom vom SD-Lader (SHIFT + TAP beim Einschalten, `KORG/blechtribe/Doom/doom.bin`); Engine und Lizenzen in `third_party/doom/` ([Lizenz](doom-lizenz.md)) | rot | [Messung](messungen/2026-10-15-doom-im-patcher.md) |
 | `blech-sysex` | [BLECHTRIBE SysEx](glossary.md#blechtribe-sysex): eigene [SysEx](glossary.md#sysex)-Befehle ab `0x60` zum Lesen und Schreiben von RAM, Flash und Dateien auf der Karte (auf blau nur lesend), dazu [DEV MODE](glossary.md#dev-mode) (nicht auf blau); ab 1.6 liest FILE READ die Aufnahmen `SD:Recordings/REC####.WAV` und ihre Liste, auch auf blau ([Aufnahmen lesen](hintergrund/aufnahmen-lesen.md)) | rot, blau | [Messung](messungen/2026-10-15-blech-sysex.md), [DEV MODE](messungen/2026-11-14-dev-mode-sperrbereiche.md) |
 | `blue-resampling-dsp` | Resampling und native Aufnahme auf der blauen in einem DSP-Block, die Quelle wählt das Drehrad auf der Seite "Sampling Source". Resampling: SHIFT + REC nimmt den Master-Ausgang mono auf, der DSP schreibt die Aufnahme selbst in den Sample-Speicher, WRITE legt sie als `[User]`-Sample in `Sample/e2sSample.all` ab; Bedienung im Laufzeitcode von `user-samples`; 1.5, ohne Gerätetest. Aufnahme (1.6): der Monowert des Blocks geht als WAV auf die Karte | blau | [Resampling auf der blauen](hintergrund/blau-resampling.md), [Native Aufnahme](native-aufnahme.md) |
 | `user-samples` | eigene Samples (`Sample/e2sSample.all`) als Oszillatoren in der Gruppe `[User]` auf der blauen, dazu DATA UTILITY > SAMPLE > IMPORT SAMPLE (Ordner wie Korgs Browser) und SAMPLE EDIT mit ONE SHOT, REVERSE und DELETE SAMPLE (die Datei wird sofort kleiner); 1.5, ohne Gerätetest | blau | [Messung](messungen/2026-11-12-blau-sample-import.md) |
@@ -319,7 +318,8 @@ Beim Einschalten:
 
 1. ROM-Bootloader im Chip (fest) lädt das Startprogramm aus dem Flash.
 2. Startprogramm `0x000000` bis `0x005E74` lädt die Firmware.
-3. Firmware startet bei `0xC0000070`.
+3. Firmware startet bei `0xC0000070`. Der erste Befehl der Datei (`0xC0000000`) springt dorthin; der Emulator führt ihn mit
+   aus, ein kaputter fällt in der Prüfung durch. Ob das Startprogramm über ihn geht, ist **offen**.
 
 Die Rettungswege liegen in der Firmware selbst ([Messung](messungen/2026-10-08-emulator-boot.md)):
 

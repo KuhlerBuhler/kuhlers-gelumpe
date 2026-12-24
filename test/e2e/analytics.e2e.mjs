@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
+import { analyticsBuildConfig } from "../../tools/analytics-config.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -13,7 +14,7 @@ test("failed persistence warns honestly and withdrawal still stops the current s
   await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
   await page.click("#cee-analytics-choice-save");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.evaluate(() => {
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) { if (key.startsWith("cee.analytics")) throw new DOMException("blocked", "SecurityError"); return set.call(this, key, value); };
@@ -28,13 +29,17 @@ test("failed persistence warns honestly and withdrawal still stops the current s
   assert.deepEqual(page.errors, []);
 });
 
-async function configuredPage() {
+async function configuredPage({ bundled = false } = {}) {
   const page = await h.page();
   const requests = [];
+  const config = bundled ? analyticsBuildConfig({
+    GELUMPE_ANALYTICS_BETA_ENABLED: "true", GELUMPE_ANALYTICS_PROJECT_KEY: "phc_test",
+    GELUMPE_ANALYTICS_POLICY_VERSION: "analytics-test-v1", GELUMPE_ANALYTICS_GEOIP_READY: "true",
+  }, "1.5.0-beta.12") : { enabled: true, projectKey: "phc_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMN", privacyUrl: "https://example.invalid/privacy", policyVersion: "analytics-test-v1", geoipReady: true, appVersion: "test" };
   await page.route("**/app/analytics-config.mjs", route => route.fulfill({
     status: 200,
     contentType: "text/javascript",
-    body: `export const ANALYTICS_CONFIG = ${JSON.stringify({ enabled: true, projectKey: "phc_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMN", privacyUrl: "https://example.invalid/privacy", policyVersion: "analytics-test-v1", geoipReady: true, appVersion: "test" })};`,
+    body: `export const ANALYTICS_CONFIG = ${JSON.stringify(config)};`,
   }));
   await page.route("https://eu.i.posthog.com/**", async route => {
     if (route.request().method() === "POST") requests.push(route.request().postDataJSON());
@@ -55,6 +60,11 @@ test("unconfigured analytics offers no consent prompt or enabled sharing control
   assert.equal(await page.locator("#cee-analytics-consent").count(), 0);
   assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-settings-device").isChecked(), false);
+  await page.locator("#cee-analytics-settings").getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
+  const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Discord-Konto und Profile" }).waitFor();
+  await notice.getByRole("button", { name: "Schließen" }).click();
   assert.deepEqual(requests, []);
   assert.deepEqual(page.errors, []);
 });
@@ -95,7 +105,7 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   await page.locator("#cee-analytics-choice-country").selectOption("FR");
   await page.click("#cee-analytics-choice-save");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), true);
   assert.equal(await page.locator("#cee-analytics-settings-country").inputValue(), "FR");
   await page.waitForFunction(() => !!localStorage.getItem("cee.analytics.id"));
@@ -123,7 +133,7 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   for (const payload of [viewed, started, result]) {
     for (const forbidden of ["name", "filename", "file_name", "path", "title", "source", "$current_url", "$pathname"]) assert.equal(forbidden in payload.properties, false, forbidden);
   }
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.click("#cee-analytics-settings-reject");
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), false);
   assert.equal(await page.locator("#cee-analytics-settings-country").isDisabled(), true);
@@ -207,3 +217,30 @@ for (const item of [
     assert.deepEqual(page.errors, []);
   });
 }
+
+test("beta consent opens the bundled notice before sharing and supports acceptance and withdrawal", async () => {
+  const { page, requests } = await configuredPage({ bundled: true });
+  await page.goto(h.url);
+  const consent = page.locator("#cee-analytics-consent");
+  await consent.waitFor();
+  await consent.getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
+  const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
+  await notice.waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
+  assert.equal(requests.length, 0);
+  await notice.getByRole("button", { name: "Schließen" }).click();
+  await consent.locator("label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
+  await consent.locator("#cee-analytics-choice-save").click();
+  await consent.waitFor({ state: "detached" });
+  const captured = page.waitForResponse(response => response.url().includes("posthog.com") && response.request().method() === "POST");
+  await page.click("#cee-tab-scripts");
+  await captured;
+  assert.ok(requests.some(payload => payload.event === "page_viewed" && payload.properties.app_version === "1.5.0-beta.12"));
+  await go(page, "settings");
+  await page.click("#cee-analytics-settings-reject");
+  const count = requests.length;
+  await page.click("#cee-tab-scripts");
+  assert.equal(requests.length, count);
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.analytics.id")), null);
+  assert.deepEqual(page.errors, []);
+});

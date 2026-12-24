@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { setUp, sdMenu, pickModel, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
-import { makeEsxPart, makeFirmware } from "../helpers.mjs";
+import { makeEsxPart, makeFirmware, makeZip } from "../helpers.mjs";
+import { KORG_DOWNLOADS } from "../../src/patcher.mjs";
 import { severeViolations } from "./support/axe.mjs";
 
 // The ESX-1 in the emulator page, against stand-ins of both services (fake-emu.mjs): the link with its esx part, the
@@ -173,6 +174,9 @@ test("esx: the switch in the settings menu shows the Electribe 2 first and the E
   // "NO" centred on line 1: N in cell 3, whose left column is set; cell 0 is a space
   assert.notDeepEqual(await pixel(page, ...dot(0, 3, 0, 0)), await pixel(page, ...dot(0, 0, 0, 0)), "NO FILES on its display");
   assert.equal(esx.seen.firmware, firmware, "nothing went to the service");
+  assert.match(await page.locator("#cee-emu-firmware").textContent(), /Firmware fehlt.*Firmware der ESX-1/s);
+  await page.keyboard.press("Escape");
+  await page.locator("#cee-emu-firmware").waitFor({ state: "hidden" });
 
   // Back to the Electribe 2: the ESX-1's display goes off with it, and the switch is the one way back as well.
   await pickModel(page, "e2");
@@ -463,4 +467,88 @@ test("axe: the ESX-1's front, off and running, has no serious or critical violat
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
   await page.waitForFunction(() => document.querySelector("#cee-esx-pattern").dataset.lit === "on");
   assert.deepEqual(await severeViolations(page), [], "running, lit keys and LEDs, the symbols of the display");
+});
+
+const esxZip = () => makeZip([
+  { name: "__MACOSX/ESX_V102/._ESX0102N.BSS", bytes: Uint8Array.of(1) },
+  { name: "ESX_V102/ESX_102_HowTo.pdf", bytes: Uint8Array.of(9) },
+  ...Object.entries(FILES).map(([kind, bytes]) => ({ name: `ESX_V102/ESX0102.${kind}`, bytes, method: 8 })),
+]);
+
+/** The page as the app shows it, linked to both stand-ins; Korg's server fails once, then answers with `zips`[device]. */
+async function appPage(zips) {
+  for (const context of h.browser.contexts()) await context.close();
+  e2.seen.firmware = 0;
+  esx.reset();
+  const page = await h.page();
+  await page.addInitScript(coded => {
+    window.__korgAsked = [];
+    window.__TAURI__ = { core: { invoke: async (command, args) => {
+      if (command !== "korg_firmware") return null;
+      window.__korgAsked.push(args.device);
+      if (window.__korgAsked.length === 1) throw new Error("no net");
+      return Uint8Array.from(atob(coded[args.device]), c => c.charCodeAt(0)).buffer;
+    } } };
+  }, Object.fromEntries(Object.entries(zips).map(([device, zip]) => [device, Buffer.from(zip).toString("base64")])));
+  await page.goto(link());
+  await page.locator("#cee-e2").waitFor();
+  return page;
+}
+
+test("esx: switched on without its files, the ESX-1 offers Korg's firmware in the app and starts with it", async () => {
+  const page = await appPage({ esx: esxZip() });
+  await pickModel(page, "esx");
+  await page.click("#cee-esx-power");
+  const dialog = page.locator("#cee-emu-firmware");
+  await dialog.waitFor();
+  assert.equal(await page.locator("#cee-emu-firmware-device").isVisible(), false, "one ESX-1, nothing to choose");
+  assert.equal(await page.getAttribute("#cee-emu-firmware-licence", "href"), KORG_DOWNLOADS.esx.page);
+  assert.deepEqual(await severeViolations(page), []);
+  assert.deepEqual(await page.evaluate(() => window.__korgAsked), [], "nothing is loaded before the button");
+  await page.click("#cee-emu-firmware-load");
+  await page.locator("#cee-emu-firmware-note", { hasText: "no net" }).waitFor();
+  await page.click("#cee-emu-firmware-load");
+  await dialog.waitFor({ state: "hidden" });
+  await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__korgAsked), ["esx", "esx"]);
+  assert.equal(await page.getAttribute("#cee-esx", "data-power"), "on");
+  assert.deepEqual(page.errors, []);
+});
+
+test("emulator: the Electribe 2 without a firmware asks which one it is and starts with Korg's of that one", async () => {
+  const page = await appPage({ blue: makeZip([{ name: "electribe_system_v202/SYSTEM.VSB", bytes: await makeFirmware(), method: 8 }]) });
+  await page.click("#cee-e2-power");
+  await page.locator("#cee-emu-firmware").waitFor();
+  assert.equal(await page.getAttribute("#cee-emu-firmware-licence", "href"), KORG_DOWNLOADS.red.page, "the red one first");
+  await page.locator("#cee-emu-firmware-device label", { hasText: "blau" }).click();
+  assert.equal(await page.getAttribute("#cee-emu-firmware-licence", "href"), KORG_DOWNLOADS.blue.page);
+  await page.click("#cee-emu-firmware-load");
+  await page.locator("#cee-emu-firmware-note", { hasText: "no net" }).waitFor();
+  await page.click("#cee-emu-firmware-load");
+  await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__korgAsked), ["blue", "blue"]);
+  assert.equal(e2.seen.firmware, 0x200100);
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: in the browser the dialog has Korg's zip downloaded and starts with the zip once it is chosen", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.context().route("https://cdn.korg.com/**", route => route.fulfill({ status: 200, contentType: "text/plain", body: "zip" }));
+  await page.goto(link());
+  await pickModel(page, "esx");
+  await page.click("#cee-esx-power");
+  await page.locator("#cee-emu-firmware-load", { hasText: "Von Korg herunterladen" }).waitFor();
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.click("#cee-emu-firmware-load")]);
+  await popup.close();
+  await page.locator("#cee-emu-firmware-note", { hasText: "Dein Browser lädt das Zip" }).waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#cee-emu-firmware-own")]);
+  await chooser.setFiles(h.file("other.zip", makeZip([{ name: "readme.txt", bytes: Uint8Array.of(1) }])));
+  await page.locator("#app-toasts .cee-toast.err", { hasText: "In other.zip ist keine Firmware" }).waitFor();
+  assert.equal(await page.locator("#cee-emu-firmware").isVisible(), true, "a file that does not fit leaves the dialog open");
+  await page.setInputFiles("#cee-emu-vsb", h.file("ESX_V102.zip", esxZip()));
+  await page.locator("#cee-emu-firmware").waitFor({ state: "hidden" });
+  await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+  assert.deepEqual(page.errors, []);
 });

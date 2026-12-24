@@ -113,14 +113,14 @@ export const BLECH = {
   FLAG_SAMPLE: 0x80,
   /** bit 30 of a FILE offset: Sample/e2sSample.all; with bit 31 as well Sample/e2sSample.tmp */
   FILE_SAMPLE: 0x40000000,
-  /** INFO flag: the Doom files KORG/blechtribe/Doom/doom.bin and doom.wad can be read and written; never on the blue Electribe 2, whose set has no Doom loader */
-  FLAG_DOOM: 0x100,
+  /** INFO flag: FILE READ knows bit 29 of an offset, so it can read e2sFx.all (FILE_FX); never on the blue Electribe 2 */
+  FLAG_FX_READ: 0x100,
   /** INFO flag: the firmware has DEV MODE (the Sampler's BLECH menu), which lets a write into the firmware image pass; never on the blue Electribe 2 */
   FLAG_DEV: 0x200,
   /** INFO flag: DEV MODE is on right now (set at run time, off after every power-on) */
   FLAG_DEV_ON: 0x400,
-  /** bit 29 of a FILE offset: KORG/blechtribe/Doom/doom.bin; with bit 31 as well doom.wad. Up to SAMPLE_LIMIT, like the sample file */
-  FILE_DOOM: 0x20000000,
+  /** bit 29 of a FILE offset: only with bit 30 (FILE_FX); without it the firmware refuses the offset */
+  FILE_FX_BIT: 0x20000000,
   /** bits 30 and 29 of a FILE offset: KORG/blechtribe/Presets/e2sFx.all. Read up to SAMPLE_LIMIT; written up to FX_LIMIT where INFO has FLAG_FX_WRITE (before, FILE BEGIN says out of range) */
   FILE_FX: 0x60000000,
   /** INFO flag: FILE BEGIN takes e2sFx.all (bits 30 and 29), offset 0 makes the file anew and its folder when missing */

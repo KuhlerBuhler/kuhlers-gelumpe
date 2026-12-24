@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { SimDevice } from "../src/device.mjs";
 import { Sender } from "../src/sender.mjs";
-import { BLECH, blechInfo, parseBlechInfo } from "../src/protocol.mjs";
+import { BLECH, blechFileBegin, blechInfo, parseBlechInfo } from "../src/protocol.mjs";
 
 // FILE READ STREAM and the BEGIN sent behind the DATA of the block before it (docs/messungen/2026-11-30-usb-schneller.md): the host
 // side against the stand-in of the device, with the replies that do not come and the blocks that fail their CRC.
@@ -33,6 +33,10 @@ function rig({ pipeline = true, flagged = pipeline, card = new Map(), drop = nul
   const functions = () => sent.map(m => m[6]);
   return { sim, sender, sent, functions, outstanding };
 }
+
+/** A write of e2sFx.all that `signal` can stop between two blocks. */
+const stoppable = (sender, bytes, onProgress, signal) =>
+  sender.writeBlocks((at, part, crc) => blechFileBegin(sender.channel, (BLECH.FILE_FX | at) >>> 0, part.length, crc), bytes, undefined, onProgress, signal);
 
 describe("FILE READ STREAM", () => {
   test("INFO says FLAG_PIPELINE when the device has it, and the stand-in without it is a firmware from before", () => {
@@ -163,15 +167,13 @@ describe("BEGIN sent behind the DATA before it", () => {
     assert.deepEqual(functions(), [FILE_BEGIN, DATA, FILE_BEGIN, DATA, FILE_BEGIN, DATA]);
   });
 
-  test("the plugin, effect, sample and Doom writes use it too", async () => {
+  test("the plugin, effect and sample writes use it too", async () => {
     const data = bytesOf(4096 * 3 + 5);
     const { sim, sender } = rig();
     await sender.fxFileWrite(data);
     assert.deepEqual(sim.card.get("e2sFx.all"), data);
     await sender.sampleFileWrite(0, data, undefined);
     assert.deepEqual(sim.card.get("e2sSample.all"), data);
-    await sender.doomFileWrite(data, undefined, null, true);
-    assert.deepEqual(sim.card.get("doom.wad"), data);
   });
 
   test("a DATA that fails its CRC is sent again from its own BEGIN, which replaces the one sent ahead", async () => {
@@ -193,11 +195,11 @@ describe("BEGIN sent behind the DATA before it", () => {
     const data = bytesOf(4096 * 5);
     const { sim, sender } = rig();
     const abort = new AbortController();
-    await assert.rejects(() => sender.doomFileWrite(data, undefined, (at) => { if (at >= 4096 * 2) abort.abort(); }, false, abort.signal), e => e.name === "AbortError");
-    assert.deepEqual(sim.card.get("doom.bin"), data.subarray(0, 4096 * 2));
+    await assert.rejects(() => stoppable(sender, data, (at) => { if (at >= 4096 * 2) abort.abort(); }, abort.signal), e => e.name === "AbortError");
+    assert.deepEqual(sim.card.get("e2sFx.all"), data.subarray(0, 4096 * 2));
     // a new run makes the file anew from offset 0
-    await sender.doomFileWrite(data.subarray(0, 5000), undefined, null, false);
-    assert.deepEqual(sim.card.get("doom.bin"), data.subarray(0, 5000));
+    await stoppable(sender, data.subarray(0, 5000));
+    assert.deepEqual(sim.card.get("e2sFx.all"), data.subarray(0, 5000));
   });
 
   test("a BEGIN answer that does not come is not waited for forever: the next block declares itself", async () => {
@@ -239,7 +241,7 @@ describe("TRANSFER, the total for the box on the device's display", () => {
   test("a write that is stopped says 0, and several writes in one transfer announce one total", async () => {
     const { sim, sender } = announced();
     const abort = new AbortController();
-    await assert.rejects(() => sender.doomFileWrite(bytesOf(4096 * 5), undefined, () => abort.abort(), false, abort.signal), e => e.name === "AbortError");
+    await assert.rejects(() => stoppable(sender, bytesOf(4096 * 5), () => abort.abort(), abort.signal), e => e.name === "AbortError");
     assert.deepEqual(sim.transfers, [4096 * 5, 0]);
     sim.transfers.length = 0;
     await sender.transfer(700, undefined, async () => {

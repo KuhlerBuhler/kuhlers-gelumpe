@@ -102,8 +102,8 @@ run(...command(python, [
   ...withoutOpenssl.flatMap(name => ["--exclude-module", name]),
   "--name", "gelumpe-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
-  // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom,
-  // sysex_cases tools/device (hot_patch.py), sample_store_probe_cases tools/device.
+  // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): sysex_cases
+  // imports tools/device (hot_patch.py), sample_store_probe_cases too.
   ...modules.flatMap(folder => ["--paths", ROOT + folder]),
   "--hidden-import", "machine", "--hidden-import", "check",
   // The check workers import their case modules by name at run time (parallel.py), where PyInstaller sees no import.

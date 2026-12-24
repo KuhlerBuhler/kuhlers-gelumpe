@@ -5,7 +5,7 @@ import { posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
-import { data, desktopNative, modules as folders, native, unicorn, withoutOpenssl } from "../tools/emu/bundle-files.mjs";
+import { androidModules, data, desktopNative, modules as folders, native, unicorn, withoutOpenssl } from "../tools/emu/bundle-files.mjs";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
@@ -17,7 +17,7 @@ const esx = "tools/esx/emu";
 const read = rel => readFileSync(`${root}${rel}`, "utf8");
 const folder = rel => posix.normalize(rel).replace(/\/$/, "");
 
-/** The repository folder a sys.path expression of a module in `dir` names, e.g. ROOT / "tools" / "doom". ROOT is the
+/** The repository folder a sys.path expression of a module in `dir` names, e.g. ROOT / "tools" / "patch". ROOT is the
  * repository. */
 function folderOf(expr, dir = emu) {
   const m = /^(ROOT|Path\(__file__\)(?:\.resolve\(\))?\.(?:parent|parents\[(\d)\]))((?:\s*\/\s*(?:"[^"]+"|'[^']+'))*)$/.exec(expr.trim());
@@ -92,6 +92,8 @@ test("build-sidecar freezes the ESX-1's service with its own folder first and ev
   // A folder put first is searched before one put last, in the frozen binary as in the source.
   for (const f of first) for (const l of last) if (paths.indexOf(f) > paths.indexOf(l)) wrong.push(`${f} must come before ${l}`);
   assert.deepEqual(wrong, [], "fix the --paths of gelumpe-esx-emu in tools/emu/build-sidecar.mjs");
+  const missing = [...first, ...last].filter(f => ![...androidModules, ...folders].includes(f));
+  assert.deepEqual(missing, [], "add these folders to androidModules in tools/emu/bundle-files.json");
 });
 
 test("the ESX-1's binary names every module its service loads from tools/esx/emu as a hidden import", () => {
@@ -149,7 +151,7 @@ test("the smoke's ESX-1 firmware has the sizes the service takes, and the smoke 
 });
 
 test("the folder test reads the forms the case modules use", () => {
-  assert.equal(folderOf('ROOT / "tools" / "doom"'), "tools/doom");
+  assert.equal(folderOf('ROOT / "tools" / "patch"'), "tools/patch");
   assert.equal(folderOf('ROOT / "tools/patch"'), "tools/patch");
   assert.equal(folderOf("ROOT"), ".");
   assert.equal(folderOf("Path(__file__).parent"), "tools/emu");
@@ -204,7 +206,7 @@ test("build-sidecar compiles the emulator's inner loop and bundles it with its s
 // Frozen, a module's __file__ sits in PyInstaller's temporary folder (on Windows %LOCALAPPDATA%\Temp\_MEIxxxx\mod.py), so
 // Path(__file__).resolve().parents[2] is %LOCALAPPDATA% and a data file read from there is missing (issue #782: the
 // preset cases looked for AppData\Local\data\patches\fx-catalog.json). The bundle's data files sit under sys._MEIPASS.
-const FOLDERS = ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"];
+const FOLDERS = ["tools/emu", "tools/patch", "tools/dsp", "tools/device"];
 // Reached through an import, never called by the service: remote_press.panel_names serves the device command line only.
 const DEVICE_ONLY = new Set(['tools/device/remote_press.py: text = (Path(__file__).resolve().parents[2] / "data" / "panel.mjs").read_text()']);
 
@@ -260,7 +262,7 @@ test("the cases read their data from a bundle laid out as PyInstaller's onefile 
 });
 
 test("nothing that runs in the emulator's process is under GPL-3.0, and OpenSSL stays out of both builds", () => {
-  const shipped = [...folders.flatMap(folder => readdirSync(root + folder).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `${folder}/${f}`)),
+  const shipped = [...[...folders, ...androidModules].flatMap(folder => readdirSync(root + folder).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `${folder}/${f}`)),
     ...native, "src-tauri/gen/android/app/src/main/cpp/starter.c", "src-tauri/gen/android/app/src/main/java/de/kbproductions/gelumpe/EmulatorService.kt"];
   assert.deepEqual(shipped.filter(rel => /SPDX-License-Identifier: GPL-3/.test(read(rel))), [], "parts of Unicorn are GPL-2.0-only");
   assert.deepEqual(withoutOpenssl, ["_ssl", "_hashlib"]);
@@ -272,8 +274,7 @@ test("the modules the emulator loads from other folders say that they are GPL-2.
   const patch = readdirSync(`${root}tools/patch`).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `tools/patch/${f}`);
   const loaded = [...serviceModules().filter(rel => !rel.startsWith(`${emu}/`)), ...patch];
   assert.ok(loaded.includes("tools/patch/synthaddr.py"), "the module walk reaches tools/patch");
-  // artifacts.py: NOTICE, "Other GPL files outside tools/emu".
-  const wrong = loaded.filter(rel => rel !== "tools/doom/artifacts.py" && !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
+  const wrong = loaded.filter(rel => !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
   assert.deepEqual(wrong, []);
 });
 

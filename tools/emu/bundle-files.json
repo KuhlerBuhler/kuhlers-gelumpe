@@ -1,7 +1,8 @@
 {
-  "about": "What the app's emulator is made of, from the repository's root: the frozen desktop service (build-sidecar.mjs) and the Android app (build-android.mjs) both read this list. modules: folders whose Python modules go in, every folder a case module puts on sys.path. data: [source, folder in the frozen bundle]; Android keeps the source's own place. native: C helpers Android ships prebuilt (native_build.py). desktopNative: those of the desktop service, at the bundle's root beside its modules. unicorn: the version both ship and the commit its source archive is made from (unicorn-source.mjs).",
+  "about": "What the app's emulator is made of, from the repository's root: the frozen desktop service (build-sidecar.mjs) and the Android app (build-android.mjs) both read this list. modules: folders whose Python modules go in, every folder a case module puts on sys.path. data: [source, folder in the frozen bundle]; Android keeps the source's own place. androidModules: folders whose Python modules only the Android app takes from here, the ESX-1's service (the desktop freezes it as a program of its own, build-sidecar.mjs). native: C helpers Android ships prebuilt (native_build.py, the ESX-1's native.py). desktopNative: those of the desktop service, at the bundle's root beside its modules. unicorn: the version both ship and the commit its source archive is made from (unicorn-source.mjs).",
   "unicorn": { "version": "2.1.4", "commit": "8028ec436f2d9376525352dd38ed9ed6b9f6be10" },
-  "modules": ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"],
+  "modules": ["tools/emu", "tools/patch", "tools/dsp", "tools/device"],
+  "androidModules": ["tools/esx/emu", "tools/esx/patch"],
   "data": [
     ["data/patches", "data/patches"],
     ["data/synth-map", "data/synth-map"],
@@ -12,7 +13,6 @@
     ["data/emu/node-results.json", "data/emu"],
     ["assets/blechy/splash.bin", "assets/blechy"],
     ["assets/blechy/loading.blla", "assets/blechy"],
-    ["tools/doom/layout.json", "."],
     ["assets/blechy/sprites", "assets/blechy/sprites"],
     ["data/script/font.mjs", "data/script"],
     ["tools/patch/*.s", "tools/patch"],
@@ -20,6 +20,6 @@
     ["tools/patch/ifx_quiet_dsp-code.json", "tools/patch"],
     ["tools/patch/spectrum", "tools/patch/spectrum"]
   ],
-  "native": ["tools/emu/arm_core.c", "tools/emu/arm_tick.c", "tools/dsp/blackfin_channel.c"],
+  "native": ["tools/emu/arm_core.c", "tools/emu/arm_tick.c", "tools/dsp/blackfin_channel.c", "tools/esx/emu/sh3.c"],
   "desktopNative": ["tools/emu/arm_core.c"]
 }

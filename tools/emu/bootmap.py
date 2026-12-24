@@ -52,7 +52,7 @@ class Probe(Machine):
     def __init__(self, payload, flash):
         import unicorn
         super().__init__(payload, flash)
-        self.blocks, self.events = {}, {}
+        self.blocks, self.events = {IMAGE: 4}, {}     # the reset vector: the first block of a boot has no edge
         self.image_read = bytearray(IMAGE_SIZE)
         self.main = False
         self.uc.hook_add(unicorn.UC_HOOK_EDGE_GENERATED, self._edge)
@@ -140,7 +140,7 @@ def run(payload, flash, held=0, panel_version=None, seconds=1.5):
         try:
             m.run_until(m.time_ns / 1e9 + SLICE_S)
         except UcError as error:         # an instruction or address the CPU does not know: a broken copy, not a broken check
-            m.asserts.append({"file": f"{CPU_ERROR}{error}", "line": 0, "polled": []})
+            m.asserts.append({"file": f"{CPU_ERROR}{error} at 0x{m.reg(m.A.UC_ARM_REG_PC):08x}", "line": 0, "polled": []})
             break
         if m.screen() == 1:
             m.note("screen_1")

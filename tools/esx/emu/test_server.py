@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The local ESX-1 service, run against a stand-in machine: no firmware, no C compiler, no SH-3 core."""
+"""The local ESX-1 service, run against a stand-in machine: no firmware, no C compiler, no SH-3 core;
+only EmbeddedTest runs the core."""
 
 import base64
 import contextlib
@@ -24,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as server_module  # noqa: E402
 from server import Emulator, FIRMWARE_SIZE, KEY_HOLD_NS, MISSING_COMPILER, serve  # noqa: E402
+import cachefiles  # noqa: E402
 import check as check_module  # noqa: E402
 import fat12  # noqa: E402
 import firmware  # noqa: E402
@@ -515,6 +517,37 @@ class ServiceTest(Service):
                 self.assertEqual((r.status, body["error"]), (500, text))
                 self.assertIn(str(error).splitlines()[-1], log.getvalue(), "what the build said goes to the log")
         self.assertEqual(self.request("GET", "/status")[1]["state"], "empty", "nothing started")
+
+    def test_in_the_android_app_the_device_stands_still_during_a_check_with_its_nand_saved(self):
+        self.boot()
+        m, saves, moved, saved = self.machines[0], [], {}, {}
+
+        def steps_within(seconds):
+            before, end = m.steps, time.monotonic() + seconds
+            while m.steps == before and time.monotonic() < end:
+                time.sleep(0.01)
+            return m.steps - before
+
+        def checker(*args, boot_nand=None, progress=None):
+            time.sleep(0.2)
+            moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
+            saved[self.emu.pause_for_check] = len(saves)
+            cachefiles._memory[("test", "x")] = b"snapshot"
+            return {"ok": True, "checks": []}
+
+        self.addCleanup(cachefiles.forget)
+        self.emu.checker = checker
+        self.request("POST", "/check", body=files() * 2)
+        self.assertGreater(moved[False], 0, "on the desktop it runs on")
+        self.assertIn(("test", "x"), cachefiles._memory)
+        self.emu.pause_for_check = True
+        with unittest.mock.patch.object(self.emu, "save_nand", saves.append):
+            self.request("POST", "/check", body=files() * 2)
+        self.assertGreater(saved[True], 0, "the NAND is on disk before the check")
+        self.assertEqual(moved[True], 0)
+        self.assertEqual(cachefiles._memory, {})
+        self.assertGreater(steps_within(20), 0)
+        self.assertEqual(self.emu.status["state"], "running")
 
     def test_another_failure_to_start_is_a_500_with_its_text(self):
         def broken(fw, internal):
@@ -1125,6 +1158,62 @@ class ProcessTest(unittest.TestCase):
             self.assertEqual(proc.wait(20), 0)
             self.assertFalse((Path(tmp) / "sm" / "service.json").exists())
             self.assertTrue(os.access(card, os.W_OK), "the card came out")
+
+
+@unittest.skipIf(os.name == "nt", "the Android app's mode; it ends itself with SIGTERM")
+class EmbeddedTest(unittest.TestCase):
+    """The service inside the Android app: a home folder of its own, the key in no log and no file."""
+
+    # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
+    START = ("import sys; sys.path.insert(0, sys.argv.pop(1)); "
+             "import server; server.http_service.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
+
+    def start(self, tmp, idle, **more):
+        self.port = free_port()
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "ESX_"))}
+        env |= {"HOME": tmp, "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "ESX_EMU_TOKEN": TOKEN,
+                "GELUMPE_SM_DIR": f"{tmp}/sm", "GELUMPE_NAND_DIR": f"{tmp}/nand", "GELUMPE_CACHE_DIR": f"{tmp}/cache", **more}
+        proc = subprocess.Popen([sys.executable, "-c", self.START, str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        self.addCleanup(lambda: (proc.poll() is None and proc.kill(), proc.wait(20), proc.stdout.close()))
+        return proc
+
+    def get(self, path="/status"):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", path, headers={"Origin": "http://tauri.localhost", "X-Emu-Token": TOKEN})
+        return c, c.getresponse()
+
+    def status(self):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            try:
+                c, answer = self.get()
+                with contextlib.closing(c):
+                    return json.loads(answer.read())
+            except OSError:
+                time.sleep(0.05)
+        self.fail("the service does not answer")
+
+    def test_it_tests_the_core_keeps_the_key_to_itself_and_ends_when_idle_but_not_while_a_page_listens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 2)
+            self.assertEqual(self.status()["selftest"], {"ok": True, "core": sh3.core_id(), "error": None})
+            c, _events = self.get("/events")
+            time.sleep(4)
+            self.assertIsNone(proc.poll(), "a page listens")
+            c.close()
+            _events.close()
+            out = proc.communicate(timeout=40)[0]
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertNotIn(TOKEN, out)
+            self.assertFalse((Path(tmp) / "sm" / "service.json").exists())
+
+    def test_a_core_that_does_not_load_is_in_the_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.start(tmp, 60, GELUMPE_NATIVE_DIR=f"{tmp}/base.apk!/lib/arm64-v8a")
+            found = self.status()["selftest"]
+            self.assertFalse(found["ok"])
+            self.assertIn("libgelumpe_sh3.so", found["error"])
 
 
 if __name__ == "__main__":

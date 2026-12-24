@@ -127,6 +127,11 @@ def digest(*parts):
     return h.hexdigest()
 
 
+def forget():
+    """Drop what this process holds in memory; the files stay."""
+    _memory.clear()
+
+
 def read(kind, key):
     if not enabled():
         return None

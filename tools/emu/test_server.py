@@ -1115,7 +1115,7 @@ class EmbeddedTest(unittest.TestCase):
             path = Path(tmp) / "emu.log"
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
             os.write(fd, b"x" * 100)
-            server_module.watch_log(fd, 100, step=0.01)
+            http_service.watch_log(fd, 100, step=0.01)
             time.sleep(0.1)
             self.assertEqual(path.stat().st_size, 100, "at the limit it stays")
             os.write(fd, b"y")
@@ -1127,7 +1127,7 @@ class EmbeddedTest(unittest.TestCase):
 
     # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
     START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
-             "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
+             "import server; server.http_service.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
 
     def start(self, tmp, idle, before=""):
         with socket.socket() as s:

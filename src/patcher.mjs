@@ -45,7 +45,7 @@ export async function korgBlueForSampler(bytes, { hash = SYNTH_SHA256 } = {}) {
 }
 
 /**
- * Korg's System Updater 2.02 per Electribe: the support page with Korg's licence agreement, and the zip on Korg's download
+ * Korg's System Updater per device, 2.02 for the Electribe 2 and 1.02 for the ESX-1: the support page with Korg's licence agreement, and the zip on Korg's download
  * server. The page offers the download only after the user accepted the agreement; the app fetches it natively
  * (src-tauri/src/korg.rs, the same URLs), the browser only links it, since Korg's server sends no CORS header.
  */
@@ -57,6 +57,10 @@ export const KORG_DOWNLOADS = {
   blue: {
     page: "https://www.korg.com/us/support/download/software/0/367/2578/",
     file: "https://cdn.korg.com/us/support/download/files/89f5b5eb14071e3456ceedd534618d8a.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27electribe_system_v202.zip&response-content-type=application%2Foctet-stream%3B",
+  },
+  esx: {
+    page: "https://www.korg.com/us/support/download/software/1/104/3320/",
+    file: "https://cdn.korg.com/us/support/download/files/e402e4d655fd2933dd34acd5f3b2cdb5.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27ESX_V102.zip&response-content-type=application%2Foctet-stream%3B",
   },
 };
 
@@ -120,7 +124,6 @@ const PATCH_LABELS = {
   "update-guard": "patcher.patch.updateGuard",
   "usb-interrupts": "patcher.patch.usbInterrupts",
   "blech-version": "patcher.patch.version",
-  "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
   "blue-resampling-dsp": "patcher.patch.blueResampling",
@@ -280,11 +283,6 @@ export async function restoreOriginal(patched, korg, patches, { hashes = KNOWN_O
 /** The folder below KORG/ the firmware of this kind keeps its files in (the stock firmware's has a space). Hacktribe on the blue reads KORG/hacktribe like on the red. */
 const FOLDER = { stock: "electribe sampler", synth: "electribe" };
 export const BLECH_FOLDER = "blechtribe";
-
-/** Doom for the card (third_party/doom, docs/doom-lizenz.md): offered when the set carries the loader that reads it. */
-export const DOOM_FOLDER = `KORG/${BLECH_FOLDER}/Doom/`;
-export const DOOM_FILES = ["third_party/doom/doom.bin", "third_party/doom/doom.wad"];
-export const hasDoom = blech => blech.items.some(p => p.id === "doom-loader");
 
 /** Where the firmware that runs on the device when it updates looks for SYSTEM.VSB on the card. */
 export function cardFolder(kind) {

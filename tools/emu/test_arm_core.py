@@ -131,7 +131,9 @@ def boot(seed=1, core=True, pace="static", cls=None):
     code, handler = arm.assemble(PROGRAM, 0xC0000070).bytes, arm.assemble(HANDLER, 0xC0001000).bytes
     payload[0x70:0x70 + len(code)] = code
     payload[0x1000:0x1000 + len(handler)] = handler
+    payload[0:4] = struct.pack("<I", 0xE59FF018)                            # ldr pc, [pc, #0x18]: the word at 0x20
     payload[0x18:0x20] = struct.pack("<2I", 0xE51FF004, 0xC0001000)         # ldr pc, [pc, #-4]
+    payload[0x20:0x24] = struct.pack("<I", 0xC0000070)
     with mock.patch.dict(os.environ, {"GELUMPE_CORE": "" if core else "python"}), \
             mock.patch.multiple(machine, PACE=pace != "flat", CACHE_SAMPLE=pace == "device"):
         m = (cls or machine.Machine)(bytes(payload), None, PROFILE)

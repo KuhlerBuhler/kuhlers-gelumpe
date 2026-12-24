@@ -6,6 +6,7 @@ export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const list = JSON.parse(readFileSync(new URL("bundle-files.json", import.meta.url), "utf8"));
 
 export const modules = list.modules;
+export const androidModules = list.androidModules;
 export const native = list.native;
 export const desktopNative = list.desktopNative;
 /** { version, commit } */

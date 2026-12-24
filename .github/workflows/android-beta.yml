@@ -120,6 +120,13 @@ jobs:
         run: |
           NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo tauri android build --apk --target aarch64 --ci
           node tools/verify-account-build.mjs
+          node tools/verify-analytics-build.mjs
+        env:
+          GELUMPE_ANALYTICS_BETA_ENABLED: ${{ vars.GELUMPE_ANALYTICS_BETA_ENABLED }}
+          GELUMPE_ANALYTICS_PROJECT_KEY: ${{ vars.GELUMPE_ANALYTICS_PROJECT_KEY }}
+          GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
+          GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
+          GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
       - name: Check the signature
         id: apk
         env:
@@ -151,7 +158,7 @@ jobs:
           [ "$size" -le "$MAX_BYTES" ] || { echo "::error::The APK is too large"; exit 1; }
           apk="$RUNNER_TEMP/apk"
           unzip -q "$APK" -d "$apk"
-          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_core,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_starter}.so; do
+          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_core,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_sh3,gelumpe_starter}.so; do
             [ -s "$apk/$f" ] || { echo "::error::$f is not in the APK"; exit 1; }
           done
           unzip -q "$apk/assets/emulator.zip" -d "$apk/emulator"

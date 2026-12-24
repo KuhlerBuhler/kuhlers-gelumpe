@@ -1,6 +1,6 @@
 # Effekt-Katalog
 
-Der Katalog im Baukasten (`BLECHTRIBE -> Baukasten -> Katalog`, Daten in `data/fx/catalog.mjs`) hat 49 Insert- und Master-Effekte und 6 Modulationen: Delays, Effekte für Bässe, Kicks, Verzerrung und Mix. Die Insert- und Master-Effekte stehen nach dem Patchen fest in den Menüs (hinter den Presets der Firmware, Patch `fx-catalog`, siehe [Patcher](patcher.md#der-patch-satz)),
+Der Katalog im Studio (`Gerät -> Studio`, Daten in `data/fx/catalog.mjs`) hat 49 Insert- und Master-Effekte und 6 Modulationen: Delays, Effekte für Bässe, Kicks, Verzerrung und Mix. Die Insert- und Master-Effekte stehen nach dem Patchen fest in den Menüs (hinter den Presets der Firmware, Patch `fx-catalog`, siehe [Patcher](patcher.md#der-patch-satz)),
 die Modulationen gehen über den Export auf die Karte. Alle Werte sind die Parameter der 66 [DSP](glossary.md#dsp)-Bausteine, die schon in der
 Firmware stecken: es gibt keine neuen Bausteine, ein Effekt ist eine Einstellung davon.
 

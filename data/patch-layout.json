@@ -139,22 +139,17 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3820,
+        "length": 3760,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1668,
+        "length": 1676,
         "size": 1712
-      },
-      "rec": {
-        "at": "0xC01F5800",
-        "length": 808,
-        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1320,
+        "length": 1584,
         "size": 1680
       },
       "code3": {
@@ -164,7 +159,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1020,
+        "length": 1012,
         "size": 1024
       },
       "state": {
@@ -189,18 +184,13 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3744,
+        "length": 3684,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1668,
+        "length": 1676,
         "size": 1712
-      },
-      "rec": {
-        "at": "0xC01F5800",
-        "length": 808,
-        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
@@ -214,7 +204,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1020,
+        "length": 1012,
         "size": 1024
       },
       "state": {
@@ -239,22 +229,17 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3820,
+        "length": 3760,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1668,
+        "length": 1676,
         "size": 1712
-      },
-      "rec": {
-        "at": "0xC01F5800",
-        "length": 808,
-        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1300,
+        "length": 1576,
         "size": 1584
       },
       "code3": {
@@ -264,7 +249,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1020,
+        "length": 1012,
         "size": 1024
       },
       "state": {
@@ -384,32 +369,6 @@
         "at": "0xC018AF00",
         "length": 64,
         "size": 64
-      }
-    },
-    "data/patches/doom-loader.json": {
-      "builds": [
-        "stock",
-        "hacktribe"
-      ],
-      "code": {
-        "at": "0xC017CC00",
-        "length": 3408,
-        "size": 3408
-      },
-      "state_doom_boot": {
-        "at": "0xC017D950",
-        "length": 688,
-        "size": 688
-      },
-      "state___bss_end": {
-        "at": "0xC017DC00",
-        "length": 5120,
-        "size": 5120
-      },
-      "state_doom_shared_address": {
-        "at": "0xC017F000",
-        "length": 4096,
-        "size": 4096
       }
     },
     "data/patches/dsp-sender-synth.json": {
@@ -1215,7 +1174,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115452,
+        "length": 115432,
         "size": 130304
       },
       "more4": {
@@ -1440,7 +1399,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107272,
+        "length": 107252,
         "size": 130304
       },
       "more4": {
@@ -1675,7 +1634,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115452,
+        "length": 115432,
         "size": 130304
       },
       "more4": {

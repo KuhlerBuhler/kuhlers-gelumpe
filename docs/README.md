@@ -16,10 +16,9 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [tastenkombinationen.md](tastenkombinationen.md) | Tastenkombinationen der Firmware: SHIFT, Halten und Einschalten |
 | [test-modus.md](test-modus.md) | Test-Modus (das Gerät sieht ausgeschaltet aus) und Bedienung des Geräts über USB |
 | [plugins.md](plugins.md) | Plugins: Sprache, Ereignisse, Funktionen, Kartenformat, das BLECH-Menü, die Editor-Seite ([English](plugins.en.md), [Französisch](plugins.fr.md)) |
-| [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Baukasten-Katalogs und was ein Effekt nicht kann |
+| [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
-| [doom-lizenz.md](doom-lizenz.md) | Doom auf der Karte: Teile, Lizenzen und was für eine Weitergabe fehlt |
 | [native-aufnahme.md](native-aufnahme.md) | Native Aufnahme für 1.6: Bedienung, WAV-Dateien, Abbruchmeldungen und offene Geräteabnahme |
 | [geraetetests/](geraetetests/README.md) | Schritt-für-Schritt-Anleitungen, um BLECHTRIBE und die Kartenfunktionen am eigenen Gerät zu testen |
 
@@ -30,7 +29,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [development.md](development.md) | Bauen, Testen, die Desktop-App bauen, Release |
 | [konto.md](konto.md) | Discord-Konto: Anmeldung, Rollen, Abmelden, Löschen und Server-Einrichtung |
 | [analytics.md](analytics.md) | Freiwillige App-Analyse: Umfang, Konfiguration und Prüfung vor Aktivierung |
-| [datenschutz-entwurf.md](datenschutz-entwurf.md) | Auszufüllender Entwurf der Datenschutzhinweise, keine veröffentlichungsfertige Erklärung |
+| [datenschutz.md](datenschutz.md) | Datenschutzerklärung für Website und App |
 | [impressum-entwurf.md](impressum-entwurf.md) | Auszufüllende Anbieterkennzeichnung und noch benötigte Betreiberangaben |
 | [architektur.md](architektur.md) | Türsteher, Sendeweg, Probelauf, Terminal, Fehlerkatalog, Design |
 | [patcher.md](patcher.md) | Die Firmware patchen: Patch-Format, Haken, Regeln, Notschalter, Patch-Tabelle ([English](patcher.en.md)) |
@@ -65,7 +64,6 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Einen Pattern-Wechsel bestätigen und die Lücke, die ein Wechsel hat |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: Stimmen, DSP-Anfragen, Verdrängen, Warten, Prüfungen |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample-Speicher: oberes RAM, Import, PCM-Schreibwege und Schutz, Dateibesitz, Journal |
-| [hintergrund/doom.md](hintergrund/doom.md) | Doom auf dem Gerät: Start, Bild, Pads, Ton, Laufzeit |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: Deskriptor, Endpoints, Treiber, Engpass SysEx |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korgs eigene SysEx-Befehle, wohin ihre Daten gehen, kein Weg auf die Karte |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | Der Blackfin-DSP: Boot, Speicherzugriffe, DMA, RTOS, QEMU und Simulator |
