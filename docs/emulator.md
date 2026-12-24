@@ -1028,12 +1028,14 @@ lokalen Worker neu bauen: ein Worker aus älteren Quellen in `tools/dsp/` kennt
 neuere Modi nicht (gemessen: ein Worker ohne SPORT-Eingang aus Datei gab bei
 `configure_sport(input='file')` Status 1, neu gebaut grün).
 
-`check.py` nimmt `blackfin_swap_cases.py` bei einer roten Kopie mit Sample-Swap
-mit, sobald ein Worker gefunden wird. Die CI baut den QEMU-Worker dafür einmal je
-Stand von `tools/dsp/` (`.github/actions/dsp-worker`, im Cache) und setzt für
-Hacktribe und rot `GELUMPE_DSP_REQUIRED`: dann plant `check.py` den Fall immer,
-und ohne Worker schlägt er fehl, statt zu fehlen. Ein Lauf dauert rund eine
-Minute je Firmware.
+`check.py` nimmt die Fälle mit dem ausgeführten DSP-Code mit, sobald ein Worker
+gefunden wird: `blackfin_swap_cases.py` und `paint_osc_dsp_cases.py` auf rot und
+Hacktribe, `blue_resampling_cases.py` auf der blauen, `native_ifx_quiet_cases.py`
+auf allen drei. Die CI baut den QEMU-Worker dafür einmal je Stand von `tools/dsp/`
+(`.github/actions/dsp-worker`, im Cache) und gibt ihn jeder Firmware, von der ein
+solcher Fall gewählt ist (`DSP_CASES` in `tools/ci/firmware-matrix.mjs`). Sie setzt
+immer `GELUMPE_DSP_REQUIRED`: dann plant `check.py` die Fälle auch ohne Worker, und
+sie schlagen fehl, statt zu fehlen.
 
 Lokal läuft der Fall wie in der CI, also mit den Ausnahmen des Patches für die
 Startphase:
