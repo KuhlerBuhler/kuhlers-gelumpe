@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Read the privacy notice",
   "analytics.save": "Save choices",
   "analytics.reject": "Decline / withdraw",
+  "analytics.decline": "Decline",
+  "analytics.acceptAll": "Accept all",
   "analytics.saved": "Privacy choices saved.",
   "analytics.notSaved": "Your choice applies for this session but could not be saved. Check storage permissions. To withdraw permanently, clear the local website or app data.",
   "analytics.country": "Country for statistics",

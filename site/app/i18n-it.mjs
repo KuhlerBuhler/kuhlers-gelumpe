@@ -10,6 +10,8 @@ export default {
   "analytics.privacy": "Leggi l’informativa sulla privacy",
   "analytics.save": "Salva le scelte",
   "analytics.reject": "Rifiuta / revoca",
+  "analytics.decline": "Rifiuta",
+  "analytics.acceptAll": "Accetta tutto",
   "analytics.saved": "Scelte sulla privacy salvate.",
   "analytics.notSaved": "La scelta vale per questa sessione ma non è stata salvata. Controlla i permessi di archiviazione. Per revocare definitivamente il consenso, cancella i dati locali del sito o dell’app.",
   "analytics.country": "Paese per le statistiche",

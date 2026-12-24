@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Przeczytaj politykę prywatności",
   "analytics.save": "Zapisz wybór",
   "analytics.reject": "Odmów / wycofaj zgodę",
+  "analytics.decline": "Odmów",
+  "analytics.acceptAll": "Zaakceptuj wszystkie",
   "analytics.saved": "Zapisano ustawienia prywatności.",
   "analytics.notSaved": "Wybór obowiązuje w tej sesji, ale nie udało się go zapisać. Sprawdź uprawnienia pamięci. Aby trwale wycofać zgodę, usuń lokalne dane witryny lub aplikacji.",
   "analytics.country": "Kraj do statystyk",

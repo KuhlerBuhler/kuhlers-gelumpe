@@ -56,6 +56,7 @@ test("unconfigured analytics offers no consent prompt or enabled sharing control
   await page.locator("#cee-set-language").waitFor();
   assert.equal(await page.locator("#cee-analytics-settings").count(), 1);
   assert.equal(await page.locator("#cee-analytics-settings-app").isDisabled(), true);
+  assert.equal(await page.locator("#cee-analytics-settings-accept-all").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), false);
   assert.equal(await page.locator("#cee-analytics-consent").count(), 0);
   assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);
@@ -237,5 +238,48 @@ test("beta consent opens the bundled notice before sharing and supports acceptan
   await page.click("#cee-tab-scripts");
   assert.equal(requests.length, count);
   assert.equal(await page.evaluate(() => localStorage.getItem("cee.analytics.id")), null);
+  assert.deepEqual(page.errors, []);
+});
+
+test("all consent actions stay side by side and accepting all enables only available analytics", async () => {
+  const { page, requests } = await configuredPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(h.url);
+  const dialog = page.locator("#cee-analytics-consent");
+  await dialog.waitFor();
+  const buttons = dialog.locator(".cee-analytics-actions > button");
+  assert.deepEqual(await buttons.allTextContents(), ["Ablehnen", "Auswahl speichern", "Alle akzeptieren"]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => {
+      const row = document.querySelector("#cee-analytics-consent .cee-analytics-actions");
+      return row && row.clientWidth > 0;
+    });
+    const layout = await buttons.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, width, right } = node.getBoundingClientRect();
+      return { x, y, width, right, overflow: node.scrollWidth > node.clientWidth };
+    }));
+    assert.equal(new Set(layout.map(button => Math.round(button.y))).size, 1, `one row at ${width}px`);
+    assert.equal(new Set(layout.map(button => Math.round(button.width))).size, 1, `equal width at ${width}px`);
+    assert.ok(layout.every(button => button.x >= 0 && button.right <= width && !button.overflow), `fits at ${width}px`);
+    assert.ok(layout[0].x < layout[1].x && layout[1].x < layout[2].x);
+  }
+  assert.equal(await dialog.locator("#cee-analytics-choice-app").isChecked(), false);
+  assert.deepEqual(requests, []);
+  const accepted = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST");
+  await dialog.getByRole("button", { name: "Alle akzeptieren" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await accepted;
+  await page.click("#cee-settings-button");
+  assert.equal(await page.locator("#cee-analytics-settings-app").isChecked(), true);
+  assert.equal(await page.locator("#cee-analytics-settings-device").isChecked(), false);
+  assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("cee.analytics.consent")));
+  assert.equal(state.app, true);
+  assert.equal(state.device, false);
+  await page.click("#cee-analytics-settings-reject");
+  const count = requests.length;
+  await page.click("#cee-tab-scripts");
+  assert.equal(requests.length, count);
   assert.deepEqual(page.errors, []);
 });

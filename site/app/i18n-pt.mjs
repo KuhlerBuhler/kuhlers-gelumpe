@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Ler a política de privacidade",
   "analytics.save": "Guardar escolhas",
   "analytics.reject": "Recusar / retirar consentimento",
+  "analytics.decline": "Recusar",
+  "analytics.acceptAll": "Aceitar tudo",
   "analytics.saved": "Escolhas de privacidade guardadas.",
   "analytics.notSaved": "A tua escolha aplica-se a esta sessão, mas não pôde ser guardada. Verifica as permissões de armazenamento. Para retirar o consentimento permanentemente, apaga os dados locais do site ou da aplicação.",
   "analytics.country": "País para as estatísticas",

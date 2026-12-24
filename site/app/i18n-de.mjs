@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Datenschutzerklärung lesen",
   "analytics.save": "Auswahl speichern",
   "analytics.reject": "Ablehnen / widerrufen",
+  "analytics.decline": "Ablehnen",
+  "analytics.acceptAll": "Alle akzeptieren",
   "analytics.saved": "Datenschutzauswahl gespeichert.",
   "analytics.notSaved": "Deine Auswahl gilt für diese Sitzung, konnte aber nicht gespeichert werden. Prüfe die Speicherfreigabe. Für einen dauerhaften Widerruf lösche die lokalen Website- oder App-Daten.",
   "analytics.country": "Land für Statistiken",

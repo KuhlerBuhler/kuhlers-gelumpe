@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Přečíst zásady ochrany soukromí",
   "analytics.save": "Uložit volby",
   "analytics.reject": "Odmítnout / odvolat souhlas",
+  "analytics.decline": "Odmítnout",
+  "analytics.acceptAll": "Přijmout vše",
   "analytics.saved": "Volby soukromí byly uloženy.",
   "analytics.notSaved": "Volba platí pro tuto relaci, ale nepodařilo se ji uložit. Zkontrolujte oprávnění úložiště. Pro trvalé odvolání souhlasu vymažte místní data webu nebo aplikace.",
   "analytics.country": "Země pro statistiky",

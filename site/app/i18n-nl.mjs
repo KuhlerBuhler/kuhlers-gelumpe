@@ -11,6 +11,8 @@ export default {
   "analytics.privacy": "Privacyverklaring lezen",
   "analytics.save": "Keuzes opslaan",
   "analytics.reject": "Weigeren / intrekken",
+  "analytics.decline": "Weigeren",
+  "analytics.acceptAll": "Alles accepteren",
   "analytics.saved": "Privacykeuzes opgeslagen.",
   "analytics.notSaved": "Je keuze geldt voor deze sessie, maar kon niet worden opgeslagen. Controleer de opslagrechten. Wis de lokale website- of appgegevens om je toestemming blijvend in te trekken.",
   "analytics.country": "Land voor statistieken",
