@@ -99,6 +99,7 @@ const PATCH_LABELS = {
   "sample-errors": "features.sampleErrors.title",
   "sample-swap": "features.moreSamples.title",
   "script-runtime": "features.plugins.title",
+  "build-mode": "features.buildMode.title",
   "splash": "patcher.patch.splash",
   "blech-theme": "features.theme.title",
   "preset-tables": "patcher.patch.presetTables",

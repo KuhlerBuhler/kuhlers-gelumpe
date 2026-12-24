@@ -745,6 +745,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP attiva e disattiva la Motion Sequence registrata del Part scelto. La spia TAP mostra se è in corso. Il tap tempo per questo non c'è più.",
   "features.tapMotion.how": "Premi TAP. Tieni MASTER FX + TAP per i gesti del Master FX. Si imposta in Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Cambio pattern con conferma",
   "features.patternSwitch.text": "Mentre suoni, la rotella scorre solo tra i pattern. Si cambia solo quando confermi.",
   "features.patternSwitch.how": "Gira la rotella, MENU conferma, EXIT annulla.",

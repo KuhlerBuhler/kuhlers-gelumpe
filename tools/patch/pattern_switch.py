@@ -57,6 +57,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import build_mode  # noqa: E402
 import ramdecl  # noqa: E402
 import synthaddr  # noqa: E402
 import card_gate  # noqa: E402
@@ -961,7 +962,7 @@ pad_hook:
     b @PAD_BODY@
 
 midi_hook:
-    push {r0, r12}
+@BUILD_LOCK@    push {r0, r12}
     ldr r12, =STATE
     mov r0, #0
     str r0, [r12, #S_ARMED]
@@ -1411,8 +1412,16 @@ wrap_local:                     ; (value, 0, 249) like the firmware's, the range
 """
 
 
+# Build Mode's pattern belongs to no slot: a program change must not replace it. It takes the pads itself (build_input).
+BUILD_LOCK = f"""    ldr r12, ={build_mode.at("ACTIVE"):#x}
+    ldr r12, [r12]
+    cmp r12, #4
+    bxls lr
+"""
+
+
 def source():
-    text = SOURCE.replace("@CARD_CHECK@", card_gate.source("synth" if SYNTH else "hacktribe", "pa_no", STATE + card_gate.LATCH_OFFSET))
+    text = SOURCE.replace("@BUILD_LOCK@", "" if SYNTH else BUILD_LOCK).replace("@CARD_CHECK@", card_gate.source("synth" if SYNTH else "hacktribe", "pa_no", STATE + card_gate.LATCH_OFFSET))
     if SYNTH:
         text = synthaddr.source(text, own=[(STATE, STATE_END)], keep={0xC0040D24}).replace("bl WRAP", "bl wrap_local").replace("\nview_text:", WRAP_LOCAL + "\nview_text:")
     for key, value in {
@@ -2434,6 +2443,9 @@ def build_patch(vsb, build="hacktribe"):
             ramdecl.area(SG_BUF, SG_SIZE, "sync group: the values carried into the new pattern during one pattern load", "tools/patch/pattern_switch.py:SG_BUF"),
             ramdecl.area(VIEW_W, VIEW_SIZE, "view: the accessor the display reads the browsed or confirmed pattern through, the number shown, the info line's index, the bank block of a sync group's carry, and the part mutes set on the viewed pattern's pads (pattern, touched, muted, taken at the switch, copy waiting, brought into the playing pattern, its own part waiting to come back), the side the pads are on (SHIFT + PART MUTE), the blink of its pads (timer, half, pads held dark) and the held back redraw of its pads (ticks, due), and the tempo the status bar's BPM shows while a pattern is browsed", "tools/patch/pattern_switch.py:VIEW_W"),
         ],
+        **({} if SYNTH else {"shares": [
+            ramdecl.share(build_mode.at("ACTIVE"), 4, "build-mode", "read only: whether Build Mode is open", "tools/patch/pattern_switch.py:BUILD_LOCK"),
+        ]}),
     }
 
 

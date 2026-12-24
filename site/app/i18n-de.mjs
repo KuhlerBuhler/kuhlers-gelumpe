@@ -776,6 +776,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP schaltet die aufgenommene Motion Sequence des gewählten Parts an und aus. Die TAP-Lampe zeigt, ob sie läuft. Das Tap-Tempo fällt dafür weg.",
   "features.tapMotion.how": "TAP drücken. MASTER FX halten + TAP für die Master-FX-Gesten. Einstellen unter Menü -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Patternwechsel mit Bestätigung",
   "features.patternSwitch.text": "Beim Spielen blättert das Rad nur durch die Patterns. Gewechselt wird erst, wenn du bestätigst.",
   "features.patternSwitch.how": "Rad drehen, MENU bestätigt, EXIT nimmt zurück.",

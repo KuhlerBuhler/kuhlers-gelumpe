@@ -134,6 +134,11 @@ sc_pass:
 
 ; r0 = 1 while EXIT is held and the main screen is up. Clobbers r0.
 sc_held:
+    push {r1, lr}
+    bl bld_state                ; EXIT leaves Build Mode there
+    cmp r0, #0
+    pop {r1, lr}
+    bne sc_held_no
     ldr r0, =MENU_STATE
     ldrb r0, [r0, #SC_EXIT]
     cmp r0, #1
@@ -157,6 +162,9 @@ shortcut_tick:
     mov r0, #SHORTCUTS
     cmp r0, #0
     beq sc_tick_done
+    bl bld_state                ; no pattern of the bank is open: nothing to save, to go back to or to compare with
+    cmp r0, #0
+    bne sc_tick_build
     ldr r4, =MENU_STATE
     ldrb r0, [r4, #SC_SAVE]
     tst r0, #SC_QUIET
@@ -237,6 +245,10 @@ sc_tick_done:
     bl kp_tick
     bl sh_tick
     bl sc_unsaved
+    pop {r4-r6, pc}
+sc_tick_build:
+    bl kp_tick
+    bl sh_tick
     pop {r4-r6, pc}
 
 ; From shortcut_tick: counts the frames STOP is down and silences every part once it was down SH_FRAMES frames, if the sequencer
@@ -836,6 +848,10 @@ sc_un_out:
 ; save waits for its window or is a second old.
 script_pattern_write_glue:
     push {r4, lr}
+    bl bld_state
+    cmp r0, #0
+    movne r0, #0
+    bne sc_write_glue_done
     mov r0, #0
     mov r1, #SHORTCUTS
     cmp r1, #0

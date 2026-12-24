@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP zapíná a vypíná nahranou Motion Sequence vybraného partu. Kontrolka TAP ukazuje, jestli běží. Tap tempo tím odpadá.",
   "features.tapMotion.how": "Stiskni TAP. Drž MASTER FX + TAP pro gesta Master FX. Nastavení v Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Přepnutí patternu s potvrzením",
   "features.patternSwitch.text": "Při hraní kolečko jen listuje patterny. Přepne se až po potvrzení.",
   "features.patternSwitch.how": "Otáčej kolečkem, MENU potvrdí, EXIT vrátí.",

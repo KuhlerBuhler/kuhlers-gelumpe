@@ -396,6 +396,11 @@ script_pattern_glue:
     cmp r0, #250
     bhs hw_pop_bad_arg
     mov r1, r0
+    bl bld_state
+    cmp r0, #0
+    bne hw_pop_bad_arg
+    mov r0, r1
+    mov r1, r0
     ldr r0, =HW_MODEL
     mov r2, #1
     ldr r12, =HW_PATTERN_SELECT
@@ -589,6 +594,13 @@ script_read_led_glue:
 ; r0 runtime. Gives the LEDs back when a script held them and none is left to run, and forgets the backlight a plugin asked for
 ; (IDLE POWER SAVE would bring it back on waking, script_idle.s:IS_BL).
 script_led_hold_guard:
+    mov r1, r0
+    push {lr}
+    bl bld_leds_held            ; STEPS and LOOP of Build Mode light the pads themselves
+    pop {lr}
+    cmp r0, #0
+    bxne lr
+    mov r0, r1
     ldr r1, [r0, #SCRIPT_CONTROL_LED_HOLD]
     ldr r2, =IDLE
     ldrb r2, [r2, #IS_BL]

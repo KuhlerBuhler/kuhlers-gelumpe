@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP włącza i wyłącza nagraną Motion Sequence wybranego partu. Dioda TAP pokazuje, czy działa. Tap tempo przez to odpada.",
   "features.tapMotion.how": "Naciśnij TAP. Przytrzymaj MASTER FX + TAP dla gestów Master FX. Ustawienia w Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Zmiana patternu z potwierdzeniem",
   "features.patternSwitch.text": "Podczas grania pokrętło tylko przegląda patterny. Zmiana następuje dopiero po potwierdzeniu.",
   "features.patternSwitch.how": "Kręć pokrętłem, MENU potwierdza, EXIT cofa.",

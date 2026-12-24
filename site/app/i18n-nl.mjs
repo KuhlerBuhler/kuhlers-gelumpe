@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP zet de opgenomen Motion Sequence van de gekozen part aan en uit. Het TAP-lampje toont of hij loopt. De tap-tempofunctie vervalt daarvoor.",
   "features.tapMotion.how": "TAP indrukken. MASTER FX ingedrukt houden + TAP voor de Master-FX-gebaren. Instellen bij Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Patternwissel met bevestiging",
   "features.patternSwitch.text": "Tijdens het spelen bladert het wiel alleen door de patterns. Er wordt pas gewisseld als je bevestigt.",
   "features.patternSwitch.how": "Wiel draaien, MENU bevestigt, EXIT maakt ongedaan.",

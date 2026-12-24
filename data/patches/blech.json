@@ -16,6 +16,7 @@
   "data/patches/sample-swap.json",
   "data/patches/script-runtime.json",
   "data/patches/script-runtime-stock.json",
+  "data/patches/build-mode.json",
   "data/patches/blechtribe.json",
   "data/patches/blechtribe-stock.json",
   "assets/blechy/splash.json",

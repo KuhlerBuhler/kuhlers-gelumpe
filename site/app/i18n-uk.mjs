@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP вмикає і вимикає записану Motion Sequence вибраного парта. Лампа TAP показує, чи вона грає. Tap-темпо при цьому зникає.",
   "features.tapMotion.how": "Натисни TAP. Тримай MASTER FX + TAP для жестів Master FX. Налаштування в Меню -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Зміна патерна з підтвердженням",
   "features.patternSwitch.text": "Під час гри колесо лише гортає патерни. Перемикання відбувається, тільки коли ти підтвердиш.",
   "features.patternSwitch.how": "Крути колесо, MENU підтверджує, EXIT скасовує.",

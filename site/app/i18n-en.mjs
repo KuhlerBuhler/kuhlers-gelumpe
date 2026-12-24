@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP switches the recorded motion sequence of the selected part on and off. The TAP lamp shows whether it's running. Tap tempo is gone for that.",
   "features.tapMotion.how": "Press TAP. Hold MASTER FX + TAP for the Master FX gestures. Set it under Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Pattern change with confirmation",
   "features.patternSwitch.text": "While playing, the dial only scrolls through the patterns. It only switches once you confirm.",
   "features.patternSwitch.how": "Turn the dial, MENU confirms, EXIT takes it back.",

@@ -746,6 +746,7 @@ export default {
   "features.tapMotion.title": "TAP Motion",
   "features.tapMotion.text": "TAP active et désactive la motion sequence enregistrée de la part choisie. Le voyant TAP indique si elle tourne. Le tap tempo disparaît pour ça.",
   "features.tapMotion.how": "Appuyer sur TAP. Maintenir MASTER FX + TAP pour les gestes Master FX. À régler sous Menu -> BLECH -> FEATURES -> TAP MOTION.",
+  "features.buildMode.title": "Build Mode",
   "features.patternSwitch.title": "Changement de pattern avec confirmation",
   "features.patternSwitch.text": "Pendant le jeu, la molette ne fait que parcourir les patterns. On ne change que quand tu confirmes.",
   "features.patternSwitch.how": "Tourner la molette, MENU confirme, EXIT annule.",
