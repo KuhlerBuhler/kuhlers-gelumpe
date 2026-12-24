@@ -33,10 +33,12 @@ die Taste AMP EG (Part-Byte 26) in ihr Feld `+0x8A` (`0xC0096EB8`). Quelle: Firm
 - Attack mit festem Wert 2 (etwa 4 ms), der Regler ATTACK wirkt dann nur auf die Filter-EG (`0xC009664C`).
 - **Loop-Sample:** die Amp-EG hält den vollen Pegel, solange die Note an ist. Beim Loslassen blendet sie mit festem Wert 2
   aus (Stufe 6, etwa 8 ms). DECAY wirkt auf die Lautstärke nicht. Gemessen im Emulator.
-- **One-Shot-Sample** (LOOP START auf END POINT, [Sample-Datei](sample-datei.md)): die Haltestufe läuft mit der
+- **One-Shot-Sample** (LOOP START auf END POINT, [Sample-Datei](sample-datei.md); der Merker dafür ist `+14` der Tabelle `0xC0362EE8`, der Part
+  übernimmt ihn beim Wechsel des Samples): die Haltestufe läuft mit der
   Decay-Rate ab, danach folgt die Release-Stufe mit festem Wert 2. Bei DECAY 127 bleibt sie stehen und das Sample klingt ganz
   aus. DECAY stellt also die Länge des Tons ein (`0xC00968A4`, `0xC0096664`; ob One-Shot, steht in `+0x38`, gesetzt beim
-  Notenanfang in `0xC0099E40`). Nur im Code gelesen, im Emulator nicht gemessen (kein Sample geladen).
+  Notenanfang in `0xC0099E40`). Im Emulator gemessen: das Ende liegt höchstens 1 ms neben Attack plus Decay-Stufe
+  ([Wellenform](../messungen/2026-12-24-sample-wellenform.md)).
 
 ## Zeiten
 
@@ -59,7 +61,8 @@ dauert doppelt so lang. Gemessen im Emulator (Stufenlänge bei 32 und 64 auf 1 m
 | 112 | 4,903 | 9,811 | 6,43 |
 | 127 | 30,07 | 60,35 | 39,5 |
 
-Der Pegel folgt der Phase nicht gerade: im Decay fällt er exponentiell, etwa 8,5 dB je zehntel Stufe (gemessen bei 32
+Der Pegel ist das Quadrat der Kurve, die die Firmware aus ihren Tabellen liest (Attack Kurve 5, Decay 1 minus Kurve 1), er folgt der
+Phase nicht gerade: im Decay fällt er exponentiell, etwa 8,5 dB je zehntel Stufe (gemessen bei 32
 und 64: -20 dB nach einem Viertel, -40 dB nach 46 %, -60 dB nach 65 % der Stufe). Die letzte Spalte ist daraus
 hergeleitet. Im Attack steigt der Pegel erst langsam und erreicht 90 % nach drei Viertel der Stufe.
 

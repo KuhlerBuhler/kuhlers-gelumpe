@@ -1,8 +1,9 @@
-# Wellenform beim Schneiden: SAMPLE EDIT und SAMPLE START zeigen das Sample
+# Wellenform: SAMPLE EDIT, SAMPLE START und DECAY/RELEASE zeigen den Klang
 
 Stand 2026-12-24. Aus der Firmware gelesen und im Emulator gemessen, nicht am Gerät. Gilt für die roten Builds
-([Hacktribe](../glossary.md#hacktribe) und Korg 2.02). Patch: `tools/patch/sample_wave.py` mit `tools/patch/sample_wave.s`,
-im BLECH-Satz als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
+([Hacktribe](../glossary.md#hacktribe) und Korg 2.02) und die blaue, dort nur DECAY/RELEASE an einem Oszillator. Patch:
+`tools/patch/sample_wave.py` mit `sample_wave.s`, `wave_frame.s`, `wave_decay.s`, `wave_draw.s` und für die blaue `wave_synth.s`,
+in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
 
 ## Was zu sehen ist
 
@@ -11,9 +12,24 @@ im BLECH-Satz als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
   Der Punkt, der gerade gestellt wird, ist eine durchgezogene Linie, die anderen sind gestrichelt. Was vor START oder hinter
   END liegt, ist nur in jedem zweiten Pixel gezeichnet.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Sample: im Fenster SAMPLE START derselbe Ausschnitt, die Linie steht, wo
-  die Note einsetzt. Das Bild bleibt so lange wie das Fenster der Firmware.
+  die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist die Welle gespiegelt. Das Bild bleibt so lange wie das
+  Fenster der Firmware.
+- **Hauptbildschirm**, DECAY/RELEASE:
+
+  | Part | AMP EG | Bild |
+  |---|---|---|
+  | Sample mit ONE SHOT | aus ("Gate Time:") | die Welle, die Linie steht, wo der Ton endet; endet das Sample vorher, ohne Linie |
+  | Sample mit ONE SHOT | an | die Welle, so leise, wie sie an jeder Stelle klingt |
+  | Sample mit Loop | an | dasselbe, die Schleife läuft weiter, solange der Ton zu hören ist |
+  | Sample mit Loop | aus | die ganze Welle ohne Linie, DECAY ändert die Lautstärke nicht |
+  | Oszillator (rot und blau) oder Loop unter 0,1 s | an | ein Block, der ausklingt; jede Spalte steht für einen Wert von DECAY |
+  | Oszillator | aus | das Fenster der Firmware |
+
+  Bei einem Sample, das rückwärts spielt, ist das ganze Bild gespiegelt: links beginnt der Ton. ATTACK, OSC PITCH, die Stimmung des
+  Samples und OSC EDIT sind eingerechnet, für die Tonhöhe der Pads ohne Tonleiter (Note 60).
 - Korgs Seite oder Fenster bleibt ohne Wellenform, wenn der Part einen Oszillator spielt, das Sample nicht im
-  [DSP](../glossary.md#dsp) liegt oder der Part DRAW WAVE (Platz 499) spielt, wo OSC EDIT die Helligkeit ist.
+  [DSP](../glossary.md#dsp) liegt oder der Part DRAW WAVE (Platz 499) spielt, wo OSC EDIT die Helligkeit ist. Auf dem Hauptbildschirm gilt das auch für ein
+  Sample mit Slices: welche Slice klingt, hängt vom Step ab.
 
 ## Was die Firmware dafür hergibt
 
@@ -26,10 +42,14 @@ im BLECH-Satz als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
 | ORIG der Seite | Bildschirmobjekt `+0x2C` (Schildchen, gezeichnet von `0xC008BA2C`), dort Byte `+0x48`: nicht 0, solange Korgs Seite ORIG zeigt. Verglichen wird mit der Tabelle der gespeicherten Werte `0xC034C7CC` (16 Byte je Platz: START, END, LOOP START, Stimmung, Pegel; Vergleich `0xC004C49C`, gefüllt von `0xC004CC50`). Die Sicherung `0xC0345A2C` taugt dafür nicht: sie bleibt beim Sample, mit dem SAMPLE EDIT aufging, auch wenn der Drehregler dort ein anderes wählt | gemessen |
 | PCM lesen | `0xC004EDDC` (Puffer, Byte-Adresse, Zahl der 16-Bit-Worte), nimmt die Sperre des DSP-Anschlusses | gelesen |
 | OSC EDIT bei einem Sample | 0 bis 63: vorwärts ab START + Länge × Wert / 64; 64 bis 127: rückwärts ab START + Länge × (Wert - 63) / 64 (`0xC0095418`) | gelesen, gemessen |
+| Offenes Wertefenster | `KNOB_VALUE` 1 OSC EDIT, 8 DECAY/RELEASE | gemessen |
+| ONE SHOT und Slices | der Part übernimmt ONE SHOT (`0xC0362EE8` `+14`) beim Wechsel des Samples; Zahl der Slices `0xC036AD88` `+0x458`, benutzt nur bei Mono-Samples (`0xC0099E08`) | gelesen, gemessen |
+| Dauer und Verlauf von DECAY | Raten und Kurven der Firmware, der Pegel ist das Quadrat der Kurve ([Hüllkurve](../hintergrund/huellkurve.md)) | gelesen, gemessen |
+| Hakenstelle der blauen | `0xC0073D0C`, Adressen in `data/synth-map/sample-wave.json` | gelesen, gemessen |
 
 ## Patch
 
-Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01E4000` (`0x4000` Byte). Der Haken sitzt am Ende
+Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01E4000` (`0x4000` Byte, auf der blauen `0x680`). Der Haken sitzt am Ende
 der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Firmware und vor dem Senden ans Display.
 
 - Das Bild hat 112 Spalten, je Spalte den kleinsten und den größten Sample-Wert. Geht ein Bild auf, liest der Patch das ganze
@@ -45,4 +65,7 @@ der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Fir
 - Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind.
 - Neu gezeichnet wird beim Drehen und nach der 1., 2., 4., 8. Lesung und so weiter, nicht nach jeder.
 - Punkte weit außerhalb des Samples (über 2^30 Frames auseinander) lassen das Bild beim ganzen Sample stehen.
+- DECAY/RELEASE rechnet mit denselben Zellen und den Tabellen der Firmware und liest beim Drehen nichts aus dem DSP.
+- Die Linie bei "Gate Time:" steht im Emulator 10 Frames (0,2 ms) neben der Stelle, an der der Pegel des Parts abfällt; danach blendet die
+  Firmware noch 8 ms aus. Quelle: Messung (`tools/emu/sample_wave_cases.py`, `case_decay_gate`).
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.
