@@ -43,12 +43,12 @@ test("the page starts with the upload field alone; an open file brings the tools
   await page.goto(`${h.url}#sampleset`);
   assert.equal(await page.locator("#cee-sampleset .ui-dropzone #cee-sf-file").count(), 1);
   assert.equal(await page.locator("#cee-sf-wav").isDisabled(), true, "WAVs only once a file is open");
-  for (const id of ["#cee-sf-add", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open", "#cee-sf-list"]) assert.equal(await page.locator(id).isHidden(), true, id);
+  for (const id of ["#cee-sf-loop", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open", "#cee-sf-list"]) assert.equal(await page.locator(id).isHidden(), true, id);
   assert.equal(await page.locator(".cee-sf-intro").evaluate(p => getComputedStyle(p).display), "block");
   await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file({ 500: "Kick" })));
   await page.locator(".cee-sf-row").first().waitFor();
   assert.equal(await page.locator("#cee-sampleset .ui-dropzone").isHidden(), true);
-  for (const id of ["#cee-sf-add", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open"]) assert.equal(await page.locator(id).isVisible(), true, id);
+  for (const id of ["#cee-sf-loop", "#cee-sf-search", "#cee-sf-summary", "#cee-sf-open"]) assert.equal(await page.locator(id).isVisible(), true, id);
 });
 
 test("a file that is no e2sSample.all is refused with a toast and the list stays empty", async () => {
@@ -177,6 +177,24 @@ test("name, category, tune, level and one shot are changed in the row; a click r
     { category: 15, tune: -63, level: false, oneShot: false }, { category: 2, tune: 0, level: true, oneShot: true }, { category: 2, tune: 0, level: false, oneShot: true },
   ]);
   assert.deepEqual(page.errors, []);
+});
+
+test("a free slot takes the WAVs picked for it, the next ones go on the free slots behind it", async () => {
+  const page = await open({ 500: "Kick", 503: "Hat" });
+  const chooser = page.waitForEvent("filechooser");
+  await row(page, 503).getByRole("button", { name: "WAV auf Platz 503 legen" }).click();
+  await (await chooser).setFiles([h.file("A.wav", wav()), h.file("B.wav", wav())]);
+  await row(page, 505).locator(".cee-sf-play").waitFor();
+  assert.deepEqual([await slots(page), await rows(page)], [["501", "503", "504", "505"], ["Kick", "A", "Hat", "B"]]);
+});
+
+test("a long list shows a part, and the free slots behind it are there all the same", async () => {
+  const page = await open(Object.fromEntries(Array.from({ length: 120 }, (_, i) => [500 + i, `S${i}`])));
+  assert.equal((await rows(page)).length, 100);
+  assert.equal(await row(page, 621).getByRole("button").isVisible(), true);
+  await page.click("#cee-sf-more");
+  assert.equal((await rows(page)).length, 120);
+  assert.equal(await page.locator("#cee-sf-more").count(), 0);
 });
 
 test("search and category narrow the list; picked samples get one category or go away together", async () => {

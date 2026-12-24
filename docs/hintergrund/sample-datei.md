@@ -26,7 +26,8 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 - **Werte ändern** geht in der Zeile. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
   wird nur dieses Stück geschrieben (`planChange`, `edit`). One Shot stellt den Loop-Anfang auf das Ende, aus stellt ihn auf den Anfang, wie SAMPLE EDIT auf der roten.
 - **Anhören** spielt das Sample mit seinem Tune. Über USB lädt die Seite den Ton eines Samples erst dann, die Wellenform erscheint danach.
-- **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den ersten freien Platz ab 501.
+- **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den freien Platz, dessen Plus man drückt oder auf den man sie zieht. Mehrere
+  Dateien füllen die freien Plätze dahinter.
   Hat die WAV einen eigenen `esli`-Satz, bleibt er und bekommt nur Platz und Name. Sonst baut die Seite den Satz, den
   `tools/emu/sampleset.py` baut. Aus 24 Bit wird 16 Bit (die oberen 16, `to16Bit`): mehr behält auch der Lader der roten nicht, und die blaue
   überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
@@ -62,7 +63,7 @@ ist still, der OSC-Regler und die Gruppenwahl gehen an ihm vorbei. Quelle: Messu
 - Die Liste sagt, was die blaue beim nächsten Start nicht lädt (`blueLoad`, derselbe Gang wie der Lader: Plätze aufsteigend):
   Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als
   64. Was die blaue nicht lädt, ändert keine andere Nummer; sein Platz gilt am Gerät als belegt und zeigt "not loaded"
-  (`case_limit`). Bei jedem übersprungenen Sample steht, warum und was hilft.
+  (`case_limit`). Der Grund steht beim Sample und mit der Anzahl über der Liste. Zwei Gründe behebt dort ein Knopf: Samples von unter 501 kommen auf die ersten freien Plätze, ein falsches Format wird aus dem Ton des Samples neu gebaut.
 - Eine Zeile über der Liste zeigt, wie viele Samples sie lädt und wie viel Platz in MB frei bleibt. Der Platz ist **geschätzt**: Fensterende
   `0x1365AE0` minus `0xE03E60`, wo die Werkswellen im Emulator enden (5 643 392 Byte). Am Gerät rechnet der Lader ihn aus den
   eigenen Tabellen. Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.

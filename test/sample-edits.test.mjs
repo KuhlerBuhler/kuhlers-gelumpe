@@ -20,6 +20,14 @@ test("moving takes a free slot, swaps two user slots and says why it cannot", ()
   assert.deepEqual(edits.counts(), { added: 0, moved: 3, edited: 0, removed: 0 });
 });
 
+test("samples from below 501 go on the first free slots in one step", () => {
+  const { edits } = open({ 10: "A", 11: "B", 500: "Kick", 502: "Hat" });
+  assert.equal(edits.moveToFree([edits.at(10).id, edits.at(11).id]), 2);
+  assert.deepEqual(slots(edits), [[500, "Kick"], [501, "A"], [502, "Hat"], [503, "B"]]);
+  edits.undo();
+  assert.equal(edits.dirty(), false);
+});
+
 test("the values of a sample land in its record; loop off starts again at the front", () => {
   const { bytes, edits } = open({ 500: "Kick", 501: "Snare" });
   edits.edit([edits.at(500).id], { name: "Tom", category: 12, tune: -12, level: true, oneShot: false });

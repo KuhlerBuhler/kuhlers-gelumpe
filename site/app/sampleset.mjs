@@ -27,6 +27,7 @@ const size = bytes => (bytes >= 1048576 ? `${number(Number((bytes / 1048576).toF
 const seconds = s => `${s.frames && s.rate ? number(Number((s.frames / s.rate).toFixed(2)), { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0"} s`;
 /** The blue Electribe 2 (model byte 0x23 in the search reply) loads less of the same file than the red (blueLoad). */
 const BLUE_MODEL = 0x23;
+/** Why, in a few words. */
 const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
 /** What a sample takes in the red's memory: its loader keeps 16 bit. */
@@ -121,13 +122,14 @@ export function samplesFilePage(root, { device = null } = {}) {
   const meter = el("div", { className: "ui-meter" });
   meter.dataset.size = "lg";
   const blueSummary = el("p", { className: "muted", id: "cee-sf-blue-summary" });
-  const room = el("div", { className: "cee-sf-room" }, [el("div", { className: "cee-sf-room-text" }, [summary, roomText]), meter, blueSummary]);
+  /** What a blue Electribe leaves out, a line per reason, with the button that puts it right. */
+  const skips = el("div", { className: "cee-sf-skips", id: "cee-sf-skips" });
+  const room = el("div", { className: "cee-sf-room" }, [el("div", { className: "cee-sf-room-text" }, [summary, roomText]), meter, blueSummary, skips]);
 
   const wavs = el("input", { type: "file", id: "cee-sf-wav", accept: ".wav,.WAV", multiple: true, disabled: true, hidden: true });
   /** Where the next picked WAVs go: a slot, and whether they replace what is there. */
   let wavTarget = null;
-  const pickWavs = target => { wavTarget = target; wavs.multiple = !target?.replace; wavs.click(); };
-  const addButton = el("button", { type: "button", className: "btn", id: "cee-sf-add", textContent: t("sampleset.wav.add"), onclick: () => pickWavs(null) });
+  const pickWavs = target => { wavTarget = target; wavs.multiple = !target.replace; wavs.click(); };
   // A track becomes a loop in the panel below; the loop is added like a WAV that was dropped.
   const loopFile = el("input", { type: "file", id: "cee-sf-loop-file", accept: "audio/*", hidden: true });
   const loopButton = el("button", { type: "button", className: "btn", id: "cee-sf-loop", textContent: t("loop.button"), onclick: () => loopFile.click() });
@@ -166,7 +168,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     iconButton("x", t("sampleset.select.none"), { onclick: () => { selected.clear(); render(); } }),
   ]);
   const tools = el("div", { className: "cee-sf-tools" }, [
-    el("div", { className: "cee-sf-tool-row" }, [addButton, loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]),
+    el("div", { className: "cee-sf-tool-row" }, [loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]),
     el("div", { className: "cee-sf-tool-row" }, [search, categoryFilter, sort]),
     batch,
   ]);
@@ -187,10 +189,10 @@ export function samplesFilePage(root, { device = null } = {}) {
     withRole(el("thead", {}, line("", COLUMNS.map(([name, key]) => (key ? withRole(el("th", { scope: "col", className: `cee-sf-${name}`, textContent: t(key) }), "columnheader") : cell(name, name === "pick" ? all : null))))), "rowgroup"),
     body,
   ]), "table");
-  const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", hidden: true, onclick: () => { shown += PAGE; render(); } });
+  const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", onclick: () => { shown += PAGE; render(); } });
   const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
 
-  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none, more);
+  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none);
 
   /**
    * Adds WAVs from `slot` on (the first free user slot without one), each on the next free slot; `replace` puts the first one on `slot`
@@ -238,6 +240,16 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (result === "moved") toast(t("sampleset.moved.patterns", { from: from + 1, to: slot + 1 }), "info");
     if (result === "swapped") toast(t("sampleset.swapped.patterns", { a: from + 1, b: slot + 1 }), "info");
     afterPress(render);
+  }
+
+  /** Puts samples from below the user slots on the first free ones. */
+  function moveUp(ids) {
+    const from = edits.get(ids[0]).slot;
+    const moved = edits.moveToFree(ids);
+    if (moved < ids.length) toast(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
+    else if (moved === 1) toast(t("sampleset.moved.patterns", { from: from + 1, to: edits.get(ids[0]).slot + 1 }), "info");
+    else toast(t("sampleset.moved.many"), "info");
+    render();
   }
 
   /** The bytes of the entries of `ids` by id, read from the card where they are not here yet; null when that was stopped or failed. */
@@ -290,20 +302,25 @@ export function samplesFilePage(root, { device = null } = {}) {
     else saveFile(zipFiles(files), "samples.zip", { type: "application/zip", analytics });
   }
 
-  async function optimize(picked) {
+  /** Makes samples again from their own audio: at half the length, or as they are in the format every Electribe loads. */
+  async function remake(picked, options) {
     const ids = picked.filter(id => edits.get(id).slot >= FIRST_USER);
     const raw = await entriesOf(ids);
     if (!raw) return;
     const made = [];
     for (const i of ids.map(edits.get)) {
-      const item = itemFromWav(edits.entryBytes(i, raw.get(i.id)), i.slot, i.name, { optimize: true });
-      if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: title(i) }), "info");
-      else made.push(item);
+      try {
+        const item = itemFromWav(edits.entryBytes(i, raw.get(i.id)), i.slot, i.name, options);
+        if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: title(i) }), "info");
+        else made.push(item);
+      } catch (e) { toast(t("sampleset.rejected", { name: title(i), error: e.message }), "error"); }
     }
     selected.clear();
     if (made.length) edits.put(made);
     render();
   }
+  const optimize = ids => remake(ids, { optimize: true });
+  const convert = ids => remake(ids, {});
 
   const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   const rowOf = id => body.querySelector(`[data-id="${id}"]`);
@@ -352,9 +369,11 @@ export function samplesFilePage(root, { device = null } = {}) {
     openFile.hidden = !parsed;
     pickZone.hidden = intro.hidden = !!parsed;
     room.hidden = tools.hidden = !parsed;
-    fromDevice.disabled = download.disabled = busy || !session();
+    fromDevice.disabled = busy || !session();
+    download.hidden = !session();
+    download.disabled = busy;
     pick.disabled = openFile.disabled = busy;
-    wavs.disabled = addButton.disabled = loopButton.disabled = !parsed || busy;
+    wavs.disabled = loopButton.disabled = !parsed || busy;
     loop.blue(blue);
     if (!parsed) { loop.close(); batch.hidden = true; return null; }
     const dirty = edits.dirty();
@@ -371,6 +390,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     window.ui?.setMeter(meter, Math.min(100, (used / total) * 100), { label: t("sampleset.room.label"), valueText: roomText.textContent, warnAt: 90 });
     blueSummary.hidden = !blue;
     if (load) blueSummary.textContent = t("sampleset.blue.summary", { loaded: load.loaded, count: items.length, free: size(Math.max(0, load.room - load.used)) });
+    renderSkips(load);
     batch.hidden = !selected.size;
     batchCount.textContent = t("sampleset.selected", { count: selected.size });
     for (const control of batch.querySelectorAll("button, select")) control.disabled = busy;
@@ -378,14 +398,29 @@ export function samplesFilePage(root, { device = null } = {}) {
     return load;
   }
 
-  /** What there is to say about a sample, under its name. */
+  const reason = skip => t(SKIP[skip], { max: BLUE_MAX, first: FIRST_USER + 1 });
+  function renderSkips(load) {
+    const by = new Map(Object.keys(SKIP).map(skip => [skip, []]));
+    for (const s of edits.items) if (!s.problem && load?.skip.has(s.slot)) by.get(load.skip.get(s.slot)).push(s);
+    const fix = { slot: ["sampleset.blue.move", moveUp], format: ["sampleset.blue.convert", convert] };
+    skips.replaceChildren(...[...by].filter(([, list]) => list.length).map(([skip, list]) => {
+      const [label, act] = fix[skip] ?? [];
+      return el("div", { className: "cee-sf-skip" }, [
+        stateText("warn", t("sampleset.blue.skipped", { reason: reason(skip), count: list.length })),
+        act ? el("button", { type: "button", className: "btn sm", textContent: t(label), disabled: busy, onclick: () => act(list.map(s => s.id)) }) : null,
+      ]);
+    }));
+    skips.hidden = !skips.childElementCount;
+  }
+
+  /** What there is to say about a sample, under its name: a problem with an icon, a staged change as quiet text. */
   function noteOf(s, skip) {
     if (s.problem) return stateText("error", s.problem);
-    if (skip) return stateText("warn", t(SKIP[skip], { max: BLUE_MAX, first: FIRST_USER + 1 }));
+    if (skip) return stateText("warn", reason(skip));
     const state = edits.state(s);
-    if (state === "new") return stateText("ok", t("sampleset.new"));
-    if (state === "edited") return stateText("info", t("sampleset.edited"));
-    if (state === "moved") return stateText("info", t("sampleset.moved", { from: s.first.slot + 1 }));
+    if (state === "new") return t("sampleset.new");
+    if (state === "edited") return t("sampleset.edited");
+    if (state === "moved") return t("sampleset.moved", { from: s.first.slot + 1 });
     return null;
   }
 
@@ -485,14 +520,13 @@ export function samplesFilePage(root, { device = null } = {}) {
       cell("hear", playButton),
       cell("wave", canvas),
       cell("nr", slot),
-      cell("name", nameField),
+      cell("name", [nameField, el("div", { className: "cee-sf-note" }, noteOf(s, skip))]),
       cell("category", category, "sampleset.category"),
       cell("tune", tune, "sampleset.col.tune"),
       cell("level", check("sampleset.col.level", "level"), "sampleset.col.level"),
       cell("shot", check("sampleset.col.oneShot", "oneShot"), "sampleset.col.oneShot"),
       cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
       cell("menu-cell", menuButton),
-      cell("note", noteOf(s, skip)),
     ]);
     row.addEventListener("contextmenu", e => {
       if (busy || e.target.closest("input, select")) return;
@@ -513,6 +547,7 @@ export function samplesFilePage(root, { device = null } = {}) {
       cell("name", t("sampleset.free")),
     ]);
     row.dataset.slot = String(slot);
+    row.addEventListener("click", e => { if (!busy && !e.target.closest("button")) pickWavs({ slot }); });
     return row;
   }
 
@@ -526,7 +561,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   function render() {
     const load = renderHead();
     table.hidden = !parsed;
-    none.hidden = more.hidden = true;
+    none.hidden = true;
     if (!parsed) { body.replaceChildren(); return; }
     selected = new Set([...selected].filter(edits.get));
     const matches = visible();
@@ -540,13 +575,16 @@ export function samplesFilePage(root, { device = null } = {}) {
       rows.push(sampleRow(s, s.problem ? undefined : load?.skip.get(s.slot)));
       next = Math.max(next, s.slot + 1);
     }
-    if (plain && list.length === matches.length && next <= LAST_USER) rows.push(...freeRows(next, LAST_USER));
+    if (list.length < matches.length) {
+      more.textContent = t("sampleset.more", { count: matches.length - list.length });
+      rows.push(line("cee-sf-gap", cell("gap-cell", more)));
+      next = Math.max(next, matches.at(-1).slot + 1);
+    }
+    if (plain && next <= LAST_USER) rows.push(...freeRows(next, LAST_USER));
     body.replaceChildren(...rows);
     if (focus?.id) rowOf(focus.id)?.cells[focus.cell]?.querySelector("input, select, button")?.focus({ preventScroll: true });
     none.hidden = plain || matches.length > 0;
     table.hidden = !rows.length;
-    more.hidden = list.length === matches.length;
-    more.textContent = t("sampleset.more", { count: matches.length - list.length });
     all.checked = selected.size > 0 && selected.size === matches.filter(s => s.editable).length;
     drawWaves(list.filter(s => !s.problem));
   }

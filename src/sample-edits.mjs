@@ -87,6 +87,19 @@ export function sampleEdits(header, parsed) {
       stage(items.map(i => (i === item ? { ...i, slot } : i === other ? { ...i, slot: item.slot } : i)));
       return other ? "swapped" : "moved";
     },
+    /** Puts items on the first free user slots, in one step; says how many found one. */
+    moveToFree(ids) {
+      const taken = api.taken();
+      const to = new Map();
+      let slot = FIRST_USER;
+      for (const id of ids) {
+        while (taken.has(slot)) slot++;
+        if (slot > LAST_USER) break;
+        to.set(id, slot++);
+      }
+      if (to.size) stage(items.map(i => (to.has(i.id) ? { ...i, slot: to.get(i.id) } : i)));
+      return to.size;
+    },
     /** Makes the optimized items again, without optimizing while a blue Electribe is connected; undo and redo keep up. */
     setOptimizing(on) {
       const made = new Map();

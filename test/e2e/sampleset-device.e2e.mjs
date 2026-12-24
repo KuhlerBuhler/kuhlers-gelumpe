@@ -51,6 +51,27 @@ test("a connected blue shows the same numbers as the red, says what it will not 
   assert.deepEqual(page.errors, []);
 });
 
+test("what a blue does not load is put right with one button per reason", async () => {
+  const bytes = file({ 11: "Alt", 500: "Kick", 501: "Snare" });
+  const { offset, frames } = parseSampleFile(bytes).samples.find(s => s.slot === 501);
+  assert.ok(frames % 3 === 0, "the same bytes make whole 24-bit frames");
+  // The fmt chunk comes first in an entry: 3 bytes a frame, 24 bit.
+  bytes[offset + 20 + 12] = 3;
+  bytes[offset + 20 + 14] = 24;
+  const page = await open({ [SAMPLE]: bytes }, "card&blue");
+  await page.click("#cee-sf-device");
+  await page.locator(".cee-sf-row").first().waitFor();
+  assert.equal(await page.locator(".cee-sf-skip").count(), 2);
+  assert.match(await row(page, 502).locator(".cee-sf-note").textContent(), /Format/);
+  await page.getByRole("button", { name: "Umwandeln" }).click();
+  await row(page, 502).locator(".cee-sf-format", { hasText: "16 Bit" }).waitFor();
+  await page.getByRole("button", { name: "Auf freie Plätze verschieben" }).click();
+  assert.deepEqual([await slots(page), await rows(page)], [["501", "502", "503"], ["Kick", "Snare", "Alt"]]);
+  assert.equal(await page.locator("#cee-sf-skips").isHidden(), true);
+  assert.match(await page.locator("#cee-sf-blue-summary").textContent(), /3 von 3/);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the samples of the card are listed over USB, the save button says where it writes", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
@@ -172,7 +193,7 @@ test("a broken temp file is offered to delete; the sample file beside it is not 
 test("Als Datei speichern is off without a device; with one it saves the whole sample file of the card", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#sampleset`);
-  assert.equal(await page.locator("#cee-sf-download").isDisabled(), true);
+  assert.equal(await page.locator("#cee-sf-download").isHidden(), true);
   const old = file({ 500: "Kick", 501: "Snare", 502: "Hat", 503: "Clap" });
   const connected = await open({ [SAMPLE]: old });
   const download = connected.waitForEvent("download");

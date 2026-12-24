@@ -4930,6 +4930,9 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 #cee-sampleset { container-type: inline-size; }
 .cee-sf-room, .cee-sf-tools { display: flex; flex-direction: column; gap: var(--space-2); }
 .cee-sf-room .muted { margin: 0; padding: 0; }
+.cee-sf-skips { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-sf-skip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.cee-sf-skip .cee-state { font-weight: 400; white-space: normal; }
 .cee-sf-room-text { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .cee-sf-tools {
   position: sticky;
@@ -4950,7 +4953,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-table { font-size: var(--text-sm); }
 .cee-sf-table tr {
   display: grid;
-  grid-template: "pick hear wave nr name category tune level shot format more" auto ". . . . note note note note note note note" auto
+  grid-template: "pick hear wave nr name category tune level shot format more" auto
     / calc(var(--space-12) + var(--space-1)) var(--space-10) calc(var(--space-12) * 2) var(--space-12) minmax(0, 1fr) calc(var(--space-14) * 2) var(--space-12) var(--space-12) var(--space-16) calc(var(--space-12) * 3) var(--space-10);
   align-items: center;
   column-gap: var(--space-1);
@@ -4987,9 +4990,14 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-format { grid-area: format; color: var(--color-text-muted); font-size: var(--text-xs); }
 .cee-sf-format > span { display: block; }
 .cee-sf-menu-cell { grid-area: more; }
-.cee-sf-note { grid-area: note; padding-inline-start: var(--space-2); font-size: var(--text-xs); }
+.cee-sf-note { padding-inline: var(--space-2); color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
 .cee-sf-note:empty { display: none; }
+.cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
+.cee-sf-table .cee-sf-name .input { padding-block: 0; }
+.cee-sf-table input[type="checkbox"] { display: block; }
+.cee-sf-table thead tr { padding-block-end: var(--space-2); }
 .cee-sf-table th:is(.cee-sf-nr, .cee-sf-name, .cee-sf-category, .cee-sf-tune), .cee-sf-free :is(.cee-sf-nr, .cee-sf-name) { padding-inline-start: var(--space-2); color: var(--color-text-muted); }
+.cee-sf-free { cursor: pointer; }
 .cee-sf-gap > td { grid-column: 1 / -1; }
 .cee-sf-table tbody tr.cee-sf-dragging { opacity: 0.4; }
 .cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-soft); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
@@ -5004,7 +5012,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   border-radius: var(--radius-md);
   background: var(--color-bg-page-alt);
 }
-:is(.cee-sf-room, .cee-sf-tools, .cee-sf-batch, .cee-sf-table)[hidden] { display: none; }
+:is(.cee-sf-room, .cee-sf-skips, .cee-sf-tools, .cee-sf-batch, .cee-sf-table)[hidden] { display: none; }
 .cee-sf-batch .select { width: auto; }
 
 .cee-sf-menu {
@@ -5033,7 +5041,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-menu button:disabled { color: var(--color-text-muted); }
 
 @media (pointer: coarse) {
-  .cee-sf-menu button { min-height: var(--control-target-min); }
+  .cee-sf-menu button, .cee-sf-table .btn.icon, .cee-sf-skip .btn { min-height: var(--control-target-min); }
+  .cee-sf-grip { min-height: var(--control-target-min); align-items: center; }
 }
 
 @container (max-width: 820px) {
@@ -5042,7 +5051,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-batch { position: sticky; top: var(--cee-navbar-h); z-index: 5; }
   .cee-sf-table thead { display: none; }
   .cee-sf-table tbody tr {
-    grid-template: "pick hear nr name name name wave more" auto ". . note note note note note note" auto ". . category category tune level shot shot" auto ". . format format format format format format" auto
+    grid-template: "pick hear nr name name name wave more" auto ". . category category tune level shot shot" auto ". . format format format format format format" auto
       / calc(var(--space-12) + var(--space-1)) var(--space-10) var(--space-12) auto auto auto minmax(0, 1fr) var(--space-10);
     column-gap: var(--space-2);
   }
@@ -5058,7 +5067,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-tool-row > :is(.btn, .select) { flex: 1 1 auto; }
   .cee-sf-push { display: none; }
   .cee-sf-table tbody tr {
-    grid-template: "pick nr name hear more" auto "note note note note note" auto "wave wave wave wave wave" auto "category category category tune tune" auto "level level level shot shot" auto "format format format format format" auto
+    grid-template: "pick nr name hear more" auto "wave wave wave wave wave" auto "category category category tune tune" auto "level level level shot shot" auto "format format format format format" auto
       / calc(var(--space-12) + var(--space-1)) var(--space-12) minmax(0, 1fr) var(--space-10) var(--space-10);
   }
   .cee-sf-free > .cee-sf-wave { display: none; }
