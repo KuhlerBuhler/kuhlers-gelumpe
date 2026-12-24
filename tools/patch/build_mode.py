@@ -55,7 +55,7 @@ WORDS = {
     "LIVESTEP": (0x8C, 2), "STOPWAIT": (0x8E, 1), "CONFIRM": (0x8F, 1), "EVIN": (0x90, 8), "EVSEEN": (0x98, 8),
     "PADIN": (0xA0, 16), "PADSEEN": (0xB0, 16), "BARIN": (0xC0, 4), "BARSEEN": (0xC4, 4), "WHEELIN": (0xC8, 4),
     "WHEELSEEN": (0xCC, 4), "AFTERLOAD": (0xD0, 1), "CANCEL": (0xD1, 1), "QUIET": (0xD2, 1), "ACKSEQ": (0xD3, 1),
-    "PROMPTWAIT": (0xD4, 1), "OPHASE": (0xD5, 1), "SHIFT": (0xD6, 1), "LEDON": (0xD7, 1), "KEYS": (0xD8, 8), "DRAWKEY": (0xE0, 4),
+    "BLINK": (0xD4, 1), "OPHASE": (0xD5, 1), "SHIFT": (0xD6, 1), "LEDON": (0xD7, 1), "KEYS": (0xD8, 8), "DRAWKEY": (0xE0, 4),
     "LEDKEY": (0xE4, 4), "LASTDONE": (0xE8, 4), "PLAYED": (0xEC, 4), "WAITED": (0xF0, 2), "SWITCHING": (0xF2, 1),
     "PUTROW": (0xF3, 1), "THEN": (0xF4, 1), "VERDICT": (0xF5, 1), "INW": (0xF6, 1), "HEAR": (0xF7, 1), "FRAMES": (0xF8, 4),
 }

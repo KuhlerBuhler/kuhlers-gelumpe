@@ -17,8 +17,9 @@ der Lauf im Emulator (`tools/emu/build_mode_cases.py`) und am Gerät ist **offen
    Solange `CONTINUE?` oder die Namensseite steht, spielt jedes Pad das Ergebnis.
 4. `CONTINUE?` mit YES öffnet den nächsten Schritt: ein leeres Pattern, in dem Step 1 von Part 1 das Ergebnis spielt. Mit NO
    kommt die Namensseite, WRITE speichert dort ein einziges Sample auf die Karte und beendet Build Mode. EXIT verwirft die Aufnahme.
-5. Auf der Seite BUILD geht das Drehrad durch die Schritte. MENU lädt den Klang des gezeigten Schritts.
-6. Wer einen früheren Schritt ändert, sieht `RESAMPLE NEEDED`. Erst WRITE nimmt ihn und die Schritte danach neu auf.
+5. Auf der Seite BUILD geht das Drehrad durch die Schritte. MENU blinkt, bis es den Klang des gezeigten Schritts lädt.
+6. Wer einen früheren Schritt ändert, sieht danach `RESAMPLE NEEDED`, und WRITE blinkt. Erst WRITE nimmt ihn und die Schritte danach
+   neu auf.
 7. EXIT auf der Seite BUILD fragt `LEAVE BUILD`. Danach ist das vorige Pattern wieder da.
 
 Höchstens 16 Schritte. Reicht der Speicher nicht, fragt `CLEAR HISTORY`: Das letzte Ergebnis bleibt, die Schritte davor

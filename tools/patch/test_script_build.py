@@ -617,6 +617,58 @@ class BuildOutsideClock(unittest.TestCase):
             self.assertEqual(s.limit, DSP_TOP - 4)
 
 
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class KeyLights(unittest.TestCase):
+    """WRITE and MENU blink while they wait to be pressed; everywhere else they show what the firmware wants."""
+    MANAGER, WRITE_LED, MENU_LED, OWN = 0xC1040000, 0x0B, 0x07, 34
+
+    def setUp(self):
+        self.last = {}
+
+    def lit(self, s):
+        """{LED: the values sent in 32 frames} of the two keys."""
+        b, sent = s.b, {self.WRITE_LED: set(), self.MENU_LED: set()}
+
+        def send(b, manager, led, *_):
+            self.assertEqual(b.read(manager + 0xB98, 1), 0, "a held light is not sent")
+            if led in sent:
+                self.last[led] = b.read(manager + 0x4E + 8 * led, 1)
+                sent[led].add(self.last[led])
+        b.stubs[b.symbols["SC_LEDSEND"]] = send
+        b.write(b.symbols["SC_LEDMGR"], self.MANAGER)
+        for led in sent:
+            b.write(self.MANAGER + 0x4E + 8 * led, self.OWN, 1)
+        frames = b.symbols["HOOK_RUNTIME"] + b.symbols["RT_FRAMES"]
+        for _ in range(32):
+            b.write(frames, b.read(frames) + 1)
+            s.frame()
+        self.assertEqual({b.read(self.MANAGER + 0x4E + 8 * led, 1) for led in sent}, {self.OWN})
+        return sent[self.WRITE_LED], sent[self.MENU_LED]
+
+    def test_menu_blinks_until_the_shown_steps_input_is_loaded(self):
+        s = Sampler().steps(2)
+        self.assertEqual(self.lit(s), (set(), set()))
+        s.turn(-1)
+        self.assertEqual(self.lit(s), (set(), {0, 255}))
+        s.key(MENU)
+        self.assertEqual((self.last[self.MENU_LED], self.lit(s)), (self.OWN, (set(), set())))
+
+    def test_write_blinks_where_steps_have_to_be_recorded_again(self):
+        s = Sampler().steps(2)
+        s.turn(-2)
+        s.edit(99)
+        s.turn(2)
+        self.assertEqual(self.lit(s), ({0, 255}, set()))
+        s.key(EXIT)
+        self.assertEqual((s.b.word("PROMPT"), self.last[self.WRITE_LED], self.lit(s)), (LEAVE, self.OWN, (set(), set())))
+
+    def test_the_firmware_does_not_get_a_hold_it_did_not_have(self):
+        s = Sampler().steps(1)
+        s.turn(-1)
+        self.lit(s)
+        self.assertEqual(s.b.read(self.MANAGER + 0xB98, 1), 0)
+
+
 class BuildWords(unittest.TestCase):
     def test_the_words_of_the_block_are_apart_and_inside_it(self):
         spans = sorted((offset, offset + width, name) for name, (offset, width) in build_mode.WORDS.items())

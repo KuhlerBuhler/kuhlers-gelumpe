@@ -406,8 +406,10 @@ Electribe, Karte mit eigenen Samples, vorher sichern.
 2. Einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint. Der Klang auf Part 1
    beginnt ohne Pause und ohne abgeschnittenen Anschlag. Bei `CONTINUE?` spielt jedes Pad den Klang.
 3. GLOBAL PARAMETERS, METRONOME an, noch einmal aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
-4. YES, eine zweite und dritte Schicht aufnehmen. Drehrad auf Schritt 1, MENU: Der Klang von Schritt 1 spielt.
-5. In Schritt 1 etwas ändern, zurück zu Schritt 3: `RESAMPLE NEEDED`. WRITE nimmt die Schritte neu auf, die Änderung ist in Schritt 3 zu hören.
+4. YES, eine zweite und dritte Schicht aufnehmen. Drehrad auf Schritt 1: MENU blinkt. MENU drücken: Der Klang von
+   Schritt 1 spielt, das Blinken hört auf.
+5. In Schritt 1 etwas ändern, zurück zu Schritt 3: `RESAMPLE NEEDED`, WRITE blinkt. WRITE nimmt die Schritte neu auf, die Änderung ist in
+   Schritt 3 zu hören.
 6. Während einer Aufnahme STOP, danach dasselbe mit EXIT: Die Aufnahme ist weg, der Schritt bleibt offen, die nächste Aufnahme geht.
 7. `CONTINUE?` mit NO, Namen und Platz wählen, WRITE. Aus- und einschalten: Das Sample ist auf der Karte, genau eines mehr als vorher.
 8. Nach dem Verlassen ist das Pattern aus Schritt 1 samt Änderung wieder da und klingt wie vorher.

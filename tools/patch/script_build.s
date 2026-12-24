@@ -781,7 +781,7 @@ bsl_seen:
 bsl_out:
     pop {r4-r7, pc}
 bld_zero_at_entry:
-    .byte BLD_HASBASE, BLD_PAGE, BLD_PROMPT, BLD_PREVIEW, BLD_FLAGS, BLD_NOTE, BLD_AFTERLOAD, BLD_PROMPTWAIT, BLD_BAR
+    .byte BLD_HASBASE, BLD_PAGE, BLD_PROMPT, BLD_PREVIEW, BLD_FLAGS, BLD_NOTE, BLD_AFTERLOAD, BLD_BLINK, BLD_BAR
     .byte BLD_REST, BLD_LEDON, BLD_PRESS, BLD_INW, BLD_VERDICT, 0xFF
 .align 4
 .pool
@@ -2307,7 +2307,7 @@ bld_leds_give_back:
 
 ; r0 an LED, r1 its brightness, past the hold. The manager's own wish stays in its table for the time after. Clobbers r0 to r3, r12.
 bld_led:
-    push {r4-r8, lr}
+    push {r3-r9, lr}
     ldr r4, =SC_LEDMGR
     ldr r4, [r4]
     add r5, r4, r0, lsl #3
@@ -2316,6 +2316,7 @@ bld_led:
     ldrb r8, [r6, #SC_LED_VALUE]
     strb r1, [r5, #SC_LED_VALUE]
     strb r1, [r6, #SC_LED_VALUE]
+    ldrb r9, [r4, #0xB98]
     mov r1, #0
     strb r1, [r4, #0xB98]
     mov r1, r0
@@ -2323,11 +2324,73 @@ bld_led:
     mov r2, #1
     ldr r12, =SC_LEDSEND
     blx r12
-    mov r1, #1
-    strb r1, [r4, #0xB98]
+    strb r9, [r4, #0xB98]
     strb r7, [r5, #SC_LED_VALUE]
     strb r8, [r6, #SC_LED_VALUE]
-    pop {r4-r8, pc}
+    pop {r3-r9, pc}
+
+; The keys that wait to be pressed blink: WRITE on STEPS and LOOP and where steps have to be recorded again, MENU while W does not
+; carry what the shown step plays. BLINK has a bit for each. Clobbers r0 to r3 and r12.
+.equ BL_WRITE, 1
+.equ BL_MENU, 2
+.equ BL_MENU_LED, 0x07
+bld_key_lights:
+    push {r4-r6, lr}
+    mov r4, #0
+    ldr r0, [r10, #BLD_ACTIVE]
+    cmp r0, #1
+    ldrbeq r0, [r10, #BLD_WSTEP]
+    cmpeq r0, #0xFF
+    bne bkt_known
+    ldrb r0, [r10, #BLD_PROMPT]
+    cmp r0, #0
+    bne bkt_known
+    bl bld_screen
+    cmp r0, #1
+    bne bkt_known
+    ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_FINE
+    bhi bkt_known
+    cmp r0, #0
+    movne r4, #BL_WRITE
+    bne bkt_known
+    ldrb r4, [r10, #BLD_FLAGS]
+    and r4, r4, #BL_WRITE
+    bl bld_input_loaded
+    orrne r4, r4, #BL_MENU
+bkt_known:
+    ldrb r5, [r10, #BLD_BLINK]
+    cmp r5, #0xFF
+    moveq r5, #0
+    strb r4, [r10, #BLD_BLINK]
+    bic r5, r5, r4              ; these stop: the firmware's own value again
+    mov r0, #SC_WRITE_LED
+    mov r1, #BL_WRITE
+    bl bld_key_light
+    mov r0, #BL_MENU_LED
+    mov r1, #BL_MENU
+    bl bld_key_light
+    pop {r4-r6, pc}
+
+; r0 an LED, r1 its bit in r4 (blinks) and r5 (stops).
+bld_key_light:
+    tst r5, r1
+    beq bkl_blinks
+    ldr r1, =SC_LEDMGR
+    ldr r1, [r1]
+    add r1, r1, r0, lsl #3
+    ldrb r1, [r1, #SC_LED_VALUE]
+    b bld_led
+bkl_blinks:
+    tst r4, r1
+    bxeq lr
+    ldr r1, =HOOK_RUNTIME
+    ldr r1, [r1, #RT_FRAMES]
+    tst r1, #15
+    bxne lr
+    ands r1, r1, #16
+    movne r1, #255
+    b bld_led
 
 bld_leds:
     push {r4-r9, lr}
@@ -2336,6 +2399,7 @@ bld_leds:
     cmp r0, #0
     cmnne r0, #1
     beq bld_leds_out
+    bl bld_key_lights
     ldr r0, [r10, #BLD_ACTIVE]
     cmp r0, #1
     ldrbeq r0, [r10, #BLD_WSTEP]
@@ -2365,15 +2429,6 @@ bld_leds_on:
     strb r0, [r10, #BLD_LEDON]
     bl script_led_hold_glue
 bld_leds_key:
-    ldr r0, =HOOK_RUNTIME       ; WRITE blinks: it records from here as well
-    ldr r9, [r0, #RT_FRAMES]
-    tst r9, #15
-    bne bld_leds_steps
-    ands r1, r9, #16
-    movne r1, #255
-    mov r0, #SC_WRITE_LED
-    bl bld_led
-bld_leds_steps:
     ldrb r0, [r10, #BLD_PAGE]
     cmp r0, #PG_STEPS
     mov r5, #64

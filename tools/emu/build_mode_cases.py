@@ -454,19 +454,21 @@ def case_layers(payload):
     box.turn(-2)
     box.run(0.6)
     checks["shows_1"] = box.word("LIVESTEP") == 1 and box.live()[0x20:0x3C] == patterns[1][0x20:0x3C] and box.live()[0x40:] == patterns[1][0x40:]
-    checks["not_loaded"] = box.word("INW") != 0
+    checks["not_loaded"] = box.word("INW") != 0 and box.word("BLINK") == 2
     box.tap("menu", 0.0)
     checks["loads"] = box.idle() and box.word("INW") == 0 and not box.resident(w)
     box.m.uc.mem_write(box.u32(rig.c.PATPTR) + 4 + 0x900, bytes([99]))
     box.turn(2)
     box.run(0.6)
     checks["marked"] = box.word("FLAGS") & 1 == 1 and box.word("STEP") == 3
+    checks["write_blinks"] = box.word("BLINK") == 3
     box.tap("write", 0.0)
     for step in (1, 2):
         checks[f"again_{step}"] = box.recording(15.0) and box.word("STEP") == step
         box.feed_recording(step + 4)
         box.until(lambda: box.tword() != rig.RECORDS, 10.0, 0.01)
     checks["chain_done"] = box.idle() and (box.word("STEP"), box.word("ACTIVE"), box.word("FLAGS") & 1, box.word("COUNT")) == (3, 1, 0, 2)
+    checks["lights_off"] = box.until(lambda: box.word("BLINK") == 0, 1.0)
     checks["new_results"] = box.result(1) not in (results[1], None) and box.result(2) not in (results[2], None)
     checks["carries_new_2"] = box.on_dsp(w, len(results[2])) == box.result(2)
     checks["step_1_kept_edit"] = bytes(box.m.uc.mem_read(box.row(1)[2] + 0x900, 1)) == bytes([99])
