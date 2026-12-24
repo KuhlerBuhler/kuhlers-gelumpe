@@ -32,7 +32,7 @@ import types
 from importlib.metadata import version
 from pathlib import Path
 import cachefiles
-from cachefiles import (PLAIN, PRUNED, _imports, _in_model, _memory, _once, cache_dir, digest,  # noqa: F401
+from cachefiles import (PLAIN, PRUNED, _imports, _in_model, _memory, _once, cache_dir, digest, forget,  # noqa: F401
                         enabled, prune, read, write)
 import machine as emu
 
@@ -94,11 +94,6 @@ def model_now(*modules):
     they are in this process. A case may set machine.SLICE or put another function on a class before it boots."""
     model_hash(*modules)
     return cachefiles.values_now(_models[modules][1])
-
-
-def forget():
-    """Drop what this process holds in memory; the files stay."""
-    _memory.clear()
 
 
 def _unicorn_version():

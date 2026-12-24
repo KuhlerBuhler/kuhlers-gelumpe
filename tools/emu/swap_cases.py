@@ -1992,11 +1992,11 @@ def case_room_skip(payload, flash):
     box.key("play", 0.2)
     box.choose(1)
     switched = box.until(lambda: box.running() == 1, 10.0)
-    for _ in range(20):                                         # the firmware refuses a choice for a moment after a switch
+    for _ in range(20):       # for a moment after a switch the firmware refuses a choice, or takes it and drops it at the switch's end
         box.choose(2)
+        box.run(0.1)
         if box.u32(box.u32(PSEL_PTR) + 0x318) == 2:
             break
-        box.run(0.1)
     chosen = box.u32(box.u32(PSEL_PTR) + 0x318) == 2
     loaded = box.until(lambda: box.resident(512) and box.resident(513), 5.0)
     playing = box.running()

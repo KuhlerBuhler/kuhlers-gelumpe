@@ -1,31 +1,55 @@
 /**
- * The options of a page as sub-items of its sidebar entry: each one a folding
- * block under the entry, shown only while that page is open. A page without
- * options adds nothing and its entry stays a single line.
+ * The sidebar's order: its groups with their headings, and the options of a page as sub-items of its entry, shown only
+ * while that page is open. A page without options adds nothing and its entry stays a single line.
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 
+/**
+ * The groups from top to bottom. A string is the id of a tab in index.html (the tabs stand there in this order, for the
+ * keyboard); an entry with `soon` is a page that is not built yet, listed but not to be opened.
+ */
+export const GROUPS = [
+  { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
+  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "recordings", { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
+  { title: "nav.groupDesign", items: ["splash", "anim", { soon: "font", title: "nav.font", icon: "type" }, { soon: "theme", title: "nav.theme", icon: "palette" }] },
+  { title: "nav.groupSamples", items: [
+    { soon: "sample-catalog", title: "plugins.page.catalog", icon: "grid" }, "sampleset", { soon: "stems", title: "nav.stems", icon: "layers" },
+    { soon: "bpm", title: "nav.bpm", icon: "gauge" }, { soon: "sample-editor", title: "plugins.page.editor", icon: "scissors" }, { soon: "sample-ai", title: "nav.sampleAi", icon: "sparkles" },
+  ] },
+  { title: "nav.groupSocial", items: ["discord", { soon: "blech2gether", title: "nav.blech2gether", icon: "users" }, { soon: "onlyblech", title: "nav.onlyblech", icon: "star" }, "support"] },
+];
+
 export function subnav() {
   let current = null;
   const hosts = new Map();
-  // Pages without an entry of their own that open under another entry's sub-items (Über das Projekt under Start).
+  // Pages without an entry of their own that open under another entry's sub-items (Changelogs under Firmware Patcher).
   const owners = new Map();
-  // A tablist holds tabs only: the group headings and the options sit beside it in the same flex column and take
-  // their place by order, a heading above the entry it names in data-before, the options under their entry.
-  const tabs = [...document.querySelectorAll("#cee-areas [role=tab]")];
-  const slot = tab => 3 * tabs.indexOf(tab);
-  tabs.forEach(t => { t.style.order = String(slot(t) + 1); });
-  for (const g of document.querySelectorAll(".cee-nav-group")) g.style.order = String(slot(document.getElementById(`cee-tab-${g.dataset.before}`)));
+  // A tablist holds tabs only: the headings, the entries to come and the options sit beside it in the same flex column
+  // and take their place by order, the options right after their entry.
+  const areas = document.getElementById("cee-areas");
+  const nav = areas.closest(".cee-nav");
+  let next = 0;
+  const place = node => { node.style.order = String(next += 2); return node; };
+  for (const group of GROUPS) {
+    const heading = el("span", { className: "cee-nav-group", textContent: t(group.title) });
+    heading.setAttribute("aria-hidden", "true");
+    nav.append(place(heading));
+    for (const item of group.items) {
+      if (typeof item === "string") { place(document.getElementById(`cee-tab-${item}`)); continue; }
+      nav.append(place(el("button", { type: "button", className: "cee-nav-item", id: `cee-soon-${item.soon}`, disabled: true, title: t("nav.soon") }, [icon(item.icon), el("span", { textContent: t(item.title) })])));
+    }
+  }
+  for (const tab of areas.querySelectorAll("[role=tab]")) if (!tab.style.order) place(tab);
 
   const host = tab => {
     if (hosts.has(tab)) return hosts.get(tab);
     const entry = document.getElementById(`cee-tab-${tab}`);
     const node = el("div", { className: "cee-nav-sub", id: `cee-sub-${tab}`, role: "group", hidden: true });
     node.setAttribute("aria-label", t("nav.options", { area: entry.textContent }));
-    node.style.order = String(slot(entry) + 2);
-    entry.closest(".cee-nav").append(node);
+    node.style.order = String(Number(entry.style.order) + 1);
+    nav.append(node);
     hosts.set(tab, node);
     return node;
   };
@@ -33,6 +57,11 @@ export function subnav() {
   const show = () => {
     const open = owners.get(current) ?? current;
     for (const [tab, node] of hosts) node.hidden = tab !== open;
+    for (const tab of new Set(owners.values())) document.getElementById(`cee-tab-${tab}`).toggleAttribute("data-active", tab === open && tab !== current);
+    // ui.tabs leaves only the open page's tab in the Tab order; when that one is hidden, its entry stands in for it.
+    if (!document.getElementById(`cee-tab-${current}`)?.hidden) return;
+    const entry = document.getElementById(`cee-tab-${open}`);
+    (entry.hidden ? areas.querySelector("[role=tab]:not([hidden])") : entry).tabIndex = 0;
   };
 
   return {
@@ -71,6 +100,10 @@ export function subnav() {
         select(open) { for (const b of buttons) b.toggleAttribute("aria-current", b.dataset.page === open); },
       };
     },
+    /** Pages reached by a link only (Über das Projekt): `tab` stays marked while one of them is open. */
+    owns(tab, pages) { for (const page of pages) owners.set(page, tab); },
+    /** The entry a page belongs to: its own, or the one it opens under. */
+    entry: id => owners.get(id) ?? id,
     /** The page that is open now. */
     page(id) { current = id; show(); },
   };

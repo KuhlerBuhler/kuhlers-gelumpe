@@ -4,7 +4,7 @@ import { toast } from "./toast.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
 import { createAccountClient } from "./account-client.mjs";
 
-export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {}, onDelete = () => {} } = {}) {
+export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {}, onDelete = () => {}, onProfile = () => {}, onSettings = () => {} } = {}) {
   let busy = false, loginUrl = "", polling = false, revision = 0;
   const button = (id, key, run, danger = false) => el("button", { id, type: "button", className: `btn${danger ? " danger" : ""}`, textContent: t(key), disabled: busy, onclick: run });
   function errorToast(error) {
@@ -68,7 +68,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
       identity.append(el("p", { id: "cee-account-name", textContent: t("account.signedIn", { name: session.user.display_name }) }));
       const key = session.permissions.admin ? "account.admin" : session.permissions.moderator ? "account.moderator" : "account.member";
       body.append(identity, el("p", { id: "cee-account-role", textContent: t(key) }), el("p", { className: "muted", textContent: t("account.sessionHint") }),
-        el("div", { className: "ui-page-actions" }, [button("cee-account-logout", "account.logout", () => logout()), button("cee-account-delete", "account.delete", remove, true)]));
+        el("div", { className: "ui-page-actions" }, [button("cee-account-profile", "profile.mine", onProfile), button("cee-account-settings", "nav.settings", onSettings), button("cee-account-logout", "account.logout", () => logout()), button("cee-account-delete", "account.delete", remove, true)]));
     } else if (loginUrl) {
       const link = el("a", { id: "cee-account-continue", className: "btn", href: loginUrl, target: "_blank", rel: "noopener noreferrer", textContent: t("account.continue"), onclick: () => { void finish(); } });
       body.append(el("p", { role: "status", textContent: t("account.waiting") }), el("div", { className: "ui-page-actions" }, [link, button("cee-account-cancel", "common.cancel", cancel)]));

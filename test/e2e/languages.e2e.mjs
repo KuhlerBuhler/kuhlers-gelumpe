@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import en from "../../site/app/i18n-en.mjs";
 import de from "../../site/app/i18n-de.mjs";
 import { LANGUAGES } from "../../site/app/i18n.mjs";
@@ -15,7 +15,7 @@ test("a browser in English gets the English app, and the choice in the settings 
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(h.url);
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.locator("#cee-area-settings:not([hidden]) #cee-set-language").waitFor();
   assert.equal(await page.locator("html").getAttribute("lang"), "en");
   assert.equal(await page.locator("#cee-settings-title").textContent(), en["settings.title"]);
@@ -33,7 +33,7 @@ test("the settings button in the sidebar opens the settings, whose language list
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${h.url}#patcher`);
   assert.equal(await page.locator("#cee-lang-button").count(), 0, "no language menu in the navbar any more");
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.locator("#cee-set-language").waitFor();
   assert.deepEqual(await page.locator("#cee-set-language option").evaluateAll(list => list.map(o => o.value)), LANGUAGES.map(([id]) => id));
   assert.equal(await page.locator("#cee-set-language").inputValue(), "de");
@@ -91,7 +91,7 @@ test("French renders device fields, effect metadata, accessible values and the p
   assert.match(fields.help, /Un bloc ne se remplace jamais seul/);
 
   await page.click("#cee-tab-scripts");
-  await page.click("#cee-scripts-page-docs");
+  await go(page, "plugin-docs");
   await page.locator("#cee-docs-article h2", { hasText: "Plugins pour l’Electribe" }).waitFor();
   assert.equal(await page.locator("#cee-names-body table").count(), 3);
   await page.fill("#cee-docs-search", "sauvegarde");
@@ -102,7 +102,7 @@ test("French renders device fields, effect metadata, accessible values and the p
   assert.ok(await reference.count() >= 1);
   await page.fill("#cee-docs-search", "Valeurs persistantes");
   assert.match(await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").first().innerText(), /store\.a\.bin/);
-  await page.click("#cee-tab-console");
+  await go(page, "console");
   await page.fill("#cee-term-input", "help");
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-line", { hasText: "KORG.screen.get()" }).waitFor();

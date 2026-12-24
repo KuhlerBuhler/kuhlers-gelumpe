@@ -1,6 +1,6 @@
 # App-Analyse: Betrieb und Freigabe
 
-Stand: 19. Dezember 2026. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzhinweise](datenschutz-entwurf.md) und die [Anbieterkennzeichnung](impressum-entwurf.md) sind weiterhin Entwürfe mit gekennzeichneten offenen Punkten. Ihre bloße Existenz schaltet keine Analyse frei.
+Stand: 23. Dezember 2026. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzerklärung](datenschutz.md) beschreibt die tatsächlichen Datenwege der Website und App. Die [Anbieterkennzeichnung](impressum-entwurf.md) ist gesondert zu vervollständigen.
 
 ## Umfang
 
@@ -29,7 +29,8 @@ Das PostHog-Projekt heißt GELUMPE, hat die Projekt-ID `407385` und liegt in der
 | Personenprofile | Werden mit dieser Integration nicht angelegt |
 | IP und Ort | IP-Verwerfen eingeschaltet; zuerst GeoIP, danach die Länderbegrenzung; nur der Ländercode bleibt in Analyseereignissen |
 | Externe KI-Dienste und internes KI-Training | Ausgeschaltet; zusätzliche Desktop-Beta-Bedingungen nicht angenommen |
-| Ereignisaufbewahrung | Explizit ein Jahr; monatliche Löschung ganzer Monate, dadurch bis etwa einen Monat länger |
+| Ereignisaufbewahrung | Explizit ein Jahr; monatliche Löschung ganzer Monate, laut aktueller Anbieterbeschreibung bis etwa zwei Monate länger |
+| Ereignissicherungen und Pipeline-/Abfrageprotokolle | Anbieter nennt etwa zwei Wochen für Ereignissicherungen, 90 Tage für Pipeline-Protokolle und drei Monate für Abfrageprotokolle ([PostHog-Datenspeicherung](https://posthog.com/docs/privacy/data-storage)) |
 | Begründung der Aufbewahrung | Zeitliche und saisonale Vergleiche der App-, Katalog- und Übertragungsnutzung |
 | Auswertungen | Nur der Betreiber als Organisationsmitglied; Dashboard nicht öffentlich freigegeben |
 | Vertrag | AV-Vertrag mit PostHog Inc. abgeschlossen; Status im Dienst `Signed` |
@@ -49,9 +50,9 @@ Die Betriebsprüfung vom 19. Dezember 2026 unterscheidet folgende Datenwege:
 | --- | --- | --- |
 | Website | GitHub-Pages-Konfiguration mit eigener Domain und HTTPS; Auslieferungsantwort von GitHub | Zuständige Vertragsgesellschaft, Anbieterprotokolle, Fristen und Drittlandgarantien |
 | Kontodienst | Eigener Server im Privathaushalt des Betreibers in Oederan, Deutschland, vom Betreiber bestätigt; nginx und Interface, öffentliche API über Cloudflare | Cloudflare-Verträge, Anbietereinstellungen und Übermittlungsgrundlagen |
-| nginx-Zugriffslogs | Konto-/Sonderanfragen aktiv minimiert auf Zeitpunkt, feste Routenklasse, Status und Dauer; keine vollständige Zweitkopie; andere Anfragen weiterhin `combined` | Nächsten tatsächlichen Rotationslauf der neuen Datei beobachten; Frist begründen |
-| nginx-Fehlerlogs und Archive | Fehlerlogs separat, können Anfrageadressen enthalten; alte Archive unverändert; tägliche Rotation mit 14 Archiven | Inhalte, historische Daten und Löschverfahren prüfen |
-| Prozessausgaben | PM2-Dateien für Interface, STDB und Cloudflare-Verbindung | Keine feste Rotation/Löschfrist nachgewiesen; keine Gleichsetzung mit nginx |
+| nginx-Zugriffslogs | Konto-/Sonderanfragen aktiv minimiert auf Zeitpunkt, feste Routenklasse, Status und Dauer; keine vollständige Zweitkopie; andere Anfragen weiterhin `combined` | Tägliche Rotation mit bis zu 14 Archivständen, sonntags werden Logdateien geleert |
+| nginx-Fehlerlogs und Archive | Fehlerlogs separat, können Anfrageadressen enthalten; tägliche Rotation mit bis zu 14 Archiven | Sonntags werden die Logdateien geleert |
+| Prozessausgaben | PM2-Dateien für Interface, STDB und Cloudflare-Verbindung | Wöchentliche Leerung am Sonntag durch den n8n-Wartungslauf |
 | Kontodaten | Lokale STDB-Tabellen für Profile und Sitzungen; Profile bis Kontolöschung, Sitzungen 30 Tage gültig und zugriffs-/anmeldeabhängig bereinigt | Löschlauf für unbenutzte abgelaufene Datensätze und Inaktivitätskonzept |
 | Sicherungen | Kein Konto-Backupjob nachgewiesen; alter Backupordner ohne Kontotabellen; Betreiber bestätigt keine externen Sicherungen des Kontodienstes | Sicherungskonzept, Wiederherstellungstest und Löschbehandlung festlegen |
 
@@ -59,11 +60,11 @@ Die aktive Zugriffskonfiguration wurde am 19. Dezember 2026 nach erfolgreicher S
 
 Die öffentliche Live-Prüfung mit sechs künstlichen Konto-/Sonderanfragen bestätigte das minimale Schema und keine Testwerte im minimalen oder normalen Zugriffslog. Eine zusätzliche normale Anfrage blieb im normalen Log. Website und nicht angemeldete Sitzungsabfrage antworteten korrekt; eine vollständige Discord-Anmeldung wurde dabei nicht durchgeführt. Der nginx-Hauptprozess blieb bestehen. Dateirechte und Einbeziehung der neuen Logdatei in die vorhandene Rotation wurden geprüft; die nächste tatsächliche zeitgesteuerte Rotation der neuen Datei ist damit noch nicht beobachtet.
 
-Die getrennte vorbereitende Prüfung mit echtem nginx umfasste 16 Datenschutzfälle und eine normale Anfrage, darunter kodierte Pfade, Anmelde-Referrer und interne Fehlerseitenwechsel. Keine dieser Prüfungen garantiert eine Redaktion der nginx-Fehlerlogs oder der Cloudflare-/PM2-Ausgaben. In der Live-Prüfung wurden zwar keine Testwerte in neuen Fehlerlogeinträgen gefunden; fehlerhafte Anfragen oder Upstreamfehler können dort weiterhin vollständige Adressen erzeugen. Historische Protokolle wurden nicht gelöscht. Die Datenschutzhinweise behalten diese Einschränkungen ausdrücklich bei.
+Die getrennte vorbereitende Prüfung mit echtem nginx umfasste 16 Datenschutzfälle und eine normale Anfrage, darunter kodierte Pfade, Anmelde-Referrer und interne Fehlerseitenwechsel. Keine dieser Prüfungen garantiert eine Redaktion der nginx-Fehlerlogs oder der Cloudflare-/PM2-Ausgaben. In der Live-Prüfung wurden zwar keine Testwerte in neuen Fehlerlogeinträgen gefunden; fehlerhafte Anfragen oder Upstreamfehler können dort weiterhin vollständige Adressen erzeugen. Bei der Umstellung wurden historische Protokolle nicht gelöscht; der wöchentliche Wartungslauf leert die lokalen Logdateien. Die Datenschutzhinweise behalten diese Einschränkungen ausdrücklich bei.
 
-Die Bestätigung fehlender externer Sicherungen bezieht sich auf den selbst betriebenen Kontodienst, nicht auf die Systeme von GitHub, Cloudflare oder PostHog. Eine erfolgreiche Logrotation sagt nichts über Wiederherstellbarkeit oder Anbieterbackups aus. Die offenen Angaben bleiben in den [Datenschutzhinweisen](datenschutz-entwurf.md) ausdrücklich markiert.
+Die Bestätigung fehlender externer Sicherungen bezieht sich auf den selbst betriebenen Kontodienst, nicht auf die Systeme von GitHub, Cloudflare oder PostHog. Eine erfolgreiche Logrotation sagt nichts über Wiederherstellbarkeit oder Anbieterbackups aus. Die [Datenschutzerklärung](datenschutz.md) beschreibt die belegten Fristen und die unterschiedlichen Protokollarten.
 
-Offen bleiben insbesondere die endgültige Veröffentlichung der Hinweise, Hosting-/Protokoll-/Backupangaben, die Prüfung der tatsächlich einschlägigen Drittlandgarantien und ein praktisch geprüftes Auskunfts-/Löschverfahren. IP-Minimierung in Analyseereignissen sagt nichts über gesonderte Betriebsprotokolle des Anbieters aus. Die Analyse bleibt bis zur vollständigen Freigabe ausgeschaltet.
+Am 23. Dezember 2026 waren die minimierten nginx-Archive und der aktive Rotationstimer nachweisbar. Der Wartungsworkflow in n8n auf dem zweiten Raspberry Pi wurde am 24. Dezember geprüft. Er startet am Sonntag um 3 Uhr Ortszeit, leert auf dem Kontoserver die Root-PM2-Protokolle und Dateien unter `/var/log` einschließlich nginx und verkürzt das Systemjournal. Die beiden letzten Ausführungen am 13. und 20. Dezember waren erfolgreich. Die Aufbewahrung der Inhalte der geleerten lokalen Protokolldateien beträgt bei regulärem Ablauf höchstens etwa eine Woche. Die genauen Anbieterprotokollfristen, vertraglichen Drittlandgarantien im konkreten Vertragsverhältnis und ein praktisch geprüftes Auskunfts-/Löschverfahren bleiben Aufgaben des Betriebs. IP-Minimierung in Analyseereignissen erstreckt sich nicht auf gesonderte Betriebsprotokolle des Anbieters. Die Beta-Aktivierung erfolgt über die unten beschriebenen Build-Variablen.
 
 ## Benötigte Betreiberangaben
 
@@ -119,9 +120,23 @@ Die Aktivierung verwendet folgende Umgebungsvariablen:
 | `GELUMPE_ANALYTICS_POLICY_VERSION` | Eindeutige Fassung der zugehörigen Einwilligungsinformation |
 | `GELUMPE_ANALYTICS_GEOIP_READY` | Nach der oben beschriebenen Betreiberprüfung `true` |
 
+Für Desktop- und Android-Beta-Builds gibt es zusätzlich die Repository-Variable
+`GELUMPE_ANALYTICS_BETA_ENABLED`. Ist sie `true`, wird die Analysekonfiguration nur für
+eine Version im Format `X.Y.Z-beta.N` übernommen. Reguläre Builds bleiben deaktiviert.
+Die Workflows übergeben den öffentlichen Projektschlüssel, die Einwilligungsfassung,
+die bestätigte Länderbegrenzung und gegebenenfalls eine externe Privacy-URL. Fehlt
+die externe URL, öffnet der Consent-Dialog die mitgelieferte Datenschutzerklärung
+(DE/EN). Der Build prüft nach dem Erstellen der App die erzeugte Konfiguration und
+das Vorhandensein der mitgelieferten Hinweise. Die Fassung `2026-12-23` bezeichnet
+diese Hinweise. Ein leerer oder deaktivierter Beta-Schalter schaltet die Analyse aus.
+
+Der öffentliche Projektschlüssel ist in GitHub als Actions-Variable hinterlegt. Die
+Länderbegrenzung wurde am 19. Dezember 2026 mit gespeicherten Testereignissen geprüft.
+Bei einer Änderung der PostHog-Transformationen muss diese Prüfung wiederholt werden.
+
 Die Werte werden bei der Erstellung der Website/App übernommen. Ein öffentlicher Erfassungsschlüssel kann von Nutzern eingesehen werden und gewährt nicht die Berechtigungen eines persönlichen Verwaltungs-/Löschschlüssels. Persönliche Schlüssel gehören ausschließlich in eine geschützte Betreiberumgebung.
 
-Eine Privacy-URL ist kein Veröffentlichungsersatz: Zielseite und Version müssen zum ausgelieferten Datenfluss passen. Ein externer Link auf einen Entwurf oder eine Seite mit offenen Platzhaltern reicht nicht zur Aktivierung.
+Die mitgelieferte Datenschutzerklärung umfasst Websitebetrieb, Kontodienst, Profile, externe App-Funktionen und die freiwillige App-Analyse. Sie ist auch bei ausgeschalteter Analyse in den Einstellungen verfügbar. Bei Verwendung einer externen Privacy-URL müssen Zielseite und Fassung zum ausgelieferten Datenfluss passen.
 
 ## Einwilligung und Rechte
 
@@ -136,6 +151,18 @@ Eine freiwillige Länderangabe schaltet GeoIP für die betreffenden Ereignisse a
 Widerruf stoppt weitere Erfassung. Schon übermittelte Daten werden dadurch nicht automatisch gelöscht. Für Lösch-/Auskunftsanfragen ist ein Verfahren vorzusehen, das Daten anhand der Analysekennung findet, die Berechtigung angemessen prüft und innerhalb der gesetzlichen Fristen bearbeitet. Browserdaten löschen ist kein serverseitiger Löschauftrag. Anbieterberechtigung und tatsächliche Löschung von Ereignissen, Personen und gegebenenfalls Exporten prüfen, ohne unnötig weitere Identitätsdaten zu verlangen.
 
 Die App zeigt die bestehende Kennung bei aktiver Analyse in den Analyse-Einstellungen an. Ein automatischer serverseitiger Löschendpunkt ist nicht Bestandteil dieser Ausbaustufe. Hinweise und Supportverfahren müssen erklären, wie eine Kennung vor dem Widerruf für eine anschließende Anfrage gesichert werden kann.
+
+### Rechteanfragen bearbeiten
+
+Anfragen kommen über die in der [Datenschutzerklärung](datenschutz.md) angegebene Kontaktadresse. Der Betreiber dokumentiert den Eingang, die Art der Anfrage, die Prüfung der Berechtigung und das Ergebnis. Die Antwort erfolgt grundsätzlich innerhalb eines Monats nach Art. 12 Abs. 3 DSGVO. Eine erforderliche Verlängerung wird innerhalb dieser Frist begründet.
+
+- Bei einer Anfrage zur Analyse fragt der Betreiber nur bei Bedarf nach der in den Einstellungen sichtbaren Analysekennung. Der Zugriff auf Kontodaten und Analyseereignisse wird getrennt geprüft.
+- Für Auskunft wird im privaten PostHog-Projekt nach dem exakten Ereignisfeld `distinct_id` gefiltert und das Ergebnis auf Daten Dritter geprüft, bevor es über einen geeigneten Kontaktweg bereitgestellt wird.
+- Für Löschung wird die Ereignislöschung anhand derselben Kennung im Projekt ausgelöst und anschließend mit einer erneuten Abfrage kontrolliert. Da keine Personenprofile angelegt werden, ist auch die Ereignislöschung über die [PostHog-Datenlöschung](https://posthog.com/docs/privacy/data-storage) relevant. Sicherungen können bis zu ihrer regulären Ablauffrist bestehen. Die weitere Nutzung kann nach Widerruf mit jeder neuen Einwilligung eine neue Kennung erzeugen.
+- Bei Kontodaten steht die Kontolöschung in der App zur Verfügung. Für Rechteanfragen zu gespeicherten Kontodaten prüft der Betreiber die Zuordnung zum Discord-Konto. Die Löschung des GELUMPE-Kontos ist unabhängig von Discord und PostHog.
+- Bei einer Anfrage zu Verbindungsprotokollen prüft der Betreiber, ob die Daten zugeordnet werden können und ob ihre weitere Speicherung noch erforderlich ist. Der minimierte nginx-Log enthält keine Nutzerkennung.
+
+Die Anbieterfunktionen für die Löschung anhand einer Analysekennung sind in der Dokumentation beschrieben. Eine echte Ende-zu-Ende-Löschprobe im Projekt ist als Betriebsprüfung durchzuführen.
 
 Ein Verzeichnis der Verarbeitungstätigkeiten, dokumentierte technische und organisatorische Maßnahmen sowie die Prüfung, ob eine Datenschutz-Folgenabschätzung erforderlich ist, gehören zur Betriebsvorbereitung. Eine Folgenabschätzung ist vom konkreten Risiko abhängig und nicht allein wegen dieser Funktionsbezeichnung automatisch erforderlich.
 

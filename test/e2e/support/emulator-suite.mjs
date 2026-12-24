@@ -249,7 +249,7 @@ export function emulatorSuite(index, parts) {
   test("terminal: KORG puts a picture into the emulator's display RAM and reads the screen state", async t => {
     baseScreen();
     const page = await sidebarPage();
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     fake.hooks.midiDelayMs = 200;
     t.after(() => { fake.hooks.midiDelayMs = 0; });
     const run = async code => {
@@ -380,7 +380,7 @@ export function emulatorSuite(index, parts) {
     const page = await h.page({ device: true });
     await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
     await page.evaluate(() => window.__ceeStubReady);
-    assert.equal(await page.locator("#cee-sub-emu, #cee-emu-flash").count(), 0, "no Flash block, and the emulator has no sidebar block at all");
+    assert.equal(await page.locator("#cee-emu-flash").count(), 0, "no Flash block");
     fake.seen.flash = 0;
     fake.seen.firmware = 0;
     await powerOn(page, await makeFirmware());
@@ -691,7 +691,7 @@ export function emulatorSuite(index, parts) {
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
-    await page.click("#cee-tab-console");
+    await go(page, "console");
     await page.click("label.cee-term-forward");
     return page;
   }

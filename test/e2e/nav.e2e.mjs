@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, sdMenu, connectReal } from "./harness.mjs";
+import { setUp, sdMenu, connectReal, go } from "./harness.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -18,24 +18,37 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   const page = await h.page();
   await page.goto(h.url);
   assert.equal(await selectedTab(page), "start");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Start", "Emulator", "Design", "Samples", "Aufnahmen", "Konsole", "Blechy", "Firmware Patcher", "Changelogs", "Plugins", "Baukasten", "Doom", "Features", "Discord"]);
-  assert.equal(await page.locator("#cee-sidebar .cee-nav-label").count(), 0, "no headings between the entries");
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "Recordings", "Zubehör", "Splash Screen", "Animationen", "Dateien", "Discord", "Support me"]);
+  assert.deepEqual(await page.locator("#cee-sidebar .cee-nav-group").allTextContents(), ["Willkommen", "Gerät", "Design your Device", "Sample Manager", "Social"]);
+  // What the eye reads from top to bottom, the pages that are not built yet included; those cannot be opened.
+  const rows = await page.locator("#cee-sidebar .cee-nav-item:visible, #cee-sidebar .cee-nav-group").evaluateAll(all => all.map(n => [n.getBoundingClientRect().top, n.textContent.trim(), n.disabled ?? null]).sort((a, b) => a[0] - b[0]).map(([, text, off]) => (off ? `(${text})` : text)));
+  assert.deepEqual(rows, [
+    "Willkommen", "Startseite", "Features", "Blechy",
+    "Gerät", "Firmware Patcher", "Emulator", "Plugins", "Studio", "Recordings", "(Backups)", "Zubehör",
+    "Design your Device", "Splash Screen", "Animationen", "(Schriftart)", "(Theme)",
+    "Sample Manager", "(Katalog)", "Dateien", "(Stem Extractor)", "(BPM Changer)", "(Editor)", "(Sample AI)",
+    "Social", "Discord", "(Blech2Gether)", "(OnlyBlech)", "Support me",
+  ]);
+  assert.equal(await page.locator("#cee-soon-backups").getAttribute("title"), "Kommt noch");
   await page.click("#cee-tab-patcher");
   assert.equal(await page.locator("#cee-nav-title").textContent(), "Firmware Patcher");
   assert.equal(await page.locator("#cee-area-patcher").getAttribute("hidden"), null);
   await page.keyboard.press("ArrowDown");
-  assert.equal(await selectedTab(page), "changelog");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Changelogs");
+  assert.equal(await selectedTab(page), "emu");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await selectedTab(page), "rescue");
   await page.click("#cee-account-button");
   assert.equal(await selectedTab(page), "rescue");
-  await page.click("#cee-account-menu-manage");
+  assert.deepEqual(await page.locator("#cee-account-menu button:visible").allTextContents(), ["Login with Discord", "Settings"], "logged out");
+  await page.click("#cee-account-menu-login");
   assert.equal(await selectedTab(page), "account");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Konto");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Mein Account");
   assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
-  assert.equal(await page.locator("#cee-account-menu-manage").getAttribute("aria-current"), "page");
+  // The open page has no entry in the list, so the first entry keeps the list reachable with the Tab key.
+  assert.equal(await page.locator("#cee-tab-start").getAttribute("tabindex"), "0");
+  await go(page, "changelog");
+  assert.equal(await page.locator("#cee-tab-patcher").getAttribute("tabindex"), "0");
   await page.click("#cee-brand");
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "start");
 });
@@ -53,18 +66,18 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.equal(await selectedTab(page), "start", "a remembered hidden page is ignored");
   await page.goto(`${h.url}?labs#ptools`);
   assert.equal(await selectedTab(page), "ptools", "with ?labs the pages stay reachable for tests");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Start", "Emulator", "Design", "Samples", "Aufnahmen", "Konsole", "Blechy", "Firmware Patcher", "Changelogs", "Plugins", "Baukasten", "Doom", "Features", "Discord", "Pattern-Werkzeuge", "Samples"]);
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "Recordings", "Zubehör", "Splash Screen", "Animationen", "Dateien", "Discord", "Support me", "Pattern-Werkzeuge", "Samples"]);
 });
 
 test("the start page names no page in the navbar; the other pages do, and only the emulator has the settings button", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#start`);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false, "the start page has its own big title");
-  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the app's settings are in the sidebar");
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the app's settings are in the account menu");
   await page.click("#cee-tab-patcher");
   assert.equal(await page.locator("#cee-nav-title").isVisible(), true);
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false);
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.waitForFunction(() => document.querySelector("#cee-tab-settings")?.getAttribute("aria-selected") === "true");
 });
 
@@ -117,7 +130,7 @@ test("the settings menu of the emulator page has the mode switch: off is the emu
 test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the settings menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
-  assert.equal(await page.locator("#cee-sub-emu").count(), 0, "nothing folds out under the entry");
+  assert.deepEqual(await page.locator("#cee-sub-emu button").allTextContents(), ["Konsole"], "only the console folds out under the entry");
   assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the settings menu");
   assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and its switch sits above it");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), true, "the power key stays in the page");
@@ -126,11 +139,11 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
   assert.equal(await page.locator("#cee-emu-status").textContent().then(t => /npm run emu/.test(t)), false, "nobody is asked to run a command");
   assert.equal(await page.locator("#cee-emu-start").count(), 0, "no start button: the power key looks for the emulator");
   await page.click("#cee-tab-patcher");
-  assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, "patcher shows no options");
+  assert.deepEqual(await page.locator(".cee-nav-sub:visible button").allTextContents(), ["Changelogs"], "the patcher shows the changelogs");
   await page.click("#cee-tab-start");
-  assert.deepEqual(await page.locator("#cee-start-pages button").allTextContents(), ["Über das Projekt", "Unterstützen"], "Start shows about and support as sub-items");
+  assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, "Startseite shows no options");
   await page.click("#cee-tab-scripts");
-  assert.deepEqual(await page.locator("#cee-sub-scripts button").allTextContents(), ["Katalog", "Meine Plugins", "Editor", "Dokumentation"], "Plugins shows its pages as sub-items");
+  assert.deepEqual(await page.locator("#cee-sub-scripts button").allTextContents(), ["Katalog", "Editor"], "Plugins shows its pages as sub-items");
   assert.equal(await page.getAttribute("#cee-sub-scripts", "aria-label"), "Optionen Plugins");
   await page.click("#cee-tab-emu");
   assert.equal(await page.locator("#cee-sub-scripts").isVisible(), false, "the options of Plugins go with its page");
@@ -204,7 +217,7 @@ test("on a phone the sidebar is a drawer behind the menu button and the page doe
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false");
   await page.click("#cee-menu");
-  assert.equal(await page.locator("#cee-tab-console").isVisible(), true, "the entries are in the drawer");
+  assert.equal(await page.locator("#cee-tab-sampleset").isVisible(), true, "the entries are in the drawer");
   assert.ok((await page.locator("#cee-sidebar").boundingBox()).width <= 375 * 0.85 + 1);
   await page.mouse.click(370, 400);
   assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false", "a tap beside the drawer closes it");
@@ -321,7 +334,7 @@ test("the welcome has its sections in heading order and the donate link opens ou
   assert.deepEqual(await card.evaluate(c => [...c.children].map(n => n.className || n.tagName)), ["cee-lcd cee-catalog-thumb ui-card-media", "H3", "P", "cee-feature-how", "cee-feature-where"], "picture, name, text, what to press, then the devices at the foot");
   assert.deepEqual(await card.locator(".cee-feature-where li").allTextContents(), ["Rot", "Blau"]);
   await page.goto(h.url);
-  assert.equal(await page.getAttribute("#cee-donate-start", "href"), "#support", "donating leads to the Unterstützen page first");
+  assert.equal(await page.getAttribute("#cee-donate-start", "href"), "#support", "donating leads to the page Support me first");
   assert.equal(await page.getAttribute("#cee-support-paypal", "target"), "_blank");
   const app = await h.page();
   await app.addInitScript(() => { window.__GELUMPE_APP = { version: "0.0.0" }; });
@@ -330,7 +343,7 @@ test("the welcome has its sections in heading order and the donate link opens ou
   assert.equal(await app.getAttribute("#cee-patch-korg-licence-link", "target"), "_self", "Korg's page with its licence, the one link outside on the patcher's first step");
 });
 
-test("the personal intro lives on the hidden about page, reached from the start page and the sidebar", async () => {
+test("the personal intro lives on the hidden about page, reached from the start page", async () => {
   const page = await h.page();
   await page.goto(h.url);
   assert.equal(await page.locator("#cee-start-page").getByText("Entwicklungspsychose").count(), 0, "the intro left the start page");
@@ -339,9 +352,9 @@ test("the personal intro lives on the hidden about page, reached from the start 
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "about");
   assert.equal(await page.locator("#cee-nav-title").textContent(), "Über das Projekt");
   assert.equal(await page.locator("#cee-about-page h1").textContent(), "Wat wird'n ditte hier? Korg verkuhlen or wa?");
-  assert.equal(await page.locator("#cee-start-page-about").getAttribute("aria-current"), "", "the sub-item under Start marks the open page");
+  assert.equal(await page.locator("#cee-tab-start").getAttribute("data-active"), "", "the entry Startseite stays marked");
   await page.click("#cee-tab-start");
-  await page.click("#cee-start-page-about");
+  await page.evaluate(() => { location.hash = "about"; });
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "about");
   await page.goto(`${h.url}#about`);
   await page.reload();
@@ -435,8 +448,8 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   const releases = [{ tag_name: "v1.3.0", name: "v1.3.0", html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/v1.3.0", published_at: "2026-11-01T12:00:00Z", prerelease: false, draft: false, body: "## Neu\n- **Changelogs** im Menü\n\nMehr auf [GitHub](https://github.com/KuhlerBuhler/kuhlers-gelumpe).", assets: ["GELUMPE_1.3.0_aarch64.dmg", "GELUMPE_1.3.0_x64-setup.exe", "gelumpe_1.3.0_amd64.AppImage", "gelumpe_1.3.0_amd64.deb", "BLECH.patch", "BLECH-for-0a1b2c3d.bsdiff", "SHA256SUMS"].map(name => ({ name, browser_download_url: `https://example.invalid/${name}` })) }];
   await page.route("https://api.github.com/**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(releases) }));
   await page.goto(h.url);
-  await page.locator("#cee-tab-changelog .cee-nav-badge").waitFor();
-  await page.click("#cee-tab-changelog");
+  await page.locator("#cee-tab-patcher .cee-nav-badge").waitFor();
+  await go(page, "changelog");
   // The newest release gets the download card on top: this system's app first, the patch below.
   const card = page.locator("#cee-changelog .cee-get");
   await card.waitFor();
@@ -453,10 +466,10 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   assert.equal(await release.locator(".cee-release-get a").count(), 0, "the newest release's files are in the card, not in the list");
   assert.equal(await release.locator("li strong").textContent(), "Changelogs");
   assert.equal(await release.locator("a[href='https://github.com/KuhlerBuhler/kuhlers-gelumpe']").count(), 1);
-  assert.equal(await page.locator("#cee-tab-changelog .cee-nav-badge").count(), 0);
+  assert.equal(await page.locator("#cee-tab-patcher .cee-nav-badge").count(), 0);
   await page.reload();
   await page.locator("#cee-changelog .cee-release").first().waitFor({ state: "attached" });
-  assert.equal(await page.locator("#cee-tab-changelog .cee-nav-badge").count(), 0, "seen stays seen");
+  assert.equal(await page.locator("#cee-tab-patcher .cee-nav-badge").count(), 0, "seen stays seen");
   assert.deepEqual(page.errors, []);
 });
 

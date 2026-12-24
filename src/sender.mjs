@@ -593,29 +593,6 @@ export class Sender {
     return out;
   }
 
-  /** A FILE offset of the Doom files (`wad`: doom.wad, else doom.bin) at `at`. */
-  doomSelector(wad, at = 0) {
-    return (P.BLECH.FILE_DOOM | (wad ? P.BLECH.FILE_OTHER : 0) | at) >>> 0;
-  }
-
-  /** The size of doom.bin (`wad`: doom.wad) on the card; 0 when there is none. */
-  async doomFileSize(model, wad = false) {
-    try {
-      return (await this.blechAttempts("read", async () => P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, this.doomSelector(wad), 0, model), "blech-file-read"), this.channel, 0, model))).size;
-    } catch (e) {
-      if (e instanceof SendError && e.status === P.BLECH.STATUS.FILE) return 0;
-      throw e;
-    }
-  }
-
-  /**
-   * The bytes as the new doom.bin (`wad`: doom.wad): the first block makes the file anew (and the folder KORG/blechtribe/Doom when it is
-   * missing), every block is read back from the card with its CRC. `signal` (an AbortSignal) stops it between two blocks.
-   */
-  async doomFileWrite(bytes, model, onProgress, wad = false, signal) {
-    return this.writeBlocks((at, part, crc) => P.blechFileBegin(this.channel, this.doomSelector(wad, at), part.length, crc, model), bytes, model, onProgress, signal);
-  }
-
   /** The size of e2sFx.all on the card (FILE_FX); 0 when there is none, null when the firmware answers out of range (it is from before the read). */
   async fxFileSize(model) {
     try {

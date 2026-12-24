@@ -183,6 +183,12 @@ SITES = (
     Site("dsp_halt", "bss", 0x0C08819A, "5d45bc35312531a8", entry=0x2A),    # the DSP loader stops here for good
     Site("recovery", "bss", 0x0C0C719E, "a60ed82ad0515144"),                 # the start check found no user area
     Site("main_loop", "bss", 0x0C0CBCE4, "6e4c7d2fff926b54", entry=0x6),    # the start is done, the main loop begins
+    # "All Init" clears the patterns' memory (the routine before it, through `fill`), makes patterns, songs and the
+    # samples' header and saves each.
+    Site("all_init", "bss", 0x0C0BCB8A, "be4f17df0bec8a13", entry=0x2C, reads=(("fill", 0x16, "literal"),)),
+    Site("save_patterns", "bss", 0x0C0B8F48, "8ac255d65d44ab29", reads=(("take_buffer", 0x12, "literal"),)),
+    Site("save_pair", "bss", 0x0C0B8FAA, "07bfd40149e3e308",     # in save_patterns: two patterns to 32 sectors
+         reads=(("write_sectors", 0x10, "literal"), ("give_buffer", 0x3A, "literal"))),
     # The OS's first call (from 0x0C081004) clears its RAM byte by byte, two ranges [start, end).
     Site("bss_clear", "bss", 0x0C0CC4EC, "2f58056d69fe9425",
          reads=(("bss_start", 0x0, "literal"), ("bss_split", 0x2, "literal"), ("bss_resume", 0x10, "literal"),

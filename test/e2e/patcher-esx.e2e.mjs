@@ -1,13 +1,13 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setUp } from "./harness.mjs";
+import { setUp, pickModel } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
-import { makeEsxPart } from "../helpers.mjs";
+import { makeEsxPart, makeZip } from "../helpers.mjs";
 import { sha256, esxPart } from "../../src/firmware.mjs";
 import { applyPatches } from "../../src/patch.mjs";
-import { ESX_SHA256 } from "../../src/patcher.mjs";
+import { ESX_SHA256, KORG_DOWNLOADS } from "../../src/patcher.mjs";
 
 // The Patcher's way for the ESX-1 (site/app/patcher-esx.mjs), against stand-ins of both services (fake-emu.mjs). The
 // files are made up (test/helpers.mjs): the page is told the made-up .BSS is Korg's OS 1.02 (the page's ESX_SHA256 is
@@ -80,13 +80,14 @@ const json = body => ({ status: 200, contentType: "application/json", body: JSON
  * The Patcher page with the ESX-1 chosen in the wizard, at its goal page. The page asks for BLECH-ESX: a 404, `delayMs`
  * late, or `set` (blechEsx). `verified` stands in for data/patches/verified.json, `kill` for the kill switch's file.
  */
-async function esxWay({ set = null, delayMs = 0, verified = null, kill = null } = {}) {
+async function esxWay({ set = null, delayMs = 0, verified = null, kill = null, init = null } = {}) {
   for (const context of h.browser.contexts()) await context.close();
   esx.reset();
   esx.seen.check = null;
   esx.seen.system = null;
   esx.seen.start = null;
   const page = await h.page();
+  if (init) await page.addInitScript(init.script, init.args);
   page.missing = [];
   page.noSet = !set;
   page.on("response", r => { if (r.status() === 404) page.missing.push(new URL(r.url()).pathname); });
@@ -111,11 +112,20 @@ async function esxWay({ set = null, delayMs = 0, verified = null, kill = null } 
   return page;
 }
 
-async function goal(page, id) {
+/** The goal `id` chosen, at step 1 with the field for the user's own files, or with Korg's firmware as it is chosen first. */
+async function goal(page, id, { source = "own" } = {}) {
   await page.click(`#cee-patch-esx-goal-${id}`);
   await page.click("#cee-patch-esx-next");
   await page.locator("#cee-patch-esx-step-1:not([hidden])").waitFor();
+  if (source === "own") await page.click("#cee-patch-esx-source-own");
 }
+
+/** Korg's zip as its server sends it: the three files in a folder, beside a PDF and macOS copies. */
+const korgZip = (files = FILES) => makeZip([
+  { name: "__MACOSX/ESX_V102/._ESX0102N.BSS", bytes: Uint8Array.of(1) },
+  { name: "ESX_V102/ESX_102_HowTo.pdf", bytes: Uint8Array.of(9) },
+  ...Object.entries(files).map(([kind, bytes]) => ({ name: `ESX_V102/ESX0102.${kind}`, bytes, method: 8 })),
+]);
 
 const drop = (page, files) => page.setInputFiles("#cee-patch-esx-file", Object.entries(files).map(([kind, bytes]) => h.file(`ESX0102.${kind}`, bytes)));
 
@@ -460,5 +470,57 @@ test("patcher-esx: back to the original takes Korg's .BSS as it is, a changed on
   assert.deepEqual(new Uint8Array(readFileSync(await download.path())), FILES.BSS);
   await page.locator("#cee-patch-esx-done h2", { hasText: "Zurück zu Korgs Original" }).waitFor();
   assert.equal(esx.seen.check, null);
+  assert.deepEqual(errors(page), []);
+});
+
+test("patcher-esx: in the app Weiter loads Korg's firmware from Korg, and the ESX-1 in the emulator starts with it", async () => {
+  const page = await esxWay({ init: {
+    script: zip => {
+      window.__GELUMPE_APP = { version: "0.0.0" };
+      window.__korgAsked = [];
+      window.__TAURI__ = { core: { invoke: async (command, args) => {
+        if (command !== "korg_firmware") return null;
+        window.__korgAsked.push(args);
+        if (window.__korgAsked.length === 1) throw new Error("no net");
+        return Uint8Array.from(atob(zip), c => c.charCodeAt(0)).buffer;
+      } } };
+    },
+    args: Buffer.from(korgZip()).toString("base64"),
+  } });
+  await goal(page, "blech", { source: "original" });
+  assert.equal(await page.getAttribute("#cee-patch-esx-source-original", "aria-checked"), "true", "Korg's firmware is the default");
+  assert.match(await page.locator("#cee-patch-esx-source-original").textContent(), /Weiter lädt sie von Korg/);
+  assert.equal(await page.getAttribute("#cee-patch-esx-licence-link", "href"), KORG_DOWNLOADS.esx.page);
+  assert.equal(await page.locator("#cee-patch-esx-step-1 .ui-dropzone").isVisible(), false, "no field while Korg's is chosen");
+  assert.deepEqual(await page.evaluate(() => window.__korgAsked), [], "nothing is loaded before Weiter");
+  await page.click("#cee-patch-esx-next");
+  await page.locator("#app-toasts .cee-toast.err", { hasText: "no net" }).waitFor();
+  assert.equal(await page.locator("#cee-patch-esx-step-1").isVisible(), true, "a failed download stays at step 1");
+  await page.click("#cee-patch-esx-next");
+  await page.locator("#cee-patch-esx-step-2:not([hidden])").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__korgAsked), [{ device: "esx" }, { device: "esx" }]);
+  assert.match(await page.locator("#cee-patch-esx-file-info").textContent(), /ESX0102\.BFS, ESX0102\.BSS, ESX0102\.BDS: Korgs OS 1\.02 der ESX-1/);
+  await page.locator("#app-toasts .cee-toast", { hasText: "Auch die ESX-1 im Emulator" }).waitFor();
+  await closeToasts(page);
+  await page.click("#cee-tab-emu");
+  await pickModel(page, "esx");
+  await page.locator(".cee-esx-frame #cee-emu-offer", { hasText: "Firmware geladen" }).waitFor();
+  assert.deepEqual(page.errors.filter(e => !/status of 404/.test(e)), []);
+});
+
+test("patcher-esx: in the browser Weiter has Korg's zip downloaded, and the zip goes into the field as it is", async () => {
+  const page = await esxWay({ init: { script: () => {
+    window.__opened = [];
+    HTMLAnchorElement.prototype.click = function () { window.__opened.push([this.href, this.target]); };
+  } } });
+  await goal(page, "original", { source: "original" });
+  await page.click("#cee-patch-esx-next");
+  assert.deepEqual(await page.evaluate(() => window.__opened), [[KORG_DOWNLOADS.esx.file, "_blank"]]);
+  await page.locator("#cee-patch-esx-step-1 .ui-dropzone").waitFor();
+  await page.setInputFiles("#cee-patch-esx-file", h.file("ESX_V102.zip", korgZip()));
+  await page.locator("#cee-patch-esx-file-info", { hasText: "Korgs OS 1.02 der ESX-1" }).waitFor();
+  await page.click("#cee-patch-esx-next");
+  await page.locator("#cee-patch-esx-step-4:not([hidden])").waitFor();
+  assert.equal((await page.evaluate(() => window.__opened)).length, 1, "files that are there are not loaded again");
   assert.deepEqual(errors(page), []);
 });

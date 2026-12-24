@@ -39,7 +39,7 @@
 - **Geht das mit der blauen Electribe?** Ja, BLECHTRIBE läuft auf blauen Electribes, mit etwas weniger Funktionen, siehe Tabelle. Ich selbst habe eine rote: neue Funktionen der blauen prüfe ich im Emulator, Tester mit einer blauen probieren sie am Gerät aus.
 - **Blaue Electribe: wo sind meine Exporte?** In `KORG/blechtribe/`, nicht mehr in `KORG/electribe/`. Beim ersten Start bietet die Electribe an, `KORG/electribe/` dorthin zu kopieren.
 - **Brauche ich [Hacktribe](docs/glossary.md#hacktribe)?** Nein. BLECHTRIBE läuft direkt auf Korgs Original. Wenn du schon Hacktribe hast, kannst du BLECHTRIBE darauf installieren, dann bleiben Hacktribes eigene Funktionen erhalten. Auf Korgs Original schaltet BLECHTRIBE die Hacktribe-Funktionen nicht frei.
-- **Wie kann ich eigene Effekte machen?** In der App im [**Baukasten**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
+- **Wie kann ich eigene Effekte machen?** In der App im [**Studio**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
 - **Windows: Die App findet meine Electribe nicht, obwohl die MIDI-Ports da sind.** Dann ist wohl Korgs eigener USB-MIDI-Treiber drauf, über den kommen die Antworten der Electribe nicht an. Nimm ihn im Geräte-Manager raus (die Electribe, "Gerät deinstallieren", mit Treiber) und starte Windows neu, Windows' eigener Treiber reicht. Will das KORG Driver Setup Utility ihn danach wieder installieren, mach es einfach zu. Der MIDI-Bericht in den Einstellungen sagt das auch.
 - **Ich hab eine Idee für die App oder die Firmware.** Immer her damit: [Idee aufschreiben](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new?template=idea.yml). Dafür brauchst du ein GitHub-Konto.
 
@@ -102,7 +102,6 @@ Für 1.6 ist die [native Aufnahme des Mastermixes auf SD](docs/native-aufnahme.m
 | Klare Meldung bei kaputten Samples | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Röhrenkurve am Ausgang (TUBE) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Gerätemenüs auf Deutsch (nur mit Häkchen im Patcher der App, nicht in den fertigen Dateien im Release) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Doom | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ |
 | Update über USB aus der App | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 
 ➖ heißt: gibt es auf dem Synth nicht, weil er nichts aufnimmt und keine Werks-Samples hat.
@@ -151,7 +150,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 
 **Effekte**
 
-- **Fertige Effekte:** Im Baukasten liegen fertige Effekte, zum Beispiel Bounce Gate, Hardtekk Kick, Warm Drive, Bit Grinder, Glue Comp und ULTRA LOUD, dazu Modulationen wie Kick Drop. Die Liste steht in [docs/effekt-katalog.md](docs/effekt-katalog.md).
+- **Fertige Effekte:** Im Studio liegen fertige Effekte, zum Beispiel Bounce Gate, Hardtekk Kick, Warm Drive, Bit Grinder, Glue Comp und ULTRA LOUD, dazu Modulationen wie Kick Drop. Die Liste steht in [docs/effekt-katalog.md](docs/effekt-katalog.md).
 - **Eigene Effekte auf der blauen (neu in 1.5):** Auch die blaue Electribe bekommt den Effekt-Katalog, 128 Plätze für eigene Effekte und den Export auf die Karte. Die Effekte lassen sich dort auch live per USB bearbeiten. Nur im Emulator geprüft.
 
 **Anzeige und Strom**
@@ -197,8 +196,7 @@ LEDs, Patternwechsel erst nach Bestätigung, Sync-Gruppen, TAP Motion, den Noten
 Melodie-Generator (SHIFT + PART ERASE), EXIT + WRITE zum Speichern (die WRITE-LED atmet, solange etwas ungespeichert ist), EXIT + Pad setzt den Klang eines Parts
 zurück (auch beim Abspielen), STOP halten beendet jeden Klang, Akkord-Steps von Poly-Parts in Pink, beim ersten Start die Übernahme deines
 hacktribe- oder electribe-sampler-Ordners, [Blechy](docs/glossary.md#blechy) als kleines Haustier, ein Startbild mit Ladebalken,
-verständliche Meldungen statt "Unknown Error" beim Sample-Laden, eine Röhrenkurve am Ausgang (BLECH > FEATURES > TUBE), Menüs auf Deutsch (Häkchen im Patcher der App) und Doom (SHIFT + TAP beim Einschalten, die zwei Dateien schreibt die App per USB auf die Karte,
-zur Lizenz siehe [docs/doom-lizenz.md](docs/doom-lizenz.md)).
+verständliche Meldungen statt "Unknown Error" beim Sample-Laden, eine Röhrenkurve am Ausgang (BLECH > FEATURES > TUBE) und Menüs auf Deutsch (Häkchen im Patcher der App).
 
 ## Für Bastler
 
@@ -231,10 +229,9 @@ blauen Synth (Korgs Original). Du brauchst Hacktribe nicht. Du kannst
   auf dem Display oder eine eigene Menüseite, oder fertige aus dem Katalog nehmen. Sie liegen auf der
   Karte im Ordner `KORG/blechtribe/Plugin/` (Einzahl, nicht "Plugins"), bei der roten wie bei der blauen
   Electribe. Mit verbundenem Gerät schickt sie der Knopf "Aufs Gerät" per USB dorthin,
-- im **Baukasten** eigene Effekte und Modulationen bauen, mit echten Einheiten statt Bytes, und sie
+- im **Studio** eigene Effekte und Modulationen bauen, mit echten Einheiten statt Bytes, und sie
   als `.e2fx`-Datei weitergeben oder als eine Datei für die Karte exportieren. Eine `.e2fx` öffnest du
-  unter BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", mit geladener Firmware auch unter
-  BLECHTRIBE -> Presets -> "Preset-Datei laden",
+  unter Gerät -> Studio -> Meine Effekte -> ".e2fx-Datei öffnen",
 - Patterns bearbeiten und per Web MIDI ans Gerät schicken.
 
 Bevor irgendwas ans Gerät geht, schauen ein [Linter](docs/glossary.md#linter) mit Regeln, die ich am echten Gerät abgeglichen hab,

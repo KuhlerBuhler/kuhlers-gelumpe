@@ -40,6 +40,7 @@ export const GALLERY = [
 ];
 const OWN = "cee.splash.own";
 const PAGE_KEY = "cee.design.page";
+const ANIM_KEY = "cee.anim.page";
 
 /** 0/1 per pixel to base64 of 1024 bytes and back: how an own picture is kept in this browser. */
 export const packBits = pixels => btoa(String.fromCharCode(...Array.from({ length: pixels.length / 8 }, (_, i) => pixels.slice(i * 8, i * 8 + 8).reduce((b, p, k) => b | (p ? 0x80 >> k : 0), 0))));
@@ -97,7 +98,8 @@ export function switchOf(id, text) {
   return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]) };
 }
 
-export function splashPage(root, { sub = null, trail = () => {}, device = null } = {}) {
+/** Splash Screen in `root`, Animationen in `animRoot`: two pages that share the pictures and the way to the device. */
+export function splashPage(root, animRoot, { sub = null, trail = () => {}, animTrail = () => {}, device = null } = {}) {
   const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   if (!document.querySelector("link[data-cee-splash]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
@@ -106,12 +108,10 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   }
   let picture = null;
   let pixels = null;
-  // The sub-pages in the sidebar: the start images, the editor that makes one, the loading and the power-off animation.
+  // The sub-pages in the sidebar: the start images and the editor that makes one.
   const SUB = [
-    { id: "images", title: t("splash.page.images"), icon: "image", panel: 0 },
-    { id: "make", title: t("splash.page.make"), icon: "pencil", panel: 0 },
-    { id: "anim", title: t("splash.anim.title"), icon: "film", panel: 1 },
-    { id: "off", title: t("splash.off.title"), icon: "power", panel: 2 },
+    { id: "images", title: t("splash.page.images"), icon: "grid" },
+    { id: "make", title: t("splash.page.make"), icon: "pencil" },
   ];
   let subPages = null;
   /** Marks the open sub-page in the sidebar and the navbar, and keeps it for the next start. */
@@ -220,9 +220,9 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
     gallery.replaceChildren(...GALLERY.map(item => card(item, false)), ...readOwn().map(item => card(item, true)));
   }
 
-  // Three sections, each a sub-page in the sidebar like the ones of Plugins: the start images for the card (the gallery
-  // and, as a page of its own, the editor that makes one), the loading animation and the power-off animation.
-  const panels = ["splash", "anim", "off"].map((id, i) => el("div", { className: "cee-design-panel", id: `cee-design-panel-${id}`, hidden: i > 0 }));
+  // Splash Screen holds the start images for the card (the gallery and the editor that makes one), Animationen the
+  // loading and the power-off animation.
+  const panels = ["splash", "anim", "off"].map(id => el("div", { className: "cee-design-panel", id: `cee-design-panel-${id}`, hidden: id === "off" }));
 
   const dropZone = dropzoneClear(fileInput, () => {
     picture = null;
@@ -324,7 +324,8 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   panels[1].append(anim);
   const off = loadingAnimSection({ session, target: POWER_OFF });
   panels[2].append(off);
-  root.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }), ...panels);
+  root.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }), panels[0]);
+  animRoot.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.anim") }), panels[1], panels[2]);
 
   /** Puts a picture into the editor: a dropped file or one of the gallery. */
   function open(img, name) {
@@ -346,11 +347,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
 
   subPages = sub?.pages("splash", { id: "cee-splash-pages", label: t("splash.pages"), items: SUB.map(({ id, title, icon }) => ({ id, title, icon })), pick: id => page(id) });
   function page(id, { scroll = true } = {}) {
-    const at = SUB.find(p => p.id === id) ?? SUB[0];
-    panels.forEach((panel, i) => { panel.hidden = i !== at.panel; });
-    if (at.id === "images") show("gallery", { scroll: false });
-    else if (at.id === "make") show("editor", { scroll: false });
-    else mark(at.id);
+    show(id === "make" ? "editor" : "gallery", { scroll: false });
     if (scroll) window.scrollTo?.({ top: 0, behavior: "instant" });
   }
   // The open sub-page is kept in this browser like the tab before it. One that is gone ("pics", the Image Viewer's
@@ -358,6 +355,24 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   let saved = null;
   try { saved = localStorage.getItem(PAGE_KEY); } catch {}
   page(saved ?? "images", { scroll: false });
+
+  const ANIM = [
+    { id: "anim", title: t("splash.anim.page"), icon: "film" },
+    { id: "off", title: t("splash.off.page"), icon: "power" },
+  ];
+  const animPages = sub?.pages("anim", { id: "cee-anim-pages", label: t("splash.animPages"), items: ANIM, pick: id => animPage(id) });
+  function animPage(id, { scroll = true } = {}) {
+    const at = ANIM.find(p => p.id === id) ?? ANIM[0];
+    panels[1].hidden = at.id !== "anim";
+    panels[2].hidden = at.id !== "off";
+    animPages?.select(at.id);
+    animTrail([at.title]);
+    try { localStorage.setItem(ANIM_KEY, at.id); } catch {}
+    if (scroll) window.scrollTo?.({ top: 0, behavior: "instant" });
+  }
+  let savedAnim = null;
+  try { savedAnim = localStorage.getItem(ANIM_KEY); } catch {}
+  animPage(savedAnim, { scroll: false });
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0];

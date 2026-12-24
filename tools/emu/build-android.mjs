@@ -6,7 +6,7 @@
  *
  * Needs the Android NDK, git, cmake, tar, zip and python3 with pip, on Linux or macOS. Writes into src-tauri/gen/android/app/src/main
  * (both gitignored):
- *   jniLibs/arm64-v8a/lib*.so   libpython, what it needs, libunicorn, libgelumpe_<helper>.so (native_build.py), libgelumpe_starter.so (cpp/starter.c)
+ *   jniLibs/arm64-v8a/lib*.so   libpython, what it needs, libunicorn, libgelumpe_<helper>.so (native_build.py, the ESX-1's native.py), libgelumpe_starter.so (cpp/starter.c)
  *   assets/emulator.zip         lib/ (standard library), site/ (Unicorn's Python part), app/ (bundle-files.json, laid out as here)
  * Downloads and the built Unicorn stay in build/android-emulator/cache. No firmware goes in.
  */
@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ROOT, data, modules, native, unicorn as UNICORN, withoutOpenssl } from "./bundle-files.mjs";
+import { ROOT, androidModules, data, modules, native, unicorn as UNICORN, withoutOpenssl } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const PYTHON = { version: "3.14.11", sha256: "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4" };
@@ -79,7 +79,7 @@ function unicorn() {
   return built;
 }
 
-/** A C helper with its source's SHA-256 inside, which native_build.py compares before it uses the library. */
+/** A C helper with its source's SHA-256 inside, which native_build.py and the ESX-1's native.py compare before they use the library. */
 function helper(source) {
   const name = basename(source, ".c");
   const stamp = `${work}/${name}-hash.c`;
@@ -110,7 +110,7 @@ const put = rel => {
   mkdirSync(dirname(`${stage}/app/${rel}`), { recursive: true });
   cpSync(ROOT + rel, `${stage}/app/${rel}`, { recursive: true });
 };
-for (const dir of modules) readdirSync(ROOT + dir).filter(f => f.endsWith(".py") && !f.startsWith("test_")).forEach(f => put(`${dir}/${f}`));
+for (const dir of [...modules, ...androidModules]) readdirSync(ROOT + dir).filter(f => f.endsWith(".py") && !f.startsWith("test_")).forEach(f => put(`${dir}/${f}`));
 data.forEach(([source]) => put(source));
 native.forEach(put);
 
