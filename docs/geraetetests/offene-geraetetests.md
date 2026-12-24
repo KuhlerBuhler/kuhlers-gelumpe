@@ -393,3 +393,23 @@ Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`)
 8. Gefallen 3 Sekunden, oder ist das zu lang?
 
 Quelle: Emulator 2026-12-23
+
+## 9. Build Mode
+
+Klärt, was der Emulator nicht zeigt: Klang, Wartezeiten und Bedienung. Erwartung aus [Build Mode](../hintergrund/build-mode.md). Rote
+Electribe, Karte mit eigenen Samples, vorher sichern.
+
+1. Ein Pattern mit eigenen Samples laden, etwas daran ändern, ohne WRITE. `BLECH > FEATURES > BUILD MODE`: Ein leeres Pattern öffnet sich.
+   Zeit bis dahin notieren.
+2. Einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint. Der Klang auf Part 1
+   beginnt ohne Pause und ohne abgeschnittenen Anschlag.
+3. GLOBAL PARAMETERS, METRONOME an, noch einmal aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
+4. YES, eine zweite und dritte Schicht aufnehmen. Drehrad auf Schritt 1, MENU: Der Klang von Schritt 1 spielt.
+5. In Schritt 1 etwas ändern, zurück zu Schritt 3: `RESAMPLE NEEDED`. WRITE nimmt die Schritte neu auf, die Änderung ist in Schritt 3 zu hören.
+6. Während einer Aufnahme STOP, danach dasselbe mit EXIT: Die Aufnahme ist weg, der Schritt bleibt offen, die nächste Aufnahme geht.
+7. `CONTINUE?` mit NO, Namen und Platz wählen, WRITE. Aus- und einschalten: Das Sample ist auf der Karte, genau eines mehr als vorher.
+8. Nach dem Verlassen ist das Pattern aus Schritt 1 samt Änderung wieder da und klingt wie vorher.
+9. Danach Korgs RESAMPLING (SHIFT + REC) länger als die letzte Build-Aufnahme laufen lassen: Es hält nicht von selbst an.
+10. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
+
+Quelle: hergeleitet aus dem Bau, Emulator offen

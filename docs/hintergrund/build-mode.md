@@ -1,0 +1,52 @@
+# Build Mode
+
+Einen Klang Schicht für Schicht bauen: Die rote Electribe nimmt ein kurzes Pattern auf, legt das Ergebnis auf Part 1 eines leeren
+Patterns, und darauf kommt die nächste Schicht. Das geschieht in einem Arbeitsbereich neben den 250 Patterns. Englisch:
+[build-mode.en.md](build-mode.en.md).
+
+Gebaut für 1.6, für Hacktribe und Korgs rote 2.02. Der Ablauf ist mit einem Modell geprüft (`tools/patch/test_script_build.py`),
+der Lauf im Emulator (`tools/emu/build_mode_cases.py`) und am Gerät ist **offen**.
+
+## Bedienung
+
+1. `BLECH > FEATURES > BUILD MODE` öffnet den Arbeitsbereich mit einem leeren Pattern. Vorher werden die Samples entladen, die
+   gerade nicht spielen.
+2. Die Seiten wechselt EDIT◄/►: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, danach
+   Korgs Seiten für den Part. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
+3. WRITE nimmt auf. Die Aufnahme endet nach den gewählten Steps, wird auf -0,3 dBFS gehoben und ausgeblendet und spielt dann auf Part 1.
+4. `CONTINUE?` mit YES öffnet den nächsten Schritt: ein leeres Pattern, in dem Step 1 von Part 1 das Ergebnis spielt. Mit NO
+   kommt die Namensseite, WRITE speichert dort ein einziges Sample auf die Karte und beendet Build Mode. EXIT verwirft die Aufnahme.
+5. Auf der Seite BUILD geht das Drehrad durch die Schritte. MENU lädt den Klang des gezeigten Schritts.
+6. Wer einen früheren Schritt ändert, sieht `RESAMPLE NEEDED`. Erst WRITE nimmt ihn und die Schritte danach neu auf.
+7. EXIT auf der Seite BUILD fragt `LEAVE BUILD`. Danach ist das vorige Pattern wieder da.
+
+Höchstens 16 Schritte. Reicht der Speicher nicht, fragt `CLEAR HISTORY`: Das letzte Ergebnis bleibt, die Schritte davor
+verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
+
+## Aufbau
+
+- **Oberfläche:** `script_build.s` und `script_build_take.s` in der Laufzeit. Die Tasten nimmt `build_input` an, alles andere tut
+  `build_frame`, einmal je Bild.
+- **Sample-Speicher:** Nur der Schritt des [Sample-Swap](sample-swap.md) fasst ihn an. Die Oberfläche schreibt dafür einen Auftrag
+  in den Block bei `0xC018FCD0`, `build_orders.py` führt ihn aus: lesen, einsetzen, löschen, speichern, entladen, Speicher leihen
+  und zurückgeben, freien Platz suchen.
+- **Zwischenschritte:** `0xC27A0000..0xC3FFD000`, ein Teil des oberen Caches, den der Swap für die Zeit in Build Mode abgibt. Dort
+  liegen das vorige Pattern, je Schritt ein Pattern und ein Ergebnis und eine Tabelle dazu. Die Karte bekommt nur das Sample, das
+  man speichert.
+- Der Patch braucht `sample-swap` und `pattern-switch`.
+
+## Das Ende einer Aufnahme
+
+Die Adresse, an der der DSP eine Aufnahme anhält, steht im DSP-Wort `0xFF903208`
+([Aufnahme im DSP](../messungen/2026-11-17-native-aufnahme.md)).
+
+- **Gemessen im Emulator** (Korgs DSP-Code ausgeführt, Hacktribe 2.02): Steht dort Anfang + 19.200 Byte, hält die Aufnahme bei
+  genau 19.200 Byte an. Die Aufnahme danach läuft normal, wenn das Wort vorher zurückgesetzt wurde.
+- **Gemessen im Emulator:** Beim Start steht dort `0x1C65EBC`, also `[0xC004E238] - 4`. Über mehrere Aufnahmen bleibt das Wort
+  stehen, die Firmware setzt es nicht neu.
+- **Gelesen:** `0xC0014284` schreibt in den DSP-Speicher, kehrt aber ohne Schreiben zurück, wenn es weniger als 16 Halbwörter
+  bekommt. Build Mode liest deshalb 16 Halbwörter, ändert das erste Wort und schreibt alle 16 zurück.
+
+Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs RESAMPLING später zu früh an.
+
+Quelle: Messung (`tools/emu/build_mode_probe.py`, `resample_bf`)

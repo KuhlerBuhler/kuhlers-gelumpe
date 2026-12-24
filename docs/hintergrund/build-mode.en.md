@@ -1,0 +1,48 @@
+# Build Mode
+
+Building a sound layer by layer: the red Electribe records a short pattern, puts the result on part 1 of an empty pattern, and the
+next layer goes on top. This happens in a workspace beside the 250 patterns. German: [build-mode.md](build-mode.md).
+
+Built for 1.6, for Hacktribe and Korg's red 2.02. The flow is checked with a model (`tools/patch/test_script_build.py`); the run in
+the emulator (`tools/emu/build_mode_cases.py`) and on the device is **open**.
+
+## How to use it
+
+1. `BLECH > FEATURES > BUILD MODE` opens the workspace with an empty pattern. Samples that are not playing are unloaded first.
+2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
+   for the part. STEPS says how many steps are recorded (1 to 64, 4 at the start).
+3. WRITE records. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
+4. `CONTINUE?` with YES opens the next step: an empty pattern in which step 1 of part 1 plays the result. NO brings the name page,
+   where WRITE saves a single sample to the card and ends Build Mode. EXIT drops the recording.
+5. On the page BUILD the dial goes through the steps. MENU loads the sound of the step shown.
+6. After a change to an earlier step the display shows `RESAMPLE NEEDED`. Only WRITE records it and the steps behind it again.
+7. EXIT on the page BUILD asks `LEAVE BUILD`. After that the previous pattern is back.
+
+At most 16 steps. When the memory runs out, `CLEAR HISTORY` asks: the last result stays, the steps before it go. `TOO LONG` means
+that the recording does not fit even then.
+
+## Structure
+
+- **Surface:** `script_build.s` and `script_build_take.s` in the runtime. `build_input` takes the keys, `build_frame` does
+  everything else, once per frame.
+- **Sample memory:** only the step of the [sample swap](sample-swap.md) touches it. The surface writes an order into the block at
+  `0xC018FCD0`, `build_orders.py` carries it out: read, install, delete, save, unload, lend memory and give it back, find a free slot.
+- **Steps in between:** `0xC27A0000..0xC3FFD000`, a part of the upper cache that the swap gives up while Build Mode is on. It holds
+  the previous pattern, a pattern and a result per step, and a table of them. The card only gets the sample that is saved.
+- The patch needs `sample-swap` and `pattern-switch`.
+
+## The end of a recording
+
+The address where the DSP stops a recording is the DSP word `0xFF903208`
+([recording in the DSP](../messungen/2026-11-17-native-aufnahme.md), German).
+
+- **Measured in the emulator** (Korg's DSP code executed, Hacktribe 2.02): with start + 19,200 bytes there, the recording stops at
+  exactly 19,200 bytes. The recording after it runs normally once the word has been put back.
+- **Measured in the emulator:** at power-on the word is `0x1C65EBC`, which is `[0xC004E238] - 4`. It keeps its value over several
+  recordings, the firmware does not set it again.
+- **Read:** `0xC0014284` writes to the DSP memory but returns without writing when it gets fewer than 16 halfwords. Build Mode
+  therefore reads 16 halfwords, changes the first word and writes all 16 back.
+
+Build Mode puts Korg's end back after every recording, otherwise Korg's RESAMPLING would later stop too early.
+
+Source: measurement (`tools/emu/build_mode_probe.py`, `resample_bf`)
