@@ -147,11 +147,14 @@ def navigation_cases(payload, flash=None):
 def native_cases(payload, flash=None):
     out = []
     synth = synthaddr.is_synth(payload)
+    files = {**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})}
+    seconds = 4.0 if synth else 1.2
+    step = mc.steady_step(payload, flash, files, seconds)
     # Separate boots keep pending native export jobs out of another function's input path.
     for name in ('EXPORT PATTERN', 'EXPORT ALL PATTERN', 'IMPORT PATTERN', 'IMPORT ALL PATTERN',
                  'INITIALIZE PATTERN', 'EXPORT AUDIO', 'EXPORT P.SET AUDIO',
                  'EXPORT CHAIN AUDIO', 'CARD FORMAT', 'FACTORY RESET', 'SOFTWARE UPDATE') + (() if synth else ('IMPORT SAMPLE', 'EXPORT SAMPLE')):
-        dev = mc.boot(payload, flash, adapter=True, seconds=4.0 if synth else 1.2, files={**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})})
+        dev = mc.boot(payload, flash, adapter=True, seconds=seconds, files=files, step=step)
         mc.after_loading_animation(dev)
         titles = Titles(dev)
         code = native_state(dev, name)
