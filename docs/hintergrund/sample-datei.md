@@ -165,8 +165,9 @@ START POINT, LOOP START und END POINT, die zur nächsten ruhigen Stelle verschob
 Messung im Emulator (`tools/emu/sample_category_cases.py` `case_declick`, rot und Hacktribe).
 
 - Gespeichert wird ein Bit: Bit 0 von Byte 15 der Spieltabelle (`0xC0362EE8` + Zeile × 16), im `esli` Byte 53. Korg kopiert das
-  Byte nur durch (Import `0xC004EDF0`, Export `0xC004EBD4`, Sicherung von SAMPLE EDIT `+0x35` bei `0xC004EFF4`), Werksdaten haben
-  0. Die Aufnahme (`0xC004F128`) schreibt es nicht. Die Seite wirkt wie ONE SHOT: WRITE gibt `0x25` aus (`saved`), EXIT ohne WRITE
+  Byte durch (Import `0xC004EDF0`, Export `0xC004EBD4`, Sicherung von SAMPLE EDIT `+0x35` bei `0xC004EFF4`), Werksdaten haben
+  0. Korgs Parser der Sample-Datei (`0xC0035B10`) überträgt aus dem `esli` nur Byte 52 in den Kopf für den Import; Byte 53
+  (DECLICK und REVERSE) setzt der Haken des Sample-Swaps bei `0xC003621C` (`ss_parse`, Kopf `+0x35`). Die Aufnahme (`0xC004F128`) schreibt es nicht. Die Seite wirkt wie ONE SHOT: WRITE gibt `0x25` aus (`saved`), EXIT ohne WRITE
   holt den alten Wert zurück. Dazu setzt die Seite bei jeder Änderung Korgs Byte `0xC0345A20` ("geändert"). Korgs EXIT auf den
   eigenen SAMPLE-EDIT-Seiten ruft `0xC0039420`, das bei gesetztem Byte aus der Sicherung zurückholt (`0xC004EFF4`); EXIT auf den
   BLECH-Seiten (CATEGORY, ONE SHOT, DECLICK, TURN MONO) ruft es jetzt genauso, vorher sprang es nur auf Bildschirm 37 und ließ

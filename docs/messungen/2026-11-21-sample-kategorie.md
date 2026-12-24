@@ -71,8 +71,9 @@ ließen die Pads dunkel, "saved" blieb stehen, und ORIG fehlte. Gemessen im Emul
 | Fix: Ebene 9 setzt beim Aufbau Modus 13 und das Flag `+0x312` wie Bildschirm 38, der löschende Destruktor des Menüs (Slot 1 der Klasse) setzt beides zurück. Beim Wechsel 45 nach 38 läuft erst der alte Destruktor, dann der neue Konstruktor, darum stimmt die Reihenfolge | gemessen | `case_look`: 16 Pads und Modus 13 auf CATEGORY, DECLICK, REVERSE, ONE SHOT; nach EXIT 1 Pad, Modus 3 |
 | Korgs Seiten zeigen nach WRITE "Working..." und dann wieder den Wert mit ORIG, kein "saved". Unsere Seiten: "saved" blieb bis zum nächsten Drehen | gemessen | START POINT und CATEGORY im Emulator |
 | Fix: "saved" bleibt 2 Sekunden nach dem Ende von "Working...", dann zeigt die Seite wieder den Wert mit ORIG. Die Zeit steht in `DECLICK+4` | gemessen | `case_look` (`saved_goes_after_2_s`): Fenster weg nach höchstens 1 s, Wert 2 s danach |
-| ORIG fehlte auf den neuen Seiten (Art 67 stand nicht in `orig_masks`). Fix: verglichen wird mit Korgs Schnappschuss des Samples `0xC0345A2C` (Kategorie `+18`, ONE SHOT `+52`, DECLICK und REVERSE Bit 0 und 1 von `+53`), denselben, den EXIT ohne WRITE zurückgibt | gemessen | `case_look`: ORIG beim Öffnen, weg nach dem Drehen, wieder da nach dem Zurückdrehen |
-| REVERSE zeigt immer ORIG: es dreht das PCM sofort und schreibt sein Bit auch in den Schnappschuss | gemessen | `case_look` |
+| ORIG auf den neuen Seiten (Art 67 in `orig_masks`): verglichen wird wie auf Korgs Seiten mit der Tabelle der gespeicherten Werte `0xC034C7CC`, 16 Byte je Platz: START, `+4` END, `+8` LOOP START, `+12` Stimmung, `+13` Pegel. `0xC004CC50` füllt den Eintrag beim Start, beim Import und bei WRITE, der Sample Swap nach jedem Nachladen. `+14` und `+15` lässt Korg frei, dort liegen Kategorie und Byte 15 der Spieltabelle (Bit 0 DECLICK) | gemessen (Tabelle, Korgs ORIG), gelesen (Aufrufer) | `case_look`: ORIG beim Öffnen, weg nach dem Drehen, wieder da nach dem Zurückdrehen |
+| Korgs Schnappschuss `0xC0345A2C` taugt nicht für ORIG: er bleibt beim Sample, mit dem SAMPLE EDIT aufging, auch wenn SELECT SAMPLE ein anderes wählt | gemessen | `case_orig_other_sample` |
+| REVERSE zeigt immer ORIG: es dreht das PCM sofort, ohne WRITE | gemessen | `case_look` |
 | Korgs eigene Seiten bekommen kein "saved", sie bleiben wie bei Korg | Urteil | |
 
 ## Davor
