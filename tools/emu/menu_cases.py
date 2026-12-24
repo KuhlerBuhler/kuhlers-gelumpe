@@ -88,6 +88,7 @@ def card_image(files=None):
 
 
 OS_TICKS = 0xC06A292C                   # the OS tick, 1 ms (script_hw.s:OS_TICKS)
+QUEUE_PUT, QUEUE_PUT_END = 0xC0070978, 0xC00709BC     # Korg's event queue: (queue, event) at the end of it, from reading the end to its return
 M_IDLE = 0x156                           # IDLE SAVE: 0 OFF, 1 ON, 2 BATTERY ONLY (script_menu.s:M_IDLE)
 IDLE_ON, IDLE_BATT = 1, 2
 
@@ -111,9 +112,10 @@ def keep_awake(dev):
     m.run_slice = awake
 
 
-def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
+def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None, step=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
-    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
+    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`.
+    `step` cuts the start into runs of that many seconds (steady_step)."""
     global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
@@ -124,10 +126,44 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     dev.m.adapter = adapter
     if card:
         dev.m.insert_card(SDCard(MemoryMedium(card_image(files) if image is None else image)))
-    dev.run(seconds)
+    while step and dev.m.time_ns < seconds * 1e9 and not dev.m.asserts:
+        dev.m.run_until(dev.m.time_ns / 1e9 + step)
+    if not step:
+        dev.run(seconds)
     if not idle:
         keep_awake(dev)
     return dev
+
+
+def lost_events(dev):
+    """Records the events Korg's queue loses: its put has no lock, so a task that puts one while another task is inside the put
+    takes the same place (the 40 ms tick against a step of the start, which then never goes on). -> [time in ms]"""
+    lost, inside = [], {}
+    first, last = dev.a(QUEUE_PUT), dev.a(QUEUE_PUT_END)
+
+    def put(uc, addr, size, _):
+        queue, sp = uc.reg_read(arm_const.UC_ARM_REG_R0), uc.reg_read(arm_const.UC_ARM_REG_SP)
+        if addr == last:
+            inside.pop(queue, None)
+        elif inside.setdefault(queue, sp) != sp:      # the same task again is a run slice that ended here
+            lost.append(round(dev.m.time_ns / 1e6, 1))
+    for at in (first, last):
+        dev.m.uc.hook_add(UC_HOOK_CODE, put, None, at, at)
+    return lost
+
+
+def steady_step(payload, flash=None, files=None, seconds=1.2):
+    """The `step` for boot() with which the start with these files on the card loses no event (lost_events): None when the
+    usual start loses none."""
+    for step in (None, 0.005, 0.003, 0.007):
+        dev = Dev(payload, flash, 0, adapter=True)
+        dev.m.insert_card(SDCard(MemoryMedium(card_image(files))))
+        lost = lost_events(dev)
+        while dev.m.time_ns < seconds * 1e9 and not dev.m.asserts:
+            dev.m.run_until(dev.m.time_ns / 1e9 + (step or seconds))
+        if not lost:
+            return step
+    raise RuntimeError(f"every start loses an event of Korg's queue, the last one at {lost} ms")
 
 
 def after_loading_animation(dev):
