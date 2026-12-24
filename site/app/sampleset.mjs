@@ -92,6 +92,8 @@ export function samplesFilePage(root, { device = null } = {}) {
   let busy = false;
   let base = null;
   let parsed = null;
+  /** Loops that came while no file was open. */
+  const waiting = [];
   /** The staged changes to `parsed`. */
   let edits = null;
   /** A blue Electribe is connected: the list says what it will not load. */
@@ -747,7 +749,19 @@ export function samplesFilePage(root, { device = null } = {}) {
     selected = new Set();
     openGaps = new Set();
     shown = PAGE;
+    if (waiting.length) addWavs(waiting.splice(0));
     render();
+  }
+
+  /** A loop of the page BPM & Loops: into the open file, or into the next one that is opened. */
+  function addFromLoop(file) {
+    if (!parsed || busy) {
+      waiting.push(file);
+      toast(t("sampleset.loop.pending", { name: file.name }), "info");
+    } else if (addWavs([file])) {
+      render();
+      toast(t("sampleset.loop.added", { name: file.name }), "ok");
+    }
   }
 
   function load(bytes, from = null) {
@@ -950,5 +964,5 @@ export function samplesFilePage(root, { device = null } = {}) {
     render();
   };
   sessionChanged();
-  return { sessionChanged, openFromCard };
+  return { sessionChanged, openFromCard, addFromLoop };
 }

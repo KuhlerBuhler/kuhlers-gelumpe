@@ -2419,6 +2419,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-5);
 }
 
+.cee-sec[hidden] {
+  display: none;
+}
+
 /* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin.
    A card does the same for its own children (ui-card), so a way on at its foot keeps its margin-top: auto. */
 .cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field) > * {
@@ -5271,3 +5275,13 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-card-drop,
   .cee-card-path .cee-text-link:not([aria-current]) { display: none; }
 }
+
+/* BPM & Loops: what the track is on top, the loop and its picture below. */
+.cee-loop-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.cee-loop-name { min-width: 0; overflow-wrap: anywhere; }
+.cee-loop-head .btn { flex: none; }
+.cee-loop-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-8); }
+.cee-loop-row .input { width: calc(var(--space-12) * 2); }
+.cee-loop-key { display: flex; align-items: center; min-height: var(--space-10); font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text-primary); }
+.cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
