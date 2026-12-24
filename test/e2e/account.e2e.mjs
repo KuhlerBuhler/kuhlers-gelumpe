@@ -282,6 +282,13 @@ test("profile saves and previews three links and serves the saved visibility to 
   await guestView.getByText("Dieses Profil ist privat.").waitFor();
   assert.equal(await guestView.locator(".cee-profile-name").textContent(), "PRIVATE-CREATOR");
   assert.equal(await guestView.getByRole("link").count(), 0);
+  await guest.getByRole("link", { name: "Datenschutzerklärung lesen" }).click();
+  await guest.getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
+  await guest.getByRole("link", { name: "English", exact: true }).click();
+  await guest.getByRole("heading", { name: "GELUMPE privacy notice" }).waitFor();
+  await guest.goto(shareUrl);
+  await guestView.getByText("Dieses Profil ist privat.").waitFor();
+
 
   await editTab.click();
   await visibility.selectOption("public");

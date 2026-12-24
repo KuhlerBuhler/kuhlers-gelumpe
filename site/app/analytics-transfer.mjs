@@ -1,6 +1,6 @@
 import { analyticsIdentity, connectionEnvironment, track } from "./analytics.mjs";
 
-const FEATURES = new Set(["plugins", "effects", "modulations", "firmware", "patterns", "samples", "sample_set", "splash", "loading_animation", "rescue", "doom", "support"]);
+const FEATURES = new Set(["plugins", "effects", "modulations", "firmware", "patterns", "samples", "sample_set", "splash", "loading_animation", "rescue", "support"]);
 const ROUTES = new Set(["usb", "sd", "file_picker", "download"]);
 const OUTCOMES = new Set(["success", "cancelled", "error", "initiated", "unavailable"]);
 const ERRORS = new Set(["cancelled", "unavailable", "failed"]);

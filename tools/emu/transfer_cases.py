@@ -236,7 +236,7 @@ def case_names(payload, flash):
                ("ABCDEFGHWMWMWM_9", spec.FILE_MEDIA, "ABCDEFGHWMWMWM_9.bmp"), ("intro", spec.FILE_MEDIA | spec.FILE_BLLA, "intro.blla"),
                ("W" * 16, 0, "W" * 16 + ".blech")]
     if r.build != "synth":
-        targets += [(None, spec.FILE_DOOM, "doom.bin"), (None, spec.FILE_DOOM | spec.FILE_OTHER, "doom.wad"), ("Mine", spec.FILE_OTHER, "Mine.VSB")]
+        targets += [("Mine", spec.FILE_OTHER, "Mine.VSB")]
     for name, offset, want in targets:
         r.announce(1024)
         good = r.block(offset, data, name)

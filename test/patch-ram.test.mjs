@@ -172,19 +172,6 @@ const OLD_START_EDITOR = [
 /** A reserved area as a patch of its own, so the set's overlap check also guards it. */
 const reservedPatch = (r, source = "data/patch-ram.mjs:RESERVED") => ({ id: `reserved:${r.id}`, ram: [{ at: hex(r.start), length: r.end - r.start, what: r.what, source }] });
 
-test("a patch that takes RAM of Doom's loader is refused, in every part of its area", () => {
-  const loader = byId(patches, "doom-loader");
-  const { own } = declaredAreas(loader);
-  const code = loader.changes.find(c => c.file === 0xC017CC00 - 0xC0000000 + 0x100).bytes.length / 2;
-  assert.deepEqual(own.map(a => [a.start, a.end]), [[0xC017CC00 + code, 0xC017DC00], [0xC017DC00, 0xC017F000], [0xC017F000, 0xC0180000]]);
-  assert.ok(checkRam([loader, { id: "intruder", ram: [{ at: "0xC017CC10", length: 16, what: "test", source: "x:Y" }] }]).join().includes("overlaps doom-loader"), "its code is held by its written bytes");
-  for (const area of own) {
-    const intruder = { id: "intruder", ram: [{ at: hex(area.start + 0x10), length: 0x100, what: "test", source: "data/patch-ram.mjs:RESERVED" }] };
-    assert.match(checkRam([loader, intruder]).join(), /(intruder: .* overlaps doom-loader: )|(doom-loader: .* overlaps intruder: )/);
-  }
-  assert.deepEqual(RESERVED, [], "nothing is reserved outside the set any more");
-});
-
 function withOldStartEditor(list) {
   const copy = clone(list);
   byId(copy, "splash-editor").ram = clone(OLD_START_EDITOR);
@@ -204,7 +191,7 @@ test("every patch of the BLECH set declares its RAM, and every entry names where
     for (const share of shares) assert.ok(patches.some(p => p.id === share.with), `${patch.id}: shares with ${share.with}, not in the set`);
     assert.equal(own.length, patch.ram.length);
   }
-  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "dice", "doom-loader", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
+  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "dice", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
 });
 
 for (const build of BUILDS) {

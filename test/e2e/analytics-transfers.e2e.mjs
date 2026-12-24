@@ -104,32 +104,3 @@ for (const route of ["usb", "sd"]) test(`a real plugin catalog action reports on
   assert.equal(await page.evaluate(() => window.__transferWrites.length), 2);
   assert.deepEqual(page.errors, []);
 });
-
-test("the actual Doom download anchor produces one initiated download, not duplicate transfer events", async () => {
-  const { page, requests } = await configuredPage();
-  await page.click("#cee-tab-doom");
-  const result = resultRequest(page, "doom", "download");
-  await h.download(page, () => page.click("#cee-doom-bin"));
-  await result;
-  assertTransfer(requests, "doom", "download", "initiated");
-  assert.deepEqual(page.errors, []);
-});
-
-test("the actual Doom anchor preserves confirmed native saving with one transfer", async () => {
-  const { page, requests } = await configuredPage();
-  await page.evaluate(() => {
-    window.__nativeSaves = 0;
-    window.__GELUMPE_MOBILE = { platform: "android" };
-    window.__TAURI__ = { core: { invoke: async command => {
-      if (command === "file_save") { window.__nativeSaves++; return "/Users/Private/secret/doom.bin"; }
-      return [];
-    } } };
-  });
-  await page.click("#cee-tab-doom");
-  const result = resultRequest(page, "doom", "file_picker");
-  await page.click("#cee-doom-bin");
-  await result;
-  assertTransfer(requests, "doom", "file_picker", "success");
-  assert.equal(await page.evaluate(() => window.__nativeSaves), 1);
-  assert.deepEqual(page.errors, []);
-});

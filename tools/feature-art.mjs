@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Draws the pictures of the Features page as the display shows them: 128 x 64 pixels, text in the display font
 // (data/script/font.mjs), pad colours where the feature is about pads. Each picture becomes an SVG of whole pixels.
-//   node tools/feature-art.mjs [--doom frame.bin]
-// --doom takes a frame of Doom running in the emulator (tools/doom/run_runtime.py writes frame.bin).
+//   node tools/feature-art.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { FONT, FONT_FIRST, ADVANCE, GLYPH_HEIGHT } from "../data/script/font.mjs";
@@ -364,18 +363,9 @@ const ART = {
   },
 };
 
-function fromFrame(path) {
-  const frame = readFileSync(path);
-  const p = picture();
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (frame[(y >> 3) * W + x] & (1 << (y & 7))) p.fill(x, y, 1, 1);
-  return p;
-}
-
 // Run as a script it draws the Features pictures; tools/plugin-art.mjs imports the drawing from here.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const doom = process.argv.indexOf("--doom");
   const jobs = Object.entries(ART).map(([name, draw]) => { const p = picture(); draw(p); return [name, p]; });
-  if (doom > 0) jobs.push(["doom", fromFrame(process.argv[doom + 1])]);
   for (const [name, p] of jobs) {
     writeFileSync(new URL(`${name}.svg`, OUT), svg(p));
     console.log(`site/img/features/${name}.svg`);

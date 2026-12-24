@@ -4,7 +4,7 @@
  * ESX-1's own emulator service, then SYSTEM.BSS for the root of the SmartMedia card, which ND VerUp (PATTERN and STEP
  * EDIT at power on) puts into the device. Logic: src/patcher.mjs.
  */
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
 import { esxOutline } from "./esx-art.mjs";
@@ -15,7 +15,7 @@ import { saveAs, saveWay } from "./save-target.mjs";
 import { applyPatches, patchesPresent } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { esxPart, esxUpload, ESX_KINDS, ESX_MODEL } from "../../src/firmware.mjs";
-import { isZip, unzipEntries } from "../../src/zip.mjs";
+import { unzipFirmware } from "../../src/zip.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { number } from "../../src/text.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -98,7 +98,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     link: el("a", { className: "cee-text-link", id: "cee-patch-esx-licence-link", href: KORG_DOWNLOADS.esx.page, target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") }),
   }));
   const lead = el("p", { className: "cee-patch-lead", id: "cee-patch-esx-lead" });
-  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-esx-file", multiple: true, accept: ".BFS,.bfs,.BSS,.bss,.BDS,.bds,.ZIP,.zip" });
+  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-esx-file", multiple: true, accept: fileAccept(".BFS,.bfs,.BSS,.bss,.BDS,.bds") });
   const fileInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-esx-file-info" });
   const drop = el("label", { className: "ui-dropzone" }, [
     fileInput,
@@ -314,13 +314,6 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     }
   }
 
-  /** The ESX-1's files out of a zip, the macOS copies left aside; any other file as it is. */
-  async function unpacked({ name, bytes }) {
-    if (!isZip(bytes)) return [{ name, bytes }];
-    const entries = await unzipEntries(bytes, path => /\.(BFS|BSS|BDS)$/i.test(path) && !path.startsWith("__MACOSX/"));
-    return entries.map(entry => ({ name: entry.name.split("/").pop(), bytes: entry.bytes }));
-  }
-
   /**
    * The three files in any order, or a zip with them, each by its head; the .BSS is classified, the other two go to the
    * emulator as they are. True when the .BSS is Korg's OS 1.02.
@@ -328,7 +321,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   async function take(chosen) {
     const list = [];
     for (const file of chosen) {
-      try { list.push(...await unpacked(file)); } catch (e) { toast(t("patcher.zip.error", { file: file.name, error: e.message }), "error"); return false; }
+      try { list.push(...await unzipFirmware(file)); } catch (e) { toast(t("patcher.zip.error", { file: file.name, error: e.message }), "error"); return false; }
     }
     const parts = {};
     for (const { name, bytes } of list) {

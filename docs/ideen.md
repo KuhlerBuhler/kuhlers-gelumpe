@@ -91,7 +91,7 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **Ein gemeinsames Format für alle Anpassungen,** in einer Datei wie bei der ESX. | später neu zu planen |
 | **Video-Tutorial zur Installation:** ein Hinweis für den Wizard und die Startseite. | Wunsch aus der Community |
 | **Kamera-Hilfe in der Handy-App:** Kamera aufs Gerät halten, die App beschriftet Tasten und Regler und erklärt das offene BLECH-Menü. | Idee ([Idee 113](ideen/113-handy-kamera-hilfe.md)) |
-| **Zubehör-Tab in der App:** Kabel und Adapter, die man für die Electribe braucht (OTG-Kabel USB-C auf Micro-USB, Datenkabel, Audio, Sync, MIDI, Netzteil, SD-Karten), jeweils mit Erklärung wofür; optional Amazon-Affiliate-Links. | Idee ([Idee 114](ideen/114-zubehoer-tab.md)) |
+| **Zubehör-Tab in der App:** Kabel und Adapter, die man für die Electribe braucht (OTG-Kabel USB-C auf Micro-USB, Datenkabel, Audio, Sync, MIDI, Netzteil, SD-Karten), jeweils mit Erklärung wofür; optional Amazon-Affiliate-Links. | Seite gebaut; offen: OTG am Handy, Powerbank, getestete SD-Karten, Partner-Links ([Idee 114](ideen/114-zubehoer-tab.md)) |
 | **Beta-Releases in der App:** Vorabstände der Firmware zum Testen, mit passender Testliste. | Idee ([Idee 117](ideen/117-beta-releases-in-der-app.md)) |
 | **Gerätetest-Assistent:** die App führt Punkt für Punkt durch einen Gerätetest und macht einen Bericht. | Idee ([Idee 118](ideen/118-geraetetest-assistent.md)) |
 | **Diagnose über Blechy:** Blechy sammelt Firmware, Gerät, Karte und Fehler und schickt einen Fehlerbericht. | Idee ([Idee 119](ideen/119-blechy-diagnose.md)) |

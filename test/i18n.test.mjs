@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import de from "../site/app/i18n-de.mjs";
 import { t, tNodes, setLanguage, loadLanguage, language, locale, LANGUAGES, systemLanguage } from "../site/app/i18n.mjs";
 import { text, render, number, TextError } from "../src/text.mjs";
+import { ACCESSORIES } from "../data/accessories.mjs";
 import { PRESETS } from "../data/script/presets.mjs";
 import { literals, looksLikeUiText, htmlText } from "./ui-text.mjs";
 
@@ -49,6 +50,7 @@ const KEYED = [
   "data/script/names.mjs",
   "data/news.mjs",
   "data/rescue.mjs",
+  "data/accessories.mjs",
   "src/finding.mjs",
   "src/rules.mjs",
   "src/gain.mjs",
@@ -164,6 +166,8 @@ const ALLOWED = {
 
 // The plugin catalog: names of plugins and of their makers stay as they are, and so does the plugin code (it holds korg.).
 ALLOWED["data/script/presets.mjs"] = PRESETS.flatMap(p => [p.title, p.creator]);
+// The names of the products on the page Zubehör, as the shop writes them.
+ALLOWED["data/accessories.mjs"] = ACCESSORIES.flatMap(e => e.product ?? []);
 const PLUGIN_CODE = ["data/script/presets.mjs", "data/script/templates.mjs"];
 
 const hardcoded = (file, src) => literals(src)

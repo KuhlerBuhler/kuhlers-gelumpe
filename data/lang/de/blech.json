@@ -896,12 +896,6 @@
   "transfer_bmp": {
    "keep": "Dateiendung"
   },
-  "transfer_doom_bin": {
-   "keep": "Dateiname"
-  },
-  "transfer_doom_wad": {
-   "keep": "Dateiname"
-  },
   "transfer_fx": {
    "keep": "Dateiname"
   },
