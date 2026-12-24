@@ -6,6 +6,15 @@ const FIRMWARES = [
   { name: "red", secret: "E2_VSB_STOCK_URL", sha256: STOCK_SHA256 },
   { name: "blue", secret: "E2_VSB_SYNTH_URL", sha256: SYNTH_SHA256 },
 ];
+
+/**
+ * The case modules of tools/emu/check.py that run Korg's own DSP code in the Blackfin worker, by the firmware whose copy
+ * has them. A shard job gets the worker for these only. The shards always set GELUMPE_DSP_REQUIRED, so a module that is
+ * selected and missing here fails there instead of being left out.
+ */
+const RED_DSP_CASES = ["blackfin_swap_cases", "paint_osc_dsp_cases", "native_ifx_quiet_cases"];
+export const DSP_CASES = { hacktribe: RED_DSP_CASES, red: RED_DSP_CASES, blue: ["blue_resampling_cases", "native_ifx_quiet_cases"] };
+
 // Hacktribe for the blue gives the same patched copy as Hacktribe. Only its boot differs: the blue's user-data mark picks
 // other card folders and its flash has no red sample bank. One job runs the start scenarios (tools/verify-patches.mjs).
 const HACKTRIBE_BLUE = { name: "hacktribe-blue", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256, blue_head: HACKTRIBE_BLUE_SHA256, kind: "quick" };
@@ -25,17 +34,19 @@ export const ESX_FIRMWARE = {
 export function firmwareMatrix(count, { full = true, cases = "all" } = {}) {
   if (!Number.isSafeInteger(count) || count < 1 || count > 64) throw new Error("firmware shards must be an integer from 1 to 64");
   if (typeof full !== "boolean" || typeof cases !== "string") throw new Error("full must be boolean and cases must be a string");
-  const firmwares = FIRMWARES.map(f => ({ ...f, artifact: `firmware-shard-${f.name}--${count}` }));
-  const editor = full || cases === "all" || cases.split(",").some(c => c.trim() === "fx_card_cases");
+  const runs = (...modules) => full || cases === "all" || cases.split(",").some(c => modules.includes(c.trim()));
+  const firmwares = FIRMWARES.map(f => ({ ...f, artifact: `firmware-shard-${f.name}--${count}`, dsp: runs(...DSP_CASES[f.name]) }));
   const smokes = firmwares.map(f => ({ ...f, kind: "start" }));
   smokes.push(HACKTRIBE_BLUE);
-  if (editor) smokes.push(...firmwares.map(f => ({ ...f, kind: "editor" })));
+  if (runs("fx_card_cases")) smokes.push(...firmwares.map(f => ({ ...f, kind: "editor" })));
   // The boot menu's whole way between a red and a blue copy needs both originals in one job (test/emulator-boot-chain.test.mjs).
-  if (full || cases === "all" || cases.split(",").some(c => c.trim() === "boot_menu_cases")) {
+  if (runs("boot_menu_cases")) {
     const blue = firmwares.find(f => f.name === "blue");
     smokes.push(...firmwares.filter(f => f !== blue).map(f => ({ ...f, kind: "boot-chain", blue_secret: blue.secret, blue_sha256: blue.sha256 })));
   }
-  return { firmwares, parts: Array.from({ length: count }, (_, i) => i + 1), smokes };
+  // the job dsp-worker builds the worker once for the shards and for the tube curve's own check (tools/dsp/tube_qemu.py)
+  const dsp = firmwares.some(f => f.dsp) || runs("tube_cases");
+  return { firmwares, parts: Array.from({ length: count }, (_, i) => i + 1), smokes, dsp };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

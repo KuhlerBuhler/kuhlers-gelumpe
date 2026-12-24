@@ -1796,8 +1796,8 @@ zugleich das Beispiel des Katalogs für die Timer. Im Simulator (`test/script-pl
 
 ## Die Seite Plugins im Editor
 
-Der Eintrag Plugins hat vier Seiten: Katalog, Meine Plugins, Editor und Dokumentation. Der Titel in der
-Brotkrumenleiste führt immer zurück zum Katalog.
+Unter dem Eintrag Plugins stehen in der Seitenleiste Katalog, Editor und Dokumentation, Meine Plugins öffnet der Knopf im
+Katalog. Der Titel in der Brotkrumenleiste führt immer zurück zum Katalog.
 
 **Katalog:** die Plugins der App als Karten (Apps unter GAMES und TOOLS und Hintergrund-Plugins, Quelle
 `data/script/presets.mjs`, die Liste steht unter "Die Beispiel-Plugins"). Jede Karte zeigt das Display des Plugins nach ein paar Rahmen, darunter Titel,

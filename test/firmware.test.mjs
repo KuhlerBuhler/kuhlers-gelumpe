@@ -1,7 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { identify, identifyBase, firmwareAdvice, buildOf, hardwareOf, lackOf, firmwareName, esxPart, FEATURES, STOCK_REASON, SYNTH_REASON, ESX_REASON, ESX_MODEL } from "../src/firmware.mjs";
+import { createHash } from "node:crypto";
+import { identify, identifyBase, firmwareAdvice, buildOf, hardwareOf, lackOf, firmwareName, esxPart, FEATURES, STOCK_REASON, SYNTH_REASON, ESX_REASON, ESX_MODEL, sha256 } from "../src/firmware.mjs";
 import { classify } from "../src/patcher.mjs";
 import { withHacktribeRun, makeFirmware, makeEsxPart } from "./helpers.mjs";
 
@@ -173,4 +174,15 @@ describe("the user's own files", () => {
     assert.equal(id.build, "synth");
     assert.equal(id.known, false);
   });
+});
+
+test("the checksum is the same where the browser has no crypto.subtle", async () => {
+  const own = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  const inputs = [0, 1, 55, 56, 63, 64, 65, 119, 120, 0x200100].map(size => Uint8Array.from({ length: size }, (_, i) => (i * 31 + (i >> 8)) & 0xff));
+  Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+  try {
+    for (const bytes of inputs) assert.equal(await sha256(bytes), createHash("sha256").update(bytes).digest("hex"), `${bytes.length} bytes`);
+  } finally {
+    Object.defineProperty(globalThis, "crypto", own);
+  }
 });

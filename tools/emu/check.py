@@ -47,6 +47,7 @@ from firmware import HARDWARE_MARKS, is_synth
 from menu_cases import CASES_PARTS, LOOK_PARTS, has_menu
 from mfx_cases import has_key_hook
 from pswitch_cases import GROUPS as PSWITCH_GROUPS, has_hooks as has_pswitch
+from rec_chain_cases import GROUPS as RECCHAIN_GROUPS, has_hooks as has_recchain
 from power_off_cases import cases_tasks as power_off_tasks, has_emergency as has_power_off_emergency, has_hook as has_power_off_hook
 from preset_cases import has_patch as has_presets
 from sample_error_cases import GROUPS as SAMPLEERR_GROUPS, has_hooks as has_sampleerr
@@ -69,7 +70,7 @@ from fx_card_cases import GROUPS as FXCARD_GROUPS, has_hooks as has_fxcard
 from remote_cases import GROUPS as REMOTE_GROUPS, has_hooks as has_remote
 from swap_cases import GROUPS as SWAP_GROUPS, has_hooks as has_swap
 from blackfin_swap_cases import has_native_swap
-from blue_resampling_cases import has_resampling
+from blue_resampling_cases import GROUPS as RESAMPLING_GROUPS, has_resampling
 from last_pattern_cases import GROUPS as LASTPATTERN_GROUPS, has_hooks as has_lastpattern
 from card_error_cases import GROUPS as CARDERROR_GROUPS, has_hooks as has_carderror
 from init_pattern_cases import GROUPS as INITPATTERN_GROUPS, has_hooks as has_initpattern
@@ -253,6 +254,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("menu_cases", "look_cases_task", (i,)) for i in range(LOOK_PARTS)]
     if want(has_pswitch):
         tasks += [("pswitch_cases", "cases_task", (i,)) for i in range(len(PSWITCH_GROUPS))]
+    if want(has_recchain):
+        tasks += [("rec_chain_cases", "cases_task", (i,)) for i in range(len(RECCHAIN_GROUPS))]
     if want(has_tapmotion):
         tasks += [("tap_motion_cases", "cases_task", (i,)) for i in range(len(TAPMOTION_GROUPS))]
     if want(has_noteassist):
@@ -335,7 +338,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     if want(has_usersamples):
         tasks += [("user_samples_cases", "cases_task", (i,)) for i in range(len(USERSAMPLES_GROUPS))]
     if want(has_resampling):
-        tasks.append(("blue_resampling_cases", "cases_task", ()))
+        tasks += [("blue_resampling_cases", "cases_task", (i,)) for i in range(len(RESAMPLING_GROUPS))]
     if want(has_devmode):
         tasks += [("dev_mode_cases", "cases_task", (i,)) for i in range(len(DEVMODE_GROUPS))]
     if want(has_lang):
@@ -391,6 +394,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     splash = [done.pop(0) for _ in range(BOOT_CASES)] if want(has_start_hook) else []
     menu = [c for _ in range(len(CASES_PARTS) + 1 + LOOK_PARTS if want(has_menu) else 0) for c in done.pop(0)]
     pswitch = [c for _ in range(len(PSWITCH_GROUPS) if want(has_pswitch) else 0) for c in done.pop(0)]
+    recchain = [c for _ in range(len(RECCHAIN_GROUPS) if want(has_recchain) else 0) for c in done.pop(0)]
     tapmotion = [c for _ in range(len(TAPMOTION_GROUPS) if want(has_tapmotion) else 0) for c in done.pop(0)]
     noteassist = [c for _ in range(len(NOTEASSIST_GROUPS) if want(has_noteassist) else 0) for c in done.pop(0)]
     dice = [c for _ in range(len(DICE_GROUPS) if want(has_dice) else 0) for c in done.pop(0)]
@@ -430,7 +434,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     preview = [c for _ in range(len(PREVIEW_GROUPS) if want(has_preview) else 0) for c in done.pop(0)]
     updateguard = [c for _ in updateguard_groups for c in done.pop(0)]
     usersamples = [c for _ in range(len(USERSAMPLES_GROUPS) if want(has_usersamples) else 0) for c in done.pop(0)]
-    usersamples += done.pop(0) if want(has_resampling) else []
+    usersamples += [c for _ in range(len(RESAMPLING_GROUPS) if want(has_resampling) else 0) for c in done.pop(0)]
     devmode = [c for _ in range(len(DEVMODE_GROUPS) if want(has_devmode) else 0) for c in done.pop(0)]
     lang = [c for _ in range(len(LANG_GROUPS) if want(has_lang) else 0) for c in done.pop(0)]
     power_off_done = [done.pop(0) for _ in power_off]
@@ -472,6 +476,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(mfx)
     checks.extend(menu)
     checks.extend(pswitch)
+    checks.extend(recchain)
     checks.extend(tapmotion)
     checks.extend(noteassist)
     checks.extend(dice)
@@ -522,7 +527,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 
 
 # The modules whose cases _check runs, one has_* test each; its __module__ is the name --cases takes.
-CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
+CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "rec_chain_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
                 "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "card_file_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")

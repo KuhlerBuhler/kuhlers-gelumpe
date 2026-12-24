@@ -1,0 +1,16 @@
+{
+ "entries": [
+  {
+   "from": "0xC0070978",
+   "to": "0xC00639C8",
+   "kind": "code",
+   "why": "the event queue's put, 18 words equal, the only place with them"
+  },
+  {
+   "from": "0xC00709BC",
+   "to": "0xC0063A0C",
+   "kind": "code",
+   "why": "the return of the same function"
+  }
+ ]
+}

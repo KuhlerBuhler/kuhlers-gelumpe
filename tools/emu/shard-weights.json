@@ -1,7 +1,7 @@
 {
   "format": "gelumpe-shard-weights",
   "version": 1,
-  "source": "Verify patches runs 49687309928 to 50386790647 (develop 2026-12-16 to 2026-12-18); swap_cases 19 (case_full_session) dropped, later swap_cases indices moved down by one",
+  "source": "Verify patches runs 49687309928 to 50386790647 (develop 2026-12-16 to 2026-12-18); swap_cases 19 (case_full_session) dropped, later swap_cases indices moved down by one; native_ifx_quiet_cases from runs 51481951093 and 51493142990; blue_resampling_cases from run 51497767778",
   "tasks": [
     {
       "task": [
@@ -99,6 +99,50 @@
       ],
       "milliseconds": 182169,
       "samples": 11
+    },
+    {
+      "task": [
+        "blue_resampling_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 1085458,
+      "samples": 1
+    },
+    {
+      "task": [
+        "blue_resampling_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 272849,
+      "samples": 1
+    },
+    {
+      "task": [
+        "blue_resampling_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 703073,
+      "samples": 1
+    },
+    {
+      "task": [
+        "blue_resampling_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 349841,
+      "samples": 1
     },
     {
       "task": [
@@ -1963,6 +2007,83 @@
       ],
       "milliseconds": 55536,
       "samples": 20
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 103531,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 490586,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 578479,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 562818,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 499217,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 376929,
+      "samples": 3
+    },
+    {
+      "task": [
+        "native_ifx_quiet_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 462241,
+      "samples": 3
     },
     {
       "task": [
@@ -4484,17 +4605,6 @@
         "sysex_cases",
         "cases_task",
         [
-          9
-        ]
-      ],
-      "milliseconds": 50157,
-      "samples": 22
-    },
-    {
-      "task": [
-        "sysex_cases",
-        "cases_task",
-        [
           10
         ]
       ],
@@ -4621,6 +4731,17 @@
       ],
       "milliseconds": 552335,
       "samples": 20
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 50157,
+      "samples": 22
     },
     {
       "task": [

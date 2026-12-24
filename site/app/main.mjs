@@ -36,6 +36,7 @@ import { discordPage } from "./discord.mjs";
 import { accountPage } from "./account.mjs";
 import { forgetProfileDraft, openProfileDraft } from "./profile.mjs";
 import { splashPage } from "./splash.mjs";
+import { animationsPage } from "./animations.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
@@ -579,7 +580,6 @@ function boot() {
   // Before the tabs store the open page: a 1.4.x user's last page is one sign of having used the app.
   try { seenBefore(window.localStorage); } catch { /* blocked storage: a first visit */ }
   applySettings();
-  const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-patcher"));
   const discord = discordPage($("#cee-discord"));
 
   const emu = takeLink();
@@ -714,6 +714,7 @@ function boot() {
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
   ];
+  const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
   let ptools = null;
@@ -725,6 +726,7 @@ function boot() {
   let sampleset = null;
   let card = null;
   let splash = null;
+  let animations = null;
   let start = null;
   let scripts = null;
   let patcher = null;
@@ -736,7 +738,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -861,7 +863,7 @@ function boot() {
     },
   });
   const modulations = modulationsPage($("#cee-mod"), { emulator });
-  baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; if (id === "splash") splash?.home(); } });
+  baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
   let fxFirmware = null;
@@ -938,7 +940,8 @@ function boot() {
     openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
   });
   card.select(areas?.current === "card");
-  splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: (parts, home) => nav.trail("splash", parts, home), animTrail: parts => nav.trail("anim", parts), device });
+  splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
+  animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
   // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.

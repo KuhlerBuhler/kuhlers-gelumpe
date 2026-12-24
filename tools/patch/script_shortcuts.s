@@ -30,7 +30,7 @@
 .equ SC_SAVE, -0x03             ; 1 to SC_WAIT: frames left for the Write window to open after EXIT + WRITE; SC_QUIET plus 1 to
                                 ; SC_WAIT: frames left after korg.pattern.write saved without the window (popups off)
 .equ SC_RESET, -0x02            ; 1 to 16: the part (plus 1) the next tick resets
-.equ SC_DIRTY, -0x01            ; 1 while the pattern in RAM differs from its place in the bank (sc_unsaved)
+.equ SC_DIRTY, -0x01            ; 1 while something is not in the flash: the pattern in RAM, or one a recording went through (sc_unsaved)
 .equ SC_KEY_EXIT, 0x0D
 .equ SC_KEY_STOP, 0x01
 .equ SH_STATE, KEY_HOLD+20      ; STOP held: 0 up, 1 to SH_FRAMES - 1 the frames it is down, SH_DONE silenced or given up until it
@@ -732,7 +732,8 @@ str_kp_title:
     .asciz "KEY"
 .align 2
 
-; The WRITE LED breathes while the pattern in RAM differs from its place in the bank (unsaved, device wish 19.10.): every 8 frames
+; The WRITE LED breathes while the pattern in RAM differs from its place in the bank (unsaved, device wish 19.10.), and while a pattern a
+; chain recording went through is only in RAM (SC_MARKS): every 8 frames
 ; the two are compared word by word (bytes 0x3C, 0x3E and 0x3F left out: the firmware rewrites the pad's touch on every load, a touch of
 ; the pad writes its X and Y, neither is an edit), the LED goes from 1 to 61 and back in 32 frames (1.3 s), odd values only. The firmware writes
 ; the LED with even values or 255; a value of the firmware is left alone, and so is everything while a plugin holds the LED lock.
@@ -796,7 +797,16 @@ sc_un_cmp:
     mov r0, #1
     b sc_un_cmp_store
 sc_un_cmp_done:
-    mov r0, #0
+    ldr r1, =SC_MARKS           ; a pattern a recording went through (rec_chain.py): one bit each, 0 its block is newer than the flash
+    mov r3, #28
+    mvn r0, #0
+sc_un_marks:
+    ldr r12, [r1, r3]
+    and r0, r0, r12
+    subs r3, r3, #4
+    bpl sc_un_marks
+    mvns r0, r0
+    movne r0, #1
 sc_un_cmp_store:
     strb r0, [r5, #SC_DIRTY]
 sc_un_known:

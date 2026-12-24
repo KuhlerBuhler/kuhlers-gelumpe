@@ -4,6 +4,9 @@
   --cee-navbar-h: var(--space-16);
   /* Room the folded sidebar's toggle takes in the navbar row: the navbar's own inset, the toggle, a gap. */
   --cee-folded-title: calc(var(--space-6) + var(--space-10) + var(--space-3));
+  --cee-card: #232728cc;
+  --cee-card-hover: #2f3435cc;
+  --cee-card-dashed: color-mix(in srgb, var(--color-bg-page) 80%, transparent);
 }
 
 /* Anchors and scrollIntoView land below the sticky navbar; main.mjs sets its real height, which grows when it wraps. */
@@ -61,6 +64,24 @@ html {
   z-index: -1;
   pointer-events: none;
   image-rendering: pixelated;
+}
+
+/* The design's card is a faint white tint; over the pixel background it needs a denser ground to be readable. */
+.ui-card {
+  background-color: var(--cee-card);
+}
+
+.ui-card:hover {
+  background-color: var(--cee-card-hover);
+}
+
+.ui-card:is(.ui-card--static, [aria-disabled="true"], :has(> input:disabled)):hover {
+  background-color: var(--cee-card);
+}
+
+.ui-card.ui-card--dashed,
+.ui-card.ui-card--dashed:hover {
+  background-color: var(--cee-card-dashed);
 }
 
 .cee-visually-hidden {
@@ -1795,6 +1816,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   font-weight: 700;
 }
 
+/* While an entry shows its sub-items, the "!" stands on the sub-item it is about. */
+.cee-nav-item:is([aria-selected="true"], [data-active]) > .cee-nav-badge {
+  display: none;
+}
+
 .cee-releases {
   display: grid;
   gap: var(--space-6);
@@ -2922,8 +2948,27 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
 }
 
 @media (max-width: 40rem) {
+  .cee-navbar {
+    column-gap: var(--space-3);
+  }
+
+  /* A long breadcrumb wraps in its own column, the plug and the account keep their place beside it. */
+  .cee-nav-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .cee-nav-end {
     gap: var(--space-1);
+  }
+
+  /* The page's buttons get one row of their own below. */
+  .cee-nav-state:has(.btn:not([hidden])) {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    gap: var(--space-2);
   }
 
   .cee-mode-button {

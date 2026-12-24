@@ -167,6 +167,16 @@ export const CHAINS = {
   "part-mute-pad": [{ id: "setter-call", sites: [0xC0060D34] }],
   "part-mute-shift": [{ id: "shift-read", sites: [0xC007042C] }],
   "stopped-sync": [{ id: "load-chosen", sites: [0xC0081E18] }],
+  // pattern-switch (tools/patch/rec_chain.py): the chain step at the end of a sequence, and the switch of the engine's recording
+  "chain-step": [
+    { id: "entry", sites: [0xC00799A4, 0xC006C330] },                  // the second is the synth build's
+    { id: "switch-chosen", sites: [0xC0079A78, 0xC006C404] },
+  ],
+  "record-switch": [{ id: "engine-flag", sites: [0xC005D938, 0xC005443C] }],
+  "record-step": [
+    { id: "step-end", sites: [0xC005EC58, 0xC0055718] },
+    { id: "note-written", sites: [0xC005C540, 0xC0053044] },
+  ],
   "pattern-load-copy": [{ id: "copy-into-ram", sites: [0xC004AC44] }],
   "pattern-load-voices": [
     { id: "before-copy", sites: [0xC0079B90] },
@@ -209,9 +219,11 @@ export const CHAINS = {
   "osc-step": [{ id: "wrap", sites: [0xC003BB3C] }],
   "osc-page-number": [{ id: "add", sites: [0xC006B8EC] }],          // the number the synth's OSC TYPE page shows
   "pattern-write": [
+    { id: "write-command", sites: [0xC00383E0, 0xC00344BC] },   // the second is the synth build's
     { id: "entry", sites: [0xC004C28C, 0xC0046090] },   // the second is the synth build's
     { id: "staging-copy", sites: [0xC004C2BC] },
   ],
+  "pattern-flash-write": [{ id: "tail", sites: [0xC002A0F4, 0xC00273F4] }],   // the second is the synth build's
   "save": [{ id: "entry", sites: [0xC004C1B4] }],
   "seq-step": [{ id: "step", sites: [0xC00589EC] }],
   "seq-beat": [{ id: "beat", sites: [0xC005BD7C] }],
