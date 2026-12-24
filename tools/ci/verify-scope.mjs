@@ -181,7 +181,7 @@ export const TABLE = [
   [/^tools\/patch\/touch_scale_zero\.py$|^data\/patches\/touch-scale-zero[^/]*\.json$/, ["touch_scale_zero_cases"]],
   [/^tools\/patch\/value_popup\.py$|^data\/patches\/value-popup[^/]*\.json$|^data\/synth-map\/value-popup\.json$/, ["value_popup_cases"]],
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
-  [/^tools\/patch\/sample_wave\.(py|s)$|^data\/patches\/sample-wave[^/]*\.json$/, ["sample_wave_cases", "sample_category_cases"]],
+  [/^tools\/patch\/(sample_wave\.(py|s)|wave_(frame|decay|draw|synth)\.s)$|^data\/patches\/sample-wave[^/]*\.json$|^data\/synth-map\/sample-wave\.json$/, ["sample_wave_cases", "sample_category_cases"]],
   [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
   [/^tools\/patch\/event_queue\.py$|^data\/patches\/event-queue[^/]*\.json$|^data\/synth-map\/event-queue\.json$/, ["menu_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],

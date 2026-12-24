@@ -1978,7 +1978,7 @@ export default {
   "patcher.patch.valuePopup": "Tasten schließen das Werte-Fenster",
   "patcher.patch.stage2Memory": "Eigener Speicher für Stufe 2 der Insert-Effekte",
   "patcher.patch.voiceRefresh": "Weniger Rechenlast, wenn viele Parts klingen",
-  "patcher.patch.sampleWave": "Wellenform beim Schneiden eines Samples",
+  "patcher.patch.sampleWave": "Wellenform beim Schneiden und bei DECAY/RELEASE",
   "patcher.patch.eggSample": "Sample 500 des Ostereis",
   "patcher.patch.tubeCurve": "Röhrenkurve am Ausgang",
   "patcher.patch.ifxQuiet": "DSP-Ruhe für stille Parts und IFX aus",
