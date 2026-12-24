@@ -26,6 +26,8 @@ der Lauf im Emulator (`tools/emu/build_mode_cases.py`) und am Gerät ist **offen
 Höchstens 16 Schritte. Reicht der Speicher nicht, fragt `CLEAR HISTORY`: Das letzte Ergebnis bleibt, die Schritte davor
 verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
 
+Der Arbeitsbereich ist kein Pattern des Speichers: CHAIN TO und Program Change über MIDI wechseln ihn nicht.
+
 ## Aufbau
 
 - **Oberfläche:** `script_build.s` und `script_build_take.s` in der Laufzeit. Die Tasten nimmt `build_input` an, alles andere tut

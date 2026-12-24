@@ -125,6 +125,9 @@ PATTERN_WRITE = 0xC004C28C      # the firmware's pattern write into the bank
 SOUND_PART = 0xC009AF20          # r0 a part -> the sound engine's object of it, +0x34 its sample
 WRITE_SCREEN = 2
 FACTORY_LENGTH = 37             # byte of the pattern: bars minus 1
+PATTERN_BANK, PLAYER_PTR = 0xC08B2940, 0xC034029C   # the 250 patterns in RAM; the player, +0x318 the pattern that runs
+GROUP_AT = 0x3B80               # of a pattern: its sync group
+GLOBALS, CHAIN_MODE = 0xC0691324, 0x23              # the GLOBAL PARAMETERS, the byte of CHAIN MODE
 OPTION_PAGES = range(1, 8)
 KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0), (21, 0)]
 PAGES = 1 + len(OPTION_PAGES) + len(KORG_PAGES)
@@ -818,9 +821,45 @@ def case_outside_clock(payload):
     return checks
 
 
+def case_chain(payload):
+    """CHAIN TO and SYNC GROUP set in the workspace lead nowhere: it runs on, playing or with REC, and no pattern of the bank changes."""
+    box = booted(payload)
+    uc = box.m.uc
+    running = box.u32(PLAYER_PTR) + 0x318
+    number = box.u32(running)
+    target = PATTERN_BANK + (number + 1) * spec.PATTERN_BYTES
+    uc.mem_write(target + GROUP_AT, struct.pack("<H", 7))
+    checks = dict(entered=box.enter())
+    live = box.u32(rig.c.PATPTR) + 4
+    uc.mem_write(box.u32(GLOBALS) + CHAIN_MODE, b"\1")
+    uc.mem_write(live + FACTORY_LENGTH, b"\0")     # one bar, 2 s
+    uc.mem_write(live + rig.c.CHAIN_TO, struct.pack("<HH", number + 2, 1))
+    uc.mem_write(live + GROUP_AT, struct.pack("<H", 7))
+    bank = bytes(uc.mem_read(PATTERN_BANK, 250 * spec.PATTERN_BYTES))
+
+    def stays():
+        found = dict(number=box.u32(running) == number, name=box.live()[0x10:0x1A] == b"BUILD 1/1\0",
+                     bank=bytes(uc.mem_read(PATTERN_BANK, len(bank))) == bank)
+        return all(found.values()) or found
+    box.tap("play", 5.0)
+    checks["plays"] = box.tword() == 1
+    checks["playing"] = stays()
+    box.tap("stop", 0.5)
+    box.tap("rec", 0.2)
+    box.tap("play", 5.0)
+    checks["records"] = box.tword() == 4 or box.tword()
+    checks["recording"] = stays()
+    box.tap("stop", 0.5)
+    checks["left"] = box.leave()
+    checks["bank_after"] = bytes(uc.mem_read(PATTERN_BANK, len(bank))) == bank
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
-          case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_outside_clock)
+          case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_outside_clock,
+          case_chain)
 
 
 def group_entries(payload, i):

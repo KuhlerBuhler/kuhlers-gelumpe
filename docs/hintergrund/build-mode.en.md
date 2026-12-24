@@ -24,6 +24,8 @@ the emulator (`tools/emu/build_mode_cases.py`) and on the device is **open**.
 At most 16 steps. When the memory runs out, `CLEAR HISTORY` asks: the last result stays, the steps before it go. `TOO LONG` means
 that the recording does not fit even then.
 
+The workspace is no pattern of the memory: CHAIN TO and a MIDI program change do not switch it.
+
 ## Structure
 
 - **Surface:** `script_build.s` and `script_build_take.s` in the runtime. `build_input` takes the keys, `build_frame` does

@@ -235,7 +235,7 @@ test("the declared areas are the ones the docs name: the editor's 4 KiB, the plu
   assert.equal(declaredAreas(byId(patches, "splash-editor")).own.at(-1).end, 0xC0183000);
   assert.equal(area("script-runtime", 0xC276F000).end - 0xC276F000, 131072, "pool above the image, between the sample swap's areas");
   const poolsOldPlace = declaredAreas(byId(patches, "script-runtime")).own.filter(a => a.start < 0xC01F7000 && a.end > 0xC01D7000);
-  assert.ok(poolsOldPlace.every(a => a.start >= 0xC01DE200 && a.end <= 0xC01E6200), "the pool's old place in the image holds code only: Build Mode's");
+  assert.ok(poolsOldPlace.every(a => a.start >= 0xC01EB000 && a.end <= 0xC01F3000), "the pool's old place in the image holds code only: Build Mode's");
   assert.equal(area("script-runtime", 0xC01F7000).end, 0xC01F8000, "card work area");
   assert.equal(area("script-runtime", 0xC01F8000).end, 0xC01FFFF0, "block buffer ends where the free run ends");
 });
