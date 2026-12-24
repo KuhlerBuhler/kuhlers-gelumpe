@@ -180,6 +180,7 @@ export const TABLE = [
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
   [/^tools\/patch\/sample_wave\.(py|s)$|^data\/patches\/sample-wave[^/]*\.json$/, ["sample_wave_cases", "sample_category_cases"]],
   [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
+  [/^tools\/patch\/event_queue\.py$|^data\/patches\/event-queue[^/]*\.json$|^data\/synth-map\/event-queue\.json$/, ["menu_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // DRAW WAVE: its runtime code (in the sampler's runtime, a stub in the synth's) and the reference of its render
   [/^tools\/patch\/(paint_osc\.py|script_paint_(osc|osc_none|render)\.s)$/, ["paint_osc_cases", "paint_osc_dsp_cases"]],

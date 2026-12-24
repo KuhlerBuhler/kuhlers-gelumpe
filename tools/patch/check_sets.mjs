@@ -100,7 +100,7 @@ function requiredGroups(patches, build) {
     "last-pattern": "last_pattern_cases", "init-pattern": "init_pattern_cases",
     "stereo-pad": "stereo_pad_cases", "tube-curve": "tube_cases", "ht-osc": "ht_osc_cases", "touch-scale-zero": "touch_scale_zero_cases", "import-slots": "import_slots_cases",
     "value-popup": "value_popup_cases", "voice-refresh": "voice_refresh_cases", "sample-wave": "sample_wave_cases", "grooves-scales": "grooves_scales_cases",
-    "update-guard": "update_guard_cases", "usb-interrupts": "sysex_cases" };
+    "update-guard": "update_guard_cases", "usb-interrupts": "sysex_cases", "event-queue": "menu_cases" };
   const groups = ["bootmap", "dsp_cases", ...patches.map(p => byId[p.id]).filter(Boolean)];
   if (patches.some(p => p.id === "script-runtime")) groups.push("shortcut_cases");
   if (patches.some(p => p.id === "script-runtime")) groups.push("migrate_cases");

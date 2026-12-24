@@ -122,6 +122,7 @@ const PATCH_LABELS = {
   "sample-wave": "patcher.patch.sampleWave",
   "update-guard": "patcher.patch.updateGuard",
   "usb-interrupts": "patcher.patch.usbInterrupts",
+  "event-queue": "patcher.patch.eventQueue",
   "blech-version": "patcher.patch.version",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",

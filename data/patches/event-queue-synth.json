@@ -1,0 +1,25 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "event-queue",
+ "name": "Event queue",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 408264,
+   "bytes": "00c00fe180208ce302f021e1043090e5012083e2ff2002e2042080e5033280e00420d1e51020c3e5082091e5142083e50c2091e5182083e50cf021e11eff2fe1",
+   "expect": "fac7dd22e12fd79ca527029d926608519626693428946421ad78c8c6b7caf4f1",
+   "note": "event queue: an event is put with interrupts off, two tasks never take the same place"
+  }
+ ],
+ "ram": [],
+ "startPhase": [
+  {
+   "file": 408264,
+   "length": 64,
+   "why": "the start puts its own steps into the event queue with this function"
+  }
+ ]
+}
