@@ -13,7 +13,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 
 from tools.patch.test_script_vm import BareMachine, contract_data, blob, UNICORN_AVAILABLE
-from tools.patch import load_bar, mfx_switch, script_hooks
+from tools.patch import build_mode, load_bar, mfx_switch, script_hooks
 from tools.patch.script_hooks import BLECHY_BLOCK, DUG_STATE, KEY_HOLD, KEY_PASS, KNOB_HOLD, MENU_STATE, METER_SENT, PRESS_KEY, RAM_BASE, RUNTIME, SIM_INPUT, SIM_INPUT_END, SITES, TOUCH_LOCK, TOUCH_LOCK_Y, TOUCH_LOCK_Y_END, WORDS, build
 READY_SENT=next(f['offset'] for f in contract_data()['pool']['fields'] if f['name']=='readySent')
 try:
@@ -85,6 +85,7 @@ class HookTests(unittest.TestCase):
         machine.call('lang_arm')    # the menu's texts load through LANG_TEXTS, which the early hook sets on the device
         machine.uc.mem_write(MENU_STATE,b'\xff'*0x200)    # an unarmed menu reads FF, as in the image
         machine.uc.mem_write(KEY_PASS,b'\xff'*(SIM_INPUT_END-KEY_PASS))    # FF as in the image: keys at their defaults, no lock, hold, press or key down
+        machine.uc.mem_write(build_mode.BLOCK,b'\xff'*build_mode.BLOCK_BYTES)    # Build Mode is off, FF as in the image
         machine.uc.mem_write(TOUCH_LOCK_Y,b'\xff'*(TOUCH_LOCK_Y_END-TOUCH_LOCK_Y))    # no Y lock, FF as in the image
         machine.uc.mem_write(0xC01AD000,b'\xff'*16)    # the loading animation's entries (load_bar.py:MEDIA_CODE), FF: no load-bar in the set
         machine.uc.mem_map(0xC0028000,4096)
