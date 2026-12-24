@@ -197,6 +197,22 @@ test("a long list shows a part, and the free slots behind it are there all the s
   assert.equal(await page.locator("#cee-sf-more").count(), 0);
 });
 
+test("a phone shows folded rows, a tap opens the fields, and the save bar comes with the first change", async () => {
+  const page = await open({ 500: "Kick", 503: "Hat" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const category = slot => row(page, slot).locator(".cee-sf-category select");
+  assert.equal(await category(501).isVisible(), false);
+  assert.equal(await page.locator("#cee-sf-save").isVisible(), false);
+  await row(page, 501).locator(".cee-sf-name").click();
+  await category(501).selectOption({ label: "Snare" });
+  assert.equal(await page.locator("#cee-sf-save").isVisible(), true);
+  await row(page, 504).locator(".cee-sf-fold").click();
+  assert.deepEqual([await category(501).isVisible(), await category(504).isVisible()], [false, true]);
+  await page.click("#cee-sf-page-menu");
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Loop schneiden…", "Änderungen verwerfen"]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+});
+
 test("search and category narrow the list; picked samples get one category or go away together", async () => {
   const page = await open();
   await page.fill("#cee-sf-search", "sn");

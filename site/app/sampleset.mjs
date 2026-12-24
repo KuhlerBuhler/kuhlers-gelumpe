@@ -93,6 +93,8 @@ export function samplesFilePage(root, { device = null } = {}) {
   let shown = PAGE;
   /** The first slots of the runs of free slots that are shown whole. */
   let openGaps = new Set();
+  /** The id of the sample whose fields are open; only a phone folds them. */
+  let opened = null;
   /** The id of the sample that plays. */
   let playing = null;
   const player = samplePlayer();
@@ -115,6 +117,12 @@ export function samplesFilePage(root, { device = null } = {}) {
   const fromDevice = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-device", textContent: t("sampleset.device.read"), disabled: true, onclick: () => loadFromDevice() });
   const openFile = el("button", { type: "button", className: "btn", id: "cee-sf-open", textContent: t("sampleset.open"), onclick: () => pick.click() });
   const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), disabled: true, onclick: () => downloadFromDevice() });
+  // On a phone the page's rarer actions are in this menu, the stylesheet hides their buttons.
+  const pageMenu = iconButton("more", t("sampleset.actions"), { id: "cee-sf-page-menu", onclick: () => {
+    const box = pageMenu.getBoundingClientRect();
+    openMenu(box.right, box.bottom, [openFile, ...(session() ? [download] : []), loopButton, reset].map(b => [b.textContent, () => b.click(), { disabled: b.disabled }]), pageMenu);
+  } });
+  pageMenu.setAttribute("aria-haspopup", "menu");
   const job = el("div", { className: "ui-job", id: "cee-sf-job", hidden: true });
 
   const summary = el("span", { id: "cee-sf-summary", role: "status" });
@@ -167,9 +175,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     el("button", { type: "button", className: "btn sm danger", textContent: t("common.remove"), onclick: () => { edits.remove([...selected]); selected.clear(); render(); } }),
     iconButton("x", t("sampleset.select.none"), { onclick: () => { selected.clear(); render(); } }),
   ]);
+  const filters = iconButton("slidersHorizontal", t("sampleset.filters"), { id: "cee-sf-filters", onclick: () => { filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true")); } });
+  filters.setAttribute("aria-expanded", "false");
+  const changes = el("div", { className: "cee-sf-tool-row cee-sf-changes" }, [loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]);
   const tools = el("div", { className: "cee-sf-tools" }, [
-    el("div", { className: "cee-sf-tool-row" }, [loopButton, el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]),
-    el("div", { className: "cee-sf-tool-row" }, [search, categoryFilter, sort]),
+    changes,
+    el("div", { className: "cee-sf-tool-row" }, [search, filters, categoryFilter, sort]),
     batch,
   ]);
 
@@ -192,7 +203,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", onclick: () => { shown += PAGE; render(); } });
   const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
 
-  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none);
+  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download, pageMenu]), pickZone, intro, job, room, tools, wavs, loopFile, loop.node, table, none);
 
   /**
    * Adds WAVs from `slot` on (the first free user slot without one), each on the next free slot; `replace` puts the first one on `slot`
@@ -366,7 +377,9 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   /** The summary, the memory bar and the buttons. */
   function renderHead() {
-    openFile.hidden = !parsed;
+    openFile.hidden = pageMenu.hidden = !parsed;
+    pageMenu.disabled = busy;
+    root.toggleAttribute("data-attached", !!session());
     pickZone.hidden = intro.hidden = !!parsed;
     room.hidden = tools.hidden = !parsed;
     fromDevice.disabled = busy || !session();
@@ -381,6 +394,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     save.disabled = reset.disabled = !dirty || busy;
     undo.disabled = !edits.canUndo || busy;
     redo.disabled = !edits.canRedo || busy;
+    changes.toggleAttribute("data-idle", !edits.canUndo && !edits.canRedo);
     const items = edits.items;
     const load = blue ? blueLoad(items) : null;
     const used = load ? load.used : items.reduce((sum, s) => sum + memory(s), 0);
@@ -402,12 +416,12 @@ export function samplesFilePage(root, { device = null } = {}) {
   function renderSkips(load) {
     const by = new Map(Object.keys(SKIP).map(skip => [skip, []]));
     for (const s of edits.items) if (!s.problem && load?.skip.has(s.slot)) by.get(load.skip.get(s.slot)).push(s);
-    const fix = { slot: ["sampleset.blue.move", moveUp], format: ["sampleset.blue.convert", convert] };
+    const fix = { slot: ["sampleset.move", "sampleset.blue.move", moveUp], format: ["sampleset.blue.convert", "sampleset.blue.convert", convert] };
     skips.replaceChildren(...[...by].filter(([, list]) => list.length).map(([skip, list]) => {
-      const [label, act] = fix[skip] ?? [];
+      const [label, title, act] = fix[skip] ?? [];
       return el("div", { className: "cee-sf-skip" }, [
         stateText("warn", t("sampleset.blue.skipped", { reason: reason(skip), count: list.length })),
-        act ? el("button", { type: "button", className: "btn sm", textContent: t(label), disabled: busy, onclick: () => act(list.map(s => s.id)) }) : null,
+        act ? labelled(el("button", { type: "button", className: "btn sm", textContent: t(label), title: t(title), disabled: busy, onclick: () => act(list.map(s => s.id)) }), t(title)) : null,
       ]);
     }));
     skips.hidden = !skips.childElementCount;
@@ -432,10 +446,30 @@ export function samplesFilePage(root, { device = null } = {}) {
       const s = edits.get(id);
       if (row && s) {
         row.dataset.state = edits.state(s);
+        row.querySelector(".cee-sf-brief").textContent = brief(s);
         row.querySelector(".cee-sf-note").replaceChildren(...[noteOf(s, skip)].filter(Boolean));
       }
       renderHead();
     });
+  }
+
+  /** A sample in one line, for the folded row. */
+  const brief = s => (s.problem ? "" : [CATEGORIES[s.category], seconds(s), size(s.length)].filter(Boolean).join(", "));
+
+  /** Opens the fields of one row and folds the others. */
+  function openRow(id) {
+    opened = id;
+    const target = rowOf(id);
+    const top = target?.getBoundingClientRect().top;
+    for (const row of body.querySelectorAll(".cee-sf-row")) {
+      const open = row.dataset.id === String(id);
+      row.toggleAttribute("data-open", open);
+      row.querySelector(".cee-sf-fold").setAttribute("aria-expanded", String(open));
+    }
+    if (!target) return;
+    // A row that folds further up must not pull this one away from the finger.
+    window.scrollBy({ top: target.getBoundingClientRect().top - top, behavior: "instant" });
+    if (!edits.get(id).problem) drawWave(edits.get(id));
   }
 
   function rowMenu(s, x, y, opener) {
@@ -443,7 +477,7 @@ export function samplesFilePage(root, { device = null } = {}) {
       [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
       [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
       [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
-      [t("sampleset.move"), () => rowOf(s.id)?.querySelector(".cee-sf-nr input")?.select(), { disabled: !s.editable }],
+      [t("sampleset.move"), () => { openRow(s.id); rowOf(s.id)?.querySelector(".cee-sf-nr input")?.select(); }, { disabled: !s.editable }],
       [t("common.remove"), () => { edits.remove([s.id]); selected.delete(s.id); render(); }],
     ], opener);
   }
@@ -493,7 +527,8 @@ export function samplesFilePage(root, { device = null } = {}) {
     const { id } = s;
     const off = busy || !s.editable;
     const name = title(s);
-    const check = (key, field) => labelled(el("input", { type: "checkbox", checked: s[field], disabled: off, onchange: e => editRow(id, { [field]: e.target.checked }, skip) }), `${t(key)}, ${name}`);
+    const touchable = input => el("label", { className: "cee-sf-check" }, input);
+    const check = (key, field) => touchable(labelled(el("input", { type: "checkbox", checked: s[field], disabled: off, onchange: e => editRow(id, { [field]: e.target.checked }, skip) }), `${t(key)}, ${name}`));
     const select = labelled(el("input", { type: "checkbox", checked: selected.has(id), disabled: off, onchange: e => { if (e.target.checked) selected.add(id); else selected.delete(id); renderHead(); } }), t("sampleset.select", { name }));
     const slot = labelled(el("input", { type: "number", className: "input", min: FIRST_USER + 1, max: LAST_USER + 1, step: 1, value: String(s.slot + 1), disabled: off, onchange: e => moveTo(id, e.target.valueAsNumber - 1) }), `${t("sampleset.col.slot")}, ${name}`);
     const nameField = labelled(el("input", { type: "text", className: "input", maxLength: NAME_MAX, value: s.name, placeholder: t("sampleset.noName"), spellcheck: false, autocomplete: "off", disabled: off, onchange: e => { e.target.value = cleanSampleName(e.target.value) || edits.get(id).name; editRow(id, { name: e.target.value }, skip); } }), `${t("sampleset.col.name")}, ${name}`);
@@ -513,21 +548,26 @@ export function samplesFilePage(root, { device = null } = {}) {
     const menuButton = iconButton("more", t("sampleset.menu", { name }), { disabled: busy });
     menuButton.setAttribute("aria-haspopup", "menu");
     menuButton.addEventListener("click", () => { const box = menuButton.getBoundingClientRect(); rowMenu(s, box.right, box.bottom, menuButton); });
+    const fold = iconButton("chevronDown", t("sampleset.edit", { name }), { onclick: () => openRow(opened === id ? null : id) });
+    fold.classList.add("cee-sf-fold");
+    fold.setAttribute("aria-expanded", String(opened === id));
     const canvas = el("canvas", { onclick: () => { if (!busy && !s.problem) play(id); } });
     canvas.setAttribute("aria-hidden", "true");
     const row = line("cee-sf-row", [
-      cell("pick", [off ? null : gripOf(id), select]),
+      cell("pick", [off ? null : gripOf(id), touchable(select)]),
       cell("hear", playButton),
       cell("wave", canvas),
       cell("nr", slot),
-      cell("name", [nameField, el("div", { className: "cee-sf-note" }, noteOf(s, skip))]),
+      cell("name", [nameField, el("div", { className: "cee-sf-note" }, noteOf(s, skip)), el("div", { className: "cee-sf-brief", textContent: brief(s) })]),
       cell("category", category, "sampleset.category"),
       cell("tune", tune, "sampleset.col.tune"),
       cell("level", check("sampleset.col.level", "level"), "sampleset.col.level"),
       cell("shot", check("sampleset.col.oneShot", "oneShot"), "sampleset.col.oneShot"),
       cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
       cell("menu-cell", menuButton),
+      cell("fold-cell", fold),
     ]);
+    row.addEventListener("click", e => { if (!e.target.closest("input, select, button, label, canvas") && fold.offsetParent) openRow(opened === id ? null : id); });
     row.addEventListener("contextmenu", e => {
       if (busy || e.target.closest("input, select")) return;
       e.preventDefault();
@@ -536,6 +576,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     row.dataset.id = String(id);
     row.dataset.slot = String(s.slot);
     row.dataset.state = s.problem ? "problem" : edits.state(s);
+    row.toggleAttribute("data-open", opened === id);
     return row;
   }
 
@@ -595,6 +636,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     parsed = file;
     edits = sampleEdits(header, file);
     selected = new Set();
+    opened = null;
     openGaps = new Set();
     shown = PAGE;
     render();

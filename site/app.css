@@ -4992,6 +4992,9 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-menu-cell { grid-area: more; }
 .cee-sf-note { padding-inline: var(--space-2); color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
 .cee-sf-note:empty { display: none; }
+.cee-sf-brief, .cee-sf-fold-cell { display: none; }
+#cee-sf-page-menu, #cee-sf-filters { display: none; }
+.cee-sf-check { display: flex; align-items: center; width: fit-content; }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
 .cee-sf-table input[type="checkbox"] { display: block; }
@@ -5042,7 +5045,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 
 @media (pointer: coarse) {
   .cee-sf-menu button, .cee-sf-table .btn.icon, .cee-sf-skip .btn { min-height: var(--control-target-min); }
-  .cee-sf-grip { min-height: var(--control-target-min); align-items: center; }
+  #cee-sf-page-menu, .cee-sf-tool-row .btn.icon { min-width: var(--control-target-min); min-height: var(--control-target-min); }
+  .cee-sf-grip, .cee-sf-check { min-height: var(--control-target-min); align-items: center; }
 }
 
 @container (max-width: 820px) {
@@ -5062,15 +5066,60 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-format > span { display: inline; }
   .cee-sf-format > span + span::before { content: ", "; }
 }
+/* A phone: the list comes first. A row is folded to its name and opens its fields on a tap, the staged changes get a bar at the bottom
+   edge, the rarer actions a menu. */
 @container (max-width: 520px) {
-  .cee-sf-tool-row .btn { padding-inline: var(--space-3); }
-  .cee-sf-tool-row > :is(.btn, .select) { flex: 1 1 auto; }
-  .cee-sf-push { display: none; }
-  .cee-sf-table tbody tr {
-    grid-template: "pick nr name hear more" auto "wave wave wave wave wave" auto "category category category tune tune" auto "level level level shot shot" auto "format format format format format" auto
-      / calc(var(--space-12) + var(--space-1)) var(--space-12) minmax(0, 1fr) var(--space-10) var(--space-10);
+  #cee-sampleset > .actions { flex-flow: row nowrap; }
+  #cee-sampleset > .actions > .btn:not(.icon) { flex: 1; }
+  #cee-sampleset > .actions > .btn[hidden], #cee-sf-loop, #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
+  #cee-sampleset[data-attached] #cee-sf-open { display: none; }
+  #cee-sampleset:not([data-attached]) > .actions:has(#cee-sf-open:not([hidden])) #cee-sf-device { display: none; }
+  :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters) { display: inline-flex; }
+  .cee-sf-skip { flex-wrap: nowrap; }
+  .cee-sf-skip .cee-state { flex: 1; }
+  .cee-sf-tool-row .input { flex-basis: 0; }
+  .cee-sf-tool-row > .select { flex: 1; }
+  #cee-sf-filters[aria-expanded="false"] ~ .select { display: none; }
+  .cee-sf-changes {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    flex-wrap: nowrap;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border-faint);
+    background: var(--color-bg-page);
   }
-  .cee-sf-free > .cee-sf-wave { display: none; }
+  .cee-sf-changes[data-idle], .cee-sf-push { display: none; }
+  .cee-sf-changes > .btn { flex: 1 1 auto; padding-inline: var(--space-2); }
+
+  .cee-sf-table tbody tr {
+    grid-template: "pick hear nr name fold" auto / var(--space-8) var(--space-10) var(--space-12) minmax(0, 1fr) var(--space-10);
+    column-gap: var(--space-1);
+  }
+  .cee-sf-grip { display: none; }
+  .cee-sf-pick { justify-content: flex-start; }
+  .cee-sf-fold-cell { display: block; grid-area: fold; }
+  .cee-sf-table tr:not([data-open]) > :is(.cee-sf-wave, .cee-sf-category, .cee-sf-tune, .cee-sf-level, .cee-sf-shot, .cee-sf-format, .cee-sf-menu-cell) { display: none; }
+  .cee-sf-table tr:not([data-open]) > :is(.cee-sf-nr, .cee-sf-name) .input { pointer-events: none; }
+  .cee-sf-table tr:not([data-open]) .cee-sf-note:empty + .cee-sf-brief { display: block; padding-inline: var(--space-2); overflow: hidden; color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); text-overflow: ellipsis; white-space: nowrap; }
+  .cee-sf-table .cee-sf-nr .input { padding-inline: 0; text-align: center; }
+  .cee-sf-table .cee-sf-free .cee-sf-nr { padding-inline-start: 0; text-align: center; }
+
+  .cee-sf-table tbody tr[data-open] {
+    grid-template: "pick hear nr name fold" auto "wave wave wave wave wave" auto "category category category category tune" auto "level level level shot more" auto "format format format format format" auto
+      / var(--space-8) var(--space-10) var(--space-12) minmax(0, 1fr) var(--space-12);
+    row-gap: var(--space-2);
+    padding-block-end: var(--space-3);
+    background: var(--color-surface-faint);
+  }
+  .cee-sf-table tr[data-open] :is(.input, .select):not(:disabled) { border-color: var(--color-border-strong); background-color: var(--color-surface-item-muted); }
+  .cee-sf-table tr[data-open] :is(.input, .select) { min-height: var(--control-target-min); }
+  .cee-sf-table tr[data-open] .cee-sf-fold svg { rotate: 180deg; }
+  .cee-sf-table tr[data-open] :is(.cee-sf-category, .cee-sf-tune) { flex-direction: column; align-items: stretch; }
+  .cee-sf-table tr[data-open] .cee-sf-category .select { width: 100%; }
+  .cee-sf-table tr[data-open] :is(.cee-sf-level, .cee-sf-shot) { gap: var(--space-2); }
+  .cee-sf-table tr[data-open] :is(.cee-sf-fold-cell, .cee-sf-menu-cell) { justify-self: end; }
 }
 
 /* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */
