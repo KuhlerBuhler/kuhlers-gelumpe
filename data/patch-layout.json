@@ -1094,6 +1094,22 @@
         "size": 4
       }
     },
+    "data/patches/sample-wave.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01D9000",
+        "length": 2916,
+        "size": 2916
+      },
+      "state": {
+        "at": "0xC01DA000",
+        "length": 2816,
+        "size": 2816
+      }
+    },
     "data/patches/script-runtime-stock.json": {
       "builds": [
         "stock"

@@ -196,6 +196,7 @@ export const CHAINS = {
     { id: "screen-tick", sites: [0xC00836F8] },
     { id: "screen-tick-entry", sites: [0xC006F178] },
     { id: "frame-hook", sites: [0xC00836FC] },
+    { id: "picture", sites: [0xC0083708] },                          // draws over the finished frame (tools/patch/sample_wave.py)
     { id: "display-flush", sites: [0xC008370C] },
   ],
   "type-set": [{ id: "setter", sites: [0xC0048A64] }],

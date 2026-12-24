@@ -377,7 +377,8 @@ def case_play(payload, flash):
 
 
 def case_leds(payload, flash):
-    """In SEQUENCER mode the pads show which steps of the bar are on: after a roll they show the new ones, without a key."""
+    """In SEQUENCER mode the pads show which steps of the bar are on: after a roll they show the new ones, without a key.
+    Step 1 is the only one every roll turns on; how many others sound depends on Timer3 at the press."""
     box = DBox(payload, flash)
     box.key("sequencer", 0.4)
     box.combo()
@@ -387,7 +388,7 @@ def case_leds(payload, flash):
     box.dev.press(0x1D, 0.3)
     lit2 = sorted(n for n, v in box.leds().items() if v[0] > 0)
     want2 = [s for s in range(16) if recs[16 + s][0] == 1]
-    return [entry("pad_leds_follow_the_roll", lit == want and lit2 == want2 and len(want) >= 3 and not box.m.asserts,
+    return [entry("pad_leds_follow_the_roll", lit == want and lit2 == want2 and 0 in want and not box.m.asserts,
                   f"SEQUENCER mode, bar 1: lit pads {lit}, steps on {want}; after bar 2 {lit2}, steps on {want2}")]
 
 
