@@ -31,6 +31,8 @@ export const RELEASE = 5;
 const OS_WAIT = 0xc0000b78;
 /** How long the console waits for the runtime: 50 reads of the done counter 10 ms apart. A key takes two frames of 40 ms. */
 export const TRIES = 50;
+/** In a message's sixth byte, which the firmware does not read: a knob turned in the drawing, not on the panel (src/inputs.mjs). */
+export const FROM_DRAWING = 0xb7;
 const LAST_KEY = Math.max(TOUCH_BUTTON, ...BUTTONS.map(b => b.index));
 
 /**
@@ -116,7 +118,7 @@ export function panelSteps(cmd, { messages = true } = {}) {
     throw new RangeError("needs a runtime that takes panel messages");
   }
   if (kind === "button") return [{ message: panel.key(index, !!cmd.down) }];
-  if (kind === "knob") return [{ message: panel.knob(index, cmd.value) }];
+  if (kind === "knob") return [{ message: [...panel.knob(index, cmd.value), FROM_DRAWING] }];
   if (kind === "pad") return [{ message: panel.pad(index, cmd.down ? cmd.velocity ?? 100 : 0) }];
   if (kind === "touch") {
     if (cmd.down === false) return [{ message: panel.key(TOUCH_BUTTON, false) }];
@@ -160,7 +162,7 @@ export function stub(mailbox, word) {
  */
 export function messageStub(mailbox, at, message) {
   const bytes = new Uint8Array(8);
-  bytes.set(message.slice(0, 5));
+  bytes.set(message.slice(0, 8));
   const view = new DataView(bytes.buffer);
   return [
     0xe59f201c, // ldr r2, =at

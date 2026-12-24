@@ -116,6 +116,22 @@ test("levels: the pattern's levels side by side, the heard-too-loud insert named
   assert.deepEqual(page.errors, []);
 });
 
+test("levels: a click while the mirror reads the device's knobs still fetches the pattern", async () => {
+  const page = await open();
+  await page.evaluate(() => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    d.locate = (addr, ...rest) => {
+      if (addr === 0xc033e57c && !window.__ceeClicked) { window.__ceeClicked = true; document.querySelector("#cee-lv-fetch").click(); }
+      return locate(addr, ...rest);
+    };
+  });
+  await page.locator("#app-toasts .cee-toast", { hasText: /Geholt|ließ sich nicht holen/ }).waitFor();
+  assert.match(await page.locator("#app-toasts").textContent(), /Geholt/);
+  assert.equal(await page.locator("#cee-lv-body").isHidden(), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test("levels: a factor previews the change first and sends only the part levels, and the send is taken back", async () => {
   const page = await open();
   await page.click("#cee-lv-fetch");

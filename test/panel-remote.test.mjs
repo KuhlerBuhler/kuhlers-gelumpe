@@ -54,7 +54,7 @@ test("each control of the drawing becomes the panel message the emulator service
   assert.deepEqual(panelSteps({ kind: "button", index: 9, down: false }), [{ message: [0, 9, 0, 0, 0] }]);
   assert.deepEqual(panelSteps({ kind: "pad", index: 4, down: true, velocity: 100 }), [{ message: [4, 4, 0, 100, 1] }]);
   assert.deepEqual(panelSteps({ kind: "pad", index: 4, down: false }), [{ message: [4, 4, 0, 0, 0] }]);
-  assert.deepEqual(panelSteps({ kind: "knob", index: 3, value: 200 }), [{ message: [2, 3, 0, 200, 0] }]);
+  assert.deepEqual(panelSteps({ kind: "knob", index: 3, value: 200 }), [{ message: [2, 3, 0, 200, 0, 0xb7] }]);
   assert.deepEqual(panelSteps({ kind: "encoder", index: 2, delta: -3 }), [{ word: command(ENCODER, 2, -3) }]);
   assert.deepEqual(panelSteps({ kind: "touch", x: 600, y: 300, down: true }), [{ message: panel.key(TOUCH_BUTTON, true) }, { message: [5, 2, 88, 1, 44] }]);
   assert.deepEqual(panelSteps({ kind: "touch", x: 600, y: 300 }), [{ message: [5, 2, 88, 1, 44] }]);
