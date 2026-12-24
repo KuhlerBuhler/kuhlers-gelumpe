@@ -183,6 +183,8 @@ SITES = (
     Site("dsp_halt", "bss", 0x0C08819A, "5d45bc35312531a8", entry=0x2A),    # the DSP loader stops here for good
     Site("recovery", "bss", 0x0C0C719E, "a60ed82ad0515144"),                 # the start check found no user area
     Site("main_loop", "bss", 0x0C0CBCE4, "6e4c7d2fff926b54", entry=0x6),    # the start is done, the main loop begins
+    # Before that the init task loads patterns and samples, while a cyclic handler scrolls "ELECTRIBE SX": its last load.
+    Site("last_load", "bss", 0x0C0CBC06, "eeb40bddb50129f9"),
     # "All Init" clears the patterns' memory (the routine before it, through `fill`), makes patterns, songs and the
     # samples' header and saves each.
     Site("all_init", "bss", 0x0C0BCB8A, "be4f17df0bec8a13", entry=0x2C, reads=(("fill", 0x16, "literal"),)),

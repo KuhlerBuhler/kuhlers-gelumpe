@@ -69,6 +69,35 @@ export function downloadDeviceSamples(session, onProgress = () => {}, signal) {
   });
 }
 
+/** One entry of the sample file from the card, audio and all, to hear it or save it as a WAV. `onProgress(done, total)` in bytes. */
+export function readDeviceEntry(session, { offset, length }, onProgress = () => {}, signal) {
+  return session.exclusive(async () => {
+    const { model, sender } = await prepareSamples(session);
+    const bytes = new Uint8Array(length);
+    for (const piece of pieces(0, length)) {
+      signal?.throwIfAborted();
+      const got = await sender.sampleFileRead(offset + piece.at, piece.length, model, n => onProgress(piece.at + n, length));
+      if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size: length })));
+      bytes.set(got, piece.at);
+    }
+    onProgress(length, length);
+    return bytes;
+  });
+}
+
+/** A run of kept bytes cut where `patches` (ascending) replace some of them: pieces to copy, and pieces with `bytes` to send. */
+function cutAtPatches(run, patches) {
+  const out = [];
+  let done = 0;
+  for (const p of patches.filter(p => p.at >= run.to && p.at < run.to + run.length)) {
+    const at = p.at - run.to;
+    out.push({ from: run.from + done, to: run.to + done, length: at - done }, { to: p.at, length: p.bytes.length, bytes: p.bytes });
+    done = at + p.bytes.length;
+  }
+  out.push({ from: run.from + done, to: run.to + done, length: run.length - done });
+  return out;
+}
+
 /** What the plan needs on the card: only the header and the new samples when nothing is removed, else a compaction. */
 export const needsCompaction = (parsed, plan) => plan.moves.length > 0 || plan.size < parsed.size;
 
@@ -81,10 +110,11 @@ export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) 
     const { model, sender } = await prepareSamples(session);
     if (!needsCompaction(parsed, plan)) {
       // new samples behind the old ones first, the header last: a cut-off leaves samples nobody lists, never a list without its samples
-      const total = plan.appends.reduce((n, a) => n + a.bytes.length, 0) + HEADER;
+      const sends = [...plan.appends, ...plan.patches];
+      const total = sends.reduce((n, a) => n + a.bytes.length, 0) + HEADER;
       return sender.transfer(total, model, async () => {
         let done = 0;
-        for (const a of plan.appends) {
+        for (const a of sends) {
           await sender.sampleFileWrite(a.at, a.bytes, model, n => onProgress({ phase: render(text("usbsamples.phase.send")), done: done + n, total }));
           done += a.bytes.length;
         }
@@ -111,7 +141,13 @@ export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) 
           if (last && last.from + last.length === k.from) last.length += k.length;
           else runs.push({ from: k.from, to: k.to, length: k.length });
         }
-        for (const run of runs) {
+        for (const run of runs.flatMap(r => cutAtPatches(r, plan.patches))) {
+          if (run.bytes) {
+            await sender.sampleFileWrite(run.to, run.bytes, model, null, true);
+            parts.push({ crc: crc32(run.bytes), length: run.length });
+            done += run.length;
+            continue;
+          }
           for (const piece of pieces(0, run.length)) {
             const crc = await sender.sampleFileCopy({ at: run.from + piece.at }, { at: run.to + piece.at, temp: true }, piece.length, model);
             parts.push({ crc, length: piece.length });

@@ -56,6 +56,11 @@ Bereitschaftsantwort. Quelle: Messung 2026-11-14/blackfin-boot-ruecklesen.
 `0xFFC00F40`. Die gleich aussehenden `0xFFC00E00` und `0xFFC00E40` sind normale DMA-Kanäle. Quelle: Messung
 2026-11-14/blackfin-speicherzugriffe.
 
+**Daten-Cache (am Gerät gelesen).** Der DSP führt die Seite `0x01F00000` in seiner CPLB-Tabelle (`0xFF803794`) als write-through
+gecacht. Ein Wort, das der ARM über den Host-Port dorthin schreibt, sieht DSP-Code, der die Zeile laufend liest, erst nach
+`FLUSHINV`. Der QEMU-Worker bildet keinen Daten-Cache nach, ein grüner Emulatorfall belegt so einen Austausch also nicht.
+Quelle: Messung [2026-11-24/ifx-dsp-last](../messungen/2026-11-24-ifx-dsp-last.md).
+
 **Beobachter für Datenzugriffe (gemessen).** Der Worker kann ein Adressfenster beobachten und zählt Lesen und Schreiben von
 Kern und DMA getrennt (erfolgreiche Zugriffe und Bytes im Fenster, dazu Adresse, Breite und Ursprung des letzten Treffers; beim
 Kern der PC, bei DMA Registerbasis und aktueller Deskriptor). Er liefert Summen und den letzten Treffer, keine zeitlich geordnete

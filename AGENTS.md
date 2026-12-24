@@ -138,8 +138,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
 - Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
   [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
-  through app analytics. **The editor never gets a design system page**,
-  no overview of all components. `test/design.test.mjs` holds that.
+  through app analytics.
+- **The design system page** `tools/designsystem/` (`/designsystem/` on the local server) shows the tokens and
+  components with the app's own CSS and modules. A new component gets an example there. The page is a dev route
+  (`DEV_ROUTES` in `tools/serve.mjs`), never part of `site/`, the website or the app; `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).
 - Every address was measured on hardware with firmware 2.02 and Hacktribe. Hold a claim against
@@ -185,6 +187,12 @@ Docs state what holds now; before and after belong in commits and release notes.
 - A patch that changes the DSP boot stream fails the start check `dsp_stream` unless its JSON is listed in
   `DSP_PATCHES` in `tools/emu/check.py`. List it only after the QEMU DSP core shows the patch's OFF setting
   bit-identical (`tools/dsp/tube_qemu.py`).
+- DSP code that polls a word the ARM writes over the host port has to drop its cache line first (`FLUSHINV`, see `poll_state`
+  in `tools/patch/ifx_quiet_dsp.s`): the DSP caches the page `0x01F00000`. The QEMU worker has no data cache, so the emulator
+  stays green while the device never sees the write.
+- The DSP has 10752 cycles per sample for everything. Measure new code in the audio path on a file patched with the whole BLECH
+  set, not on Korg's original (`tools/dsp/ifx_quiet_qemu.py --budget`, case `ifx-native:budget`); the numbers are in
+  [docs/messungen/2026-11-24-ifx-dsp-last.md](docs/messungen/2026-11-24-ifx-dsp-last.md).
 - `tools/patch/arm.py` has no character literals: `#'0'` is read as the number 0 (`#'7'` as 7), not as ASCII,
   and without an error. Write `#0x30`. It also has no `.hword`; use `.word` or `.byte`.
 - The runtime patches (`data/patches/script-runtime*.json`) are built, not committed: `npm test`,
@@ -195,6 +203,11 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code lives in MORE3 (`tools/patch/script_hooks.py`). New RAM goes into an area declared in
   `ram_areas()` or the patch's `ram` list; `test/patch-ram.test.mjs` fails when two patches claim the
   same RAM. A word inside a block that is already in use collides silently, check the block first.
+- Memory in the DSP address space is declared under `dspRam` in the patch JSON (exactly this key, another one is not checked) and
+  has to lie in a free run of `data/dsp-ram.mjs`.
+- Code hooked into a task that runs from power-on (for example CommandTask at `0xC002A628`) already runs in the start phase, even
+  when it returns at once. Declare its span in `startPhase` in `tools/patch/script_hooks.py` and add it to
+  `test_public_patch_manifest` in `tools/patch/test_script_hooks.py`, else the start check `start_phase` fails.
 - After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
   `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
   `data/patch-layout.json`. The unit tests fail otherwise.
@@ -270,6 +283,8 @@ Docs state what holds now; before and after belong in commits and release notes.
   develop, Update PRs, Delete merged branch) merge, build or publish and test nothing.
 - A branch does not have to be current with develop to be merged; merge develop in only when you need its changes.
   Never rebase or force-push a shared branch.
+- Never solve a merge conflict in `data/patch-layout.json` by hand, the file is generated: take either side, solve the other
+  conflicts, then run `node tools/patch/ensure-runtime.mjs --force` and `node tools/patch-layout.mjs --write` and commit it.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then

@@ -87,6 +87,7 @@ GROUP_START = 0xC003B958        # ldr r3, =the table: the head of the way back t
 GROUP_START_ON = 0xC003B95C
 STEP = 0xC003BB3C               # addmi r4, r4, #0x198 after `adds r4, r7, r4`: the knob's step and its wrap, to 0xC003BB54
 STEP_DONE = 0xC003BB78
+PAGE_NUMBER = 0xC006B8EC        # add r1, r1, #1: the OSC TYPE page shows the index + 1
 AB_OLD = 0xC056CF96             # 16 parts x 409 x 3 bytes
 AB_LITERALS = [0xC00871D0, 0xC008724C, 0xC00872A0, 0xC00872D8, 0xC0087310, 0xC0087340, 0xC0087388, 0xC00873D4, 0xC0087420]
 AB_STRIDE_LITERALS = [0xC00871CC, 0xC0087248, 0xC00872A4, 0xC00872D4, 0xC008730C, 0xC008733C, 0xC0087384, 0xC00873D0,
@@ -1198,6 +1199,13 @@ gs_next:
     popls {{pc}}
     add r0, r0, #1
     b gs_next
+
+; stands for `add r1, r1, #1` where the OSC TYPE page makes its number, r1 = an index: [User] n shows its slot, 500 + n
+page_number:
+    cmp r1, #{OSC_LAST:#x}
+    addls r1, r1, #1
+    addhi r1, r1, #500 - {OSC_LAST}
+    bx lr
 
 ; r7 = the index, r4 = index + the knob's steps -> r4 = the index that many places on in the list, round its ends
 step_wrap:
@@ -3510,6 +3518,7 @@ def build_patch(vsb):
     need(PREV_GROUP, 0xE3A01F66, "mov r1, #0x198")
     need(GROUP_START, 0xE59F302C, "ldr r3, [pc, #0x2c]")
     need(STEP, 0x42844F66, "addmi r4, r4, #0x198")
+    need(PAGE_NUMBER, 0xE2811001, "add r1, r1, #1")
     need(STEP_DONE, 0xE59F3058, "the step's end")
     for a in AB_LITERALS:
         need(a, AB_OLD, "a literal of the per-part array")
@@ -3552,6 +3561,7 @@ def build_patch(vsb):
     changes.append(raw(GROUP_START, branch(GROUP_START, symbols["group_start"]), "the way back to the start of [User] ends at its first sample"))
     changes.append(raw(STEP, branch(STEP, symbols["step_wrap"], True) + branch(STEP + 4, STEP_DONE),
                        "the knob's steps count the numbers with a sample and wrap at the list's end"))
+    changes.append(raw(PAGE_NUMBER, branch(PAGE_NUMBER, symbols["page_number"], True), "the OSC TYPE page shows the slot 501 to 999 of a [User] sample"))
     changes.append(raw(HOOK, branch(HOOK, symbols["load"], True), "the end of the PCM load calls the load of the sample file"))
     for site, stub, note in ((WINDOW_TITLE, "window_title", "the title object of the error window: our code gets \"Sample <n>\""),
                              (WINDOW_TEXT, "window_text", "the line of the error window: our code gets the reason")):
@@ -3579,6 +3589,8 @@ def build_patch(vsb):
              "note": "the error window of a skipped sample opens when the screens are built after the load"},
             {"site": hex_addr(STEP), "kind": "instruction", "chain": "osc-step", "position": "replace", "swallow": True,
              "note": "the knob goes past empty [User] numbers and wraps at the last sample"},
+            {"site": hex_addr(PAGE_NUMBER), "kind": "instruction", "chain": "osc-page-number", "position": "replace", "swallow": True,
+             "note": "the page shows the slot of a [User] sample"},
         ],
         "startPhase": [
             {"file": file_offset(HOOK), "length": 4, "why": "the end of the PCM load at start now calls the loader"},
