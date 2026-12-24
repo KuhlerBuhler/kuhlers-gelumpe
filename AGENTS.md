@@ -138,8 +138,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
 - Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
   [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
-  through app analytics. **The editor never gets a design system page**,
-  no overview of all components. `test/design.test.mjs` holds that.
+  through app analytics.
+- **The design system page** `tools/designsystem/` (`/designsystem/` on the local server) shows the tokens and
+  components with the app's own CSS and modules. A new component gets an example there. The page is a dev route
+  (`DEV_ROUTES` in `tools/serve.mjs`), never part of `site/`, the website or the app; `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).
 - Every address was measured on hardware with firmware 2.02 and Hacktribe. Hold a claim against
