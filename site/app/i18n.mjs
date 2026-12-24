@@ -34,7 +34,7 @@ export async function loadLanguage(id) {
   if (NAMES[id] && !TABLES[id]) {
     try {
       const table = (await import(`./i18n-${id}.mjs`)).default;
-      if (id === "fr") DEVICE_TEXTS.fr = (await import("./i18n-fr-device.mjs")).default;
+      DEVICE_TEXTS[id] = (await import(`./i18n-${id}-device.mjs`)).default;
       TABLES[id] = table;
     } catch { /* German stays */ }
   }

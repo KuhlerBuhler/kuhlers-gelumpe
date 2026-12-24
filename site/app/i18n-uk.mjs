@@ -1501,7 +1501,7 @@ export default {
   "bk.catalog.none.fx": "Жоден ефект не підходить під пошук.",
   "bk.catalog.none.mod": "Жодна модуляція не підходить під пошук.",
   "bk.group.reverb": "Реверберація",
-  "bk.group.echo": "Луна",
+  "bk.group.echo": "Ехо",
   "bk.group.filter": "Фільтр",
   "bk.group.movement": "Рух",
   "bk.group.distortion": "Спотворення",

@@ -123,6 +123,9 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
+  The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
+  `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
+  names what is missing.
 - Device menu paths are written as `Menü -> BLECH -> CUSTOMIZATION`, app paths by the sidebar group:
   `Gerät -> Studio`.
 - The firmware writes its settings to the SD card (`KORG/blechtribe/`). The one exception are the BLECH
