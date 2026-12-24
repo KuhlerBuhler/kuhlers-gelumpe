@@ -224,8 +224,6 @@ test("Startbild: with a BLECHTRIBE on USB the picture goes straight onto its car
   await go(off, "splash");
   await dropPicture(off);
   assert.equal(await off.locator("#cee-splash-usb").isHidden(), true, "nothing about USB without a device");
-  assert.equal(await off.locator("#cee-anim-usb").count(), 1);
-  assert.equal(await off.locator("#cee-anim-usb").isHidden(), true);
 
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?card#device`);

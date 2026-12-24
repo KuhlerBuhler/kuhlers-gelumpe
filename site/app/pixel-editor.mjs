@@ -1,4 +1,4 @@
-/** Drawing on the 128 x 64 pixels of the display: the start image (splash.mjs) and one picture of an animation (loading-anim.mjs). */
+/** Drawing on the 128 x 64 pixels of the display: the start image (splash.mjs) and the pictures of an animation (animations.mjs). */
 import { el } from "./fields.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
@@ -43,9 +43,10 @@ function sized(width, ratio) {
 /**
  * `node` holds the tools, the board and the settings of what is selected; their ids begin with `id`. The picture is a pile
  * of layers (flatten in src/pixel-draw.mjs): strokes, and pieces that can be taken again later, each an inserted picture or a
- * part cut out of the picture. A piece keeps its original, so making it small and large again loses nothing.
+ * part cut out of the picture. A piece keeps its original, so making it small and large again loses nothing. `changed` runs
+ * whenever the picture may be another one.
  */
-export function pixelEditor({ id, toast }) {
+export function pixelEditor({ id, toast, changed: onChange = () => {} }) {
   // Layers and pieces are never changed in place, so undo keeps the old lists; only the strokes on top grow within a step.
   let layers = [];
   let undone = [], done = [];
@@ -98,6 +99,7 @@ export function pixelEditor({ id, toast }) {
   const pieceOf = s => (s?.piece ? layers.find(l => l.id === s.piece) : null) ?? null;
   function render() {
     paint(board, pixels());
+    onChange();
     undo.disabled = !done.length;
     redo.disabled = !undone.length;
     const piece = pieceOf(selected);
@@ -379,6 +381,8 @@ export function pixelEditor({ id, toast }) {
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   return {
     node,
+    /** The box the board lies in. */
+    stage,
     pixels,
     insert,
     /** Begins anew with `picture` (0 or 1 per pixel, none: an empty board), the pen chosen, nothing to undo. */

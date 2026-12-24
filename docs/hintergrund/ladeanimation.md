@@ -226,9 +226,7 @@ er nicht. Zeiten im Emulator: [Messung](../messungen/2026-11-16-image-viewer-tim
 ## Größe
 
 Bild 0 kostet 1024 Byte, der Kopf 16, jedes weitere Bild 2 Byte Tabelle, 2 Byte Zähler und seine Läufe.
-`costPerFrame` nennt die Kosten je Bild, damit die App die teuersten zeigen kann. `thinAnimation` lässt jedes zweite
-Fortschritts-Bild weg (0, 2, 4 ... bleiben, das letzte immer), die Schleife bleibt. Bei Bildern, deren Änderungen sich
-nicht überdecken, halbiert das die Listen ungefähr (Test: 41 Bilder, Faktor 0,45 bis 0,65 der Datei).
+`costPerFrame` nennt die Kosten je Bild. Die App rechnet damit die Größe, bevor sie eine Datei schreibt.
 
 ## GIF-Import
 
@@ -250,45 +248,42 @@ geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und 
 
 ## In der App
 
-`Design your Device -> Animationen -> Loading`:
+`Studio -> Animationen` (`site/app/animations.mjs`) beginnt mit drei Karten: von vorn anfangen, ein Preset wählen, ein GIF oder
+Bilder importieren. Darunter stehen die eigenen Animationen, die im Browser gespeichert sind.
 
-- **Galerie:** 100 Plätze, Platz n für n % (die App schreibt immer 100 Fortschrittsbilder, `progressIndex(100, ...)`), immer ein
-  Platz zu sehen, mit Pfeilen, Regler und Abspielen. Ein leerer Platz zeigt ein Plus, nimmt ein einzelnes Bild per Ziehen oder
-  Auswahl und kostet in der Datei nur seine leere Liste, weil er das Bild davor stehen lässt. Platz 0 leer heißt leeres Display.
-- **Import:** ein GIF oder mehrere Einzelbilder (sortiert nach Namen) oben ersetzen die Galerie, nach einer Rückfrage, wenn
-  schon Bilder drin sind. Weniger als 100 Bilder: "Strecken" verteilt sie gleichmäßig (Bild j auf Platz floor(j * 100 / k),
-  die Plätze dazwischen bleiben leer), "Wiederholen" gibt Platz n das Bild n % k. Mehr als 100 werden gleichmäßig ausgedünnt
-  (`slotSource` in `src/loading-anim.mjs`). Gewandelt wird wie das Startbild (`pixelsOf` in `site/app/splash.mjs`);
-  "Umkehren" gilt für die ganze Animation.
-- **Editor:** der Stift oben rechts öffnet Stift und Radierer auf den 128 x 64 Pixeln des Platzes.
-- **Vorschau:** läuft ständig im Display-Look des Emulators (`drawDisplay`, gesetzte Bits hell), bei reduzierter Bewegung zeigt
-  sie den Platz der Galerie.
-- **Warte-Schleife:** "Schleife ab ... %" (1 bis 99, Standard 95) macht die belegten Plätze ab da zu Schleifenbildern, der
-  Fortschritt hält dort das Bild davor (`slotsToAnimation`); geladen kommen die Schleifenbilder ohne Lücken ab dem Prozent
-  zurück (`animationToSlots`). Eine ältere Datei mit 0 in Byte 5 zeigt 95 und wird mit 95 geschrieben, eine mit anderer
-  Bildzahl wird auf die Plätze gestreckt.
-- **Größe:** steht als "x von 16 KB"; zu groß heißt gesperrt, mit den drei teuersten Bildern im Hinweis und dem Knopf
-  Ausdünnen (leert jedes zweite belegte Bild vor der Schleife).
-- **Beim Start** (Diese Animation, Blechy, Aus) setzt Byte 14.
-- **Ausgabe:** "Auf die Karte schreiben" fragt nach dem Ordner der Karte und legt `loading.blla` nach `KORG/blechtribe/Media`
+Eine Animation ist in der App eine Reihe von Bildern mit zwei Angaben (`src/anim-clip.mjs`):
+
+- **Wann läuft sie?** Beim Laden (`loading.blla`) oder beim Ausschalten (`poweroff.blla`).
+- **Ablauf:** Einmal oder Im Kreis. "Im Kreis ab Bild" lässt die Bilder davor einmal laufen. Beim Ausschalten kommt die Dauer
+  dazu, 1 bis 3 Sekunden.
+
+| Wahl | In der Datei |
+|---|---|
+| Beim Laden, Einmal | jedes Bild ein Fortschritts-Bild, verteilt auf die Ladezeit |
+| Beim Laden, Im Kreis | die Bilder sind die Schleife ab 1 %, das erste ist auch das einzige Fortschritts-Bild |
+| Beim Laden, Im Kreis ab Bild n | die ersten n-1 Bilder sind Fortschritt, der Rest die Schleife |
+| Beim Ausschalten, Einmal | jedes Bild einmal, die Dauer in Byte 15 |
+| Beim Ausschalten, Im Kreis | die Bilder wiederholt ausgeschrieben, denn das Ausschalten spielt keine Schleife |
+
+- **Editor:** dieselbe Zeichenfläche wie beim Splash Screen (`site/app/pixel-editor.mjs`), darunter die Bilder in ihrer
+  Reihenfolge: abspielen, neues Bild, verdoppeln, verschieben, löschen. Höchstens 128 Bilder.
+- **Import:** ein GIF läuft im Kreis, mehrere Einzelbilder kommen nach Namen sortiert und laufen einmal. Mehr als 128 Bilder
+  werden gleichmäßig ausgedünnt. "Importierte Bilder anpassen" stellt Helligkeit, Raster und Umkehren für alle Bilder, auf
+  denen noch nichts gezeichnet ist. Eine `.blla`-Datei lässt sich auch öffnen.
+- **Größe:** passt die Datei nicht in 16 KB, sagt die Seite es und bietet an, jedes zweite Bild wegzulassen.
+- **Presets:** die gezeichneten stehen in `src/anim-presets.mjs`. Blechy und "Keine Animation" schreiben eine Datei mit einem
+  leeren Bild und dem Bit in Byte 14. Blechys Bilder zum Ansehen kommen aus `site/assets/blechy/loading.blla` und
+  `data/blechy-off.mjs` (`tools/blechy-off-art.mjs` schreibt sie aus `power_off.sequence`).
+- **Auf die Karte schreiben:** fragt nach dem Ordner der Karte und legt die Datei nach `KORG/blechtribe/Media`
   (`writeMedia` in `site/app/card-access.mjs`, in der App über den Befehl `card_write`, der nur in diesen Ordner schreibt);
-  kann der Browser nicht in Ordner schreiben, kommt die Datei als Download. "Herunterladen" gibt sie direkt. Beides merkt sich
-  die Datei im Browser, damit die Seite sie beim nächsten Mal wieder zeigt. "Leeren" leert die Seite und vergisst die Datei,
-  die Datei auf der Karte bleibt.
+  kann der Browser nicht in Ordner schreiben, kommt die Datei als Download. "Herunterladen" gibt sie direkt.
 - **Über USB:** ist eine Electribe mit BLECHTRIBE am Kabel (INFO-Flag `0x8000`), steht daneben "Per USB auf die
   Electribe"; auf der blauen nur, wenn ihre Firmware die Ladeanimation hat (die App liest beim Verbinden das erste Wort bei
-  `0xC01D8000`, ein Sprung heißt ja). Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
-  [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
-  Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
-  Startbild hat denselben Knopf für ein Startbild (`<Name>.bmp`). Gemessen im Emulator, am Gerät offen.
+  `0xC01D8000`, ein Sprung heißt ja). Die App schreibt die Datei blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit
+  Bit 30 und 29, [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach
+  vergleicht sie die Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in
+  `src/usb-update.mjs`). Gemessen im Emulator, am Gerät offen.
 
-Der Tab Ausschaltanimation daneben hat dieselbe Galerie und denselben Editor, eine eigene Datei im Browser, statt der
-Warte-Schleife die Dauer (1, 2 oder 3 s, Standard 3) und schreibt `poweroff.blla`.
-Oben steht die Wahl **Beim Ausschalten** (Diese Animation, Blechy, Aus). Blechy und Aus brauchen keine Bilder: die Seite zeigt
-dann nur die Vorschau und die Knöpfe, die Datei hat ein leeres Bild und das Bit in Byte 14. Die Vorschau zeigt, was das Gerät
-zeigt: Blechys Bilder aus `data/blechy-off.mjs` (`tools/blechy-off-art.mjs` schreibt sie aus `power_off.sequence`) oder den Kasten
-"Power Off", dessen Schrift nur nachempfunden ist.
+![Der Editor der Seite Animationen](../images/animation-editor.png)
 
-![App, Design -> Ausschaltanimation](../images/power-off-app.png)
-
-Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.
+Tests: `test/anim-clip.test.mjs`, `test/loading-anim.test.mjs`, `test/e2e/animations.e2e.mjs`.
