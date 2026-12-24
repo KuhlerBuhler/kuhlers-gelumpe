@@ -1,7 +1,9 @@
 ; The blue's DSP block has no player (player.s on the Sampler builds): no page, no work.
+player_none:
 player_service:
 player_frame:
     bx lr
+player_none_end:
 pl_row:
     mov r0, #0
     bx lr
