@@ -4864,14 +4864,17 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-card-view[hidden] { display: none; }
 .cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
 .cee-card-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#cee-card-old button.cee-text-link,
+.cee-card-view button.cee-text-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; justify-content: flex-start; text-align: start; }
 .cee-card-path .cee-text-link:not(:last-child)::after { content: "/"; margin-inline-start: var(--space-2); color: var(--color-text-muted); }
 .cee-card-path [aria-current] { color: var(--color-text-primary); text-decoration: none; }
 .cee-card-name { overflow-wrap: anywhere; text-align: start; }
-.cee-card-page { align-self: flex-start; font-size: var(--text-sm); }
+.cee-card-view button.cee-card-page { align-self: flex-start; font-size: var(--text-sm); font-weight: 400; }
 .cee-card-text { min-height: 50vh; font-family: var(--font-mono); resize: vertical; }
 
 @media (max-width: 720px) {
   .cee-card-view { gap: var(--space-3); }
+  .cee-card-view > .actions { flex-direction: row; align-items: center; }
   .cee-card-row { flex-wrap: wrap; }
   .cee-card-row .ui-row-actions { margin-inline-start: auto; }
 }

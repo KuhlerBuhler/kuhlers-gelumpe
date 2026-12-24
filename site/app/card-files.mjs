@@ -46,7 +46,7 @@ export function cardFilesPage(root, { device, web, go }) {
 
   const webNote = el("p", { className: "cee-note", id: "cee-card-web", hidden: true }, [
     `${t("card.web.text")} `,
-    el("a", { href: DOWNLOAD, target: "_blank", rel: "noopener", textContent: t("emu.web.link") }),
+    el("a", { className: "cee-text-link", href: DOWNLOAD, target: "_blank", rel: "noopener", textContent: t("emu.web.link") }),
   ]);
   const oldNote = el("p", { className: "cee-note", id: "cee-card-old", hidden: true }, [
     `${t("card.old.text")} `,
