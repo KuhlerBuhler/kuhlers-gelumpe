@@ -278,7 +278,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   const save = el("div", { className: "cee-anim-save", hidden: true }, [duration ? null : startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
 
   // (g) Der Editor: the 128 x 64 pixels of one slot
-  const board = pixelEditor({ id: target.id });
+  const board = pixelEditor({ id: target.id, toast });
   const editorTitle = el("h2", { className: "ui-dialog-title", id: id("editor-title") });
   const editorClose = iconButton(id("editor-close"), "x", t("common.close"));
   editorClose.classList.add("ui-dialog-close");

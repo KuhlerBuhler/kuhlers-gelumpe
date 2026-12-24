@@ -14,8 +14,8 @@ import { BLECH } from "../../src/protocol.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { loadingAnimSection, POWER_OFF } from "./loading-anim.mjs";
 import { icon } from "./icons.mjs";
-import { segmented, nameField, startCard, trashButton } from "./controls.mjs";
-import { pixelEditor } from "./pixel-editor.mjs";
+import { nameField, startCard, trashButton } from "./controls.mjs";
+import { pixelEditor, readPictures } from "./pixel-editor.mjs";
 import { creatorLine, creatorName } from "./creator.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:splash");
@@ -72,6 +72,16 @@ export function pixelsOf(picture, { cover = false, threshold = 128, dither = fal
   return toMono(grayOf(g.getImageData(0, 0, SPLASH_W, SPLASH_H).data), { threshold, dither, invert });
 }
 
+/** A picture stretched to `width` x `height` and cut to one bit: a piece on the drawing board. */
+export function piecePixels(picture, { width, height, threshold, dither }) {
+  const work = document.createElement("canvas");
+  work.width = width;
+  work.height = height;
+  const g = work.getContext("2d");
+  g.drawImage(picture, 0, 0, width, height);
+  return toMono(grayOf(g.getImageData(0, 0, width, height).data), { threshold, dither, width, height });
+}
+
 /**
  * Draws 0/1 pixels in the colours of the emulator's display. `dark` (the gallery) draws every picture on black ground:
  * the value most pixels have is the ground, the others are drawn light.
@@ -90,7 +100,7 @@ export function paint(canvas, pixels, { dark = false } = {}) {
   for (let i = 0; i < pixels.length; i++) if ((pixels[i] ? 1 : 0) !== ground) c.fillRect(i % SPLASH_W, Math.floor(i / SPLASH_W), 1, 1);
 }
 
-const loadImage = src => new Promise((resolve, reject) => {
+export const loadImage = src => new Promise((resolve, reject) => {
   const img = new Image();
   img.onload = () => resolve(img);
   img.onerror = () => reject(new Error(t("splash.loadFailed", { src })));
@@ -155,10 +165,10 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
   ]);
 
   // ---- Start: how to begin, and the own pictures ----------------------------------------
-  const fileInput = el("input", { type: "file", id: "cee-splash-file", accept: "image/*", hidden: true });
+  const fileInput = el("input", { type: "file", id: "cee-splash-file", accept: "image/*", multiple: true, hidden: true });
   const importCard = startCard("cee-splash-import", "folder", t("splash.create.import"), t("splash.create.import.text"), () => fileInput.click());
   importCard.addEventListener("dragover", e => e.preventDefault());
-  importCard.addEventListener("drop", e => { e.preventDefault(); void importPicture(e.dataTransfer?.files?.[0]); });
+  importCard.addEventListener("drop", e => { e.preventDefault(); void importPictures([...e.dataTransfer?.files ?? []]); });
   const mine = el("ul", { className: "ui-card-grid cee-grid-screens", id: "cee-splash-mine" });
   const mineEmpty = el("p", { className: "muted", id: "cee-splash-mine-empty", textContent: t("splash.mine.empty") });
   const startPage = el("div", { className: "cee-home", id: "cee-splash-page-start" }, [
@@ -233,7 +243,6 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
   }
 
   // ---- Editor ---------------------------------------------------------------------------
-  let photo = null;      // the imported picture, cut to one bit anew whenever one of its settings changes
   let ownId = null;      // the own picture that is open
   let kept = null;       // what was open or saved last, to tell unsaved changes
   let editing = false;
@@ -241,20 +250,7 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
   name.setAttribute("aria-label", t("splash.name"));
   const title = () => name.value.trim() || t("splash.ownPicture");
   const file = () => splashFileName(title());
-  const board = pixelEditor({ id: "cee-splash", onChange: () => { convert.hidden = !photo || !board.showsBase(); } });
-
-  const fit = segmented("cee-splash-fit", [["contain", t("splash.fit.contain")], ["cover", t("splash.fit.cover")]], t("splash.fit"));
-  const threshold = el("input", { type: "range", className: "ui-range", id: "cee-splash-threshold", min: 1, max: 254, value: 128 });
-  const thresholdOut = el("output", { className: "ui-range-value", htmlFor: "cee-splash-threshold", textContent: "128" });
-  const dither = switchOf("cee-splash-dither", t("splash.dither"));
-  const convert = el("div", { className: "cee-splash-convert", id: "cee-splash-convert", hidden: true }, [
-    el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("splash.fit") }), fit.node]),
-    el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: "cee-splash-threshold" }, tNodes("splash.threshold", { value: thresholdOut })), threshold]),
-    dither.node,
-  ]);
-  const cut = () => pixelsOf(photo, { cover: fit.value() === "cover", threshold: Number(threshold.value), dither: dither.input.checked });
-  for (const input of [...fit.inputs, dither.input]) input.addEventListener("change", () => board.setBase(cut()));
-  threshold.addEventListener("input", () => { thresholdOut.textContent = threshold.value; board.setBase(cut()); });
+  const board = pixelEditor({ id: "cee-splash", toast });
 
   const bytes = () => encodeBmp(board.pixels());
   const save = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-keep", textContent: t("common.save"), onclick: keep });
@@ -264,7 +260,6 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
   const editorPage = el("div", { className: "cee-bk-page", id: "cee-splash-page-editor" }, [
     el("div", { className: "cee-bk-head" }, nameField(name)),
     board.node,
-    convert,
     el("div", { className: "actions" }, [save, download, toCard, usb.node, el("button", { type: "button", className: "btn", id: "cee-splash-cancel", textContent: t("common.cancel"), onclick: leave })]),
     howto("cee-splash-howto"),
   ]);
@@ -284,18 +279,14 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
     if (!unsaved()) return true;
     return window.ui?.confirm ? window.ui.confirm({ title: t("bk.discard.title"), text: t("bk.discard.text"), confirmLabel: t("bk.discard"), danger: true }) : true;
   }
-  /** Opens the editor: empty, with `bits` (one of the app's pictures or the own one `id`), or with an imported `picture`. */
-  function openEditor({ name: called = "", bits = null, id = null, picture = null }) {
-    photo = picture;
+  /** Opens the editor: empty, with `bits` (one of the app's pictures or the own one `id`), or with imported `pictures`. */
+  function openEditor({ name: called = "", bits = null, id = null, pictures = null }) {
     ownId = id;
     name.value = called.slice(0, name.maxLength);
-    fit.inputs[0].checked = true;
-    threshold.value = 128;
-    thresholdOut.textContent = "128";
-    dither.input.checked = false;
-    board.open(photo ? cut() : bits, t("draw.board"));
+    board.open(bits, t("draw.board"));
+    if (pictures) board.insert(pictures);
     // An imported picture is not kept anywhere yet, so leaving it asks.
-    kept = photo ? null : snapshot();
+    kept = pictures ? null : snapshot();
     editing = true;
     renderName();
     show("editor");
@@ -331,20 +322,13 @@ export function splashPage(root, animRoot, { sub = null, trail: setTrail = () =>
       toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   }
-  async function importPicture(picked) {
-    if (!picked || !await mayReplace()) return;
-    const url = URL.createObjectURL(picked);
-    try {
-      openEditor({ name: picked.name.replace(/\.[^.]+$/, ""), picture: await loadImage(url) });
-    } catch {
-      toast(t("splash.notImage", { name: picked.name }), "error");
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+  async function importPictures(files) {
+    if (!files?.length || !await mayReplace()) return;
+    const pictures = await readPictures(files, toast);
+    if (pictures.length) openEditor({ name: files[0].name.replace(/\.[^.]+$/, ""), pictures });
   }
   fileInput.addEventListener("change", () => {
-    const picked = fileInput.files?.[0];
-    void importPicture(picked).finally(() => { fileInput.value = ""; });
+    void importPictures([...fileInput.files]).finally(() => { fileInput.value = ""; });
   });
 
   // ---- pages ----------------------------------------------------------------------------

@@ -1,4 +1,7 @@
-/** The drawing tools of the start image editor as pixel numbers (y * width + x); the page sets or clears them. */
+/**
+ * The drawing tools of the start image editor as pixel numbers (y * width + x); the page sets or clears them.
+ * Below them the layers a picture is put together from.
+ */
 
 const stamp = (out, [x, y], size, { width, height }) => {
   const from = Math.floor((size - 1) / 2);
@@ -42,6 +45,46 @@ export function fillPixels(pixels, [x, y], { width, height }) {
     const col = i % width;
     for (const [next, inside] of [[i - 1, col > 0], [i + 1, col < width - 1], [i - width, i >= width], [i + width, i < width * (height - 1)]]) {
       if (inside && !out.has(next) && pixels[next] === pixels[start]) { out.add(next); open.push(next); }
+    }
+  }
+  return out;
+}
+
+/** `pixels` of `from.width` x `from.height` at another size, nearest pixel. */
+export function scalePixels(pixels, from, to) {
+  const out = new Uint8Array(to.width * to.height);
+  for (let y = 0; y < to.height; y++) {
+    const row = Math.floor((y + 0.5) * from.height / to.height) * from.width;
+    for (let x = 0; x < to.width; x++) out[y * to.width + x] = pixels[row + Math.floor((x + 0.5) * from.width / to.width)];
+  }
+  return out;
+}
+
+/** The pixels of a rectangle that lies inside the picture. */
+export function cutPixels(pixels, { x, y, width, height }, area) {
+  const out = new Uint8Array(width * height);
+  for (let row = 0; row < height; row++) out.set(pixels.subarray((y + row) * area.width + x, (y + row) * area.width + x + width), row * width);
+  return out;
+}
+
+/**
+ * The layers from the bottom up as one picture. A layer is either `{ drawn }`, 0 or 1 per pixel and -1 where the one below
+ * shows, or a piece `{ x, y, width, height, pixels, invert, see }` that may reach over the edges; with `see` its light pixels
+ * show what is below.
+ */
+export function flatten(layers, area) {
+  const out = new Uint8Array(area.width * area.height);
+  for (const layer of layers) {
+    if (layer.drawn) {
+      layer.drawn.forEach((v, i) => { if (v >= 0) out[i] = v; });
+      continue;
+    }
+    const { x, y, width, height, pixels, invert, see } = layer;
+    for (let py = Math.max(0, y); py < Math.min(area.height, y + height); py++) {
+      for (let px = Math.max(0, x); px < Math.min(area.width, x + width); px++) {
+        const v = pixels[(py - y) * width + px - x] ^ (invert ? 1 : 0);
+        if (v || !see) out[py * area.width + px] = v;
+      }
     }
   }
   return out;

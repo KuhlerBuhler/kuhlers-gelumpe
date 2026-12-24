@@ -9,8 +9,8 @@ before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware(
 after(async () => { await h.tearDown(); });
 
 // A picture made in the page itself: left half black, right half white.
-async function dropPicture(page) {
-  await page.evaluate(async () => {
+async function dropPicture(page, input = "cee-splash-file") {
+  await page.evaluate(async id => {
     const c = document.createElement("canvas");
     c.width = 256;
     c.height = 128;
@@ -22,11 +22,11 @@ async function dropPicture(page) {
     const blob = await new Promise(r => c.toBlob(r, "image/png"));
     const dt = new DataTransfer();
     dt.items.add(new File([blob], "half.png", { type: "image/png" }));
-    const input = document.getElementById("cee-splash-file");
+    const input = document.getElementById(id);
     input.files = dt.files;
     input.dispatchEvent(new Event("change"));
-  });
-  await page.locator("#cee-splash-convert:not([hidden])").waitFor();
+  }, input);
+  await page.locator("#cee-splash-piece:not([hidden])").waitFor();
 }
 
 /** Draws on the board from pixel `a` to pixel `b` with the mouse. */
@@ -52,7 +52,7 @@ test("Startbild: drawn from nothing with pen, eraser, line, rectangle and fill, 
   await page.goto(h.url);
   await go(page, "splash");
   await page.click("#cee-splash-new");
-  assert.equal(await page.locator("#cee-splash-convert").isHidden(), true, "nothing to convert without a picture");
+  assert.equal(await page.locator("#cee-splash-piece").isHidden(), true, "no settings without a selection");
   await page.fill("#cee-splash-name", "Gemalt");
   const pick = id => page.locator(`#cee-splash-${id}`).check({ force: true });
   const at = (px, x, y) => px[y * 128 + x];
@@ -106,20 +106,75 @@ test("Startbild: drawn from nothing with pen, eraser, line, rectangle and fill, 
   assert.deepEqual(page.errors, []);
 });
 
-test("Startbild: strokes stay when an imported picture is cut again", async () => {
+test("Startbild: a part of the drawing is framed, moved and made larger", async () => {
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });   // an opened page slides into place, the board with it
   await page.goto(h.url);
   await go(page, "splash");
-  await dropPicture(page);
-  await drag(page, [100, 30], [110, 30]);
-  await page.locator("#cee-splash-threshold").fill("1");
-  await page.locator("#cee-splash-dither").check({ force: true });
-  const px = await savedPixels(page);
-  assert.equal(px[30 * 128 + 105], 1, "the stroke");
-  assert.equal(px[30 * 128 + 10], 1, "the picture");
+  await page.click("#cee-splash-new");
+  const pick = id => page.locator(`#cee-splash-${id}`).check({ force: true });
+  const at = (px, x, y) => px[y * 128 + x];
+  await pick("brush-8");
+  await drag(page, [20, 20], [20, 20]);
+  await drag(page, [100, 50], [100, 50]);
+  const before = await savedPixels(page);
+
+  await pick("tool-select");
+  assert.equal(await page.locator("#cee-splash-select-help").isVisible(), true);
+  await drag(page, [10, 10], [29, 29]);
+  await drag(page, [20, 20], [60, 30]);
+  let px = await savedPixels(page);
+  assert.deepEqual([at(px, 20, 20), at(px, 60, 30), at(px, 100, 50)], [0, 1, 1], "the framed part moved, the rest stayed");
+  await page.click("#cee-splash-undo");
+  assert.deepEqual(await savedPixels(page), before, "one step");
+  await page.click("#cee-splash-redo");
+
+  const count = list => list.reduce((n, p) => n + p, 0);
+  await drag(page, [60, 30], [60, 30]);
+  await page.locator("#cee-splash-piece-size").fill("200");
+  px = await savedPixels(page);
+  assert.equal(count(px), 5 * 64, "one dot is four times as large");
+  await page.locator("#cee-splash-board").focus();
+  await page.keyboard.press("Delete");
+  px = await savedPixels(page);
+  assert.equal(count(px), 64, "and gone");
+  await page.keyboard.press("Control+z");
+  assert.equal(count(await savedPixels(page)), 5 * 64);
+  assert.deepEqual(page.errors, []);
+});
+
+test("Startbild: several pictures on one drawing, each can be taken again, moved, resized and cut anew", async () => {
+  const page = await h.page();
+  await page.emulateMedia({ reducedMotion: "reduce" });   // an opened page slides into place, the board with it
+  await page.goto(h.url);
+  await go(page, "splash");
+  await page.click("#cee-splash-new");
+  const at = (px, x, y) => px[y * 128 + x];
+  await drag(page, [2, 2], [2, 60]);
+  await dropPicture(page, "cee-splash-insert-file");
+  let px = await savedPixels(page);
+  assert.deepEqual([at(px, 2, 30), at(px, 31, 32), at(px, 33, 32), at(px, 63, 32), at(px, 65, 32)], [1, 0, 1, 1, 0], "half the board wide in its middle, the stroke stays");
+  await drag(page, [60, 32], [30, 20]);
+  await dropPicture(page, "cee-splash-insert-file");
+  await drag(page, [60, 32], [90, 45]);
+  px = await savedPixels(page);
+  assert.deepEqual([at(px, 10, 20), at(px, 90, 45), at(px, 60, 5)], [1, 1, 0], "two pictures");
+
+  // The first one again, by a click; its corner makes it smaller.
+  await page.click("#cee-splash-piece-done");
+  await drag(page, [10, 20], [10, 20]);
+  await drag(page, [65, 35], [33, 19]);
+  px = await savedPixels(page);
+  assert.deepEqual([at(px, 5, 10), at(px, 5, 30), at(px, 90, 45)], [1, 0, 1], "only the first one shrank");
+  await page.locator("#cee-splash-piece-size").fill("50");
+  assert.deepEqual([...await savedPixels(page)].length, 128 * 64);
+  await page.click("#cee-splash-piece-cover");
+  await page.locator("#cee-splash-piece-threshold").fill("1");
+  await page.locator("#cee-splash-piece-dither").check({ force: true });
+  px = await savedPixels(page);
+  assert.deepEqual([at(px, 10, 10), at(px, 70, 10)], [1, 0], "as sharp as at first");
   await page.click("#cee-splash-clear");
-  assert.equal(await page.locator("#cee-splash-convert").isHidden(), true, "an emptied board has no picture to cut");
+  assert.equal(await page.locator("#cee-splash-piece").isHidden(), true, "an emptied board has nothing selected");
   assert.deepEqual(page.errors, []);
 });
 
@@ -228,7 +283,7 @@ test("Startbild: the gallery has the sixteen pictures of the app as cards with t
   await items.nth(1).locator(".ui-card-link").click();
   await page.click("#cee-splash-detail-edit");
   assert.equal(await page.inputValue("#cee-splash-name"), "BLECH");
-  assert.equal(await page.locator("#cee-splash-convert").isHidden(), true);
+  assert.equal(await page.locator("#cee-splash-piece").isHidden(), true);
   await page.click("#cee-splash-keep");
   await page.click("#cee-splash-cancel");
   assert.equal(await page.locator("#cee-splash-page-start").isVisible(), true);
