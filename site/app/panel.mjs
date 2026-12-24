@@ -257,9 +257,10 @@ export function endlessDial({ pre, cls }, c, send) {
 
 /**
  * A control that runs from 0 to 127 without clicks. `emit(value, before)`
- * says what changed; `center` makes it catch briefly in the middle.
+ * says what changed; `center` makes it catch briefly in the middle. `bind` gets the function that puts the
+ * control on another scale where it stands, `{center, min, max, value}`; that emits nothing.
  */
-export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, min = 0, max = FREE_MAX, start = FREE_CENTER, emit, popupEnabled = true }) {
+export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, min = 0, max = FREE_MAX, start = FREE_CENTER, emit, popupEnabled = true, bind = null }) {
   let value = start;
   let position = value;
   // The marker leaves its resting angle only once a real value exists: the user turned the knob.
@@ -273,6 +274,14 @@ export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c,
     popup.sync(dial, value);
   };
   restings.push(show);
+  bind?.(scale => {
+    ({ center, min, max, value } = scale);
+    position = value;
+    dial.setAttribute("aria-valuemin", String(min));
+    dial.setAttribute("aria-valuemax", String(max));
+    if (popup.owner === dial) popup.close();
+    show();
+  });
   const land = next => {
     known = true;
     const before = value;

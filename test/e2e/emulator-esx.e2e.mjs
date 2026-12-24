@@ -161,6 +161,30 @@ test("esx: PITCH, PAN, EG INT and DEPTH go from -63 to 63 in the panel beside th
   assert.deepEqual(page.errors, []);
 });
 
+test("esx: PITCH/GLIDE goes from 0 to 127 while a keyboard part is selected, and the knob stays where it is", async () => {
+  const page = await runningPage();
+  const pitch = page.locator("#cee-esx-pitch");
+  const scale = () => pitch.evaluate(node => ["now", "min", "max"].map(name => node.getAttribute(`aria-value${name}`)));
+  const [DRUM_1, DRUM_2, KEYBOARD_1] = [40, 41, 80];
+  const light = async (leds, last) => {
+    esx.broadcast("leds", Object.fromEntries(leds.map(n => [n, 255])));
+    await page.waitForFunction(id => document.querySelector(id).dataset.lit === "on", last);
+  };
+  await light([KEYBOARD_1], "#cee-esx-keyboard1");
+  assert.deepEqual(await scale(), ["64", "0", "127"]);
+  await light([DRUM_1, DRUM_2, KEYBOARD_1], "#cee-esx-drum2");
+  assert.deepEqual(await scale(), ["64", "0", "127"], "PART MUTE lights more than the selected part");
+  esx.seen.inputs.length = 0;
+  await pitch.focus();
+  await page.keyboard.press("End");
+  await light([DRUM_1], "#cee-esx-drum1");
+  assert.deepEqual(await scale(), ["63", "-63", "63"]);
+  const until = Date.now() + 5000;
+  while (!esx.seen.inputs.length && Date.now() < until) await settle(50);
+  assert.deepEqual(esx.seen.inputs, [{ kind: "knob", index: 4, value: 1023 }], "the other scale sends nothing");
+  assert.deepEqual(page.errors, []);
+});
+
 test("esx: the LEDs show what the service lights, in the keys and beside them, and the power key switches it off", async () => {
   const page = await runningPage();
   await page.waitForFunction(() => document.querySelector("#cee-esx-pattern").dataset.lit === "on");

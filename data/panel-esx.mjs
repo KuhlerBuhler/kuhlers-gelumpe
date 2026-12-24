@@ -144,7 +144,8 @@ export const DARK_LEDS = [[4, 0], [4, 1], [4, 2], [8, 3], [9, 3], [10, 3], [11, 
 /**
  * Knobs on the A/D converter, 10 bits (0 to 1023): `index` is group * 4 + channel, the knob input of the service.
  * `center` and `signed` knobs have a centre mark, `start` is where a knob stands when the page opens, in the numbers the
- * OS shows, `ends` is printed at the left and the right stop. The ribbon reads 1023 untouched (KNOB_RELEASED).
+ * OS shows, `ends` is printed at the left and the right stop. `glide` is `signed` too, but 0 to 127 while a keyboard
+ * part is selected. The ribbon reads 1023 untouched (KNOB_RELEASED).
  */
 const knob = (id, label, [group, channel], kind = "knob", extra = {}) => ({
   id, label, group, channel, index: group * 4 + channel, kind, source: "measured", evidence: FRONT, ...extra,
@@ -154,7 +155,7 @@ export const KNOBS = [
   knob("depth", "DEPTH", [0, 1], "knob", { signed: true, start: 63, ends: ["-", "+"] }),
   knob("slider", "SLIDER", [0, 2], "slider", { center: true, start: 64 }),
   knob("cutoff", "CUTOFF", [0, 3], "knob", { start: 127 }),
-  knob("pitch", "PITCH/GLIDE", [1, 0], "knob", { signed: true, start: 0 }),
+  knob("pitch", "PITCH/GLIDE", [1, 0], "knob", { signed: true, glide: true, start: 0 }),
   knob("speed", "SPEED", [1, 1], "knob", { start: 127 }),
   knob("ribbon", "RIBBON", [1, 2], "ribbon"),
   knob("egInt", "EG INT", [1, 3], "knob", { signed: true, start: 0 }),
@@ -170,13 +171,22 @@ export const KNOB_MAX = 1023;
 export const SIGNED_MAX = 63;
 /**
  * The converter's number at which the OS shows `shown`: 0 to 127, a `signed` knob -63 to 63 with a wide rest around its
- * middle (432 to 595 read 0). Measured with OS 1.02 on CUTOFF and EG INT; PITCH, PAN and DEPTH read as EG INT.
+ * middle (432 to 595 read 0). Measured with OS 1.02 on CUTOFF, EG INT and GLIDE; PITCH, PAN and DEPTH read as EG INT,
+ * GLIDE as EG INT plus 64.
  */
-export function knobRaw({ signed }, shown) {
+export function knobRaw({ signed, glide }, shown) {
   if (shown <= (signed ? -SIGNED_MAX : 0)) return 0;
   if (shown >= (signed ? SIGNED_MAX : 127)) return KNOB_MAX;
-  if (!signed) return Math.round(14 + 7.81 * shown);
-  return shown === 0 ? 512 : Math.round((shown < 0 ? 437 : 590) + 6.62 * shown);
+  if (!signed && !glide) return Math.round(14 + 7.81 * shown);
+  const n = signed ? shown : shown - 64;
+  return n === 0 ? 512 : Math.round((n < 0 ? 437 : 590) + 6.62 * n);
+}
+/** The number the OS shows at `raw`, the other way round from knobRaw. */
+export function knobShown(knob, raw) {
+  const [min, max] = knob.signed ? [-SIGNED_MAX, SIGNED_MAX] : [0, 127];
+  let best = min;
+  for (let n = min; n <= max; n++) if (Math.abs(knobRaw(knob, n) - raw) < Math.abs(knobRaw(knob, best) - raw)) best = n;
+  return best;
 }
 /** The ribbon untouched (machine.py KNOB_REST). */
 export const KNOB_RELEASED = 0x3FF;

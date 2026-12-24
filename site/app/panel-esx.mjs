@@ -9,7 +9,7 @@ import { icon } from "./icons.mjs";
 import { holdable, shiftKey, dialPointer, valuePopup, freeControl, endlessDial, labelled } from "./panel.mjs";
 import { Accumulator, WheelGovernor, DRAG_PX_PER_DETENT, WHEEL_PX_PER_DETENT, FREE_CENTER, FREE_MAX, clamp } from "./dials.mjs";
 import {
-  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, SIGNED_MAX, knobRaw, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
+  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, SIGNED_MAX, knobRaw, knobShown, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../../data/panel-esx.mjs";
 import { t } from "./i18n.mjs";
 import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, POWER_PRINT_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, DISPLAY_PLATE, TRANSPORT, pagesPlace, stepGroupPlace } from "./esx-layout.mjs";
@@ -205,13 +205,33 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   /** Where the knobs and the Effect switch stand, as messages by control: they keep it while the ESX-1 is off. */
   const standing = new Map();
 
+  /** Switches the `glide` knobs to 0 to 127 (true) or back to -63 to 63. */
+  const glides = [];
+  const showGlide = on => { for (const apply of glides) apply(on); };
+  /** How brightly the key of each part is lit. */
+  const partLight = new Map();
+  for (const id of PARTS) onLed(K[id].leds[0], v => partLight.set(id, v));
+  /** One part key lit is the selected part; PART MUTE and SOLO light the others too, and some modes light none. */
+  const followPart = () => {
+    const lit = PARTS.filter(id => partLight.get(id) > LIT);
+    if (lit.length === 1) showGlide(lit[0].startsWith("keyboard"));
+  };
+
   /** A potentiometer on the converter: on the page the number the ESX-1 shows, 0 to 1023 to the service. */
   const knob = c => {
-    const message = value => ({ kind: "knob", index: c.index, value: knobRaw(c, value) });
+    let shown = c;
+    const range = ({ signed, center }) => (signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX } : { center: center ? FREE_CENTER : null, min: 0, max: FREE_MAX });
+    const message = value => ({ kind: "knob", index: c.index, value: knobRaw(shown, value) });
     standing.set(c.id, message(c.start));
+    const bind = rescale => glides.push(on => {
+      if (on !== shown.signed) return;
+      shown = { ...c, signed: !on, center: on };
+      rescale({ ...range(shown), value: knobShown(shown, standing.get(c.id).value) });
+    });
     return freeControl(front, c, {
-      ...(c.signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX } : { center: c.center ? FREE_CENTER : null, min: 0, max: FREE_MAX }),
+      ...range(c),
       start: c.start,
+      bind: c.glide ? bind : null,
       emit: value => { standing.set(c.id, message(value)); send(message(value), `knob-${c.index}`); },
     });
   };
@@ -441,6 +461,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     showLeds(state, replace = false) {
       if (replace) for (const applies of leds.values()) for (const apply of applies) apply(0);
       for (const [n, v] of Object.entries(state)) for (const apply of leds.get(Number(n)) || []) apply(clamp(v / 255, 0, 1));
+      followPart();
     },
     /** The display's symbols from the 64 bytes of its own characters (the CGRAM part of the display event). */
     showSymbols(cgram) {
@@ -470,7 +491,10 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       powered = on;
       power.setAttribute("aria-pressed", String(on));
       for (const show of restings) show();
-      if (!on) popup.close();
+      if (!on) {
+        popup.close();
+        showGlide(false);
+      }
     },
   };
 }

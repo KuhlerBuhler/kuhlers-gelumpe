@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, ledOf, effectStep, KNOB_MAX, SIGNED_MAX, knobRaw,
+  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, ledOf, effectStep, KNOB_MAX, SIGNED_MAX, knobRaw, knobShown,
   KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../data/panel-esx.mjs";
 import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE } from "../site/app/esx-layout.mjs";
@@ -101,6 +101,12 @@ test("a knob sends the number of the converter at which the OS shows the number 
   const egInt = KNOBS.find(k => k.id === "egInt");
   assert.deepEqual([0, 1, 64, 126, 127].map(v => knobRaw(cutoff, v)), [0, 22, 514, 998, KNOB_MAX]);
   assert.deepEqual([-SIGNED_MAX, -62, -1, 0, 1, 62, SIGNED_MAX].map(v => knobRaw(egInt, v)), [0, 27, 430, 512, 597, 1000, KNOB_MAX]);
+  for (let n = 0; n <= 127; n++) assert.equal(knobShown(cutoff, knobRaw(cutoff, n)), n);
+  for (let n = -SIGNED_MAX; n <= SIGNED_MAX; n++) assert.equal(knobShown(egInt, knobRaw(egInt, n)), n);
+  assert.deepEqual(KNOBS.filter(k => k.glide).map(k => k.id), ["pitch"]);
+  const glide = { glide: true };
+  assert.deepEqual([0, 1, 63, 64, 65, 126, 127].map(v => knobRaw(glide, v)), [0, 20, 430, 512, 597, 1000, KNOB_MAX]);
+  assert.deepEqual([-SIGNED_MAX, -1, 0, 1, SIGNED_MAX].map(v => knobShown(glide, knobRaw(egInt, v))), [0, 63, 64, 65, 127]);
 });
 
 test("the drawing places every key, LED beside a key, knob, analog knob and display symbol of the table", () => {
