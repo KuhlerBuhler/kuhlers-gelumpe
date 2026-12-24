@@ -8,7 +8,7 @@ import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
-import { parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, blueLoad, wavChunks, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX } from "../../src/sample-file.mjs";
+import { parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, blueLoad, blueNumber, wavChunks, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX } from "../../src/sample-file.mjs";
 import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, needsCompaction, inspectTemp, finishTemp, discardTemp, SwapInterrupted } from "../../src/usb-sample-file.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
@@ -29,7 +29,7 @@ const readModel = () => { try { return localStorage.getItem(MODEL_KEY) === "blue
 const writeModel = blue => { try { localStorage.setItem(MODEL_KEY, blue ? "blue" : "red"); } catch { /* blocked: the choice lasts this visit */ } };
 /** Room as seconds of 16-bit mono at 48 kHz, the rate most samples have. */
 const seconds48 = bytes => number(Math.floor(bytes / 96000), { useGrouping: false });
-const SKIP = { format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
+const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
 
 export function samplesFilePage(root, { device = null } = {}) {
@@ -135,7 +135,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   function render() {
     list.replaceChildren();
     blueNote.hidden = !blue;
-    blueNote.textContent = blue ? t("sampleset.blue.note", { max: BLUE_MAX }) : "";
+    blueNote.textContent = blue ? t("sampleset.blue.note", { max: BLUE_MAX, first: FIRST_USER + 1, second: FIRST_USER + 2 }) : "";
     fromDevice.disabled = download.disabled = busy || !session();
     pick.disabled = busy;
     wavs.disabled = !parsed || busy;
@@ -168,10 +168,10 @@ export function samplesFilePage(root, { device = null } = {}) {
         el("span", { className: "ui-row-icon cee-sf-nr", textContent: String(s.slot + 1) }),
         el("span", { className: "ui-row-text" }, [
           el("span", { className: "ui-row-title cee-sf-name", textContent: s.name || t("sampleset.noName") }),
-          s.problem ? null : el("span", { className: "ui-row-meta", textContent: `${format(s)}, ${seconds(s)}, ${size(s.length)}` }),
+          s.problem ? null : el("span", { className: "ui-row-meta", textContent: `${load && s.state !== "removed" && !load.skip.has(s.slot) ? `[User] ${blueNumber(s.slot)}, ` : ""}${format(s)}, ${seconds(s)}, ${size(s.length)}` }),
         ]),
         el("div", { className: "ui-row-actions" }, [
-          s.problem ? stateText("error", s.problem) : s.state === "removed" ? stateText("warn", t("sampleset.removing")) : load?.skip.has(s.slot) ? stateText("warn", t(SKIP[load.skip.get(s.slot)], { max: BLUE_MAX })) : s.state === "new" ? stateText("ok", t("sampleset.new")) : null,
+          s.problem ? stateText("error", s.problem) : s.state === "removed" ? stateText("warn", t("sampleset.removing")) : load?.skip.has(s.slot) ? stateText("warn", t(SKIP[load.skip.get(s.slot)], { max: BLUE_MAX, first: FIRST_USER + 1 })) : s.state === "new" ? stateText("ok", t("sampleset.new")) : null,
           button,
         ]),
       ]);

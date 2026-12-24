@@ -12,7 +12,6 @@
 .equ RS_ON, 0                   ; byte: FF not yet looked, 1 the run time code and the DSP's marker are there, 2 not
 .equ RS_REQ, 1                  ; byte: 1 open the view, 2 start, 3 stop, 4 PLAY on a take the pads play (posted by rs_input)
 .equ RS_STEP, 2                 ; byte: 0 ready, 1 a take runs, 2 a take is kept and waits for WRITE or EXIT
-.equ RS_K, 3                    ; byte: the [User] number WRITE takes
 .equ RS_HELD, 4                 ; byte: key + 1 of a press swallowed, so its release is swallowed too
 .equ RS_OPEN, 5                 ; byte: 0 the view is not up, 1 it is, 2 asked for and not seen yet
 .equ RS_TICK, 6                 ; byte: frames since the view was drawn while a take runs
@@ -24,6 +23,7 @@
 .equ RS_IPSEL, 0x10             ; word: M_SPLASH_SEL of that WAV
 .equ RS_BACK, 0x14              ; word: the BLECH menu's level before the view, given back when it goes (rs_back)
 .equ RS_BACK_PAGE, 0x18         ; word: its page
+.equ RS_K, 0x1C                 ; 2 bytes: the [User] number WRITE takes
 .equ RS_LINE, 0x20              ; 32 bytes: the DSP's control line, read once to look for the marker
 .equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
 .equ RS_MAGIC, 0x53455242
@@ -36,7 +36,8 @@
 .equ RS_PART_SHOT, 0xC0086F20   ; (part object): +0x36, whether its oscillator's sample plays once
 .equ RS_OSC_WAVE, 0xC0086BD0    ; (oscillator) -> its wave id
 .equ RS_OSC_MODE, 0xC00828C4    ; (part object +0x30, wave id): the DSP's oscillator block for the part
-.equ RS_OSC_FIRST, 0x198        ; user_samples.py:OSC_LAST: [User] n is oscillator 0x198 + n
+.equ RS_OSC_TAKE, 0x38C         ; the oscillator of a kept take or a previewed WAV (user_samples.py:OSC_LAST + TAKE_K)
+.equ RS_US_UT, 0xC013E000       ; user-samples' records of the loaded samples, 64 bytes each without gaps (user_samples.py:UT)
 .equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
 .equ RS_VOICE_MAX, 0x80000      ; the bytes a voice plays at most (user_samples.py:VOICE_MAX): a take stops there
 .equ RS_US_PREVIEW, 48          ; user-samples' us_preview in its vector
@@ -486,17 +487,15 @@ rs_start:
     bl rs_draw
     pop {r4, pc}
 
-; the take stops and is kept as a new [User] number, which the dial starts on; the view comes back if PLAY took it away
+; the take stops and is kept, the dial starts on the first free [User] number; the view comes back if PLAY took it away
 rs_stop:
     push {r4, r5, lr}
     ldr r4, =RS_STATE
     bl rs_api
     movs r5, r0
     popeq {r4, r5, pc}
-    mov r0, #0
-    bl menu_us_info             ; r1 = how many [User] samples
-    add r0, r1, #1
-    strb r0, [r4, #RS_K]
+    bl menu_us_first
+    strh r0, [r4, #RS_K]
     add r12, r5, #0x1C
     blx r12
     ldr r1, =MENU_STATE
@@ -659,14 +658,10 @@ rs_pv_sync:
     cmp r0, #0
     bxne lr
 
-; every part's oscillator is the kept take's (the last [User] number), as 0xC0086EF8 sets the pattern's
+; every part's oscillator is the kept take's, as 0xC0086EF8 sets the pattern's
 rs_pv_on:
     push {r4, r5, r6, r7, r8, lr}
-    mov r0, #0
-    bl menu_us_info             ; r1 = how many [User] samples
-    cmp r1, #0
-    popeq {r4, r5, r6, r7, r8, pc}
-    add r7, r1, #RS_OSC_FIRST
+    ldr r7, =RS_OSC_TAKE
     mov r0, r7
     ldr r12, =RS_OSC_WAVE
     blx r12
@@ -779,12 +774,10 @@ menu_text_rs_memory:            ; "Memory": the [User] samples' room used and al
 menu_text_rs_low:
     cmp r4, #0
     beq menu_text_rs_mb
-    mov r0, r4
-    bl menu_us_info             ; r2 = its UT record, +0x18 where its PCM starts in the DSP
     sub r4, r4, #1
-    cmp r2, #0
-    beq menu_text_rs_low
-    ldr r0, [r2, #0x18]
+    ldr r2, =RS_US_UT
+    add r2, r2, r4, lsl #6
+    ldr r0, [r2, #0x18]         ; where its PCM starts in the DSP
     ldr r1, =RS_DSP_BASE
     cmp r0, r1
     blo menu_text_rs_low
@@ -833,13 +826,10 @@ menu_text_rs_run:
     bl rs_seconds
     pop {r4, r5, r6, r7, pc}
 menu_text_rs_kept:
-    ldrb r0, [r4, #RS_K]
-    bl menu_us_info             ; r0 = its name, r1 = how many (the take is the last)
-    ldrb r3, [r4, #RS_K]
-    cmp r3, r1
-    movhs r0, #0
+    ldrh r0, [r4, #RS_K]
+    bl menu_us_info
     mov r2, r0
-    mov r1, r3
+    ldrh r1, [r4, #RS_K]
     add r0, r5, #M_VALUE
     bl menu_us_pick
     pop {r4, r5, r6, r7, pc}
@@ -898,21 +888,15 @@ menu_count_rs:
     movne r0, #1
     bx lr
 
-; the dial on a kept take: the [User] number, 1 to the take's own (the last)
+; the dial on a kept take: the [User] number
 menu_value_rs:
     ldr r2, =RS_STATE
     ldrb r0, [r2, #RS_STEP]
     cmp r0, #2
     bne menu_value_done
-    mov r0, #0
-    bl menu_us_info             ; r1 = how many [User] samples
-    ldr r2, =RS_STATE
-    ldrb r0, [r2, #RS_K]
-    adds r0, r0, r5
-    movle r0, #1
-    cmp r0, r1
-    movhi r0, r1
-    strb r0, [r2, #RS_K]
+    ldrh r0, [r2, #RS_K]
+    bl menu_us_dial
+    strh r0, [r2, #RS_K]
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
@@ -930,7 +914,7 @@ menu_keys_rs:
     bl rs_api
     movs r12, r0
     beq menu_keys_done
-    ldrb r0, [r5, #RS_K]
+    ldrh r0, [r5, #RS_K]
     add r12, r12, #0x24
     blx r12
     ldr r1, =MENU_STATE
