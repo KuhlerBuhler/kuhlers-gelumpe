@@ -4,8 +4,8 @@
   --cee-navbar-h: var(--space-16);
   /* Room the folded sidebar's toggle takes in the navbar row: the navbar's own inset, the toggle, a gap. */
   --cee-folded-title: calc(var(--space-6) + var(--space-10) + var(--space-3));
-  --cee-card: #252526cc;
-  --cee-card-hover: #313132cc;
+  --cee-card: #212728cc;
+  --cee-card-hover: #2d3435cc;
   --cee-card-dashed: color-mix(in srgb, var(--color-bg-page) 80%, transparent);
 }
 
