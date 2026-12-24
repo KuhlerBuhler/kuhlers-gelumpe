@@ -47,6 +47,7 @@ jobs:
       firmwares: ${{ steps.matrix.outputs.firmwares }}
       parts: ${{ steps.matrix.outputs.parts }}
       smokes: ${{ steps.matrix.outputs.smokes }}
+      dsp: ${{ steps.matrix.outputs.dsp }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,10 +62,11 @@ jobs:
           CASES: ${{ inputs.cases }}
         run: node tools/ci/firmware-matrix.mjs "$SHARDS" "$FULL" "$CASES" >> "$GITHUB_OUTPUT"
 
-  # The QEMU Blackfin worker of blackfin_swap_cases, paint_osc_dsp_cases, native_ifx_quiet_cases and dsp-tube, built once per tools/dsp/ state and kept in the cache for the
-  # shards.
+  # The QEMU Blackfin worker of the DSP cases (DSP_CASES in tools/ci/firmware-matrix.mjs) and of dsp-tube, built once per
+  # tools/dsp/ state and kept in the cache for the shards.
   dsp-worker:
-    if: (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,') || contains(format(',{0},', inputs.cases), ',tube_cases,'))
+    needs: plan
+    if: needs.plan.outputs.dsp == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
@@ -181,10 +183,9 @@ jobs:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
           save-cache: ${{ inputs.save-cache }}
-      # A red copy with the sample swap runs the swap on the executed DSP code too, one with DRAW WAVE its sound. GELUMPE_DSP_REQUIRED makes check.py plan
-      # that case with or without a worker (the shards and the join have to plan the same tasks); without one it fails.
+      # Only a firmware with a selected DSP case gets the worker; without it such a case fails (GELUMPE_DSP_REQUIRED below).
       - id: dsp
-        if: (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,'))
+        if: matrix.firmware.dsp
         uses: ./.github/actions/dsp-worker
         with:
           build: ${{ !inputs.save-cache }}
@@ -198,13 +199,15 @@ jobs:
       # A result this run writes or takes (bootcache.read refreshes the time) is newer than this marker.
       - if: ${{ !inputs.full }}
         run: touch "$RUNNER_TEMP/task-start"
+      # GELUMPE_DSP_REQUIRED makes check.py plan the DSP cases with or without a worker: the shards and the join have to plan
+      # the same tasks. It is part of the key of every kept task result (tools/emu/taskcache.py), so it is the same in every run.
       - name: Check assigned tasks
         env:
           FULL: ${{ inputs.full }}
           CASES: ${{ inputs.cases }}
           PART: ${{ matrix.part }}/${{ inputs.shards }}
           GELUMPE_NODE_RESULTS: ${{ !inputs.full && 'strict' || '' }}
-          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,')) && '1' || '' }}
+          GELUMPE_DSP_REQUIRED: "1"
         run: |
           args=(--shard "$PART" --output "$RUNNER_TEMP/shard.json")
           if [ "$FULL" != true ]; then args+=(--cases "$CASES"); fi
@@ -305,7 +308,7 @@ jobs:
           FULL: ${{ inputs.full }}
           CASES: ${{ inputs.cases }}
           GELUMPE_NODE_RESULTS: ${{ !inputs.full && 'strict' || '' }}
-          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,')) && '1' || '' }}
+          GELUMPE_DSP_REQUIRED: "1"
         run: |
           args=(--join-shards "$RUNNER_TEMP/shards")
           if [ "$FULL" != true ]; then args+=(--cases "$CASES"); fi

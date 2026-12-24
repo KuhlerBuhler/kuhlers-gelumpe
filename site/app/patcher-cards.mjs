@@ -20,8 +20,11 @@ export function choiceItem(children) {
   return li;
 }
 
-/** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
-export function choiceGroup(id, label) {
+/**
+ * A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. With
+ * `leads` a choice opens the next page, so the arrow keys only move the focus.
+ */
+export function choiceGroup(id, label, { leads = false } = {}) {
   const ul = el("ul", { className: "ui-card-grid", id });
   ul.setAttribute("role", "radiogroup");
   ul.setAttribute("aria-label", label);
@@ -34,7 +37,7 @@ export function choiceGroup(id, label) {
     e.preventDefault();
     const to = cards[(at + step + cards.length) % cards.length];
     to.focus();
-    to.click();
+    if (!leads) to.click();
   });
   return ul;
 }

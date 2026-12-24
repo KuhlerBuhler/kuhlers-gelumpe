@@ -59,23 +59,20 @@ const filled = page => page.locator("#cee-anim-slot-picture").isVisible();
 const lcdShot = page => page.locator("#cee-anim-preview").evaluate(c => c.toDataURL());
 const same = (a, b) => a.every((x, i) => x === b[i]);
 
-test("Splash Screen has the sub-pages Katalog and Custom, Animationen has Loading and Power off; the gallery stands with 100 empty slots from the start", async () => {
+test("Splash Screen starts without sub-pages, Animationen has Loading and Power off; the gallery stands with 100 empty slots from the start", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
   assert.equal(await page.locator("#cee-design-tabs").count(), 0, "no tab row above the page any more");
-  assert.deepEqual(await page.locator("#cee-splash-pages .cee-nav-subitem").allTextContents(), ["Katalog", "Custom"]);
-  assert.equal(await page.locator("#cee-splash-page-gallery").isVisible(), true, "the start images first");
-  assert.equal(await page.locator("#cee-splash-page-images").getAttribute("aria-current"), "");
-  await page.click("#cee-splash-page-make");
-  assert.equal(await page.locator("#cee-splash-page-editor").isVisible(), true, "Custom opens the editor");
-  assert.equal(await page.locator("#cee-splash-page-make").getAttribute("aria-current"), "");
+  assert.equal(await page.locator("#cee-splash-pages").count(), 0);
+  assert.equal(await page.locator("#cee-splash-page-start").isVisible(), true);
+  assert.equal(await page.locator("#cee-baukasten-page-splash").getAttribute("aria-current"), "");
   assert.equal(await page.locator("#cee-design-panel-pics").count(), 0, "no Image Viewer page: the plugin reads the .bmp files in Media/");
   await go(page, "anim");
   assert.deepEqual(await page.locator("#cee-anim-pages .cee-nav-subitem").allTextContents(), ["Loading", "Power off"]);
   await page.click("#cee-anim-page-anim");
   assert.equal(await page.locator("#cee-design-panel-anim .ui-section-title").textContent(), "Ladeanimation");
-  assert.match(await page.locator("#cee-nav-title").textContent(), /^AnimationenLoading$/, "the navbar names the sub-page");
+  assert.match(await page.locator("#cee-nav-title").textContent(), /^StudioAnimationenLoading$/, "the navbar names the sub-page");
   assert.equal(await page.locator("#cee-anim-gallery").isVisible(), true);
   assert.equal(await slotText(page), "Bild 1 von 100, 0 %. Leer, das Display bleibt hier leer.");
   assert.equal(await page.locator("#cee-anim-slot-drop").isVisible(), true, "an empty slot is a drop field with a plus");

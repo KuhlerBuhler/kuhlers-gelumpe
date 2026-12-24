@@ -39,7 +39,7 @@
 - **Geht das mit der blauen Electribe?** Ja, BLECHTRIBE läuft auf blauen Electribes, mit etwas weniger Funktionen, siehe Tabelle. Ich selbst habe eine rote: neue Funktionen der blauen prüfe ich im Emulator, Tester mit einer blauen probieren sie am Gerät aus.
 - **Blaue Electribe: wo sind meine Exporte?** In `KORG/blechtribe/`, nicht mehr in `KORG/electribe/`. Beim ersten Start bietet die Electribe an, `KORG/electribe/` dorthin zu kopieren.
 - **Brauche ich [Hacktribe](docs/glossary.md#hacktribe)?** Nein. BLECHTRIBE läuft direkt auf Korgs Original. Wenn du schon Hacktribe hast, kannst du BLECHTRIBE darauf installieren, dann bleiben Hacktribes eigene Funktionen erhalten. Auf Korgs Original schaltet BLECHTRIBE die Hacktribe-Funktionen nicht frei.
-- **Wie kann ich eigene Effekte machen?** In der App im [**Studio**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
+- **Wie kann ich eigene Effekte machen?** In der App im [**Studio**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Unter "Aufs Gerät" kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
 - **Windows: Die App findet meine Electribe nicht, obwohl die MIDI-Ports da sind.** Dann ist wohl Korgs eigener USB-MIDI-Treiber drauf, über den kommen die Antworten der Electribe nicht an. Nimm ihn im Geräte-Manager raus (die Electribe, "Gerät deinstallieren", mit Treiber) und starte Windows neu, Windows' eigener Treiber reicht. Will das KORG Driver Setup Utility ihn danach wieder installieren, mach es einfach zu. Der MIDI-Bericht in den Einstellungen sagt das auch.
 - **Ich hab eine Idee für die App oder die Firmware.** Immer her damit: [Idee aufschreiben](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new?template=idea.yml). Dafür brauchst du ein GitHub-Konto.
 
@@ -229,7 +229,7 @@ blauen Synth (Korgs Original). Du brauchst Hacktribe nicht. Du kannst
   Electribe. Mit verbundenem Gerät schickt sie der Knopf "Aufs Gerät" per USB dorthin,
 - im **Studio** eigene Effekte und Modulationen bauen, mit echten Einheiten statt Bytes, und sie
   als `.e2fx`-Datei weitergeben oder als eine Datei für die Karte exportieren. Eine `.e2fx` öffnest du
-  unter Gerät -> Studio -> Meine Effekte -> ".e2fx-Datei öffnen",
+  unter Gerät -> Studio -> IFX Creator -> "Datei importieren",
 - Patterns bearbeiten und per Web MIDI ans Gerät schicken.
 
 Bevor irgendwas ans Gerät geht, schauen ein [Linter](docs/glossary.md#linter) mit Regeln, die ich am echten Gerät abgeglichen hab,

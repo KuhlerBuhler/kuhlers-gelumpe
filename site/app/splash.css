@@ -1,26 +1,5 @@
-/* The Design page (splash.mjs): two tabs, Startbild and Ladeanimation, each a ui-section. Own classes carry the prefix
-   cee-; the design system's classes are used as they are. */
-.cee-splash-lead,
-.cee-splash-steps li {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.cee-splash-lead {
-  color: var(--color-text-secondary);
-}
-
-.cee-splash-work {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-  align-items: flex-start;
-}
-
-.cee-splash-work[hidden] {
-  display: none;
-}
-
+/* The pages Splash Screen (splash.mjs) and Animationen (loading-anim.mjs). Own classes carry the prefix cee-; the design
+   system's classes are used as they are. */
 /* the same colours as the emulator's display */
 .cee-splash-preview {
   --cee-splash-ink: var(--color-print-ink);
@@ -33,11 +12,33 @@
   border-radius: var(--radius-sm);
 }
 
-.cee-splash-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  flex: 1 1 14rem;
+.cee-splash-lead {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+/* A start image keeps the shape of the display, so its cards stand closer than those with text: two on a phone, three from
+   a tablet on. */
+.cee-grid-screens {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cee-grid-screens > .ui-card {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 721px) {
+  .cee-grid-screens {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.cee-splash-thumb {
+  --cee-splash-ink: var(--color-print-ink);
+  --cee-splash-paper: var(--color-print-paper);
+  aspect-ratio: 2 / 1;
+  image-rendering: pixelated;
 }
 
 .cee-splash-steps {
@@ -48,36 +49,101 @@
   padding-left: var(--space-6);
 }
 
-.cee-splash-head {
+.cee-splash-steps li {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
+  line-height: 1.6;
 }
 
-/* The Startbild tab's three pages (gallery, a picture's page, editor), each a column with the section's spacing.
-   The gallery cards are the plugin catalog's (ui-card--media from site/design). */
-.cee-splash-page {
+/* The drawing board (pixel-editor.mjs): the tools, below them the pixels as wide as there is room. */
+.cee-draw {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
-.cee-splash-page[hidden] {
+.cee-draw-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cee-draw-undo {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.cee-draw-tools > .actions {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .cee-draw-tools > .actions {
+    flex: 1 1 100%;
+  }
+
+  .cee-draw-tools > .actions > .btn:first-child {
+    flex-basis: 100%;
+  }
+}
+
+/* The frame lies over the board: its place and size come from the page in percent of the board. */
+.cee-draw-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.cee-draw-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px dashed var(--color-accent-primary);
+  outline: 1px solid var(--color-print-ink);
+  outline-offset: -3px;
+  pointer-events: none;
+}
+
+.cee-draw-frame > span {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--color-print-ink);
+  background: var(--color-accent-primary);
+}
+
+.cee-draw-frame > :nth-child(-n + 2) { top: 0; }
+.cee-draw-frame > :nth-child(n + 3) { bottom: 0; }
+.cee-draw-frame > :nth-child(odd) { left: 0; }
+.cee-draw-frame > :nth-child(even) { right: 0; }
+
+.cee-draw-piece {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-6);
+}
+
+.cee-draw-piece > .ui-field {
+  flex: 1 1 14rem;
+}
+
+.cee-draw-piece > .actions {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+:is(.cee-draw-piece, .cee-draw-frame)[hidden],
+.cee-draw-piece > [hidden] {
   display: none;
 }
 
-.cee-splash-thumb {
-  --cee-splash-ink: var(--color-print-ink);
-  --cee-splash-paper: var(--color-print-paper);
-  width: 100%;
-  aspect-ratio: 2 / 1;
-  image-rendering: pixelated;
-  border-radius: var(--radius-xs);
-}
-
-/* A picture's own page shows it three times its size, sharp. */
-.cee-splash-big {
-  max-width: calc(128px * 3);
+.cee-draw-board {
+  display: block;
+  box-sizing: border-box;
+  max-width: none;
+  touch-action: none;
+  cursor: crosshair;
 }
 
 /* The loading animation (loading-anim.mjs): one flow from top to bottom, Laden, Galerie, Vorschau, Warte-Schleife,
@@ -189,7 +255,6 @@
   gap: var(--space-2);
 }
 
-/* The editor: the pixels as large as the dialog allows, drawn with the pointer. */
 .cee-anim-editor .ui-dialog-body {
   display: flex;
   flex-direction: column;
@@ -198,12 +263,6 @@
 
 .cee-anim-editor .ui-dialog-body > * {
   margin: 0;
-}
-
-.cee-anim-board {
-  max-width: none;
-  touch-action: none;
-  cursor: crosshair;
 }
 
 /* the preview's pause button beside the percent it shows */

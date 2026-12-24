@@ -25,65 +25,131 @@ after(async () => {
 
 async function open(page) {
   await page.goto(`${h.url}#baukasten`);
-  await page.locator("#cee-bk-fx-catalog li").first().waitFor();
+  await page.locator("#cee-bk-page-home").waitFor();
 }
 const openCard = (page, list, name) => page.locator(`${list} li`, { hasText: name }).locator(".ui-card-link").click();
 
-test("the effect catalog filters by category and search, by keyboard too, and fits a phone; the modulations have their own", async () => {
+test("the Studio's home: three rows of three cards, a card opens its page, what is still to come has no link", async () => {
+  const page = await h.page();
+  await open(page);
+  const rows = await page.locator("#cee-bk-page-home .cee-sec").evaluateAll(list => list.map(s => [s.querySelector("h2").textContent, ...[...s.querySelectorAll(".ui-card h3")].map(n => n.textContent)]));
+  assert.deepEqual(rows, [
+    ["Design your Device", "Splash Screen", "Animationen", "Theme"],
+    ["Shape your Sound", "Insert FX", "Master FX", "Modulation"],
+    ["Redefine your Workflow", "Plugins", "Tools", "Samples"],
+  ]);
+  for (const id of ["design", "sound", "workflow"]) assert.equal(await page.locator(`#cee-studio-${id} .ui-card`).evaluateAll(l => new Set(l.map(c => c.getBoundingClientRect().top)).size), 1, `${id}: one row at 1280 px`);
+  assert.deepEqual(await page.locator("#cee-bk-page-home .ui-card--dashed").evaluateAll(l => l.map(c => [c.id, c.querySelectorAll("a, button").length, c.lastElementChild.textContent])), [["cee-studio-card-theme", 0, "Kommt noch"], ["cee-studio-card-tools", 0, "Kommt noch"]]);
+  assert.deepEqual(await severeViolations(page), [], "axe, the home");
+  for (const [id, area] of [["splash", "splash"], ["anim", "anim"], ["plugins", "scripts"], ["samples", "sampleset"]]) {
+    await page.locator(`#cee-studio-card-${id} .ui-card-link`).click();
+    await page.locator(`#cee-area-${area}`).waitFor();
+    await page.click("#cee-tab-baukasten");
+    await page.locator("#cee-bk-page-home").waitFor();
+  }
+  // Splash Screen is a page of the Studio in the sidebar too; the breadcrumb leads back.
+  await go(page, "splash");
+  assert.equal(await page.getAttribute("#cee-tab-baukasten", "data-active"), "");
+  assert.deepEqual(await page.locator("#cee-sub-baukasten button:visible").evaluateAll(l => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(b => b.textContent)), ["Splash Screen", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
+  assert.deepEqual(await page.locator("#cee-sub-baukasten [aria-current]:visible").allTextContents(), ["Splash Screen"], "one mark");
+  await page.locator("#cee-nav-title .cee-crumb-link", { hasText: "Studio" }).click();
+  await page.locator("#cee-bk-page-home").waitFor();
+  assert.equal(await page.locator("#cee-sub-baukasten button:visible").count(), 6);
+  assert.equal(await page.locator("#cee-sub-baukasten [aria-current]:visible").count(), 0);
+  // The same creator from the card and from the sidebar; the export opens at its places.
+  for (const [id, title, mine] of [["ifx", "IFX Creator", "Meine Effekte"], ["mfx", "MFX Creator", "Meine Effekte"], ["mod", "Modulation Creator", "Meine Modulationen"]]) {
+    for (const way of [`#cee-studio-card-${id} .ui-card-link`, `#cee-baukasten-page-${id}`]) {
+      await page.click("#cee-tab-baukasten");
+      await page.click(way);
+      assert.equal(await page.locator("#cee-bk-creator-title").textContent(), title);
+      assert.equal(await page.locator("#cee-nav-title").textContent(), `Studio${title}`);
+      assert.equal(await page.getAttribute(`#cee-baukasten-page-${id}`, "aria-current"), "");
+      assert.deepEqual(await page.locator("#cee-bk-start h3").allTextContents(), ["Von vorn anfangen", "Preset wählen", "Datei importieren"]);
+      assert.equal(await page.locator("#cee-bk-own h2").textContent(), mine);
+      assert.equal(await page.locator("#cee-bk-fw").isVisible(), false, "nothing from a firmware before one was imported");
+    }
+    await page.click("#cee-baukasten-page-export");
+    assert.equal(await page.isChecked(`#cee-bk-export-tab-${id} input`), true, "the export opens at this kind's places");
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test("the preset catalogs filter by category and search, by keyboard too, and fit a phone; each kind has its own", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 375, height: 812 });
   await open(page);
-  const cards = page.locator("#cee-bk-fx-catalog .ui-card");
+  const overflow = () => page.evaluate(() => { const main = document.querySelector(".cee-main"); return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth); });
+  assert.ok(await overflow() <= 0, "the home does not scroll sideways at 375 px");
+  await page.locator("#cee-studio-card-ifx .ui-card-link").click();
+  assert.ok(await overflow() <= 0, "nor does a creator");
+  await page.click("#cee-bk-from-presets");
+  const cards = page.locator("#cee-bk-ifx-catalog .ui-card");
   const names = () => cards.locator("h3").allTextContents();
   const tags = async () => [...new Set(await cards.locator(".cee-catalog-category").allTextContents())];
-  const chips = page.locator("#cee-bk-fx-catalog-filter .cee-catalog-chip");
+  const chips = page.locator("#cee-bk-ifx-catalog-filter .cee-catalog-chip");
   const chip = text => chips.filter({ hasText: text });
-  assert.deepEqual(await chips.allTextContents(), ["Alle", "Hall", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik", "Klang"], "only categories the catalog has");
-  assert.deepEqual(await page.locator("#cee-bk-fx-catalog .cee-catalog-group-title").allTextContents(), ["Hall", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik", "Klang"]);
-  for (const n of await page.locator("#cee-bk-fx-catalog .cee-catalog-group").evaluateAll(list => list.map(g => g.querySelectorAll(".ui-card").length))) assert.ok(n <= 5, `a group shows at most five effects: ${n}`);
-  const overflow = () => page.evaluate(() => { const main = document.querySelector(".cee-main"); return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth); });
+  assert.deepEqual(await chips.allTextContents(), ["Alle", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik", "Klang"], "only categories the insert effects have");
+  assert.deepEqual(await page.locator("#cee-bk-ifx-catalog .cee-catalog-group-title").allTextContents(), ["Echo", "Filter", "Bewegung", "Distortion", "Dynamik", "Klang"]);
+  for (const n of await page.locator("#cee-bk-ifx-catalog .cee-catalog-group").evaluateAll(list => list.map(g => g.querySelectorAll(".ui-card").length))) assert.ok(n <= 5, `a group shows at most five effects: ${n}`);
   assert.ok(await overflow() <= 0, "no sideways scrolling at 375 px");
-  const outside = await chips.evaluateAll(list => list.filter(c => c.getBoundingClientRect().right > innerWidth).map(c => c.textContent));
-  assert.deepEqual(outside, [], "every chip is on the screen");
+  const onScreen = c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; };
+  assert.equal(await chips.evaluateAll(list => new Set(list.map(c => c.getBoundingClientRect().top)).size), 1, "the chips are one row");
+  await chip("Klang").focus();
+  assert.ok(await chip("Klang").evaluate(onScreen), "the last chip comes into view with the focus");
+  await chip("Klang").click();
+  assert.ok(await chip("Klang").evaluate(onScreen), "and stays there when chosen");
+  await chip("Alle").click();
+  assert.ok(await chip("Alle").evaluate(onScreen));
+  const size = async s => page.locator(s).first().evaluate(n => parseFloat(getComputedStyle(n).fontSize));
+  const [title, group, card] = [await size("#cee-bk-page-presets h1"), await size("#cee-bk-ifx-catalog .cee-catalog-group-title"), await size("#cee-bk-ifx-catalog h3")];
+  assert.ok(title > group && group > card, `page title, category and card go down in size: ${title}, ${group}, ${card}`);
+  assert.equal(await page.locator("#cee-bk-page-presets h1").textContent(), "Insert-Effekte");
 
   // Mehr anzeigen by keyboard: the rest of the group, the focus on the first new card.
-  const echo = page.locator("#cee-bk-fx-catalog .cee-catalog-group", { has: page.locator("#cee-bk-fx-catalog-group-Echo") });
+  const echo = page.locator("#cee-bk-ifx-catalog .cee-catalog-group", { has: page.locator("#cee-bk-ifx-catalog-group-Echo") });
   await echo.locator(".cee-catalog-more").focus();
   await page.keyboard.press("Enter");
   assert.ok(await echo.locator(".ui-card").count() > 5);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), await echo.locator("h3").nth(5).textContent());
 
   // A category by keyboard.
-  await chip("Hall").focus();
+  await chip("Filter").focus();
   await page.keyboard.press("Space");
-  assert.equal(await chip("Hall").getAttribute("aria-pressed"), "true");
+  assert.equal(await chip("Filter").getAttribute("aria-pressed"), "true");
   assert.equal(await chip("Alle").getAttribute("aria-pressed"), "false");
-  assert.deepEqual(await names(), ["Big Hall", "Plate Reverb", "Small Plate"]);
-  assert.equal(await page.locator("#cee-bk-fx-catalog .cee-catalog-group").count(), 0, "flat, not grouped");
+  assert.deepEqual(await names(), ["LP Drive", "LP Drive Res", "HP Drive", "HP Res Drive", "BP Drive", "BP Drive Res"]);
+  assert.equal(await page.locator("#cee-bk-ifx-catalog .cee-catalog-group").count(), 0, "flat, not grouped");
   assert.ok(await overflow() <= 0);
 
   // The choice stays when an effect was opened, and works together with the search.
-  await openCard(page, "#cee-bk-fx-catalog", "Big Hall");
+  await openCard(page, "#cee-bk-ifx-catalog", "HP Drive");
   await page.click("#cee-bk-detail-back");
-  assert.equal(await chip("Hall").getAttribute("aria-pressed"), "true");
+  assert.equal(await chip("Filter").getAttribute("aria-pressed"), "true");
   await chip("Distortion").click();
   assert.deepEqual(await tags(), ["Distortion"]);
-  await page.fill("#cee-bk-fx-catalog-search", "kick");
+  await page.fill("#cee-bk-ifx-catalog-search", "kick");
   const kicks = await names();
   assert.ok(kicks.includes("Hardtekk Kick"), kicks.join(", "));
   assert.deepEqual(await tags(), ["Distortion"], "search and category together");
-  await page.fill("#cee-bk-fx-catalog-search", "plate");
+  await page.fill("#cee-bk-ifx-catalog-search", "lag");
   assert.equal(await cards.count(), 0);
-  assert.equal(await page.locator("#cee-bk-fx-catalog-none").textContent(), "Kein Effekt passt zur Suche.");
-  assert.equal(await page.locator("#cee-bk-fx-catalog-none").isVisible(), true);
+  assert.equal(await page.locator("#cee-bk-ifx-catalog-none").textContent(), "Kein Effekt passt zur Suche.");
+  assert.equal(await page.locator("#cee-bk-ifx-catalog-none").isVisible(), true);
   await chip("Alle").click();
-  assert.ok((await names()).includes("Plate Reverb"), "the search goes on in all categories");
-  await page.fill("#cee-bk-fx-catalog-search", "");
-  assert.equal(await page.locator("#cee-bk-fx-catalog .cee-catalog-group").count(), 7, "back to the groups");
+  assert.ok((await names()).includes("Lag"), "the search goes on in all categories");
+  await page.fill("#cee-bk-ifx-catalog-search", "");
+  assert.equal(await page.locator("#cee-bk-ifx-catalog .cee-catalog-group").count(), 6, "back to the groups");
 
-  // Modulationen on the same page.
-  await page.locator("#cee-bk-tab-mod").click();
-  assert.equal(await page.locator("#cee-bk-fx-catalog").isVisible(), false);
+  // The other kinds have their own.
+  await page.click("#cee-menu");
+  await page.click("#cee-baukasten-page-mfx");
+  assert.equal(await page.locator("#cee-sidebar").getAttribute("data-open"), null, "a sub-item shuts the drawer");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await go(page, "mfx-presets");
+  assert.equal(await page.locator("#cee-bk-ifx-catalog").isVisible(), false);
+  assert.deepEqual(await page.locator("#cee-bk-mfx-catalog-filter .cee-catalog-chip").allTextContents(), ["Alle", "Hall", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik"]);
+  await go(page, "mod-presets");
+  assert.equal(await page.locator("#cee-bk-mfx-catalog").isVisible(), false);
   const mods = page.locator("#cee-bk-mod-catalog-filter .cee-catalog-chip");
   assert.deepEqual(await mods.allTextContents(), ["Alle", "Filter", "Tonhöhe"]);
   await mods.filter({ hasText: "Tonhöhe" }).click();
@@ -91,18 +157,19 @@ test("the effect catalog filters by category and search, by keyboard too, and fi
   assert.deepEqual(page.errors, []);
 });
 
-test("Studio is open without firmware; three sub-pages; a card opens in the editor and saves under Meine Effekte", async () => {
+test("the Studio is open without firmware; a preset opens in the editor and saves under Meine Effekte", async () => {
   const page = await h.page();
   await open(page);
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "aria-disabled"), null, "no firmware needed");
-  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["FX Creator", "Modulation Creator", "Export all"]);
-  assert.equal(await page.locator("#cee-bk-fx-catalog-group-Echo").textContent(), "Echo", "the effects stand by category, as in the plugin catalog");
-  const first = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
+  assert.deepEqual(await page.locator("#cee-baukasten-pages button:visible").allTextContents(), ["Splash Screen", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
+  await go(page, "mfx-presets");
+  assert.equal(await page.locator("#cee-bk-mfx-catalog-group-Echo").textContent(), "Echo", "the effects stand by category, as in the plugin catalog");
+  const first = page.locator("#cee-bk-mfx-catalog li", { hasText: "Short Delay" });
   assert.equal(await first.locator(".cee-catalog-category").textContent(), "Echo", "the tag under the title");
   assert.equal(await first.locator(".cee-catalog-creator").textContent(), "von Kuhler Buhler", "and the creator at the bottom, as on a plugin's card");
   assert.equal(await first.locator(".cee-creator-link").getAttribute("href"), "https://www.instagram.com/kuhler_buhler/", "the creator's name links to their profile");
   assert.equal(await first.locator(".btn").count(), 0, "the whole card opens it, no button");
-  await openCard(page, "#cee-bk-fx-catalog", "Short Delay");
+  await openCard(page, "#cee-bk-mfx-catalog", "Short Delay");
   // A catalog effect has its own page like a plugin: what it is, three buttons, its values read only.
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();
   assert.equal(await page.locator("#cee-bk-detail-title").textContent(), "Short Delay");
@@ -110,7 +177,8 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
   assert.equal(await page.locator("#cee-bk-detail-load").isDisabled(), true, "no device and no emulator: nothing to load onto");
   assert.equal(await page.getAttribute("#cee-bk-detail-load", "title"), "Weder Emulator noch Gerät verbunden. Schalte den Emulator ein oder verbinde die Electribe.");
   assert.equal(await page.locator("#cee-bk-detail-blocks input[type=range]:not(:disabled)").count(), 0, "the catalog's values are read only");
-  assert.equal(await page.locator(".cee-shelf-tabs").isVisible(), false);
+  assert.doesNotMatch(await page.locator("#cee-bk-detail-head").textContent(), /null/);
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMFX CreatorKatalogShort Delay");
   await page.click("#cee-bk-detail-own");
   await page.locator("#cee-bk-blocks .cee-knob").first().waitFor();
   assert.equal(await page.locator("#cee-bk-page-editor").isVisible(), true);
@@ -118,7 +186,6 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
   assert.equal(await page.locator("#cee-bk-where").isVisible(), false, "where it works is chosen only for a new one");
   assert.equal(await page.locator("#cee-bk-blocks .cee-knob").count(), 23, "every parameter of Mod Delay has a knob");
   assert.deepEqual(await page.locator("#cee-bk-blocks .cee-bk-knob-group h5").allTextContents(), ["Mix und Pegel", "Delay und Zeit", "Modulation", "Klang", "EQ"], "the knobs stand in groups that belong together, none folded");
-  assert.equal(await page.locator(".cee-shelf-tabs").isVisible(), false, "with an effect open there is no switch to Modulationen");
   assert.equal(await page.locator("#cee-bk-fx-help").isVisible(), false, "an effect with its blocks needs no explanation");
   assert.equal(await page.locator("#cee-bk-blocks details").count(), 0);
   // A knob a control moves shows the stretch as a ring; the preview turns it without keeping the value.
@@ -155,26 +222,28 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
   await page.click("#cee-bk-fx-save");
   await page.locator("#app-toasts .cee-toast", { hasText: "Gespeichert: „Mein Delay“ steht unter Meine Effekte" }).waitFor();
   await page.click("#cee-bk-fx-save");
-  await go(page, "own-fx");
+  await go(page, "own-mfx");
   assert.equal(await page.locator("#cee-bk-mine li").count(), 1, "saving again changes the same one");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMeine Effekte");
-  await page.click("#cee-bk-tab-mod");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMeine Modulationen", "the switch leads to the own modulations");
-  assert.equal(await page.locator("#cee-bk-mine li").count(), 0, "the effect is not under Meine Modulationen");
-  assert.equal(await page.locator("#cee-bk-mine-empty").textContent(), "Noch keine Modulation gespeichert. Nimm eine aus dem Katalog oder bau eine im Editor.");
-  assert.equal(await page.locator("#cee-bk-mine-empty .cee-bk-editor-link").textContent(), "Editor");
-  await page.click("#cee-bk-mine-empty .cee-bk-editor-link");
-  assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "the word Editor in the empty text opens the editor page");
-  assert.equal(await page.getAttribute("#cee-baukasten-page-editor-mod", "aria-current"), "", "the sidebar entry follows");
-  assert.equal(await page.getAttribute("#cee-baukasten-page-editor", "aria-current"), null);
-  await page.click("#cee-tab-baukasten");
-  await page.click("#cee-bk-page-catalog .cee-bk-editor-link");
-  assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "the catalog lead links to the editor too");
+  await go(page, "own-ifx");
+  assert.equal(await page.locator("#cee-bk-mine li").count(), 0, "a master effect is not among the insert effects");
+  assert.equal(await page.locator("#cee-bk-mine-empty").textContent(), "Noch kein Effekt gespeichert. Was du im Editor speicherst, steht dann hier.");
   await go(page, "own-mod");
-  assert.equal(await page.locator(".cee-bk-page:not([hidden]) .cee-subtitle").first().textContent(), "Meine Modulationen");
-  await go(page, "own-fx");
+  assert.equal(await page.locator("#cee-bk-mine li").count(), 0, "nor among the modulations");
+  assert.equal(await page.locator("#cee-bk-mine-empty").textContent(), "Noch keine Modulation gespeichert. Was du im Editor speicherst, steht dann hier.");
+  // Unsaved changes: the creator goes on in the editor, and Zurück to it asks first.
+  await go(page, "own-mfx");
+  await page.locator("#cee-bk-mine li", { hasText: "Mein Delay" }).locator(".ui-card-link").click();
+  await page.fill("#cee-bk-fx-name", "Anders");
+  await page.click("#cee-tab-baukasten");
+  await page.click("#cee-baukasten-page-mfx");
+  assert.equal(await page.inputValue("#cee-bk-fx-name"), "Anders", "nothing is lost on the way through the Studio");
+  await page.locator("#cee-nav-title .cee-crumb-link", { hasText: "MFX Creator" }).click();
+  const dialog = page.locator("dialog.ui-dialog[open]");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "cancel stays in the editor");
+  await page.locator("dialog.ui-dialog").waitFor({ state: "hidden" }).catch(() => {});
+  await page.fill("#cee-bk-fx-name", "Mein Delay");
   const download = page.waitForEvent("download");
-  await page.click("#cee-baukasten-page-editor");
   await page.click("#cee-bk-fx-download");
   const file = await download;
   assert.equal(file.suggestedFilename(), "Mein-Delay.e2fx");
@@ -185,7 +254,7 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
   assert.equal(read.preset.stages[0].params.dry_wet, 40, "a typed value is saved");
   assert.equal(read.preset.creatorUrl, "https://example.org/jemand", "the words go into the file");
   assert.equal(read.preset.description, "Mein kurzes Echo.");
-  await go(page, "own-fx");
+  await go(page, "own-mfx");
   assert.equal(await page.locator("#cee-bk-mine .cee-creator-link").first().getAttribute("href"), "https://example.org/jemand");
   assert.deepEqual(page.errors, []);
 });
@@ -193,14 +262,14 @@ test("Studio is open without firmware; three sub-pages; a card opens in the edit
 test("a new insert effect: two blocks from the palette, a name; Meine Effekte opens it again and the trash can asks first", async () => {
   const page = await h.page();
   await open(page);
-  await page.click("#cee-baukasten-page-editor");
-  await page.click("#cee-bk-new-ifx");
+  await page.click("#cee-baukasten-page-ifx");
+  await page.click("#cee-bk-new");
   assert.equal(await page.locator("#cee-bk-blocks .ui-card").count(), 2, "an insert effect has two blocks");
   // Abbrechen goes back to the start; with nothing changed it does not ask.
   await page.click("#cee-bk-fx-cancel");
-  await page.locator("#cee-bk-fx-start").waitFor();
+  await page.locator("#cee-bk-start").waitFor();
   assert.equal(await page.locator("#cee-bk-fx-builder").isVisible(), false, "Abbrechen closes the new effect");
-  await page.click("#cee-bk-new-ifx");
+  await page.click("#cee-bk-new");
   await page.click("#cee-bk-fx-save");
   await page.locator("#app-toasts .cee-toast", { hasText: "mindestens einen Baustein" }).waitFor();
   await page.locator("#cee-bk-block-1").getByRole("button", { name: "Baustein wählen" }).click();
@@ -228,13 +297,12 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   await page.locator("#app-toasts .cee-toast", { hasText: "Namen" }).waitFor();
   await page.fill("#cee-bk-fx-name", "Breit");
   await page.click("#cee-bk-fx-save");
-  await go(page, "own-fx");
+  await go(page, "own-ifx");
   const own = page.locator("#cee-bk-mine li", { hasText: "Breit" });
-  assert.match(await own.textContent(), /Insert-Effekt/);
   await own.locator(".ui-card-link").click();
   assert.equal(await page.inputValue("#cee-bk-fx-name"), "Breit");
   assert.deepEqual(await severeViolations(page), [], "axe, the editor with a block");
-  await go(page, "own-fx");
+  await go(page, "own-ifx");
   await own.getByRole("button", { name: "Breit löschen" }).click();
   const dialog = page.locator("dialog.ui-dialog[open]");
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
@@ -248,7 +316,7 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
 test("export: places per slot, a drop swaps two, the trash can empties one; Exportieren asks for the device's firmware, reads an e2sFx.all back", async () => {
   const page = await h.page();
   await open(page);
-  await page.click("#cee-bk-tab-mod");
+  await go(page, "mod-presets");
   await openCard(page, "#cee-bk-mod-catalog", "Filter Wobble");
   // A catalog modulation has its own page too: read only, Aufs Gerät not yet, editing makes it an own one.
   await page.locator("#cee-bk-detail-mod").waitFor();
@@ -262,18 +330,15 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.locator("#app-toasts .cee-toast", { hasText: "steht unter Meine Modulationen" }).waitFor();
   await go(page, "own-mod");
   assert.equal(await page.locator("#cee-bk-mine li", { hasText: "Filter Wobble" }).count(), 1, "a saved modulation is under Meine Modulationen");
-  await go(page, "own-fx");
-  assert.equal(await page.locator("#cee-bk-mine li", { hasText: "Filter Wobble" }).count(), 0, "and not under Meine Effekte");
-  await page.click("#cee-tab-baukasten");
-  await page.click("#cee-bk-tab-fx");
-  await openCard(page, "#cee-bk-fx-catalog", "Short Delay");
+  await go(page, "mfx-presets");
+  await openCard(page, "#cee-bk-mfx-catalog", "Short Delay");
   await page.click("#cee-bk-detail-own");
   await page.locator("#cee-bk-blocks .cee-knob").first().waitFor();
 
+  await page.click("#cee-tab-baukasten");
   await page.click("#cee-baukasten-page-export");
   assert.equal(await page.locator("#cee-nav-state #cee-bk-collection").isVisible(), true, "Exportieren sits in the navbar");
   assert.equal(await page.locator("#cee-bk-slots-ifx li").count(), 100, "the insert places first");
-  assert.equal(await page.locator("#cee-bk-tab-fx").isVisible(), false, "no Effekte/Modulationen switch: the file holds all three");
   assert.equal(await page.locator("#cee-bk-slots-mfx").count(), 0, "one kind of place at a time");
   await page.click("#cee-bk-export-tab-mfx");
   await page.selectOption("#cee-bk-slot-mfx-3", { label: "Short Delay" });
@@ -347,5 +412,29 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.click("#cee-bk-export-tab-ifx");
   assert.equal(await page.locator("#cee-bk-slot-ifx-2 option:checked").textContent(), fromCatalog, "the catalog effect comes back on its place");
   assert.equal(await page.locator("#cee-bk-slot-ifx-2 option:checked").evaluate(o => o.parentElement.label), "Katalog", "as the catalog's, not as an own copy");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Datei importieren takes an .e2fx into the editor and the presets out of a SYSTEM.VSB", async () => {
+  const page = await h.page();
+  await open(page);
+  await go(page, "mfx-presets");
+  await openCard(page, "#cee-bk-mfx-catalog", "Big Hall");
+  const text = await h.download(page, () => page.click("#cee-bk-detail-download"));
+  await page.click("#cee-baukasten-page-ifx");
+  await page.setInputFiles("#cee-bk-open", h.file("Big-Hall.e2fx", text));
+  await page.locator("#cee-bk-blocks .cee-knob").first().waitFor();
+  assert.equal(await page.inputValue("#cee-bk-fx-name"), "Big Hall");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMFX CreatorBig Hall", "a master effect opens in its own creator");
+  const vsb = await makeFirmwareWithArrays([
+    { kind: "mfx", slot: 1, record: makeRecord("mfx", { name: "Mod Delay", devices: { mfx: 0x3b } }) },
+    { kind: "ifx", slot: 1, record: makeRecord("ifx", { name: "Chorus", devices: { ifx1: 0x11 } }) },
+  ], { patched: true });
+  await page.click("#cee-baukasten-page-ifx");
+  await page.setInputFiles("#cee-bk-open", h.file("SYSTEM.VSB", vsb));
+  await page.locator("#cee-bk-fw").waitFor();
+  assert.deepEqual([...new Set(await page.locator("#cee-bk-fw-list h3").allTextContents())], ["Chorus"], "the insert effects of the file");
+  await page.click("#cee-baukasten-page-mfx");
+  assert.deepEqual([...new Set(await page.locator("#cee-bk-fw-list h3").allTextContents())], ["Mod Delay"], "the MFX Creator shows its master effects");
   assert.deepEqual(page.errors, []);
 });

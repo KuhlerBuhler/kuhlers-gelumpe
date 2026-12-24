@@ -10,6 +10,8 @@ import { toastFor } from "./toast.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
+import { segmented, iconButton } from "./controls.mjs";
+import { pixelEditor } from "./pixel-editor.mjs";
 import { pixelsOf, paint, switchOf } from "./splash.mjs";
 import { drawDisplay } from "./emulator.mjs";
 import { writeMedia, MEDIA_FOLDER } from "./card-access.mjs";
@@ -114,20 +116,6 @@ async function picturesOf(file) {
 
 /** A labelled block of the flow: label, content, optional help below. */
 const field = (label, nodes, attrs = {}) => el("div", { className: "ui-field", ...attrs }, [label, ...nodes]);
-
-function segmented(name, options, label) {
-  const inputs = options.map(([value], i) => el("input", { type: "radio", name, value, id: `${name}-${value}`, checked: i === 0 }));
-  const node = el("div", { className: "ui-segmented", id: name }, options.map(([, text, glyph], i) => el("label", { className: "ui-segmented-option" }, [inputs[i], el("span", {}, [glyph ? icon(glyph) : null, text])])));
-  node.setAttribute("role", "radiogroup");
-  node.setAttribute("aria-label", label);
-  return { node, inputs, value: () => inputs.find(i => i.checked)?.value };
-}
-
-const iconButton = (id, glyph, label) => {
-  const b = el("button", { type: "button", className: "btn icon", id }, [icon(glyph)]);
-  b.setAttribute("aria-label", label);
-  return b;
-};
 
 /** The section of the Ladeanimation or Ausschaltanimation page (splash.mjs), by `target`; `session()` the connected Electribe or null. Its `sessionChanged()` shows or hides the USB button. */
 export function loadingAnimSection({ session = () => null, target = LOADING } = {}) {
@@ -289,10 +277,8 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   const usb = mediaUsbButton({ id: id("usb"), file: target.file, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => writtenText(target.usbWritten) });
   const save = el("div", { className: "cee-anim-save", hidden: true }, [duration ? null : startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
 
-  // (g) Der Editor: pen and eraser on the 128 x 64 pixels of one slot
-  const tool = segmented(id("tool"), [["pen", t("splash.anim.tool.pen"), "pencil"], ["eraser", t("splash.anim.tool.eraser"), "eraser"]], t("splash.anim.tool"));
-  const board = el("canvas", { className: "cee-splash-preview cee-anim-board", id: id("board"), width: SPLASH_W, height: SPLASH_H });
-  board.setAttribute("role", "img");
+  // (g) Der Editor: the 128 x 64 pixels of one slot
+  const board = pixelEditor({ id: target.id, toast });
   const editorTitle = el("h2", { className: "ui-dialog-title", id: id("editor-title") });
   const editorClose = iconButton(id("editor-close"), "x", t("common.close"));
   editorClose.classList.add("ui-dialog-close");
@@ -303,8 +289,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   editor.append(el("form", { method: "dialog", className: "ui-dialog-box" }, [
     el("header", { className: "ui-dialog-head" }, [editorTitle, editorClose]),
     el("div", { className: "ui-dialog-body" }, [
-      tool.node,
-      board,
+      board.node,
       el("p", { className: "ui-field-help", textContent: t("splash.anim.editor.help") }),
     ]),
     el("footer", { className: "ui-dialog-foot" }, [
@@ -475,54 +460,25 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   seen?.observe(lcd);
 
   // --- the editor ---
-  let pixels = null;
   let editing = 0;
-  let last = null;
   function openEditor() {
     pause();
     editing = current;
     const item = itemAt(editing);
     const p = before(editing);
     const startWith = item ?? (p >= 0 ? itemAt(p) : null);
-    pixels = startWith ? Uint8Array.from(shownPixels(basePixels(startWith))) : new Uint8Array(SPLASH_W * SPLASH_H).fill(invert.input.checked ? 1 : 0);
+    const pixels = startWith ? Uint8Array.from(shownPixels(basePixels(startWith))) : new Uint8Array(SPLASH_W * SPLASH_H).fill(invert.input.checked ? 1 : 0);
     editorTitle.textContent = t("splash.anim.edit", { n: editing + 1 });
-    board.setAttribute("aria-label", t("splash.anim.editor.canvas", { n: editing + 1 }));
-    tool.inputs[0].checked = true;
     if (window.ui?.openDialog) window.ui.openDialog(editor); else editor.showModal();
-    paint(board, pixels);
+    board.open(pixels, t("splash.anim.editor.canvas", { n: editing + 1 }));
   }
   edit.addEventListener("click", openEditor);
-  const at = e => {
-    const r = board.getBoundingClientRect();
-    return [Math.floor((e.clientX - r.left) * SPLASH_W / r.width), Math.floor((e.clientY - r.top) * SPLASH_H / r.height)];
-  };
-  function dot([x, y]) {
-    if (x < 0 || y < 0 || x >= SPLASH_W || y >= SPLASH_H) return;
-    pixels[y * SPLASH_W + x] = tool.value() === "pen" ? 1 : 0;
-  }
-  /** A line from the last point, so a fast stroke leaves no gaps. */
-  function stroke(to) {
-    const from = last ?? to;
-    const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]), 1);
-    for (let i = 0; i <= steps; i++) dot([Math.round(from[0] + (to[0] - from[0]) * i / steps), Math.round(from[1] + (to[1] - from[1]) * i / steps)]);
-    last = to;
-    paint(board, pixels);
-  }
-  board.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    board.setPointerCapture?.(e.pointerId);
-    last = null;
-    stroke(at(e));
-  });
-  board.addEventListener("pointermove", e => { if (last && e.buttons) stroke(at(e)); });
-  const lift = () => { last = null; };
-  board.addEventListener("pointerup", lift);
-  board.addEventListener("pointercancel", lift);
+  editor.addEventListener("keydown", e => board.key(e));
   editor.addEventListener("close", () => {
-    if (editor.returnValue !== "ok" || !pixels) return;
+    if (editor.returnValue !== "ok") return;
+    const pixels = board.pixels();
     const name = itemAt(editing)?.name ?? t("splash.anim.frame", { n: editing + 1 });
     own.set(editing, { name, pixels: invert.input.checked ? pixels.map(p => p ^ 1) : pixels });
-    pixels = null;
     update();
   });
 
