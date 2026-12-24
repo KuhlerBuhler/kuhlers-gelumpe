@@ -32,6 +32,11 @@ struct Target {
 }
 
 #[derive(Serialize)]
+struct Browse {
+    url: String,
+}
+
+#[derive(Serialize)]
 struct Start<'a> {
     device: Device,
     #[serde(flatten)]
@@ -273,6 +278,20 @@ pub async fn emulator_card(
         .run_mobile_plugin::<serde_json::Value>("card", Target { device })
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Opens an outside page in the phone's browser. Does not wait: the WebView asks on the thread the plugin needs.
+pub fn browse(app: &AppHandle, url: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = app
+            .state::<Emulator>()
+            .handle
+            .run_mobile_plugin::<serde_json::Value>("browse", Browse { url })
+        {
+            eprintln!("The browser did not open: {error}");
+        }
+    });
 }
 
 /// Offers the services' logs to the phone's other apps, for a bug report.
