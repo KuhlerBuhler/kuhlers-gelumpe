@@ -321,7 +321,10 @@ def case_unsaved(payload, flash):
     away, elsewhere = b.led_values(), b.running()
     b.turn(-(elsewhere - 0), 0.6)
     back, notes = b.running(), steps(b.live())
-    b.turn(1, 0.3)
+    b.turn(1, 0.6)                                          # to one of its sync group it goes at once, as with any unsaved change
+    grouped, still = b.view(), steps(b.bank(0))
+    b.turn(-1, 0.6)
+    b.turn(-1, 0.3)
     browsing = b.view()
     b.key("exit")
     b.save()
@@ -329,8 +332,10 @@ def case_unsaved(payload, flash):
     kept_bank = b.bank(3) == b.before[3]
     out = [entry("led_breathes_on_another_pattern", there is not None and marked == [0, 1] and same and breathes(away),
                  f"only in RAM {marked}; pattern {elsewhere} without a change {same}, WRITE LED {away}"),
-           entry("wheel_browses_from_it", back == 0 and notes and browsing == (0, 1, 1),
-                 f"back on pattern {back} with steps {notes}, a click: running/chosen/pending {browsing}"),
+           entry("wheel_browses_from_it", back == 0 and notes and browsing == (0, 249, 1),
+                 f"back on pattern {back} with steps {notes}, a click to a pattern of no group: running/chosen/pending {browsing}"),
+           entry("wheel_in_the_group_keeps_it", grouped == (1, 1, 0) and notes and still == notes,
+                 f"a click to pattern 1 of the group: running/chosen/pending {grouped}, steps in pattern 0 {still}"),
            entry("one_write_saves_them_all", left == [] and in_flash[:2] == [True, True] and dark == [0] and kept_bank and not b.m.asserts,
                  f"after WRITE on 0: only in RAM {left}, flash as the bank {in_flash}, LED {dark}, crashes {b.m.asserts}")]
     again = Box(payload, bytes(b.m.flash.mem))
