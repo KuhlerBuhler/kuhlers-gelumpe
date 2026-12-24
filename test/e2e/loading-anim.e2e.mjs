@@ -75,7 +75,7 @@ test("Splash Screen has the sub-pages Katalog and Custom, Animationen has Loadin
   assert.deepEqual(await page.locator("#cee-anim-pages .cee-nav-subitem").allTextContents(), ["Loading", "Power off"]);
   await page.click("#cee-anim-page-anim");
   assert.equal(await page.locator("#cee-design-panel-anim .ui-section-title").textContent(), "Ladeanimation");
-  assert.match(await page.locator("#cee-nav-title").textContent(), /^AnimationenLoading$/, "the navbar names the sub-page");
+  assert.match(await page.locator("#cee-nav-title").textContent(), /^StudioAnimationenLoading$/, "the navbar names the sub-page");
   assert.equal(await page.locator("#cee-anim-gallery").isVisible(), true);
   assert.equal(await slotText(page), "Bild 1 von 100, 0 %. Leer, das Display bleibt hier leer.");
   assert.equal(await page.locator("#cee-anim-slot-drop").isVisible(), true, "an empty slot is a drop field with a plus");

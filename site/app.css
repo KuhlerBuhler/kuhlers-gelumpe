@@ -3797,6 +3797,20 @@ select,
   gap: var(--space-3);
 }
 
+.cee-catalog-group[hidden] {
+  display: none;
+}
+
+/* Three cards that belong together stand in one row beside the open sidebar, too. */
+.cee-grid-three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+/* A name one can click looks like the name of a card that is still to come; the Interface sets every button's font with !important. */
+.cee-grid-three button.ui-card-link {
+  font-family: var(--font-display) !important;
+}
+
 /* Between the page title and the cards' titles; `.cee-home .cee-sec h2` would make it as large as the page title. */
 .cee-catalog-group h2.cee-catalog-group-title {
   font-size: var(--text-2xl);
@@ -4144,14 +4158,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   outline-offset: 2px;
 }
 
-/* Katalog and Eigene Plugins (scripts.mjs): two buttons that belong together above the cards. */
-.cee-plug-page:not([hidden]):has(> .cee-shelf-tabs) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cee-shelf-tabs,
 .cee-bk-export-switch {
   align-self: flex-start;
 }
@@ -4274,14 +4280,12 @@ button.cee-text-link:hover {
 
 .cee-bk > *,
 .cee-bk-page > *,
-.cee-bk-shelf > *,
 .cee-bk-builder > *,
 .cee-bk-mod-body > * {
   margin: 0;
 }
 
 .cee-bk-page,
-.cee-bk-shelf,
 .cee-bk-builder,
 .cee-bk-blocks,
 .cee-bk-mod-body {
@@ -4292,9 +4296,18 @@ button.cee-text-link:hover {
 
 .cee-bk-page[hidden],
 .cee-bk-builder[hidden],
-.cee-bk-catalog[hidden],
-.cee-bk-shelf[hidden] {
+.cee-bk-catalog[hidden] {
   display: none;
+}
+
+/* The firmware's names are whole sentences: on a phone they wrap inside the switch. */
+.cee-bk-firmware-switch > .ui-segmented-option {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.cee-bk-firmware-switch > .ui-segmented-option > span {
+  white-space: normal;
 }
 
 .cee-bk-title {

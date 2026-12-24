@@ -229,7 +229,7 @@ blauen Synth (Korgs Original). Du brauchst Hacktribe nicht. Du kannst
   Electribe. Mit verbundenem Gerät schickt sie der Knopf "Aufs Gerät" per USB dorthin,
 - im **Studio** eigene Effekte und Modulationen bauen, mit echten Einheiten statt Bytes, und sie
   als `.e2fx`-Datei weitergeben oder als eine Datei für die Karte exportieren. Eine `.e2fx` öffnest du
-  unter Gerät -> Studio -> Meine Effekte -> ".e2fx-Datei öffnen",
+  unter Gerät -> Studio -> IFX Creator -> "Datei importieren",
 - Patterns bearbeiten und per Web MIDI ans Gerät schicken.
 
 Bevor irgendwas ans Gerät geht, schauen ein [Linter](docs/glossary.md#linter) mit Regeln, die ich am echten Gerät abgeglichen hab,

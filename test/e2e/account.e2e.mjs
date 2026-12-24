@@ -364,7 +364,7 @@ test("signed in, the account menu leads to the account, the own plugins and effe
   assert.equal(await page.locator("#cee-nav-title").textContent(), "PluginsMeine Plugins");
   await page.click("#cee-account-button");
   await page.click("#cee-account-menu-effects");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMeine Effekte");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioIFX Creator");
   await page.click("#cee-account-button");
   await page.click("#cee-account-menu-manage");
   await page.click("#cee-account-settings");

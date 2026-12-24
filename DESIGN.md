@@ -199,7 +199,9 @@ Seitenrand: `--page-gutter` (32, mobil 16).
 3. **Abschnitte bekommen keinen Kasten.** Überschrift und Abstand trennen sie. Eine Fläche nur für
    wiederholte Objekte (Karten im Raster), Dialoge und einen Medienrahmen.
 4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
-   `--space-4`, Titel und Text darin `--space-2`.
+   `--space-4`, Titel und Text darin `--space-2`. Drei Karten, die zusammengehören (Startseite und
+   Creator im Studio), bekommen dazu `cee-grid-three`: sie stehen auch neben der offenen Seitenleiste
+   in einer Reihe.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
    Zurück links, Weiter rechts.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein

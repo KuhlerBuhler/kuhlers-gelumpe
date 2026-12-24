@@ -404,6 +404,7 @@ function navbar({ onMode }) {
   let baukastenActions = [];
   const trails = {};
   const homes = {};
+  const parents = {};
   // One switch: off is the emulator, on the real device and its connection. onMode answers false when the device cannot be chosen.
   const modeSwitch = $("#cee-mode-switch");
   const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
@@ -436,8 +437,12 @@ function navbar({ onMode }) {
       const tab = $(`#cee-tab-${page}`);
       // The label only: a badge on the tab (the "!" of a new release) is no part of the page's name.
       const name = tab?.querySelector("[data-i18n]")?.textContent ?? tab?.textContent ?? "";
-      const title = parts.length && tab ? el("button", { type: "button", className: "cee-crumb-link", textContent: name, onclick: () => (homes[page] ?? (() => tab.click()))() }) : name;
-      $("#cee-nav-title").replaceChildren(title, ...parts.map((t, i) => {
+      const link = (text, onclick) => el("button", { type: "button", className: "cee-crumb-link", textContent: text, onclick });
+      const title = parts.length && tab ? link(name, () => (homes[page] ?? (() => tab.click()))()) : name;
+      // A page that opens from another one (Splash Screen from the Studio) carries that one's title in front.
+      const parent = parents[page] && $(`#cee-tab-${parents[page]}`);
+      const front = parent ? [link(parent.querySelector("[data-i18n]").textContent, () => parent.click()), el("span", { className: "cee-crumb" }, [title])] : [title];
+      $("#cee-nav-title").replaceChildren(...front, ...parts.map((t, i) => {
         const text = typeof t === "string" ? t : t.text;
         return t.go && i < parts.length - 1
           ? el("span", { className: "cee-crumb" }, el("button", { type: "button", className: "cee-crumb-link", textContent: text, onclick: t.go }))
@@ -469,6 +474,8 @@ function navbar({ onMode }) {
     plugins(nodes) { pluginActions = nodes; render(); },
     /** Exportieren of the Baukasten while its export page is open. */
     baukasten(nodes) { baukastenActions = nodes; render(); },
+    /** `ids` open from the page `id`: their breadcrumb begins there. */
+    under(id, ids) { for (const child of ids) parents[child] = id; },
     /** The breadcrumb after the title of `id`: the sub-page and, in the docs, the section. `home` opens the start sub-page. */
     trail(id, parts, home) { trails[id] = parts; if (home) homes[id] = home; if (id === page) render(); },
   };
@@ -652,7 +659,7 @@ function boot() {
   const openFromMenu = (tab, page) => { accountMenu.close(); areas?.select(tab); page?.(); drawer.close(); };
   accountSettings.addEventListener("click", () => openFromMenu("settings"));
   $("#cee-account-menu-plugins").addEventListener("click", () => openFromMenu("scripts", () => scripts?.page("mine")));
-  $("#cee-account-menu-effects").addEventListener("click", () => openFromMenu("baukasten", () => baukasten?.page("mine")));
+  $("#cee-account-menu-effects").addEventListener("click", () => openFromMenu("baukasten", () => baukasten?.mine()));
   async function openProfile() {
     const user = account.user();
     if (!user || loadingProfile || profileDialog?.open) return;
@@ -692,6 +699,8 @@ function boot() {
   const options = subnav();
   options.owns("start", ["about"]);
   options.owns("emu", ["device"]);
+  options.owns("baukasten", ["splash", "anim"]);
+  nav.under("baukasten", ["splash", "anim"]);
   // Changelogs and the console have no entry in the list: they are sub-items of the page they belong to.
   const single = (tab, { id, title, icon }) => options.pages(tab, {
     id: `cee-${tab}-pages`,
@@ -791,8 +800,8 @@ function boot() {
     },
   }) : null;
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
-  // The Studio's catalog has no sub-item: the entry leads to it, also while another page of the Studio is open.
-  $("#cee-tab-baukasten").addEventListener("click", () => baukasten?.page("catalog"));
+  // The Studio's home has no sub-item: the entry leads to it, also while another page of the Studio is open.
+  $("#cee-tab-baukasten").addEventListener("click", () => baukasten?.page("home"));
   if (areas) {
     nav.page(areas.current);
     accountManage.setAttribute("aria-current", areas.current === "account" ? "page" : "false");

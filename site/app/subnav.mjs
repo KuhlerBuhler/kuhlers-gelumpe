@@ -8,12 +8,11 @@ import { t } from "./i18n.mjs";
 
 /**
  * The groups from top to bottom. A string is the id of a tab in index.html (the tabs stand there in this order, for the
- * keyboard); an entry with `soon` is a page that is not built yet, listed but not to be opened.
+ * keyboard; a hidden one, splash and anim, opens from the Studio's home); an entry with `soon` is a page that is not built yet, listed but not to be opened.
  */
 export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
-  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
-  { title: "nav.groupDesign", items: ["splash", "anim", { soon: "font", title: "nav.font", icon: "type" }, { soon: "theme", title: "nav.theme", icon: "palette" }] },
+  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
   { title: "nav.groupSamples", items: [
     { soon: "sample-catalog", title: "plugins.page.catalog", icon: "grid" }, "sampleset", { soon: "stems", title: "nav.stems", icon: "layers" },
     { soon: "bpm", title: "nav.bpm", icon: "gauge" }, { soon: "sample-editor", title: "plugins.page.editor", icon: "scissors" }, { soon: "sample-ai", title: "nav.sampleAi", icon: "sparkles" },
@@ -56,7 +55,9 @@ export function subnav() {
 
   const show = () => {
     const open = owners.get(current) ?? current;
-    for (const [tab, node] of hosts) node.hidden = tab !== open;
+    // A page without an entry of its own that has sub-items (Splash Screen under Studio) shows those, else its entry's.
+    const shown = hosts.has(current) ? current : open;
+    for (const [tab, node] of hosts) node.hidden = tab !== shown;
     for (const tab of new Set(owners.values())) document.getElementById(`cee-tab-${tab}`).toggleAttribute("data-active", tab === open && tab !== current);
     // ui.tabs leaves only the open page's tab in the Tab order; when that one is hidden, its entry stands in for it.
     if (!document.getElementById(`cee-tab-${current}`)?.hidden) return;

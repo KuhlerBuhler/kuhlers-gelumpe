@@ -32,7 +32,7 @@ test("Startbild: a picture becomes <its name>.bmp, black is drawn, the guide nam
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Splash ScreenKatalog");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioSplash ScreenKatalog");
   assert.equal(await page.locator("#cee-splash-page-editor").isHidden(), true, "the editor is a page of its own, not below the gallery");
   await page.click("#cee-splash-make");
   assert.equal(await page.locator("#cee-splash-page-gallery").isHidden(), true);
