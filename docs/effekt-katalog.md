@@ -4,6 +4,10 @@ Der Katalog im Studio (`Gerät -> Studio`, Daten in `data/fx/catalog.mjs`) hat 4
 die Modulationen gehen über den Export auf die Karte. Alle Werte sind die Parameter der 66 [DSP](glossary.md#dsp)-Bausteine, die schon in der
 Firmware stecken: es gibt keine neuen Bausteine, ein Effekt ist eine Einstellung davon.
 
+Im Studio stehen sie nach Kategorie, mit Suche und Filter wie bei den Plugins (`site/app/catalog-browse.mjs`). Die Kategorie
+eines Effekts ist die Gruppe seines ersten Bausteins (`data/fx/labels.mjs`: Hall, Echo, Filter, Bewegung, Distortion, Dynamik,
+Klang), die einer Modulation das, was sie zuerst bewegt.
+
 **Am Gerät ist keiner dieser Effekte gehört.** Der Emulator rechnet kein Audio, er zeigt nur, dass die Presets sauber in die
 Menüs kommen und dem DSP ihre Werte schicken ([Messung](messungen/2026-11-11-neue-effekte.md)). Die Werte sind aus den
 Werkspresets derselben Bausteine hergeleitet. Wenn dir einer zu laut, zu leise oder anders vorkommt, ist das der Hörtest, der noch fehlt.
