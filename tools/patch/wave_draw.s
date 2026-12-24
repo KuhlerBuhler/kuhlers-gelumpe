@@ -27,6 +27,13 @@ sd_clear:
     add r0, r4, #WAVE               ; the loudest value fills the height
     mov r1, #COLUMNS
     ldr r2, =FLOOR
+    ldr r3, [r4, #MODE]
+    tst r3, #SHAPE
+    beq sd_loudest
+    ldr r3, [r4, #RISE]
+    sub r3, r3, #UNISON
+    cmp r3, #4
+    ldrlo r2, =0x7FFF               ; the voices of a unison get quieter as they drift apart
 sd_loudest:
     ldr r3, [r0], #4
     mov r12, r3, asr #16
@@ -51,7 +58,7 @@ sd_loudest:
     mvn r0, #-OUTSIDE-1
     str r0, [r4, #MARKS+12]
     ldr r1, [r4, #MODE]
-    tst r1, #TONE+LOOPED
+    tst r1, #TONE+LOOPED+SHAPE
     strne r0, [r4, #MARKS]          ; no point is in the picture, and nothing of it is cut off
     movne r1, #COLUMNS
     strne r1, [r4, #MARKS+4]

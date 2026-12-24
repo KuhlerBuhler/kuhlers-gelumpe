@@ -34,6 +34,7 @@ sw_decay:
     bne sw_decay_sample
 sw_tone_shown:                      ; r10, r11 = the attack and the decay in frames of 48 kHz
     mov r0, #FADED+TONE
+sw_shown:                           ; r0 = MODE, r10, r11 = RISE, FALL: a picture without points
     str r0, [r4, #MODE]
     str r10, [r4, #RISE]
     str r11, [r4, #FALL]

@@ -1130,8 +1130,8 @@
       ],
       "code": {
         "at": "0xC01D9000",
-        "length": 2164,
-        "size": 6144
+        "length": 4532,
+        "size": 8192
       },
       "state": {
         "at": "0xC01E4000",
@@ -1146,8 +1146,8 @@
       ],
       "code": {
         "at": "0xC01D9000",
-        "length": 4704,
-        "size": 6144
+        "length": 7076,
+        "size": 8192
       },
       "state": {
         "at": "0xC01E4000",

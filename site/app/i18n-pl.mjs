@@ -1934,7 +1934,7 @@ export default {
   "patcher.patch.valuePopup": "Przyciski zamykają okno wartości",
   "patcher.patch.stage2Memory": "Własna pamięć dla stopnia 2 efektów insert",
   "patcher.patch.voiceRefresh": "Mniejsze obciążenie procesora, gdy gra wiele partów",
-  "patcher.patch.sampleWave": "Przebieg fali podczas przycinania i przy DECAY/RELEASE",
+  "patcher.patch.sampleWave": "Przebieg fali podczas przycinania i przy OSC EDIT i DECAY/RELEASE",
   "patcher.patch.eggSample": "Sample 500 z easter egga",
   "patcher.patch.tubeCurve": "Krzywa lampowa na wyjściu",
   "patcher.patch.ifxQuiet": "Odpoczynek DSP dla cichych partii i wyłączonego IFX",
