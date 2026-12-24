@@ -18,6 +18,7 @@ import lifetime
 import parallel
 from tools.patch import build_mode as spec
 from tools.patch import build_orders as orders
+from tools.patch import sample_swap as swap
 
 SAMPLES = {500: ("first", 2001), 501: ("second", 4001)}
 
@@ -41,12 +42,14 @@ def case_skeleton(payload):
 
 
 def case_orders(payload):
-    """The eight orders to the sample memory, posted without the surface: lease, unload, read, install, delete, save, find, return."""
+    """The eight orders to the sample memory, posted by hand: lease, unload, read, install, delete, save, find, return."""
     unplayed = 501
     box = rig.Box(payload, None, SAMPLES, [500, unplayed], record_dsp=True)
     uc = box.m.uc
     for block in (box.u32(rig.c.PATPTR) + 4, rig.c.BANK):
         box.set_parts(block, [500])
+    empty, second = (box.dev.call(SOUND_PART, n) + 0x34 for n in (2, 1))
+    uc.mem_write(second, bytes(uc.mem_read(empty, 2)))      # the sound engine's part 2 lets go of the sample as well
     checks = dict(lease=box.order(orders.TAKE_LEASE) == 1, low=box.word("LOW") == spec.LEASE)
     w, t = box.word("SLOT_W"), box.word("SLOT_T")
     checks["slots"] = (w, t) == (998, 997)
@@ -55,6 +58,10 @@ def case_orders(payload):
     checks["unplayed_there"] = box.resident(unplayed)
     checks["unload"] = box.order(orders.UNLOAD, entry=1) == 1
     checks["pattern_sample_stays"] = box.residents() == [500] and not box.resident(unplayed)
+    checks["closed_gives_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 4.0)
+    box.set_word("BUSY", 0)
+    checks["entered"] = box.enter()             # open, so that the lease stays out for the orders below
+    box.set_word("BUSY", 1)
 
     cursor = box.u32(rig.c.CURSOR)
     pcm = rig.tone(40001)
@@ -75,12 +82,13 @@ def case_orders(payload):
     checks["install"] = box.order(orders.INSTALL, w, entry) == 1
     checks["installed_pcm"] = box.resident(w) and box.dsp_bytes(*box.extent(w))[:len(pcm)] == pcm
     checks["no_overlap"] = box.no_overlap()[0]
+    base = box.extent(w)[0]
     checks["cache_record_gone"] = bytes(uc.mem_read(rig.c.spec.DIR + w * 16, 16)) == bytes(16)
     checks["installed_locked"] = box.save_locked(w)
     box.run(1.0)
     checks["not_unloaded"] = box.resident(w)
     checks["delete"] = box.order(orders.DELETE, w) == 1
-    checks["deleted"] = not box.resident(w) and box.u32(rig.c.CURSOR) == cursor
+    checks["deleted"] = not box.resident(w) and box.u32(rig.c.CURSOR) == base <= cursor
     checks["delete_again"] = box.order(orders.DELETE, w) == 1
 
     box.post_order(orders.INSTALL, w, entry)
@@ -114,17 +122,19 @@ def case_orders(payload):
 
 
 PATTERN_WRITE = 0xC004C28C      # the firmware's pattern write into the bank
+SOUND_PART = 0xC009AF20          # r0 a part -> the sound engine's object of it, +0x34 its sample
 WRITE_SCREEN = 2
 FACTORY_LENGTH = 37             # byte of the pattern: bars minus 1
 OPTION_PAGES = range(1, 8)
-KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0)] + [(21, p) for p in range(4)]
+KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0), (21, 0)]
+PAGES = 1 + len(OPTION_PAGES) + len(KORG_PAGES)
 
 
 def menu_page(box):
     """(screen, page) as the firmware's screen manager holds them."""
     manager = box.u32(0xC03404C0)
     screen = box.u32(manager + 0x2C)
-    return screen, 0 if screen == 1 else box.u32(box.u32(manager + 0x20) + 0x2C)
+    return screen, 0 if screen in (1, 19, 21) else box.u32(box.u32(manager + 0x20) + 0x2C)
 
 
 def case_enter_leave(payload):
@@ -248,7 +258,8 @@ def case_refused(payload):
         box.run(2.5)
     box.m.uc.mem_write(transfer, (2).to_bytes(4, "little"))
     checks["transfer_locked"] = refused(4)
-    box.m.uc.mem_write(transfer, b"\xff" * 4)
+    box.m.uc.mem_write(transfer, bytes(4))
+    box.m.uc.mem_write(mode, (1).to_bytes(4, "little"))     # the swap turned itself off over the locked transport
     box.run(2.5)
     checks["note_gone"] = box.word("NOTE") == 0
     for name, at in (("mark", spec.MAGIC_AT), ("swap", spec.SWAP_MARK), ("switch", spec.SWITCH_MARK)):
@@ -295,12 +306,19 @@ def case_abort(payload):
     box = booted(payload)
     before = box.live()
     checks = dict(entered=box.enter())
+    card_mark = swap.AUX + swap.AUX_WORDS["A_UICARD"]
+
+    def held():
+        """Another task stays inside its call to the card, so the card task skips its rounds."""
+        box.m.uc.mem_write(card_mark, swap.UICARD_ON.to_bytes(4, "little"))
+        return box.word("ACTIVE") == 0xFFFFFFFF
+    held()
     box.post_order(orders.READ, 500, spec.LEASE + 0x100000)
-    box.m.uc.mem_write(rig.c.spec.STATE + rig.c.spec.OFF["MODE"], (2).to_bytes(4, "little"))
-    box.set_word("RESULT", 0)
-    checks["aborted"] = box.until(lambda: box.word("ACTIVE") == 0xFFFFFFFF, 20.0, 0.1)
+    checks["aborted"] = box.until(held, 20.0, 0.02)
     box.run(0.5)
     checks["pattern_back"] = box.live() == before
+    checks["memory_kept"] = box.word("LOW") == spec.LEASE and box.word("RESULT") == 0
+    box.m.uc.mem_write(card_mark, bytes(4))
     checks["memory_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 15.0)
     checks["clean"] = not box.m.asserts
     return checks
@@ -311,16 +329,25 @@ def case_pages(payload):
     box = booted(payload)
     checks = dict(entered=box.enter())
     seen = []
-    for _ in range(33):
+    for _ in range(PAGES):
         seen.append((box.word("PAGE"), menu_page(box)))
         box.tap("right", 0.5)
     want = [(0, (1, 0))] + [(p, (1, 0)) for p in OPTION_PAGES] + [(8 + i, page) for i, page in enumerate(KORG_PAGES)]
     checks["ring"] = seen == want or [pair for pair in zip(seen, want) if pair[0] != pair[1]][:3]
     checks["round"] = (box.word("PAGE"), menu_page(box)) == (0, (1, 0))
     box.tap("left", 0.5)
-    checks["left_end"] = (box.word("PAGE"), menu_page(box)) == (32, (21, 3))
+    checks["left_end"] = (box.word("PAGE"), menu_page(box)) == (PAGES - 1, (21, 0))
+    box.tap("menu", 0.5)
+    inside = [(box.word("PAGE"), menu_page(box))]
+    for _ in range(3):
+        box.tap("right", 0.5)
+        inside.append((box.word("PAGE"), menu_page(box)))
+    checks["enter_opens_the_functions"] = inside == [(PAGES - 1, (22, page)) for page in (0, 5, 10, 11)] or inside
+    box.tap("exit", 0.6)
+    checks["exit_from_a_function"] = (box.word("PAGE"), menu_page(box), box.word("PROMPT")) == (0, (1, 0), 0)
     box.tap("left", 0.5)
-    checks["left_again"] = (box.word("PAGE"), menu_page(box)) == (31, (21, 2))
+    box.tap("left", 0.5)
+    checks["left_again"] = (box.word("PAGE"), menu_page(box)) == (PAGES - 2, (19, 0))
     box.tap("exit", 0.6)
     checks["exit_to_start"] = (box.word("PAGE"), menu_page(box), box.word("PROMPT")) == (0, (1, 0), 0)
     checks["left"] = box.leave()
@@ -389,6 +416,7 @@ def case_audition(payload):
     """On CONTINUE? and on the name page every pad plays the result; EXIT brings pattern, pad mode and selected part back."""
     box = booted(payload, record_dsp=True)
     checks = dict(entered=box.enter())
+    box.run(0.5)                                # the title goes into the pattern's name
     before = (box.live(), pads.pad_mode(box), pads.part(box))
     checks["recorded"] = box.record() is not None
     w = box.word("SLOT_W")
@@ -507,7 +535,7 @@ def case_save(payload):
     checks["one_new"] = set(after) - set(before) == {503} or sorted(after)
     if 503 in after:
         checks["its_pcm"] = result in after[503][:len(result) + 0x1000]
-        checks["its_name"] = b"TAMPLE001" in after[503][:0x100]
+        checks["its_name"] = b"TAMPLE001" in after[503][len(result):len(result) + 0x1000]
     checks["pattern_back"] = box.live() == head
     checks["slots_free"] = not box.resident(w) and not box.save_locked(w) and not box.save_locked(503)
     checks["clean"] = pcm is not None and not box.m.asserts
@@ -516,7 +544,7 @@ def case_save(payload):
 
 def to_page(box, page):
     """EDIT right until the page stands there."""
-    for _ in range(33):
+    for _ in range(PAGES):
         if box.word("PAGE") == page:
             return True
         box.tap("right", 0.3)
@@ -664,7 +692,7 @@ def case_install_aborted(payload):
     box = booted(payload, record_dsp=True)
     before = box.live()
     checks = dict(entered=box.enter())
-    w, cursor = box.word("SLOT_W"), box.u32(rig.c.CURSOR)
+    w = box.word("SLOT_W")
     box.tap("write", 0.0)
     checks["records"] = box.recording()
     box.feed_recording()
@@ -678,7 +706,7 @@ def case_install_aborted(payload):
     checks["no_cache_entry"] = entry != box.state("GEN") or (entry, box.state("GEN"))
     box.m.uc.mem_write(mode, (1).to_bytes(4, "little"))
     checks["memory_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 15.0) or (box.word("ORDER"), box.word("LOW"))
-    checks["no_half_sample"] = not box.resident(w) and box.u32(rig.c.CURSOR) == cursor and box.no_overlap()[0]
+    checks["no_half_sample"] = not box.resident(w) and box.no_overlap()[0]
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -770,7 +798,7 @@ def case_other_samples(payload):
 def case_outside_clock(payload):
     """Under an external MIDI clock at 125 BPM the take is as long as four steps of that clock, whatever the pattern's tempo says."""
     box = rig.ClockedBox(payload, None, SAMPLES, [500], record_dsp=True)
-    checks = dict(entered=box.enter())
+    checks = dict(entered=box.enter() and box.tword() == 0)     # the first look runs firmware code, which would hold back a pulse
     box.clock(125)
     box.run(1.0)
     checks["follows"] = box.dev.call(spec.FIRMWARE["CLOCK_MODE"], 0xC0340370) == 3

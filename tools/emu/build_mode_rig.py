@@ -46,6 +46,8 @@ class Box(c.Box):
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
         if self.m.dsp_backend is None:
+            self.m.dsp_mem.update(self.dsp)
+            self.dsp = self.m.dsp_mem       # what the swap writes is what the firmware's card save reads
             self._keep_recorder_words()
 
     def _keep_recorder_words(self):
