@@ -22,8 +22,8 @@ export function selectedPatches(build) {
   return entries.filter(e => selected.patches.includes(e.patch));
 }
 
-export function hookAreas(patch, build, known = read("data/known-releases.json")) {
-  const hooks = (known.builds[build] ?? []).filter(r => r[3] === -1).map(r => ({ start: BASE + r[0] - HEADER, end: BASE + r[0] - HEADER + r[1] }));
+export function hookAreas(patch) {
+  const hooks = [];
   for (const hook of patch.hooks ?? []) {
     const start = Number(hook.site);
     const area = writtenAreas(patch, { strict: true }).find(a => a.start <= start && start < a.end);
@@ -40,16 +40,14 @@ const builderOf = patch => {
 
 export function classifiedWrites(patch, build, windows = builderWindows()) {
   const ownWindows = windows.filter(w => w.file === builderOf(patch));
-  const known = read("data/known-releases.json");
   const surface = union([
     ...freeRunsOf(build).filter(r => r.start >= BASE && r.end <= BASE + 0x200000),
     ...ownWindows.filter(w => w.start >= BASE && w.end <= BASE + 0x200000 && !/STATE/.test(w.name)),
   ]);
-  const hooks = hookAreas(patch, build);
+  const hooks = hookAreas(patch);
   const firmwareSites = [];
   const code = writtenAreas(patch, { strict: true }).flatMap(a => subtract([a], hooks)).filter(a => {
     if (surface.some(r => r.start <= a.start && a.end <= r.end)) return true;
-    if ((known.builds[build] ?? []).some(r => (r[3] === 0 || r[3] === 255) && BASE + r[0] - HEADER <= a.start && a.end <= BASE + r[0] - HEADER + r[1])) return true;
     if (surface.some(r => clash(a, r))) throw new Error(`${patch.id}: change crosses the code surface at ${hex(a.start)}`);
     firmwareSites.push(a);
     return false;

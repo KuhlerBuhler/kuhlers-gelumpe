@@ -9,7 +9,6 @@ import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs
 import { applyPatches, splashPatch, SPLASH_W, SPLASH_H } from "../../src/patch.mjs";
 import { sha256 } from "../../src/firmware.mjs";
 import { buildPatchFile } from "../../src/patchfile.mjs";
-import { addRelease, emptyKnown } from "../../src/blech-update.mjs";
 import { fixture as patchSet, COPY_TO } from "../support/patch-set.mjs";
 import { field } from "../../src/map/index.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
@@ -229,49 +228,17 @@ test("patcher: a file that is no VSB, or not the measured firmware, is named and
   assert.deepEqual(page.errors, []);
 });
 
-test("patcher: a file that already carries the patches reads as BLECH and is not patched again", async () => {
-  const page = await patcherPage();
-  const done = await applyPatches(await makeFirmware(), patches);
-  assert.equal(done.ok, true, done.reasons.join(" "));
-  await drop(page, done.bytes);
-  await page.locator("#app-toasts .cee-toast", { hasText: "BLECHTRIBE schon drauf" }).waitFor();
-  assert.equal(await page.isDisabled("#cee-patch-next"), true);
-  assert.equal(await page.locator("#cee-patch-download").isVisible(), false);
-});
-
-test("patcher: a file with BLECH of an older release is updated straight over, no original needed", async () => {
-  const base = await makeFirmware();
-  const old = patches.map(p => (p.id === "mfx-switch" ? { ...p, changes: [{ ...p.changes[0], bytes: "e3a00099" }] } : p));
-  const known = emptyKnown();
-  await addRelease(known, "old", "hacktribe", base, old);
-  await addRelease(known, "current", "hacktribe", base, patches);
-  const page = await h.page();
-  await page.route("**/data/known-releases.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(known) }));
-  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
-  await page.click("#cee-tab-patcher");
-  await page.locator(".cee-patch-title").waitFor();
-  const older = await applyPatches(base, old);
-  assert.equal(older.ok, true, older.reasons.join(" "));
-  await drop(page, older.bytes);
-  await page.locator("#app-toasts .cee-toast", { hasText: "Die App legt die aktuelle Fassung direkt darüber" }).waitFor();
-  await page.click("#cee-patch-next");
-  await ackHt(page);
-  await page.click("#cee-patch-next");
-  await page.click("#cee-patch-run");
-  await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
-  assert.deepEqual(page.errors, []);
-});
-
-test("patcher: an older BLECH on Hacktribe that the app does not know names the backup and Korg's file with hacktribe-2.patch", async () => {
-  const page = await patcherPage();
-  const some = await applyPatches(await makeFirmware(), patches.slice(0, 3));
-  assert.equal(some.ok, true, some.reasons.join(" "));
-  await drop(page, some.bytes);
-  const toast = page.locator("#app-toasts .cee-toast", { hasText: "BLECHTRIBE vor 1.3.3 auf Hacktribe lässt sich nicht aktualisieren" });
-  await toast.waitFor();
-  assert.match(await toast.textContent(), /SHA-256 beginnt mit 7cb4825c\b.*hacktribe-2\.patch/);
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "nothing is patched over it");
-  assert.deepEqual(page.errors, []);
+test("patcher: a Hacktribe file with BLECH on it, all or part of it, is no base: the toast names the original to take", async () => {
+  for (const part of [patches, patches.slice(0, 3)]) {
+    const page = await patcherPage();
+    const done = await applyPatches(await makeFirmware(), part);
+    assert.equal(done.ok, true, done.reasons.join(" "));
+    await drop(page, done.bytes);
+    await page.locator("#app-toasts .cee-toast", { hasText: "Nimm deine Hacktribe-Datei ohne BLECHTRIBE oder Korgs Original 2.02" }).waitFor();
+    assert.equal(await page.isDisabled("#cee-patch-next"), true, "nothing is patched over it");
+    assert.equal(await page.locator("#cee-patch-download").isVisible(), false);
+    assert.deepEqual(page.errors, []);
+  }
 });
 
 test("patcher: patching, the emulator check, then the download and the guide", async () => {
@@ -399,32 +366,6 @@ test("patcher: the device menus are a choice of English, chosen at first, and Ge
   await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
   const english = new Uint8Array(fake.seen.check.pair.subarray(0x200100));
   assert.deepEqual([...english.subarray(FREE + 0x600, FREE + 0x604)], [0, 0, 0, 0], "English leaves lang-de out");
-  assert.deepEqual(page.errors, []);
-});
-
-test("patcher: an update of a BLECH file with German menus keeps German and locks the choice", async () => {
-  // lang-de writes hook sites, which the update finds by bytes that are no plain fill
-  const base = await makeFirmware();
-  base.set([1, 2, 3, 4], FREE + 0x600);
-  const langDe = { ...patches[1], id: "lang-de", name: "Deutsch", builds: ["hacktribe"], changes: [{ file: FREE + 0x600, bytes: "44450000", expect: await sha256(Uint8Array.of(1, 2, 3, 4)) }] };
-  const old = patches.map(p => (p.id === "mfx-switch" ? { ...p, changes: [{ ...p.changes[0], bytes: "e3a00099" }] } : p));
-  const known = emptyKnown();
-  await addRelease(known, "old", "hacktribe", base, old);
-  await addRelease(known, "current", "hacktribe", base, patches);
-  await addRelease(known, "current", "hacktribe", base, [langDe]);
-  const page = await h.page();
-  await page.route("**/data/known-releases.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(known) }));
-  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
-  await page.click("#cee-tab-patcher");
-  await page.locator(".cee-patch-title").waitFor();
-  const older = await applyPatches(base, [...old, langDe]);
-  assert.equal(older.ok, true, older.reasons.join(" "));
-  await drop(page, older.bytes);
-  await page.locator("#app-toasts .cee-toast", { hasText: "Die App legt die aktuelle Fassung direkt darüber" }).waitFor();
-  await page.click("#cee-patch-next");
-  assert.equal(await page.locator("#cee-patch-lang-de").isChecked(), true, "German stays German");
-  assert.equal(await page.isDisabled("#cee-patch-lang-en"), true, "the language of an update is fixed");
-  assert.equal(await page.isDisabled("#cee-patch-lang-de"), true);
   assert.deepEqual(page.errors, []);
 });
 
@@ -921,6 +862,40 @@ test("patcher: in the app a changed Korg file of one's own is replaced by Korg's
   assert.equal(await page.isVisible("#cee-patch-route"), false, "the goal BLECH leaves no Hacktribe to tick");
   assert.equal(await page.locator("#app-toasts .cee-toast:not([data-closing])", { hasText: "Die App kann Korgs Original" }).count(), 0);
   assert.deepEqual(page.errors, []);
+});
+
+test("patcher: a Korg file with BLECH on it is no base: the app loads Korg's original for it, the browser asks for it", async () => {
+  const { original, zip } = await changedStock();
+  const change = { file: 0x1a2100, bytes: "e12fff1e", expect: await sha256(original.subarray(0x1a2100, 0x1a2104)) };
+  const patch = { format: "gelumpe-patch", version: 1, id: "raw", name: "Test", builds: ["stock"], changes: [change] };
+  const patched = await applyPatches(original, [patch]);
+  assert.equal(patched.ok, true, patched.reasons.join(" "));
+  const only = page => page.route("**/data/patches/blech.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ format: "gelumpe-patch-set", version: 1, id: "blech", name: "BLECH", patches: ["data/patches/raw.json"] }) }))
+    .then(() => page.route("**/data/patches/raw.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(patch) })));
+  const app = await stockPage(original, {
+    script: ([bytes]) => {
+      window.__GELUMPE_APP = { version: "0.0.0" };
+      window.__TAURI__ = { core: { invoke: async () => new Uint8Array(bytes).buffer } };
+    },
+    args: [[...zip]],
+  });
+  await only(app);
+  await wizard(app, "red", "blech");
+  await app.click("#cee-patch-source-own");
+  await drop(app, patched.bytes);
+  await app.locator("#app-toasts .cee-toast", { hasText: "Nimm unten Korgs Lizenz an, dann lädt die App es für dich" }).waitFor();
+  assert.equal(await app.isDisabled("#cee-patch-next"), true);
+  await app.check("#cee-patch-korg-licence");
+  await app.locator("#app-toasts .cee-toast", { hasText: "Korgs Original wurde geladen" }).waitFor();
+  await app.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
+  assert.deepEqual(app.errors, []);
+
+  const browser = await stockPage(original);
+  await only(browser);
+  await drop(browser, patched.bytes);
+  await browser.locator("#app-toasts .cee-toast", { hasText: "Nimm Korgs unveränderte SYSTEM.VSB 2.02 aus Korgs Zip" }).waitFor();
+  assert.equal(await browser.isDisabled("#cee-patch-next"), true);
+  assert.deepEqual(browser.errors, []);
 });
 
 test("patcher: without the app a changed Korg file keeps the error and names the app's download", async () => {

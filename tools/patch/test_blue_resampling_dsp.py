@@ -114,7 +114,7 @@ class BlueResamplingDspTests(unittest.TestCase):
         self.assertEqual((equ['RS_US_NEXT'], equ['RS_HW_DSP_READ']), (us.STATE + us.S_NEXT, us.HW_DSP_READ))
         engine = [equ[k] for k in ('RS_PART', 'RS_PART_OSC', 'RS_PART_SHOT', 'RS_OSC_WAVE', 'RS_OSC_MODE', 'RS_LED_STATE')]
         self.assertEqual(sorted(script_hooks.RESAMPLE_SYNTH), sorted([us.HW_DSP_READ, us.STATE + us.S_NEXT] + engine))
-        self.assertEqual(equ['RS_OSC_FIRST'], us.OSC_LAST)     # [User] n is the oscillator OSC_LAST + n
+        self.assertEqual((equ['RS_OSC_TAKE'], equ['RS_US_UT']), (us.OSC_LAST + us.TAKE_K, us.UT))
         self.assertLessEqual(equ['RS_LINE'] + 32, script_hooks.PREVIEW_END - script_hooks.PREVIEW)
 
 

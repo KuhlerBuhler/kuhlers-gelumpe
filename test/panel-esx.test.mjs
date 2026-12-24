@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, ledOf, effectStep, KNOB_MAX, KNOB_MID,
+  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, ledOf, effectStep, KNOB_MAX, SIGNED_MAX, knobRaw, knobShown,
   KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../data/panel-esx.mjs";
 import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE } from "../site/app/esx-layout.mjs";
-import { rawOf, FREE_CENTER } from "../site/app/dials.mjs";
 
 const measured = evidence => {
   const m = /^measure:(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/.exec(evidence);
@@ -67,8 +66,6 @@ test("the knobs sit on the 14 used inputs of the A/D converter, the effect switc
   assert.equal(effectStep(8), 0, "FX type 8, TALKING MOD, points up");
   assert.equal(EFFECTS[8], "TALKING MOD");
   assert.equal(effectStep(0), 8, "REVERB points down");
-  // The page's knobs start in their middle, which the service reads for a knob nobody turned (machine.py KNOB_MID).
-  assert.equal(rawOf(FREE_CENTER, KNOB_MAX), KNOB_MID);
   for (const a of ANALOG) assert.equal(KNOB_OFF_ANGLE[a.id], -135, `${a.id} rests at its left stop`);
 });
 
@@ -76,6 +73,11 @@ test("what is printed on and beside the controls stands in the measurement page"
   const page = readFileSync(new URL("../docs/messungen/2026-12-02-esx-front.md", import.meta.url), "utf8");
   for (const k of KEYS) if (k.alt) assert.ok(page.includes(k.alt), `${k.id}: ${k.alt}`);
   for (const name of EFFECTS) assert.ok(page.includes(name), name);
+  for (const k of KEYS) if (k.print) assert.ok(page.includes(k.print), `${k.id}: ${k.print}`);
+  for (const [id, names] of Object.entries(MODE_PAGES)) assert.ok(page.includes(`| ${KEYS.find(k => k.id === id).label} | ${names.join(", ")} |`), id);
+  assert.ok(page.includes(STEP_GROUPS.map(([name]) => name).join(", ")));
+  for (const k of KNOBS) if (k.ends) assert.ok(page.includes(k.ends.join(" und ")), k.id);
+  for (const [name] of BAR_GROUPS) assert.ok(page.includes(name), name);
   // Beside these the front has a shape or a line instead of a name (panel-esx.mjs).
   const drawn = /^(green|red)\d$|^chain|^mod|^ampEg/;
   for (const l of LEDS) if (!drawn.test(l.id)) assert.ok(page.includes(l.label), `${l.id}: ${l.label}`);
@@ -87,8 +89,24 @@ test("the display symbols are dots of CGRAM bytes 0 to 14, each used once, one b
   unique([...SYMBOLS, ...PART_BARS], s => `${s.row},${s.bit}`);
   for (const s of [...SYMBOLS, ...PART_BARS]) assert.ok(s.row >= 0 && s.row < 15 && s.bit >= 0 && s.bit < 5, s.id);
   assert.equal(PART_BARS.length, 15);
+  // SLICE and AUDIO IN, the last two, stand outside the brackets.
+  assert.equal(BAR_GROUPS.reduce((sum, [, bars]) => sum + bars, 0), PART_BARS.length - 2);
   const parts = new Set(KEYS.map(k => k.id));
   for (const bar of PART_BARS) assert.ok(parts.has(bar.part) && bar.bit === 0, bar.id);
+});
+
+test("a knob sends the number of the converter at which the OS shows the number on the page", () => {
+  assert.deepEqual(KNOBS.filter(k => k.signed).map(k => k.id).sort(), ["depth", "egInt", "pan", "pitch"]);
+  const cutoff = KNOBS.find(k => k.id === "cutoff");
+  const egInt = KNOBS.find(k => k.id === "egInt");
+  assert.deepEqual([0, 1, 64, 126, 127].map(v => knobRaw(cutoff, v)), [0, 22, 514, 998, KNOB_MAX]);
+  assert.deepEqual([-SIGNED_MAX, -62, -1, 0, 1, 62, SIGNED_MAX].map(v => knobRaw(egInt, v)), [0, 27, 430, 512, 597, 1000, KNOB_MAX]);
+  for (let n = 0; n <= 127; n++) assert.equal(knobShown(cutoff, knobRaw(cutoff, n)), n);
+  for (let n = -SIGNED_MAX; n <= SIGNED_MAX; n++) assert.equal(knobShown(egInt, knobRaw(egInt, n)), n);
+  assert.deepEqual(KNOBS.filter(k => k.glide).map(k => k.id), ["pitch"]);
+  const glide = { glide: true };
+  assert.deepEqual([0, 1, 63, 64, 65, 126, 127].map(v => knobRaw(glide, v)), [0, 20, 430, 512, 597, 1000, KNOB_MAX]);
+  assert.deepEqual([-SIGNED_MAX, -1, 0, 1, SIGNED_MAX].map(v => knobShown(glide, knobRaw(egInt, v))), [0, 63, 64, 65, 127]);
 });
 
 test("the drawing places every key, LED beside a key, knob, analog knob and display symbol of the table", () => {
@@ -113,8 +131,10 @@ test("the drawing places every key, LED beside a key, knob, analog knob and disp
 });
 
 test("no key, knob or display lies over another, and all of them lie on the drawing", () => {
-  const places = Object.entries({ ...KEY_PLACES, ...KNOB_PLACES, power: POWER_PLACE, screen: SCREEN_PLACE });
+  const places = Object.entries({ ...KEY_PLACES, ...KNOB_PLACES, screen: SCREEN_PLACE });
   for (const [id, [x, y, w, h]] of places) assert.ok(x >= 0 && y >= 0 && x + w <= SPACE.width && y + h <= SPACE.height, id);
+  assert.ok(POWER_PLACE[1] < 0 && POWER_PLACE[1] + POWER_PLACE[3] > 0, "the power switch stands out over the upper edge");
+  places.push(["power", POWER_PLACE]);
   places.forEach(([id, [x, y, w, h]], n) => {
     for (const [other, [x2, y2, w2, h2]] of places.slice(n + 1)) {
       assert.ok(x + w <= x2 || x2 + w2 <= x || y + h <= y2 || y2 + h2 <= y, `${id} and ${other}`);

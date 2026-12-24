@@ -15,14 +15,13 @@ Gerät zum Umschalten gibt es nicht: für Englisch baust du neu ohne das Häkche
 
 Am Ende ist belegt: die deutsche Datei startet, jede Seite zeigt Deutsch ohne abgeschnittene oder überlappende
 Texte, die Umlaute sehen richtig aus, die Texte, die der Emulator nicht auf den Bildschirm bringt (Dialoge,
-Meldungen, Fehler), passen auch, und ein Update behält die Sprache.
+Meldungen, Fehler), passen auch, und nach einem Update gilt die Sprache, die du in der App gewählt hast.
 
 | Was | Stand |
 |---|---|
 | BLECH-Menü, Korgs Bildschirme 0 bis 44 mit Reglern und EDIT | im Emulator gemessen (nichts über dem Rand, keine Überlappung) |
 | Umlaute Ä Ö Ü ä ö ü ß in Schrift 0, 1, 3 | im Emulator gemessen |
 | Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | zehn davon im Emulator ausgelöst und gezeichnet (`tools/emu/lang_dialogs.py`, Liste in [Firmware-Sprache](../firmware-sprache.md) Abschnitt Werkzeuge); ohne Karte, FORMAT, Part-Kopie und SOFTWARE UPDATE nur hergeleitet |
-| Update behält Englisch oder Deutsch | gemessen an echten Dateien (`test/lang.test.mjs`) |
 | alles am Gerät | offen |
 
 ## 2. Warnung
@@ -103,8 +102,8 @@ voll, Speicher voll, Updatefehler, ...), bleibt offen. Wenn es sich ergibt: Foto
 
 | # | Schritt | Erwartet |
 |---|---|---|
-| 25 | In der App eine Update-Datei aus der deutschen `SYSTEM.VSB` bauen, aufspielen | Häkchen ist gesetzt und gesperrt ("Schon in der Datei ..."); die Update-Seite zeigt "Akt. Version:", "Neue Version :", "Update..."; danach weiter Deutsch |
-| 26 | Dieselbe Datei ohne Deutsch bauen wollen | nicht möglich; für Englisch neu von `ORIGINAL.BIN` |
+| 25 | In der App aus `ORIGINAL.BIN` noch einmal mit Deutsch bauen, aufspielen | die Update-Seite zeigt "Akt. Version:", "Neue Version :", "Update..."; danach weiter Deutsch |
+| 26 | Die deutsche `SYSTEM.VSB` in den Patcher ziehen | die App nimmt sie nicht und nennt das Original |
 | 27 | Mit gehaltenem EXIT starten | BLECH aus. Korgs Menüs bleiben vermutlich Deutsch, weil `lang-de` feste Zeigeränderungen sind (hergeleitet, offen) |
 | 28 | Gesicherte `SYSTEM.VSB` zurückspielen | Englisch wie vorher |
 

@@ -16,7 +16,7 @@ subscribeConsent(() => {
 
 function privacyControl() {
   const url = privacyUrl() || BUNDLED_PRIVACY_URL;
-  if (url !== BUNDLED_PRIVACY_URL) return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
+  if (url !== BUNDLED_PRIVACY_URL) return el("a", { className: "cee-text-link", href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
   const button = el("button", { type: "button", className: "btn", textContent: t("analytics.privacy") });
   button.addEventListener("click", () => {
     const title = el("h2", { id: "cee-analytics-privacy-title", className: "ui-dialog-title", textContent: t("analytics.privacy") });
@@ -40,6 +40,9 @@ function preferences(prefix, withIdentity = false) {
   const app = el("input", { type: "checkbox", id: `${prefix}-app`, checked: getConsent().app, disabled: !available });
   app.setAttribute("role", "switch");
   app.setAttribute("aria-describedby", `${prefix}-app-help`);
+  const necessary = el("input", { type: "checkbox", id: `${prefix}-necessary`, checked: true, disabled: true });
+  necessary.setAttribute("role", "switch");
+  necessary.setAttribute("aria-describedby", `${prefix}-necessary-help`);
   const device = el("input", { type: "checkbox", id: `${prefix}-device`, checked: false, disabled: true });
   device.setAttribute("role", "switch");
   device.setAttribute("aria-describedby", `${prefix}-device-help`);
@@ -67,6 +70,7 @@ function preferences(prefix, withIdentity = false) {
   ]);
   const content = el("div", { className: "cee-settings" }, [
     el("p", { textContent: t("analytics.intro") }),
+    choice(necessary, "analytics.necessary", "analytics.necessaryHint", `${prefix}-necessary-help`),
     choice(app, "analytics.app.label", "analytics.app.hint", `${prefix}-app-help`),
     el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: country.id, textContent: t("analytics.country") }), country]),
     el("p", { className: "muted", textContent: t("analytics.exclusions") }),
@@ -76,8 +80,9 @@ function preferences(prefix, withIdentity = false) {
     ...(withIdentity ? [identityRow] : []),
   ]);
   const save = el("button", { type: "button", className: "btn", id: `${prefix}-save`, disabled: !available, textContent: t("analytics.save") });
-  const reject = el("button", { type: "button", className: "btn", id: `${prefix}-reject`, disabled: !available, textContent: t("analytics.reject") });
-  const actions = el("div", { className: "actions" }, [reject, save]);
+  const reject = el("button", { type: "button", className: "btn", id: `${prefix}-reject`, disabled: !available, textContent: t(withIdentity ? "analytics.reject" : "analytics.decline") });
+  const accept = el("button", { type: "button", className: "btn", id: `${prefix}-accept-all`, disabled: !available, textContent: t("analytics.acceptAll") });
+  const actions = el("div", { className: "cee-analytics-actions" }, [reject, save, accept]);
   const update = () => {
     app.checked = getConsent().app;
     country.disabled = !available || !app.checked;
@@ -95,13 +100,14 @@ function preferences(prefix, withIdentity = false) {
     update();
     toast(t(saved.persisted ? "analytics.saved" : "analytics.notSaved"), saved.persisted ? "ok" : "warn");
   };
-  return { content, actions, save, reject, persist, release: () => panels.delete(panel), app };
+  return { content, actions, save, reject, accept, persist, release: () => panels.delete(panel), app };
 }
 
 export function createAnalyticsSettings() {
   const p = preferences("cee-analytics-settings", true);
   p.save.addEventListener("click", () => p.persist(p.app.checked));
   p.reject.addEventListener("click", () => p.persist(false));
+  p.accept.addEventListener("click", () => p.persist(true));
   return el("section", { className: "ui-section", id: "cee-analytics-settings" }, [
     el("div", { className: "ui-section-head" }, el("h2", { className: "ui-section-title", textContent: t("analytics.title") })),
     p.content,
@@ -115,20 +121,39 @@ export function offerAnalyticsConsent() {
   offered = true;
   const p = preferences("cee-analytics-choice");
   p.app.checked = false;
-  const dialog = el("dialog", { className: "ui-dialog ui-dialog-narrow", id: "cee-analytics-consent" });
+  const dialog = el("dialog", { className: "ui-dialog cee-analytics-consent", id: "cee-analytics-consent" });
   dialog.setAttribute("aria-labelledby", "cee-analytics-consent-title");
+  const title = el("h2", { className: "ui-dialog-title", id: "cee-analytics-consent-title", textContent: t("analytics.title") });
   const close = el("button", { type: "button", className: "btn", textContent: t("common.close") });
-  close.addEventListener("click", () => dialog.close());
+  const settings = el("button", { type: "button", className: "btn", id: "cee-analytics-choice-settings", textContent: t("nav.settings") });
+  const summary = el("div", { className: "ui-section" }, [
+    el("p", { className: "ui-dialog-text", textContent: t("analytics.banner") }),
+    privacyControl(),
+  ]);
+  const body = el("div", { className: "ui-dialog-body" }, summary);
+  let detailed = false;
+  function showDetails(show) {
+    detailed = show;
+    body.replaceChildren(show ? p.content : summary);
+    settings.hidden = show;
+    p.save.hidden = !show;
+    title.textContent = t(show ? "analytics.settingsTitle" : "analytics.title");
+    close.textContent = t(show ? "analytics.back" : "common.close");
+    if (show) p.app.focus();
+    else settings.focus();
+  }
+  close.addEventListener("click", () => { if (detailed) showDetails(false); else dialog.close(); });
+  settings.addEventListener("click", () => showDetails(true));
+  p.actions.insertBefore(settings, p.save);
+  p.save.hidden = true;
   dialog.append(el("div", { className: "ui-dialog-box" }, [
-    el("header", { className: "ui-dialog-head" }, [
-      el("h2", { className: "ui-dialog-title", id: "cee-analytics-consent-title", textContent: t("analytics.title") }),
-      close,
-    ]),
-    el("div", { className: "ui-dialog-body" }, p.content),
+    el("header", { className: "ui-dialog-head" }, [title, close]),
+    body,
     el("footer", { className: "ui-dialog-foot" }, p.actions),
   ]));
   p.save.addEventListener("click", () => { p.persist(p.app.checked); dialog.close(); });
   p.reject.addEventListener("click", () => { p.persist(false); dialog.close(); });
+  p.accept.addEventListener("click", () => { p.persist(true); dialog.close(); });
   dialog.addEventListener("close", () => { p.release(); dialog.remove(); }, { once: true });
   document.body.append(dialog);
   if (window.ui?.openDialog) window.ui.openDialog(dialog);

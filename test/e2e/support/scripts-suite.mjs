@@ -74,7 +74,7 @@ export function scriptsSuite(index, parts) {
   /** A card of the catalog that sits under Mehr anzeigen is not in the page yet: open the groups until it is. */
   async function reveal(page, id) {
     const card = page.locator(`#cee-catalog-${id}`);
-    while (await card.count() === 0) await page.locator(".cee-catalog-more").first().click();
+    while (await card.count() === 0) await page.locator("#cee-catalog .cee-catalog-more").first().click();
   }
 
   /** A plugin of the catalog taken as an own one, the way a person does it: its page, then Als eigenes Plugin öffnen. */
@@ -616,8 +616,8 @@ export function scriptsSuite(index, parts) {
   test("the catalog shows each plugin as a card with its category and maker, a picture of its display and a .blech to download; its page shows details, a preview and the code", async () => {
     const page = await open(undefined, { plugin: false });
     await page.click("#cee-scripts-page-catalog");
-    await page.locator(".cee-catalog-more").evaluateAll(list => list.forEach(b => b.click()));
-    await page.waitForFunction(() => !document.querySelector(".cee-catalog-more"));
+    await page.locator("#cee-catalog .cee-catalog-more").evaluateAll(list => list.forEach(b => b.click()));
+    await page.waitForFunction(() => !document.querySelector("#cee-catalog .cee-catalog-more"));
     const cards = page.locator("#cee-catalog .ui-card");
     assert.deepEqual((await cards.locator("h3").allTextContents()).sort(), [...TITLES].sort());
     assert.equal(await cards.locator("p.muted:not(.cee-catalog-creator)").count(), TITLES.length, "one short description each");
@@ -665,7 +665,7 @@ export function scriptsSuite(index, parts) {
     const page = await open({ width: 375, height: 812 }, { plugin: false });
     await page.locator("#cee-scripts-page-catalog").evaluate(n => n.click());
     const total = PRESETS.length;
-    const groups = page.locator(".cee-catalog-group");
+    const groups = page.locator("#cee-catalog .cee-catalog-group");
     assert.ok(await groups.count() >= 2, "one group per category of the data");
     for (const n of await groups.evaluateAll(list => list.map(g => g.querySelectorAll(".ui-card").length))) assert.ok(n <= 5, `a group shows at most five plugins: ${n}`);
     const built = await page.locator("#cee-catalog .ui-card").count();
@@ -674,7 +674,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(drawnNow < built, `pictures far below the screen are not drawn yet: ${drawnNow} of ${built}`);
     await page.locator("#cee-catalog .ui-card").last().scrollIntoViewIfNeeded();
     await page.waitForFunction(() => { const c = [...document.querySelectorAll("#cee-catalog .cee-catalog-thumb")].at(-1); return c.getContext("2d").getImageData(0, 0, 128, 64).data.some((v, i) => i % 4 === 3 && v); });
-    const more = page.locator(".cee-catalog-more").first();
+    const more = page.locator("#cee-catalog .cee-catalog-more").first();
     const before = await page.locator("#cee-catalog .ui-card").count();
     assert.equal(await more.getAttribute("aria-expanded"), "false");
     await more.click();
@@ -688,7 +688,7 @@ export function scriptsSuite(index, parts) {
     const cards = page.locator("#cee-catalog .ui-card");
     await page.fill("#cee-catalog-search", "snake");
     assert.deepEqual(await cards.locator("h3").allTextContents(), ["Snake"]);
-    assert.equal(await page.locator(".cee-catalog-more").count(), 0, "a search shows every match, flat");
+    assert.equal(await page.locator("#cee-catalog .cee-catalog-more").count(), 0, "a search shows every match, flat");
     await page.fill("#cee-catalog-search", "kuhler");
     assert.ok(await cards.count() > 5, "the maker is searched, and all matches show");
     await page.fill("#cee-catalog-search", "licht");
@@ -699,7 +699,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await page.locator("#cee-catalog-none").isVisible(), true);
     await page.fill("#cee-catalog-search", "");
     assert.equal(await page.locator("#cee-catalog-none").isVisible(), false);
-    const chips = page.locator(".cee-catalog-chip");
+    const chips = page.locator("#cee-catalog .cee-catalog-chip");
     assert.equal(await chips.first().textContent(), "Alle");
     assert.equal(await chips.first().getAttribute("aria-pressed"), "true");
     await chips.filter({ hasText: "Werkzeuge" }).click();
@@ -707,9 +707,9 @@ export function scriptsSuite(index, parts) {
     assert.equal(await chips.first().getAttribute("aria-pressed"), "false");
     assert.ok(await cards.count() > 5, "one category shows all its plugins");
     assert.deepEqual([...new Set(await cards.locator(".cee-catalog-category").allTextContents())], ["Werkzeuge"]);
-    assert.equal(await page.locator(".cee-catalog-group").count(), 0, "flat, not grouped");
+    assert.equal(await page.locator("#cee-catalog .cee-catalog-group").count(), 0, "flat, not grouped");
     await chips.first().click();
-    assert.ok(await page.locator(".cee-catalog-group").count() >= 2, "Alle goes back to the groups");
+    assert.ok(await page.locator("#cee-catalog .cee-catalog-group").count() >= 2, "Alle goes back to the groups");
     assert.deepEqual(page.errors, []);
   });
 

@@ -19,8 +19,7 @@ async function configuredPage() {
   });
   await page.goto(h.url);
   await page.locator("#cee-analytics-consent").waitFor();
-  await page.locator("#cee-analytics-consent label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
-  await page.click("#cee-analytics-choice-save");
+  await page.click("#cee-analytics-choice-accept-all");
   await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
   return { page, requests };
 }

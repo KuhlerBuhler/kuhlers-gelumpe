@@ -7,12 +7,12 @@
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { holdable, shiftKey, dialPointer, valuePopup, freeControl, endlessDial, labelled } from "./panel.mjs";
-import { Accumulator, WheelGovernor, DRAG_PX_PER_DETENT, WHEEL_PX_PER_DETENT, FREE_CENTER, clamp, rawOf } from "./dials.mjs";
+import { Accumulator, WheelGovernor, DRAG_PX_PER_DETENT, WHEEL_PX_PER_DETENT, FREE_CENTER, FREE_MAX, clamp } from "./dials.mjs";
 import {
-  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, EFFECTS, EFFECT_SWITCH, effectStep, KNOB_MAX, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
+  KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, BAR_GROUPS, MODE_PAGES, STEP_GROUPS, EFFECTS, EFFECT_SWITCH, effectStep, SIGNED_MAX, knobRaw, knobShown, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../../data/panel-esx.mjs";
 import { t } from "./i18n.mjs";
-import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, TRANSPORT, column } from "./esx-layout.mjs";
+import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, POWER_PRINT_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, DISPLAY_PLATE, TRANSPORT, pagesPlace, stepGroupPlace } from "./esx-layout.mjs";
 
 const byId = list => Object.fromEntries(list.map(c => [c.id, c]));
 const K = byId(KEYS);
@@ -45,10 +45,11 @@ function showHeld(node, on, was = null) {
   else node.setAttribute("aria-pressed", was);
 }
 
-/** The shapes printed beside the LEDs of MODULATION TYPE and AMP EG, in a box of 20 x 12. */
+/** The shapes printed beside the LEDs of MODULATION TYPE and AMP EG, at the stops of EG INT and at the power switch, in a box of 20 x 12. */
 const SHAPES = {
   modSaw: "M1 11 8 1V11L15 1V11", modSquare: "M1 11V1H6V11H11V1H16V11", modTriangle: "M1 11 5 1 10 11 15 1 19 11",
   modSampleHold: "M1 8H5V3H9V11H13V5H18", modEg: "M1 11 4 1C6 8 11 11 18 11", ampEgDecay: "M1 11 4 1C6 8 11 11 18 11", ampEgGate: "M1 11V1H14V11H18",
+  egInverted: "M1 1 4 11C6 4 11 1 18 1", switchOut: "M2 11H18M6 11V1H14V11", switchIn: "M2 11H18M6 11V7H14V11",
 };
 
 const NS = "http://www.w3.org/2000/svg";
@@ -65,7 +66,7 @@ const tube = x => `<path class="cee-esx-tube" d="M${x - 27} 200V76C${x - 27} 54 
   + `<rect class="cee-esx-anode" x="${x - 18}" y="84" width="14" height="60" rx="3"/><rect class="cee-esx-anode" x="${x + 4}" y="84" width="14" height="60" rx="3"/>`
   + `<path d="M${x - 21} 78H${x + 21}M${x - 21} 150H${x + 21}M${x - 11} 150V200M${x} 150V200M${x + 11} 150V200"/>`;
 
-/** Everything printed on the case itself: the face plate, the tubes, the transport plate, the effect chain, the fader's scale. */
+/** Everything printed on the case itself: the face plate, the tubes, the plates of the display and the transport keys, the effect chain, the fader's scale. */
 const chassis = () => {
   const [tx, ty, tw, th] = TRANSPORT;
   const [sx, sy, sw, sh] = KNOB_PLACES.slider;
@@ -80,7 +81,8 @@ const chassis = () => {
     + `<clipPath id="cee-esx-window"><ellipse cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/></clipPath>`
     + `<ellipse class="cee-esx-window" cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/>`
     + `<g clip-path="url(#cee-esx-window)">${WINDOW.tubes.map(tube).join("")}</g>`
-    + `<rect class="cee-esx-transport" x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="12"/>`
+    + `<path class="cee-esx-dark-plate" d="${DISPLAY_PLATE}"/>`
+    + `<rect class="cee-esx-dark-plate" x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="12"/>`
     + `<path class="cee-esx-print" d="${scale}M686 504H712V528H686M686 528H712V552H686"/>`
     + `<g class="cee-esx-print">${[0, 1, 2].map(box).join("")}</g>`);
 };
@@ -132,7 +134,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   const key = (c, { name = c.label, fit = false, large = false, stacked = false } = {}) => {
     const symbols = SYMBOL_KEYS[c.id];
     const b = el("button", { type: "button", className: "cee-esx-btn", id: `${pre}-${c.id}` },
-      symbols ? symbols.map(icon) : [el("span", { className: "cee-esx-label", textContent: stacked ? c.label.replace(" ", "\n") : c.label })]);
+      symbols ? symbols.map(icon) : [el("span", { className: "cee-esx-label", textContent: stacked ? (c.print ?? c.label).replace(" ", "\n") : c.label })]);
     if (symbols) b.title = name;
     if (fit) b.classList.add("cee-esx-btn-fit");
     if (large) b.classList.add("cee-esx-btn-large");
@@ -179,15 +181,15 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     if (below) alt.classList.add("cee-esx-alt-below");
     return [
       at(key(c, options), x, y, w, h),
-      ...(alt ? [below ? at(alt, x - 2, y + h + 4, w + 4, 20) : at(alt, x - 5, y - 14, w + 10, 11)] : []),
+      ...(alt ? [below ? at(alt, x - 2, y + h + 15, w + 4, 20) : at(alt, x - 5, y - 14, w + 10, 11)] : []),
     ];
   };
 
-  /** An LED beside a key with what is printed next to it, a name or a shape; `below` puts the name under it. */
-  const lamp = (c, x, y, { print = c.label, below = false, green = false } = {}) => {
+  /** An LED beside a key with what is printed next to it, a name or a shape; `above` puts the name over it. */
+  const lamp = (c, x, y, { print = c.label, above = false, green = false } = {}) => {
     const dot = el("span", { className: "cee-esx-led" });
     if (green) dot.dataset.color = "green";
-    const node = set(el("span", { className: `cee-esx-lamp${below ? " cee-esx-lamp-below" : ""}`, id: `${pre}-${c.id}` }, [
+    const node = set(el("span", { className: `cee-esx-lamp${above ? " cee-esx-lamp-above" : ""}`, id: `${pre}-${c.id}` }, [
       dot, ...(print ? [typeof print === "string" ? el("span", { className: "cee-esx-lamp-name", textContent: print }) : print] : []),
     ]), { "aria-hidden": "true" });
     node.dataset.lit = "off";
@@ -195,16 +197,44 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       dot.style.setProperty("--cee-esx-glow", String(v));
       node.dataset.lit = v > LIT ? "on" : "off";
     });
-    return at(node, x, y, below ? 32 : 76, below ? 26 : 14);
+    return at(node, x, y, above ? 32 : 76, above ? 22 : 14);
   };
   /** LEDs under each other, the first one's top left at `x`, `y`. */
   const lamps = (ids, x, y, step = 18) => ids.map((id, n) => lamp(L[id], x, y + n * step, id in SHAPES ? { print: shape(id) } : {}));
 
-  /** A potentiometer on the converter: 0 to 127 on the page, 0 to 1023 to the service. */
-  const knob = c => freeControl(front, c, {
-    center: c.center ? FREE_CENTER : null,
-    emit: value => send({ kind: "knob", index: c.index, value: rawOf(value, KNOB_MAX) }, `knob-${c.index}`),
-  });
+  /** Where the knobs and the Effect switch stand, as messages by control: they keep it while the ESX-1 is off. */
+  const standing = new Map();
+
+  /** Switches the `glide` knobs to 0 to 127 (true) or back to -63 to 63. */
+  const glides = [];
+  const showGlide = on => { for (const apply of glides) apply(on); };
+  /** How brightly the key of each part is lit. */
+  const partLight = new Map();
+  for (const id of PARTS) onLed(K[id].leds[0], v => partLight.set(id, v));
+  /** One part key lit is the selected part; PART MUTE and SOLO light the others too, and some modes light none. */
+  const followPart = () => {
+    const lit = PARTS.filter(id => partLight.get(id) > LIT);
+    if (lit.length === 1) showGlide(lit[0].startsWith("keyboard"));
+  };
+
+  /** A potentiometer on the converter: on the page the number the ESX-1 shows, 0 to 1023 to the service. */
+  const knob = c => {
+    let shown = c;
+    const range = ({ signed, center }) => (signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX } : { center: center ? FREE_CENTER : null, min: 0, max: FREE_MAX });
+    const message = value => ({ kind: "knob", index: c.index, value: knobRaw(shown, value) });
+    standing.set(c.id, message(c.start));
+    const bind = rescale => glides.push(on => {
+      if (on !== shown.signed) return;
+      shown = { ...c, signed: !on, center: on };
+      rescale({ ...range(shown), value: knobShown(shown, standing.get(c.id).value) });
+    });
+    return freeControl(front, c, {
+      ...range(c),
+      start: c.start,
+      bind: c.glide ? bind : null,
+      emit: value => { standing.set(c.id, message(value)); send(message(value), `knob-${c.index}`); },
+    });
+  };
 
   /** The slider of the arpeggiator: the same control as a knob, drawn as a fader whose thumb follows the value. */
   const slider = c => {
@@ -266,7 +296,9 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
 
   /** The Effect TYPE switch: 16 positions, one message `{kind: "effect", value}` per position, the FX type. */
   const effectSwitch = () => {
-    let type = 0;                          // the emulator starts with no column closed: FX type 0, REVERB
+    let type = EFFECT_SWITCH.start;
+    const message = () => ({ kind: "effect", value: type });
+    standing.set(EFFECT_SWITCH.id, message());
     const [x, y, size] = KNOB_PLACES.effect;
     const names = EFFECTS.map((text, n) => {
       const turn = effectStep(n) * EFFECT_DEG * Math.PI / 180;
@@ -293,7 +325,8 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       if (!steps) return;
       type = (type + steps + EFFECTS.length * 4) % EFFECTS.length;
       show();
-      send({ kind: "effect", value: type }, "effect");
+      standing.set(EFFECT_SWITCH.id, message());
+      send(message(), "effect");
     };
     const drag = new Accumulator(DRAG_PX_PER_DETENT);
     const wheel = new WheelGovernor(WHEEL_PX_PER_DETENT);
@@ -332,17 +365,30 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     return node;
   };
 
-  // The power switch sits on the back of the device; the drawing puts it in the top left corner.
-  const power = holdable(el("button", { type: "button", className: "btn icon cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }), down => send({ kind: "power", down }));
+  // Pressed in the switch stays in, as a ballpoint pen does, and the ESX-1 is on.
+  const power = holdable(el("button", { type: "button", className: "btn cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }, [
+    el("span", { className: "cee-esx-power-well" }, [el("span", { className: "cee-esx-power-cap" })]),
+  ]), down => send({ kind: "power", down }));
+  power.setAttribute("aria-pressed", "false");
   power.setAttribute("aria-label", t("panel.power"));
 
   const section = ([name, place]) => at(set(el("span", { className: `cee-esx-section${place[3] ? "" : " cee-esx-section-line"}` }, [el("span", { className: "cee-esx-section-name", textContent: name })]), { "aria-hidden": "true" }), ...place);
   const knobAt = id => at(id === "slider" ? unnamed(slider(N[id])) : id === "ribbon" ? unnamed(ribbon(N[id])) : knob(N[id]), ...KNOB_PLACES[id]);
 
+  /** The pages of a mode, a line each above its key. */
+  const pages = id => at(set(el("span", { className: "cee-esx-pages", textContent: MODE_PAGES[id].join("\n") }), { "aria-hidden": "true" }), ...pagesPlace(id));
+  const stepGroup = ([name, first, last]) => at(set(el("span", { className: "cee-esx-bracket", textContent: name }), { "aria-hidden": "true" }), ...stepGroupPlace(first, last));
+  /** What is printed at the two stops of a knob, a text or a shape. */
+  const ends = (id, prints = N[id].ends) => prints.map((print, n) => {
+    const [x, y, size] = KNOB_PLACES[id];
+    const node = set(el("span", { className: "cee-esx-end" }, [print]), { "aria-hidden": "true" });
+    return at(node, x + size / 2 + (n ? 14 : -38), y + size - 4, 24, 13);
+  });
+
   const PART_NAMES = { drum: "DRUM PART", keyboard: "KEYBOARD PART", stretch: "STRETCH PART" };
   const partName = id => {
     const group = Object.keys(PART_NAMES).find(g => id.startsWith(g) && id !== "keyboard");
-    return group ? `${PART_NAMES[group]} ${K[id].label}` : K[id].label;
+    return group ? `${PART_NAMES[group]} ${K[id].print ?? K[id].label}` : K[id].label;
   };
 
   return {
@@ -358,21 +404,23 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
           el("div", { className: "cee-esx-status", ariaHidden: "true" }, [symbol(S.play), symbol(S.swing), symbol(S.accent), symbol(S.output)]),
           el("div", { className: "cee-esx-bars", ariaHidden: "true" }, PART_BARS.map(bar)),
         ]),
-        el("div", { className: "cee-esx-bar-names", ariaHidden: "true" }, PART_BARS.map(({ part }) => el("span", { textContent: BAR_NAMES[part] ?? K[part].label }))),
+        el("div", { className: "cee-esx-bar-names", ariaHidden: "true" }, [
+          ...PART_BARS.map(({ part }) => el("span", { textContent: BAR_NAMES[part] ?? K[part].label })),
+          ...BAR_GROUPS.map(([name, bars]) => el("span", { className: "cee-esx-bracket", textContent: name, style: `grid-column: span ${bars}` })),
+        ]),
       ]);
-      const [powerX, powerY, powerW] = POWER_PLACE;
       const body = el("div", { className: "cee-esx-body" }, [
         chassis(),
         ...SECTIONS.map(section),
         at(power, ...POWER_PLACE),
-        at(set(el("span", { className: "cee-esx-label cee-esx-power-label" }, [icon("power")]), { "aria-hidden": "true" }), powerX, powerY - 20, powerW, 14),
+        at(set(el("span", { className: "cee-esx-power-print" }, [shape("switchOut"), el("span", { textContent: "STANDBY" }), shape("switchIn"), el("span", { textContent: "ON" })]), { "aria-hidden": "true" }), ...POWER_PRINT_PLACE),
         dummy(A.masterVolume), dummy(A.tubeGain), dummy(A.audioInLevel),
         at(screen, ...SCREEN_PLACE),
         ...["audioInThru", "tempoLock", "bpmScan"].flatMap(id => keyAt(id, { fit: true })), ...keyAt("write"),
-        lamp(L.beat, 456, 266, { below: true }),
+        lamp(L.beat, 456, 220, { above: true }),
         unnamed(at(endlessDial(front, DIAL, send), ...KNOB_PLACES.dial)),
         ...keyAt("cursorUp", { name: t("panel.esx.up") }), ...keyAt("cursorDown", { name: t("panel.esx.down") }),
-        ...["pattern", "partEdit", "stepEdit", "song", "sample", "global"].flatMap(id => keyAt(id)),
+        ...["pattern", "partEdit", "stepEdit", "song", "sample", "global"].flatMap(id => [pages(id), ...keyAt(id)]),
         ...keyAt("reset"), ...keyAt("rec", { name: t("panel.rec") }), ...keyAt("stop"), ...keyAt("play", { name: t("panel.play") }),
         ...keyAt("tap"), ...keyAt("partMute", { stacked: true }), ...keyAt("solo"),
 
@@ -381,17 +429,17 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         ...lamps(["fx1", "fx2", "fx3"], 762, 478, 14),
         ...keyAt("editSelect", { fit: true }), ...keyAt("fxChain"), ...keyAt("fxMotionSeq", { name: "EFFECT MOTION SEQ", fit: true }),
 
-        ...["pitch", "pan", "egTime", "level", "startPoint"].map(knobAt),
+        ...["pitch", "pan", "egTime", "level", "startPoint"].map(knobAt), ...ends("pan"),
         ...lamps(["smooth", "trigHold"], 960, 254), ...keyAt("motionSeq", { name: "PART COMMON MOTION SEQ", fit: true }),
         ...lamps(["ampEgDecay", "ampEgGate"], 878, 372), ...lamps(["partFx1", "partFx2", "partFx3"], 972, 354),
         ...["ampEg", "fxSelect", "roll", "fxSend", "reverse"].flatMap(id => keyAt(id)),
 
-        ...["speed", "depth"].map(knobAt),
+        ...["speed", "depth"].map(knobAt), ...ends("depth"),
         ...lamps(["modSaw", "modSquare", "modTriangle", "modSampleHold", "modEg"], 1086, 150),
         ...lamps(["destPitch", "destCutoff", "destAmp", "destPan"], 1176, 168),
         ...keyAt("modType", { name: "MODULATION TYPE" }), ...keyAt("bpmSync"), ...keyAt("modDest", { name: "MODULATION DEST" }),
 
-        ...["cutoff", "resonance", "egInt"].map(knobAt),
+        ...["cutoff", "resonance", "egInt"].map(knobAt), ...ends("egInt", [shape("egInverted"), shape("ampEgDecay")]),
         ...keyAt("filterType", { name: "FILTER TYPE" }), ...lamps(["lpf", "bpf"], 1156, 564), ...lamps(["hpf", "bpfPlus"], 1204, 564),
 
         knobAt("ribbon"), knobAt("slider"),
@@ -399,9 +447,10 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
 
         ...keyAt("shift"), ...keyAt("patternSet"), ...keyAt("keyboard"),
         ...keyAt("left", { name: t("panel.esx.left") }), ...keyAt("right", { name: t("panel.esx.right") }),
-        ...Array.from({ length: 8 }, (_, n) => lamp(L[`green${n + 1}`], 672 + n * 48, 728, { print: "", below: true, green: true })),
-        ...Array.from({ length: 8 }, (_, n) => lamp(L[`red${n + 1}`], 672 + n * 48, 744, { below: true })),
+        ...Array.from({ length: 8 }, (_, n) => lamp(L[`green${n + 1}`], 672 + n * 48, 722, { above: true, green: true })),
+        ...Array.from({ length: 8 }, (_, n) => lamp(L[`red${n + 1}`], 672 + n * 48, 739, { print: "", above: true })),
         ...Array.from({ length: 16 }, (_, n) => keyAt(`step${n + 1}`, { name: t("panel.esx.step", { label: n + 1 }), below: true, large: true })).flat(),
+        ...STEP_GROUPS.map(stepGroup),
         popup.node,
       ]);
       root.append(el("div", { className: "cee-esx-viewport" }, [body]));
@@ -412,6 +461,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     showLeds(state, replace = false) {
       if (replace) for (const applies of leds.values()) for (const apply of applies) apply(0);
       for (const [n, v] of Object.entries(state)) for (const apply of leds.get(Number(n)) || []) apply(clamp(v / 255, 0, 1));
+      followPart();
     },
     /** The display's symbols from the 64 bytes of its own characters (the CGRAM part of the display event). */
     showSymbols(cgram) {
@@ -420,6 +470,10 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     /** The keys held for the next start, as the service's POST /start takes them: [[row, column], ...]. */
     held() {
       return [...held.values()].map(({ c }) => [c.row, c.column]);
+    },
+    /** Where the knobs and the Effect switch stand, as POST /start takes them. */
+    controls() {
+      return [...standing.values()];
     },
     /** The display and the controls only mean something while the firmware runs. */
     setPower(on) {
@@ -435,8 +489,12 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         settled = setTimeout(() => delete root.dataset.settling, 400);
       }
       powered = on;
+      power.setAttribute("aria-pressed", String(on));
       for (const show of restings) show();
-      if (!on) popup.close();
+      if (!on) {
+        popup.close();
+        showGlide(false);
+      }
     },
   };
 }

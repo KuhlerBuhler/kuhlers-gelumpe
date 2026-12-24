@@ -7,7 +7,7 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
 0,27 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,24 s); nach "All Init"
-startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s, so auch im Dienst. Das NAND lässt sich als Datei behalten, auch an einem
+startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s, im Dienst nach 5,1 s, weil er die Ladephase für den Lauftext verlängert. Das NAND lässt sich als Datei behalten, auch an einem
 festen Ort wie der Flash der Electribe 2. Eine [SmartMedia](glossary.md#smartmedia)-Karte steckt als Abbild oder als
 Ordner mit eigenen Dateien im Schacht und lässt sich auch im Betrieb einlegen und ziehen; das OS listet, schreibt und
 formatiert sie in seinem Kartenmenü, und von ihr laufen Korgs Updates für OS und DSP-Programm durch. Alle 22
@@ -486,6 +486,10 @@ wird geprüft wie bei `POST /input` ("button: row muss zwischen 0 und 15 liegen.
 und nichts startet. So erreicht die Seite die Startmodi des Bootloaders ([Alle Startwege](#alle-startwege)), etwa ND
 VerUp mit PATTERN und StepEdit, `{"held": [[9, 5], [10, 5]]}`. Die Electribe 2 braucht das nicht: Ihr Update läuft aus
 dem Menü.
+
+Mit `{"controls": [...]}` stehen die Regler und der Effect-Schalter ab dem Einschalten, jede Eingabe wie bei `POST /input`,
+nur `knob` und `effect`. Die Seite schickt so die Stellungen ihrer Zeichnung mit (`start` in `data/panel-esx.mjs`); ohne sie
+stehen die Regler in der Mitte.
 
 **`POST /check`** ist die [Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) im Dienst, wie bei der
 Electribe 2 ([Startphase und Prüfung vor dem Export](emulator.md#startphase-und-prüfung-vor-dem-export)): Der Körper
@@ -1356,10 +1360,12 @@ braucht sie nicht.
   einem Beat mit Triolen ist der letzte Step 12, und die Step-Tasten 13 bis 16 tun nichts, wie es das Owner's Manual
   der ESX-1 für das Gerät beschreibt. Nach All Init haben alle Patterns Tempo 120,0, Length 1, Beat 16 und Last Step
   16 (**gemessen im Emulator**).
-- **Der Lauftext ist kurz.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es beim Start lädt.
-  Im Emulator dauert das nach All Init 0,35 s, das reicht nur für das leere erste Bild; mit neuem NAND hält die
-  Startprüfung ihn schon nach 0,2 s an. Erst eine längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer
-  Pause im Start).
+- **Der Lauftext braucht eine längere Ladephase.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es
+  beim Start lädt. Im Emulator dauert das nach All Init 0,35 s, das reicht nur für das leere erste Bild; mit neuem NAND
+  hält die Startprüfung ihn schon nach 0,2 s an. Das Gerät lädt länger, vermutlich weil es die Werkssamples aus dem NAND
+  liest (hergeleitet). Der Dienst hält das OS darum im echten Tempo 4,4 s an seinem letzten Ladeschritt fest
+  (`LOADING_S`, `Machine.lengthen_loading`, **Modellannahme**), dann ist "ELECTRIBE" einmal durchgelaufen. Mit
+  `--unthrottled`, in der Prüfung und in `machine.py` bleibt der Start kurz.
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), die Zeit

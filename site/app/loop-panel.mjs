@@ -102,7 +102,7 @@ export function loopPanel({ onApply }) {
   const metro = switchOf("cee-loop-metro", "loop.metronome", true, () => {});
   const norm = switchOf("cee-loop-norm", "loop.normalize", true, () => restart());
   const optimize = optimizeSwitch("cee-loop-optimize");
-  const apply = el("button", { type: "button", className: "btn primary", id: "cee-loop-apply", textContent: t("loop.apply"), onclick: () => finish() });
+  const apply = el("button", { type: "button", className: "btn cee-primary", id: "cee-loop-apply", textContent: t("loop.apply"), onclick: () => finish() });
   const closeBtn = el("button", { type: "button", className: "btn", textContent: t("common.close"), onclick: () => close() });
   const body = el("div", { className: "stack", hidden: true }, [
     canvas,
