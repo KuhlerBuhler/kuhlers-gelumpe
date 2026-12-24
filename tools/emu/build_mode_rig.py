@@ -43,6 +43,22 @@ def tone(frames, channels=1, peak=12000, silence=(0, 0)):
 class Box(c.Box):
     """swap_cases.Box with the transport, the windows and a synthetic take."""
 
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        if self.m.dsp_backend is None:
+            self._keep_recorder_words()
+
+    def _keep_recorder_words(self):
+        """What is written to the DSP's recording words can be read back, as on the DSP."""
+        write = self.m.write
+
+        def kept(address, value):
+            transfer = self.m.dsp_xfer
+            if address == c.DSP_DATA and transfer and transfer[0] == 0xAB and transfer[2] > 0 and transfer[1] >> 8 == DSP_LIMIT >> 8:
+                self.m.dsp_mem[transfer[1]] = value & 0xFFFF
+            return write(address, value)
+        self.m.write = kept
+
     def tap(self, name, wait=0.4, hold=0.1):
         self.m.press(KEY[name], True)
         self.run(hold)
