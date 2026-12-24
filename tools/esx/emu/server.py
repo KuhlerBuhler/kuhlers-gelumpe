@@ -49,6 +49,9 @@ STEP_S = 0.02               # device time run between display checks
 UNPACED_STATUS_NS = 20_000_000   # without pacing the status carries the device time this often
 KNOBS = 14                  # knob index = group * 4 + channel; (3,2) and (3,3) are not used on the ESX-1 (machine.KNOBS)
 HANG_S = 2.0
+# "ELECTRIBE SX" scrolls by one character every 0.3 s while the OS loads: with this much more loading, "ELECTRIBE" passes
+# once. How long the device loads is not measured (Modellannahme).
+LOADING_S = 4.4
 # A key keeps each state at least this long in device time before the next change of it goes to the machine. A click on
 # the page sends its press and its release back to back; given in one step, the key would be down for no device time,
 # and the OS takes a press only from 0.5 ms on and a second press only 5 ms after the release
@@ -177,13 +180,19 @@ def assert_text(a):
     return f"{what}: Code {a['code']} bei {a['pc']}, Adresse {a['addr']}."
 
 
-def real_machine(fw, internal):
+def real_machine(fw, internal, loading_s=0):
     if internal is None:
         internal = Machine.internal_image(fw)
     filled = with_patterns(internal, fw)
     m = Machine(fw, internal=filled)
     m.internal.dirty = filled is not internal       # the NAND file keeps them
+    if loading_s:
+        m.lengthen_loading(loading_s)
     return m
+
+
+def machine_at_device_pace(fw, internal):
+    return real_machine(fw, internal, loading_s=LOADING_S)
 
 
 def real_check(base, patched, bfs, bds, allow, allow_code=(), boot_nand=None, progress=None, quick=False, foreign=False):
@@ -776,7 +785,8 @@ def main():
         store.close()
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("ESX_EMU_TOKEN"), origins=origins, host=args.host,
-                               emulator=Emulator(cards=store, nand_store=nand, pace=not args.unthrottled))
+                               emulator=Emulator(real_machine if args.unthrottled else machine_at_device_pace,
+                                                 cards=store, nand_store=nand, pace=not args.unthrottled))
     emu.pause_for_check = embedded
     http_service.leave_on_signals()
     if args.parent_pid:

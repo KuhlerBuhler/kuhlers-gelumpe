@@ -12,7 +12,6 @@ import json
 import os
 import random
 import struct
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,12 +22,10 @@ import fat12
 import firmware
 import machine
 import runner
+import server
 import sh3
 import ssfdc
 import startmodes
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
-import sh  # noqa: E402  (the assembler, for the stub below)
 
 FOLDER = os.environ.get("ESX_FW_DIR")
 REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
@@ -380,41 +377,15 @@ class Boot(unittest.TestCase):
 
     def test_the_scroller_runs_while_the_start_loads(self):
         """The start screen scrolls ELECTRIBE SX under the logo while the OS loads (cyclic handler 3, every 300
-        kernel ticks of 1 ms, 0x0C0B2AA2). With an empty user area that phase is too short for a second frame, so
-        a stub of our own lets the init task sleep 3 s at the start check (0x0C0C71C8) before it goes on."""
+        kernel ticks of 1 ms, 0x0C0B2AA2). At the device's pace the service lengthens the loading until ELECTRIBE has
+        passed; the main screen comes after it."""
         fw = fw_or_skip(self)
-        m = machine.Machine(fw)
-        stub_at, check = 0x0DF00000, 0x0C0C71C8
-        stub = sh.assemble(f"""
-                sts.l   pr,@-r15
-                mov     #30,r8
-        loop:   mov.l   =0x0C009B96,r1          ! the bootloader's delay, which the OS hooks to a kernel sleep
-                mov.l   =100000,r4
-                jsr     @r1
-                nop
-                dt      r8
-                bf      loop
-                lds.l   @r15+,pr
-                mov.l   =0x{check:08X},r1
-                jmp     @r1
-                nop
-                .pool
-        """, stub_at).bytes
-        hook = sh.assemble(f"mov.l =0x{stub_at:08X},r1\njmp @r1\nnop\n.pool\n", check).bytes
-        m.add_exit(check)
-        self.assertEqual(m.run(1.0), sh3.STOP_EXIT)
-        saved = m.core.read(check, len(hook))
-        m.core.write(stub_at, stub)
-        m.core.write(check, hook)
-        m.clear_exits()
-        m.add_exit(stub_at)
-        self.assertEqual(m.run(0.01), sh3.STOP_EXIT)
-        m.clear_exits()
-        m.core.write(check, saved)                 # the stub returns to the real check
-        m.run(3.0)
+        m = server.machine_at_device_pace(fw, None)
+        m.run(5.5)
+        self.assertEqual((m.booted, m.asserts), (True, []))
         frames = [b for _, a, b in startmodes_frames(m.screen_log)]
-        self.assertEqual(frames[:7], ["      ", "     E", "    EL", "   ELE", "  ELEC", " ELECT", "ELECTR"],
-                         "the blank first frame of the start screen, then one step every 0.3 s")
+        text = "     ELECTRIBE SX  "
+        self.assertEqual(frames, ["      "] + [text[n:n + 6] for n in range(14)] + ["      ", "A.01  "])
 
     def test_where_a_run_is_split_changes_nothing(self):
         """Every interrupt and every input comes at its exact cycle: one run and a run cut into pieces end in the same
