@@ -154,7 +154,7 @@ function downloadCard(r) {
     plan.others.length ? el("span", {}, [t(plan.main.length ? "changelog.others" : "changelog.systems"), " ", ...plan.others.flatMap((d, i) => (i ? [" · ", link(d)] : [link(d)]))]) : null,
     plan.patch ? el("span", { className: "cee-get-patch" }, tNodes("changelog.patchLine", { patch: el("a", { className: "cee-text-link", href: plan.patch, textContent: "BLECH.patch" }) })) : null,
   ].filter(Boolean);
-  return el("section", { className: "cee-get" }, [
+  return el("section", { className: "ui-card ui-card--static cee-get" }, [
     el("div", { className: "cee-get-head" }, [
       el("span", { className: "cee-get-kicker", textContent: t("changelog.latest") }),
       el("h2", { textContent: t("changelog.title", { version }) }),

@@ -197,7 +197,8 @@ Seitenrand: `--page-gutter` (32, mobil 16).
    Eine eigene Klasse für einen Abschnitt (`cee-sec`, `cee-patch-panel`) übernimmt dieselben Werte:
    `display: flex; flex-direction: column; gap: var(--space-5)`, mobil `--space-3`.
 3. **Abschnitte bekommen keinen Kasten.** Überschrift und Abstand trennen sie. Eine Fläche nur für
-   wiederholte Objekte (Karten im Raster), Dialoge und einen Medienrahmen.
+   wiederholte Objekte (Karten im Raster), Dialoge, einen Medienrahmen und eine einzelne
+   `ui-card--static` für ein Ergebnis oder ein Werkzeug neben dem Ablauf.
 4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
    `--space-4`, Titel und Text darin `--space-2`.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
@@ -225,8 +226,10 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Seite** (`.cee-main.ui-page`, Startseite `.cee-home`): Abschnitte im Abstand der Seiten-Ebene.
 - **Abschnitt** (`.ui-section`, `.cee-sec`, `.cee-patch-panel`): Blöcke im Abstand der Abschnitts-Ebene.
 - **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
-  einzige Karte der App, nur im Raster `.ui-card-grid`. Aufbau und Varianten stehen in
+  einzige Karte der App, im Raster `.ui-card-grid` oder allein als `--static`. Aufbau und Varianten stehen in
   `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
+- **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
+  `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 

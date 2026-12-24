@@ -16,7 +16,7 @@ subscribeConsent(() => {
 
 function privacyControl() {
   const url = privacyUrl() || BUNDLED_PRIVACY_URL;
-  if (url !== BUNDLED_PRIVACY_URL) return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
+  if (url !== BUNDLED_PRIVACY_URL) return el("a", { className: "cee-text-link", href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
   const button = el("button", { type: "button", className: "btn", textContent: t("analytics.privacy") });
   button.addEventListener("click", () => {
     const title = el("h2", { id: "cee-analytics-privacy-title", className: "ui-dialog-title", textContent: t("analytics.privacy") });

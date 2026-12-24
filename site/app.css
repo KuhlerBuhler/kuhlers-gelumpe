@@ -1786,13 +1786,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-get {
-  display: grid;
-  gap: var(--space-5);
+  gap: var(--space-3);
+  height: auto;
   margin-block-end: var(--space-10);
-  padding: var(--space-6);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
 }
 
 .cee-get-head {
@@ -2345,6 +2341,14 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
+/* The heading of a part inside a section, one size below ui-section-title. */
+.cee-subtitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
 .cee-note {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-accent-strong);
@@ -2469,28 +2473,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 #cee-start-status .cee-state[hidden],
 #cee-start-news[hidden] {
   display: none;
-}
-
-/* The install steps of the welcome, folded in the hub. */
-.cee-start-guide > summary {
-  cursor: pointer;
-  color: var(--color-text-primary);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  padding-block: var(--space-2);
-}
-
-.cee-start-guide > summary:hover {
-  color: var(--color-accent-primary);
-}
-
-.cee-start-guide > summary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.cee-start-guide[open] > summary {
-  margin-bottom: var(--space-5);
 }
 
 /* The hero on top of both views (title, lead, two ways on) beside the tilted Electribe. */
@@ -3850,7 +3832,7 @@ select,
 .cee-settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .cee-midi { margin-top: var(--space-6); gap: var(--space-3); }
 .cee-midi-report { white-space: pre-wrap; overflow-wrap: anywhere; }
-.cee-licence-text { max-height: 60vh; margin-top: var(--space-3); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cee-licence-text { max-height: 60vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cee-midi-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* Reduced motion: chosen in the settings, or the system setting while that choice stands. */
@@ -4266,11 +4248,6 @@ button.cee-text-link:hover {
   display: none;
 }
 
-.cee-bk-title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-}
-
 /* The trash can sits above the button that reaches over the whole card. */
 /* Above the card's stretched link: the trash can of an own piece, Übernehmen of a piece out of a firmware. */
 .cee-bk-trash,
@@ -4290,35 +4267,12 @@ button.cee-text-link:hover {
 
 /* The pencil and a frame say the name can be edited; the frame is as wide as the longest name the device takes. */
 .cee-bk-name-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   align-self: flex-start;
   max-width: 100%;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  cursor: text;
-}
-
-.cee-bk-name-field:hover,
-.cee-bk-name-field:focus-within {
-  border-color: var(--color-border-strong);
-}
-
-.cee-bk-name-field .cee-icon {
-  flex: none;
 }
 
 .cee-bk-head .cee-bk-name {
   width: calc(var(--cee-name-length) * 1ch);
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--color-text-primary);
   font-family: var(--font-display);
   font-size: var(--text-xl);
   font-weight: 700;

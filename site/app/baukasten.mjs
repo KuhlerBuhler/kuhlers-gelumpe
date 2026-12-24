@@ -81,7 +81,7 @@ function choices(id, label, options, pick) {
 /** The name of an effect or modulation, edited in place: a pencil before it, the field as wide as the longest name. */
 function nameField(input) {
   input.style.setProperty("--cee-name-length", input.maxLength);
-  return el("label", { className: "cee-bk-name-field" }, [icon("pencil"), input]);
+  return el("label", { className: "ui-input cee-bk-name-field" }, [icon("pencil"), input]);
 }
 
 /** The values a parameter takes on the device (data/map/fx-params.mjs); 0 to 127 where the map does not know. */
@@ -224,7 +224,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     el("div", { className: "actions" }, [fxSave, fxDownload, fxLoad, fxRetarget, el("button", { type: "button", className: "btn", id: "cee-bk-fx-cancel", textContent: t("common.cancel"), onclick: () => leave("fx") })]),
   ]);
   const fxStart = el("div", { className: "cee-bk-builder", id: "cee-bk-fx-start" }, [
-    el("h2", { className: "cee-bk-title", textContent: t("bk.fx.new") }),
+    el("h2", { className: "cee-subtitle", textContent: t("bk.fx.new") }),
     el("ul", { className: "cee-bk-explain" }, [
       el("li", {}, [el("strong", { textContent: t("bk.explain.mfx") }), t("bk.explain.mfx.text")]),
       el("li", {}, [el("strong", { textContent: t("bk.explain.ifx") }), t("bk.explain.ifx.text")]),
@@ -702,7 +702,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     el("div", { className: "actions" }, [modSave, modDownload, el("button", { type: "button", className: "btn", id: "cee-bk-mod-cancel", textContent: t("common.cancel"), onclick: () => leave("mod") })]),
   ]);
   const modStart = el("div", { className: "cee-bk-builder", id: "cee-bk-mod-start" }, [
-    el("h2", { className: "cee-bk-title", textContent: t("bk.mod.new") }),
+    el("h2", { className: "cee-subtitle", textContent: t("bk.mod.new") }),
     el("p", { className: "muted", textContent: t("bk.mod.help") }),
     el("div", { className: "actions" }, [
       el("button", { type: "button", className: "btn cee-primary", id: "cee-bk-mod-new", textContent: t("bk.mod.new"), onclick: () => openMod({ name: "", depth: 64, speed: 64, curve: 6, slots: Array.from({ length: 5 }, () => ({ source: 2, target: 0, lo: 0, hi: 0, follow: 0 })) }, null) }),
@@ -797,7 +797,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
 
   // ---- Meine Effekte / Modulationen ---------------------------------------------------
   const mine = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mine" });
-  const mineTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.mine.fx") });
+  const mineTitle = el("h2", { className: "cee-subtitle", textContent: t("bk.mine.fx") });
   const mineEmpty = el("p", { className: "muted", id: "cee-bk-mine-empty" });
   function renderMine() {
     renderFirmware();
@@ -1242,7 +1242,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const exportButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-bk-collection" }, [icon("download"), t("bk.export")]);
   exportButton.addEventListener("click", exportAll);
   const exportPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-export" }, [
-    el("h2", { className: "cee-bk-title", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
+    el("h2", { className: "cee-subtitle", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
     el("p", { className: "muted", textContent: t("bk.export.lead", { folder: COLLECTION_FOLDER }) }),
     el("h3", { textContent: t("bk.device") }),
     firmwareSwitch,
