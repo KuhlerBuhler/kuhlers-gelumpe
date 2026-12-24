@@ -578,7 +578,6 @@ function boot() {
   // Before the tabs store the open page: a 1.4.x user's last page is one sign of having used the app.
   try { seenBefore(window.localStorage); } catch { /* blocked storage: a first visit */ }
   applySettings();
-  const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-patcher"));
   const discord = discordPage($("#cee-discord"));
 
   const emu = takeLink();
@@ -713,6 +712,7 @@ function boot() {
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
   ];
+  const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
   let ptools = null;

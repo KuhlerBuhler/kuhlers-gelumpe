@@ -447,7 +447,13 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   const releases = [{ tag_name: "v1.3.0", name: "v1.3.0", html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/v1.3.0", published_at: "2026-11-01T12:00:00Z", prerelease: false, draft: false, body: "## Neu\n- **Changelogs** im Menü\n\nMehr auf [GitHub](https://github.com/KuhlerBuhler/kuhlers-gelumpe).", assets: ["GELUMPE_1.3.0_aarch64.dmg", "GELUMPE_1.3.0_x64-setup.exe", "gelumpe_1.3.0_amd64.AppImage", "gelumpe_1.3.0_amd64.deb", "BLECH.patch", "BLECH-for-0a1b2c3d.bsdiff", "SHA256SUMS"].map(name => ({ name, browser_download_url: `https://example.invalid/${name}` })) }];
   await page.route("https://api.github.com/**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(releases) }));
   await page.goto(h.url);
-  await page.locator("#cee-tab-patcher .cee-nav-badge").waitFor();
+  const onEntry = page.locator("#cee-tab-patcher .cee-nav-badge");
+  const onChangelogs = page.locator("#cee-patcher-page-changelog .cee-nav-badge");
+  await onEntry.waitFor();
+  assert.equal(await onChangelogs.isVisible(), false, "folded away under the Firmware Patcher");
+  await page.click("#cee-tab-patcher");
+  await onChangelogs.waitFor();
+  assert.equal(await onEntry.isVisible(), false, "with the sub-items open the ! stands on Changelogs only");
   await go(page, "changelog");
   // The newest release gets the download card on top: this system's app first, the patch below.
   const card = page.locator("#cee-changelog .cee-get");
@@ -465,10 +471,10 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   assert.equal(await release.locator(".cee-release-get a").count(), 0, "the newest release's files are in the card, not in the list");
   assert.equal(await release.locator("li strong").textContent(), "Changelogs");
   assert.equal(await release.locator("a[href='https://github.com/KuhlerBuhler/kuhlers-gelumpe']").count(), 1);
-  assert.equal(await page.locator("#cee-tab-patcher .cee-nav-badge").count(), 0);
+  assert.equal(await page.locator(".cee-nav-badge").count(), 0);
   await page.reload();
   await page.locator("#cee-changelog .cee-release").first().waitFor({ state: "attached" });
-  assert.equal(await page.locator("#cee-tab-patcher .cee-nav-badge").count(), 0, "seen stays seen");
+  assert.equal(await page.locator(".cee-nav-badge").count(), 0, "seen stays seen");
   assert.deepEqual(page.errors, []);
 });
 
