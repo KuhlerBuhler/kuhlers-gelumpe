@@ -60,7 +60,8 @@ Build Mode puts Korg's end back after every recording, otherwise Korg's RESAMPLI
 - **Measured in the emulator** (both firmwares): the first step sounds 54 to 106 frames after the recording starts. Build Mode cuts
   48 frames off the front (`TAKE_LEAD`), so at most 58 frames of silence remain, about 1 ms.
 - **Measured in the emulator** (both firmwares): the click of the metronome is heard at the output, while the recording of a silent
-  pattern stays completely silent.
+  pattern stays completely silent. This holds for the setting On. With Rec 0, Rec 1 and Rec 2 there is no click while recording and
+  no count-in.
 
 Source: measurement (`tools/emu/build_mode_probe.py`, `resample_bf`)
 

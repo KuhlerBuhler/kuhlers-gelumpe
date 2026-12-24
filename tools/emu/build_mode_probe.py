@@ -261,6 +261,9 @@ def probe_resample_bf(payload):
         take("sample", 0.6, 0, True)
         take("silent_pattern", 0.6, 0, False)
         take("click_on_silent_pattern", 0.6, 4, False)
+        for value in (1, 2, 3):
+            take(f"rec{value - 1}_on_silent_pattern", 0.6, value, False)
+            take(f"rec{value - 1}_sample", 0.6, value, True)
         take("limit_before_start", 0.4, 0, True, limit=19200, before=True)
         write_end(top)
         out["end_put_back"] = regs()

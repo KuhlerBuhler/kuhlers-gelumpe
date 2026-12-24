@@ -64,7 +64,8 @@ Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs R
 - **Gemessen im Emulator** (beide Firmwares): Der erste Step klingt 54 bis 106 Frames nach dem Start der Aufnahme. Build Mode
   schneidet vorn 48 Frames ab (`TAKE_LEAD`), davor bleiben also höchstens 58 Frames Stille, gut 1 ms.
 - **Gemessen im Emulator** (beide Firmwares): Der Klick des Metronoms ist am Ausgang zu hören, die Aufnahme eines stillen Patterns
-  bleibt dabei ganz still.
+  bleibt dabei ganz still. Das gilt für die Einstellung On. Bei Rec 0, Rec 1 und Rec 2 klickt es beim Aufnehmen gar nicht, und es
+  gibt keinen Vorzähler.
 
 Quelle: Messung (`tools/emu/build_mode_probe.py`, `resample_bf`)
 
