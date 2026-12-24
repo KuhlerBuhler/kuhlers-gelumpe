@@ -215,6 +215,8 @@ class Emulator(http_service.Events):
                 continue
             if kind in ("display", "shade", "backlight"):
                 self.sent[kind] = data
+            elif kind in ("leds", "ledtrace"):
+                self.sent["leds"] = data if kind == "leds" else table
             super().publish(kind, data, table)
         if not self.start_events:
             self.start_events = None

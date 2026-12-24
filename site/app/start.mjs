@@ -255,7 +255,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
   // The install steps belong to the welcome; in the hub they fold into "Install guide".
   const entry = root.querySelector("#cee-start-entry");
   const entryNext = entry?.nextElementSibling ?? null;
-  const guide = root.querySelector("#cee-start-guide");
+  const guide = root.querySelector("#cee-start-guide .ui-details-body");
   // The hero's "Was ist das hier?" glides to the welcome's cards, so the hub has no use for it.
   const what = root.querySelector("#cee-start-what-go");
   paintNews(views.hub);

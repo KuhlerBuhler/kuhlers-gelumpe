@@ -8,7 +8,7 @@ import { ramEntry } from "./map/address.mjs";
 export const SAMPLE_COUNT = BLOCKS.get("sampleName").meta.table.count;
 
 /** The category texts of the firmware, as on its display (docs/messungen/2026-11-21-sample-kategorie.md). */
-const CATEGORIES = ["Analog", "Audio In", "Kick", "Snare", "Clap", "HiHat", "Cymbal", "Hits", "Shots", "Voice", "SE", "FX", "Tom", "Perc.", "Phrase", "Loop", "PCM", "User"];
+export const CATEGORIES = ["Analog", "Audio In", "Kick", "Snare", "Clap", "HiHat", "Cymbal", "Hits", "Shots", "Voice", "SE", "FX", "Tom", "Perc.", "Phrase", "Loop", "PCM", "User"];
 /** Hacktribe replaced five of them. */
 const CATEGORIES_HACKTRIBE = CATEGORIES.map((name, i) => ({ 8: "Instr", 10: "FM", 14: "Sample", 16: "VPM", 17: "Wave" })[i] ?? name);
 /** Samples of the first 50 import numbers are the synth's oscillators, which have no category. */
