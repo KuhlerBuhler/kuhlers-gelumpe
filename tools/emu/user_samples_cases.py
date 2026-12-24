@@ -639,7 +639,7 @@ def case_declick(payload, flash):
 def case_import_menu(payload, flash):
     """DATA UTILITY > IMPORT SAMPLE, the blue's last page there: the firmware's file browser, opened down to the Sample folder,
     lists its .wav files, ENTER picks one and asks for the number, the first free one offered; the dial walks every [User] number from
-    1 up ("1:" and an existing one's name, a free one "2:(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder
+    1 up ("501:" and an existing one's name, a free one "502:(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder
     without a .wav file shows only Upper Folder."""
     if not mc.has_menu(payload):
         return []
@@ -684,15 +684,15 @@ def case_import_menu(payload, flash):
               and opened == (("IMPORT SAMPLE", "KORG"), (9, "KORG")) and shut == (mc.LEVEL_DU, closed[1]) and not dev.m.asserts,
               f"page {closed}, ENTER {opened}, EXIT {shut}"),
         entry("import_menu_lists_wav", listed[:2] == ("IMPORT SAMPLE", "Kick.wav") and not dev.m.asserts, listed),
-        entry("import_menu_number", target == ("IMPORT SAMPLE", "2:(new)", "") and existing == ("IMPORT SAMPLE", "1:FIRST", "")
-              and floor == existing and ceiling == ("IMPORT SAMPLE", "4:(new)", "") and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
+        entry("import_menu_number", target == ("IMPORT SAMPLE", "502:(new)", "") and existing == ("IMPORT SAMPLE", "501:FIRST", "")
+              and floor == existing and ceiling == ("IMPORT SAMPLE", "504:(new)", "") and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
         entry("import_menu_exit_to_list", back == (mc.LEVEL_DU, listed), back),
         entry("import_menu_imports", done[:2] == ("IMPORT SAMPLE", "imported") and s["loaded"] == 2 and rec["name"] == "Kick"
               and e is not None and e["pcm"] == want and not dev.m.asserts, f"{done}, state {s}, record {rec}, file entry {e is not None}"),
     ]
     mc.press(dev, "menu", wait=0.6)
     again = mc.texts_of(dev)
-    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "3:(new)", ""), again))
+    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "503:(new)", ""), again))
     bare_img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first])})
     bare = Dev(payload, machine=boot_image(payload, flash, bare_img).m)
     mc.goto_du(bare, page)
@@ -768,7 +768,7 @@ def case_import_folders(payload, flash):
     done = mc.texts_of(dev)
     rec = record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
-    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "2:(new)", "") and done[:2] == ("IMPORT SAMPLE", "imported")
+    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "502:(new)", "") and done[:2] == ("IMPORT SAMPLE", "imported")
                      and rec["name"] == "Kick" and e is not None and e["pcm"] == kick_want and not dev.m.asserts,
                      f"{target}, {done}, record {rec}, file entry {e is not None}"))
     dev.turn(-5, wait=0.3)                      # back on Upper Folder, ENTER: the root again
@@ -853,11 +853,11 @@ def case_edit_menu(payload, flash):
     stored = (struct.unpack_from("<I", esli, 40)[0], struct.unpack_from("b", esli, 77)[0], esli[54] & 1)
     out = [
         entry("edit_menu_opens", start_page == ("SAMPLE EDIT", "", mc.PRESS)
-              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 10), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
-        entry("edit_menu_select", picks == [("2:SECOND", ""), ("2:SECOND", ""), ("1:FIRST", "")], picks),
+              and select == (("SELECT SAMPLE", "501:FIRST", ""), (0, 10), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
+        entry("edit_menu_select", picks == [("502:SECOND", ""), ("502:SECOND", ""), ("501:FIRST", "")], picks),
         entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 10)) and [w[1][0] for w in walk]
               == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK", "DELETE SAMPLE"]
-              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF", "1:FIRST"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
+              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF", "501:FIRST"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
         entry("edit_menu_start_live", moved == "10" and u["start"] == 20 and live == u["base"] + 20 and loop == "10",
               f"START {moved}, record {u['start']}, voice start {live:#x} (base {u['base']:#x}), LOOP START {loop}"),
         entry("edit_menu_tune", tune_up == "5" and tune_floor == "-63", f"{tune_up}, {tune_floor}"),
@@ -1112,11 +1112,11 @@ def case_delete_menu(payload, flash):
     mc.press(dev, "write", wait=3.0)
     last = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], state(p)["loaded"], card_file(img, SAMPLE_PATH + "e2sSample.all")[16:4096] == bytes(4080))
     return [
-        entry("delete_menu_page", page == ((9, 10), ("DELETE SAMPLE", "1:FIRST")), page),
+        entry("delete_menu_page", page == ((9, 10), ("DELETE SAMPLE", "501:FIRST")), page),
         entry("delete_menu_asks", asked == ("DELETE SAMPLE", "Are You Sure ?"), asked),
-        entry("delete_menu_exit_keeps", taken_back == (LEVEL_UE, ("DELETE SAMPLE", "1:FIRST"), True), taken_back),
-        entry("delete_menu_dial_takes_back", dial == (("DELETE SAMPLE", "1:FIRST"), True), dial),
-        entry("delete_menu_enter_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "2:SECOND"),
+        entry("delete_menu_exit_keeps", taken_back == (LEVEL_UE, ("DELETE SAMPLE", "501:FIRST"), True), taken_back),
+        entry("delete_menu_dial_takes_back", dial == (("DELETE SAMPLE", "501:FIRST"), True), dial),
+        entry("delete_menu_enter_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "502:SECOND"),
               f"{done}, then {select}"),
         entry("delete_menu_write_deletes", last == (mc.LEVEL_DU, ("SAMPLE EDIT", "deleted"), 0, True) and not dev.m.asserts, last),
     ]
@@ -1243,7 +1243,7 @@ def case_preview_menu(payload, flash):
               f"first press {first_press}, pads 4 and 10 {heard}, preview at {base:#x}, values {'equal' if pcm == want else 'differ'}"),
         entry("preview_menu_cursor_drops", moved == ("Long.wav", False), moved),
         entry("preview_menu_too_long", long_press == (None, False, "memory full") and back == ("Kick.wav", False), f"{long_press}, back {back}"),
-        entry("preview_menu_number", loaded_again and number == (("IMPORT SAMPLE", "2:(new)", ""), False)
+        entry("preview_menu_number", loaded_again and number == (("IMPORT SAMPLE", "502:(new)", ""), False)
               and done == (("IMPORT SAMPLE", "imported"), 2, "Kick") and e is not None and e["pcm"] == want,
               f"preview again {loaded_again}, ENTER {number}, import {done}"),
         entry("preview_menu_outside", (own and own["start"]) == (outside and outside["start"]) and not dev.m.asserts,
@@ -1308,12 +1308,14 @@ def case_fixed_import(payload, flash):
     return out
 
 
+PAGE = 0xC056B664                # -> the parameter page, +0x324 the text "503 FIRST"
 OSC_LIST = 0xC0348554            # -> the object whose +0x358 the firmware's knob reads: not 0, a step goes to the next or previous group
 
 
 def case_knob(payload, flash):
     """The OSC knob with samples as [User] 3 and 10 only: from [Audio In] on to 3, 10 and round to the first oscillator, and back; a turn of
-    more steps counts the samples, not the empty numbers. By groups: into [User] at 3, on to the first group, back to 3 and to [Audio In]."""
+    more steps counts the samples, not the empty numbers. The page shows a sample's slot, 503 and 510, and Korg's oscillators their own
+    number. By groups: into [User] at 3, on to the first group, back to 3 and to [Audio In]."""
     p = boot(payload, flash, sample_file(DEL_WAVS[:2], (502, 509)))
     third, tenth, audio_in = spec.OSC_LAST + 3, spec.OSC_LAST + 10, spec.OSC_LAST
 
@@ -1325,13 +1327,19 @@ def case_knob(payload, flash):
             got.append(part_osc(p))
         return got
     p.select_osc(audio_in)
-    one = turn(1, 1, 1, -1, -1, -1)
+    pages = []
+    one = []
+    for d in (1, 1, 1, -1, -1, -1):
+        one += turn(d)
+        pages.append(bytes(p.uc.mem_read(p.u32(p.u32(PAGE) + 0x324), 32)).split(b"\0")[0].decode())
     many = turn(2, 1, -3, 3, -1)
     turn(-1, -1)
     by_group = p.u32(OSC_LIST) + 0x358
     p.uc.mem_write(by_group, struct.pack("<I", 1))
     on, back = turn(1, 1), turn(-1, -1)
     return [entry("knob_steps", one == [third, tenth, 0, tenth, third, audio_in] and not p.m.asserts, one),
+            entry("knob_page_number", pages[:2] == ["503 FIRST", "510 SECOND"] and pages[3:5] == ["510 SECOND", "503 FIRST"]
+                  and pages[2].startswith("001 ") and pages[5].startswith("409 "), pages),
             entry("knob_many_steps", many == [tenth, 0, audio_in, 0, tenth] and not p.m.asserts, many),
             entry("knob_groups", on == [third, 0] and back[0] == third and record(p, back[1])["group"] == record(p, audio_in)["group"] and not p.m.asserts,
                   f"on {on}, back {back}")]
