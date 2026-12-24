@@ -66,6 +66,9 @@ const PATHS = {
   bag: ["M4 8h16a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a1 1 0 0 1 1-1Z", "M8 8V6a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v2", "M3 13h18", "M12 12v3"],
 };
 
+/** Every icon by name, for the page that shows them all (DEV_ROUTES in tools/serve.mjs). */
+export const ICON_NAMES = Object.keys(PATHS);
+
 export function icon(name) {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

@@ -345,7 +345,8 @@ Das Design liegt in `site/design/` (Tokens, Komponenten, Schriften). Regeln:
   Präfix `cee-`.
 - Keine Farbverläufe, Status nie nur über Farbe (der Türsteher sagt immer das Wort
   dazu), Tippflächen mindestens 44 px.
-- Der Editor bekommt keine Design-System-Seite, keine Übersicht aller Komponenten.
+- Die Design-System-Seite in `tools/designsystem/` zeigt Tokens und Bausteine. Es gibt sie nur auf dem
+  lokalen Server unter `/designsystem/`, nicht auf der Website und nicht in der App;
   `test/design.test.mjs` hält das fest.
 - Das Gerät im Emulator ist eine flache Zeichnung aus Tokenfarben (`site/app/panel.mjs`),
   ohne Foto, Logo oder Markennamen; auch das prüft ein Test.
