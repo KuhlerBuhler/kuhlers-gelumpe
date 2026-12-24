@@ -3721,6 +3721,11 @@ select,
   border-color: var(--color-border-accent-strong);
 }
 
+/* A sub page with options of its own below it: the open option has the frame. */
+.cee-nav-subitem[data-active] {
+  color: var(--color-text-accent);
+}
+
 /* One page of Plugins other than the editor: as tall as the editor workspace, scrolls inside. */
 .cee-plug-page {
   box-sizing: border-box;
@@ -3735,11 +3740,20 @@ select,
 
 .cee-ws-empty { margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
 
+/* The title of a catalog and, beside it, the way to one's own pieces. */
+.cee-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 /* The catalog page: search and category chips on top, then the plugins by category. */
 .cee-catalog-browse {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
 }
 
 .cee-catalog-browse[hidden] {
@@ -3767,6 +3781,28 @@ select,
   gap: var(--space-2);
 }
 
+/* On a phone the chips are one row to swipe, out to the screen edges, so the first cards stay in view. The edges fade
+   within the row's own inset: a chip that goes on is cut off softly, one at the start or the end is not. */
+@media (max-width: 720px) {
+  .cee-catalog-filter {
+    flex-wrap: nowrap;
+    margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-4));
+    padding: var(--space-1) var(--space-4);
+    overflow-x: auto;
+    scroll-padding-inline: var(--space-4);
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, black var(--space-4), black calc(100% - var(--space-4)), transparent);
+  }
+
+  .cee-catalog-filter::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cee-catalog-filter .cee-catalog-chip {
+    flex: none;
+  }
+}
+
 .cee-catalog-groups {
   display: flex;
   flex-direction: column;
@@ -3779,9 +3815,27 @@ select,
   gap: var(--space-3);
 }
 
-.cee-catalog-group-title {
+.cee-catalog-group > .muted {
   margin: 0;
-  font-size: var(--text-lg);
+}
+
+.cee-catalog-group[hidden] {
+  display: none;
+}
+
+/* Three cards that belong together stand in one row beside the open sidebar, too. */
+.cee-grid-three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+/* A name one can click looks like the name of a card that is still to come; the Interface sets every button's font with !important. */
+.cee-grid-three button.ui-card-link {
+  font-family: var(--font-display) !important;
+}
+
+/* Between the page title and the cards' titles; `.cee-home .cee-sec h2` would make it as large as the page title. */
+.cee-catalog-group h2.cee-catalog-group-title {
+  font-size: var(--text-2xl);
 }
 
 .cee-catalog-more {
@@ -3944,6 +3998,7 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 [data-device="red"],
 [data-device="esx"] { --cee-device-tone: var(--color-status-error); }
 [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
+[data-device="neutral"],
 [data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
 [data-device="black"] { --cee-device-tone: var(--color-text-muted); }
 
@@ -4126,14 +4181,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   outline-offset: 2px;
 }
 
-/* Katalog and Eigene Plugins (scripts.mjs): two buttons that belong together above the cards. */
-.cee-plug-page:not([hidden]):has(> .cee-shelf-tabs) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cee-shelf-tabs,
 .cee-bk-export-switch {
   align-self: flex-start;
 }
@@ -4256,14 +4303,12 @@ button.cee-text-link:hover {
 
 .cee-bk > *,
 .cee-bk-page > *,
-.cee-bk-shelf > *,
 .cee-bk-builder > *,
 .cee-bk-mod-body > * {
   margin: 0;
 }
 
 .cee-bk-page,
-.cee-bk-shelf,
 .cee-bk-builder,
 .cee-bk-blocks,
 .cee-bk-mod-body {
@@ -4274,9 +4319,18 @@ button.cee-text-link:hover {
 
 .cee-bk-page[hidden],
 .cee-bk-builder[hidden],
-.cee-bk-catalog[hidden],
-.cee-bk-shelf[hidden] {
+.cee-bk-catalog[hidden] {
   display: none;
+}
+
+/* The firmware's names are whole sentences: on a phone they wrap inside the switch. */
+.cee-bk-firmware-switch > .ui-segmented-option {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.cee-bk-firmware-switch > .ui-segmented-option > span {
+  white-space: normal;
 }
 
 /* The trash can sits above the button that reaches over the whole card. */

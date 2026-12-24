@@ -351,19 +351,23 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     bootList,
   ]);
 
-  // The wizard in front of the way: which Electribe, which firmware runs on it, then what to do. A card only chooses,
-  // Weiter goes on. The answers pick what step 1 shows, set the route and the device the flow needs, and take out of
+  // The wizard in front of the way: Electribe 2 or ESX-1, which case, which firmware runs on it, then what to do. A card
+  // chooses and goes on. The answers pick what step 1 shows, set the route and the device the flow needs, and take out of
   // the later steps what they ruled out (goalsFor, goalMismatch). A file dropped without them (tests) shows everything.
-  const wiz = { step: 0, device: null, firmware: null, goal: null };
-  /** The step where the way begins, after the wizard's three pages. */
-  const WAY = 3;
-  // the first Electribes (grey synth, black sampler) take the same firmware as the blue and the red; the ESX-1 has a way of its own
+  const wiz = { step: 0, model: null, device: null, firmware: null, goal: null };
+  /** The step where the way begins, after the wizard's four pages. */
+  const WAY = 4;
+  // the ESX-1 has a way of its own (patcher-esx.mjs); each is drawn in the colour of a case
+  const WIZ_MODELS = [
+    ["e2", "emu.model.e2", "patcher.wiz.e2.note"],
+    ["esx", "patcher.wiz.esx", "patcher.wiz.sampler"],
+  ];
+  // the first Electribes (grey synth, black sampler) take the same firmware as the blue and the red
   const WIZ_DEVICES = [
     ["blue", "blue", "patcher.device.blue", "patcher.wiz.synth"],
     ["red", "red", "patcher.device.red", "patcher.wiz.sampler"],
     ["grey", "blue", "patcher.wiz.grey", "patcher.wiz.synth"],
     ["black", "red", "patcher.wiz.black", "patcher.wiz.sampler"],
-    ["esx", "esx", "patcher.wiz.esx", "patcher.wiz.sampler"],
   ];
   const WIZ_FIRMWARES = {
     korg: ["patcher.wiz.fw.korg", () => "patcher.wiz.korg"],
@@ -392,30 +396,37 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** A card of this page: the page shows the choice at once. */
   const card = (id, value, children, onPick, options) => choiceCard(id, value, children, v => { onPick(v); render(); }, options);
 
-  const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.device"));
-  wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => card(`cee-patch-wiz-${id}`, id,
+  /** A card of the wizard: the answer opens the next question. */
+  const wizCard = (id, value, children, onPick, options) => choiceCard(id, value, children, v => { onPick(v); wizNext(); }, options);
+  const wizModels = choiceGroup("cee-patch-wiz-models", t("patcher.wiz.device"), { leads: true });
+  wizModels.replaceChildren(...WIZ_MODELS.map(([id, name, sub]) => wizCard(`cee-patch-wiz-${id}`, id,
     [(id === "esx" ? esxOutline : e2Outline)(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
+    value => { wiz.model = value; }, { device: "neutral" })));
+  const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.color"), { leads: true });
+  wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => wizCard(`cee-patch-wiz-${id}`, id,
+    [e2Outline(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
     value => { if (wiz.device !== value) { wiz.device = value; wiz.firmware = null; wiz.goal = null; } }, { device: id })));
-  const wizFirmwares = choiceGroup("cee-patch-wiz-firmwares", t("patcher.wiz.firmware"));
+  const wizFirmwares = choiceGroup("cee-patch-wiz-firmwares", t("patcher.wiz.firmware"), { leads: true });
   function renderFirmwares() {
-    wizFirmwares.replaceChildren(...Object.entries(WIZ_FIRMWARES).map(([id, [name, sub]]) => card(`cee-patch-wiz-fw-${id}`, id,
+    wizFirmwares.replaceChildren(...Object.entries(WIZ_FIRMWARES).map(([id, [name, sub]]) => wizCard(`cee-patch-wiz-fw-${id}`, id,
       cardText(name, sub()), value => { if (wiz.firmware !== value) { wiz.firmware = value; wiz.goal = null; } })));
   }
-  const wizGoals = choiceGroup("cee-patch-wiz-goals", t("patcher.wiz.goal"));
+  const wizGoals = choiceGroup("cee-patch-wiz-goals", t("patcher.wiz.goal"), { leads: true });
   function renderGoals() {
     wizGoals.replaceChildren(...goalsFor(wiz.firmware, hwOf()).map(({ id, locked }) => {
       const [name, sub] = GOALS[id];
       const line = locked ?? (id === wiz.firmware ? FRESH[id] : sub());
-      return card(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
+      return wizCard(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
     }));
   }
   /** What the page of the wizard asks has an answer that can be taken. */
-  const wizChosen = () => [wiz.device, wiz.firmware, wiz.goal][wiz.step] != null;
+  const wizChosen = () => [wiz.model, wiz.device, wiz.firmware, wiz.goal][wiz.step] != null;
   const wizPanels = [
-    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizModels],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.color") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
-  ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
+  ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
   sourceGroup.replaceChildren(
@@ -452,11 +463,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   // One title for the page, above both ways: the Electribe 2's and the ESX-1's.
   const title = el("h1", { className: "cee-patch-title ui-sr-only", textContent: t("nav.patcher") });
+  const navRow = el("div", { className: "cee-patch-nav", id: "cee-patch-nav" }, [back, next, run]);
   const page = el("div", { className: "cee-patch" }, [
     way,
     ...wizPanels,
     ...panels,
-    el("div", { className: "cee-patch-nav", id: "cee-patch-nav" }, [back, next, run]),
+    navRow,
   ]);
   // The ESX-1 is no Electribe 2: its card on the wizard's first page hands over to its own way, Zurück there comes back.
   const esx = esxPatcher({ emulator, show, onBack: () => { esx.close(); page.hidden = false; wizGo(0); } });
@@ -485,9 +497,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
   function wizGo(to) {
     wiz.step = to;
-    if (to === 1) renderFirmwares();
-    if (to === 2) renderGoals();
-    htWizWarn.hidden = true;
+    if (to === 2) renderFirmwares();
+    if (to === 3) renderGoals();
     if (to === WAY) view = 0;
     render();
     const panel = to < WAY ? wizPanels[to] : panels[view];
@@ -495,7 +506,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     panel.scrollIntoView?.({ block: "nearest" });
   }
 
-  /** Weiter on the goal: step 1 offers what it needs, the Hacktribe download is ticked when it needs that, a file taken fits it. */
+  /** The goal is chosen: step 1 offers what it needs, the Hacktribe download is ticked when it needs that, a file taken fits it. */
   function pickGoal() {
     htAck.checked = false;
     fetchHt.checked = wantsHt();
@@ -532,7 +543,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (wiz.step < WAY) { if (wiz.step > 0) wizGo(wiz.step - 1); return; }
     const at = views().indexOf(view);
     if (at > 0) go(views()[at - 1]);
-    else wizGo(wiz.goal ? 2 : 0);
+    else wizGo(wiz.goal ? 3 : 0);
   });
   /** The Electribe whose Korg file step 1 loads: the red one for Hacktribe, else the one the wizard named. */
   const korgDevice = () => (wantsHt() ? "red" : hwOf());
@@ -557,14 +568,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (to !== undefined && to <= reach()) go(to);
   };
 
+  /** From an answer of the wizard to its next question, after the goal to the way. */
+  function wizNext() {
+    if (!wizChosen()) return;
+    if (wiz.step === 0 && wiz.model === "esx") { render(); page.hidden = true; esx.open(); return; }
+    if (wiz.step === WAY - 1) pickGoal();
+    else wizGo(wiz.step + 1);
+  }
+
   next.addEventListener("click", async () => {
-    if (wiz.step < WAY) {
-      if (!wizChosen()) return;
-      if (wiz.step === 0 && wiz.device === "esx") { page.hidden = true; esx.open(); return; }
-      if (wiz.step === 2) pickGoal();
-      else wizGo(wiz.step + 1);
-      return;
-    }
+    if (wiz.step < WAY) { wizNext(); return; }
     if (allowed(flow).busy || taking) return;
     if (loadsKorg()) {
       licence.checked = true;
@@ -696,6 +709,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     }));
     const inWiz = wiz.step < WAY;
     wizPanels.forEach((p, i) => { p.hidden = wiz.step !== i; });
+    markChoices(wizModels, wiz.model);
     markChoices(wizDevices, wiz.device);
     markChoices(wizFirmwares, wiz.firmware);
     markChoices(wizGoals, wiz.goal);
@@ -728,9 +742,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       : tNodes("patcher.korg.lead", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: "KORG/…/System/" }) })));
     back.hidden = wiz.step === 0;
     back.disabled = can.busy;
-    // in the wizard Weiter waits for a choice; on the way it waits for what the flow needs
-    next.hidden = !inWiz && (view === 3 || (view === 2 && reach() < 3));
-    next.disabled = inWiz ? !wizChosen() : can.busy || taking > 0 || (view >= reach() && !loadsKorg()) || (view === 1 && !htReady());
+    // the wizard's cards go on by themselves; back on an answered question Weiter keeps the answer
+    next.hidden = inWiz ? !wizChosen() : view === 3 || (view === 2 && reach() < 3);
+    navRow.hidden = inWiz && back.hidden && next.hidden;
+    // on the way Weiter waits for what the flow needs
+    next.disabled = !inWiz && (can.busy || taking > 0 || (view >= reach() && !loadsKorg()) || (view === 1 && !htReady()));
     korgHint.hidden = inWiz || view !== 0 || reach() > 0 || !!flow.input || !!pending || korg.hidden || licence.checked || ask;
     ownHint.hidden = inWiz || view !== 0 || !ownSource || reach() > 0 || !!flow.input || !!pending;
     goalHint.hidden = inWiz || view !== 0 || !mismatch();
@@ -760,8 +776,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     routePick.hidden = !!goal;
     routeNote.hidden = !!goal;
     htWarn.hidden = !installsHt();
-    // the goal page warns only once a goal is chosen that puts Hacktribe on an Electribe that does not run it
-    htWizWarn.hidden = wiz.step !== 2 || !wantsHt() || hasHt();
+    // the goal page warns while it offers to put Hacktribe on an Electribe that does not run it
+    htWizWarn.hidden = hasHt() || !wizGoals.querySelector("#cee-patch-wiz-blechHt:not([aria-disabled=true])");
     synthSet.hidden = flow.origin !== "synth";
     blueHacktribe.hidden = flow.origin !== "synth" || !!goal;
     // The wizard's first page already names the Electribe: asked again only when the file came in without it,

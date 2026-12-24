@@ -200,7 +200,10 @@ Seitenrand: `--page-gutter` (32, mobil 16).
    wiederholte Objekte (Karten im Raster), Dialoge, einen Medienrahmen und eine einzelne
    `ui-card--static` für ein Ergebnis oder ein Werkzeug neben dem Ablauf.
 4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
-   `--space-4`, Titel und Text darin `--space-2`.
+   `--space-4`, Titel und Text darin `--space-2`. Drei Karten, die zusammengehören (Startseite und
+   Creator im Studio), bekommen dazu `cee-grid-three`: sie stehen auch neben der offenen Seitenleiste
+   in einer Reihe. Displaybilder im Format 2:1 bekommen `cee-grid-screens`: zwei nebeneinander auf dem
+   Handy, drei ab 721 px.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
    Zurück links, Weiter rechts. Mehrere Knöpfe stehen in einer gemeinsamen `.actions`, nie einzeln
    untereinander: auf dem Handy teilen sich zwei eine Zeile, ein langer Text bricht im Knopf um.

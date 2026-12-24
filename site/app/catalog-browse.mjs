@@ -40,7 +40,11 @@ export function catalogBrowse({ id, items, categoryOf, order = null, textOf, car
   const search = el("input", { className: "input", id: `${id}-search`, type: "search", placeholder: t("plugins.catalog.search"), spellcheck: false, autocomplete: "off", oninput: () => { query = search.value; show(); } });
   search.setAttribute("aria-label", words.searchLabel);
   const chips = [{ key: null, label: words.all }, ...categories].map(c => {
-    const chip = el("button", { type: "button", className: "ui-chip cee-catalog-chip", textContent: c.label, onclick: () => { chosen = c.key; show(); } });
+    const chip = el("button", { type: "button", className: "ui-chip cee-catalog-chip", textContent: c.label, onclick: () => {
+      chosen = c.key;
+      show();
+      chip.scrollIntoView({ block: "nearest", inline: "center" });
+    } });
     chip.dataset.category = c.key ?? "";
     return { key: c.key, node: chip };
   });

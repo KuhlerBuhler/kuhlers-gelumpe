@@ -912,9 +912,14 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     detailView("preview");
   }
 
+  // Meine Plugins opens from the catalog (and the account menu), the documentation from the editor.
+  const mineNav = el("button", { type: "button", className: "btn", id: "cee-plugins-mine", onclick: () => page("mine") }, [icon("folder"), t("plugins.page.mine")]);
   const PAGES = [
     { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
-      el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), catalog]),
+      el("div", { className: "cee-sec" }, [
+        el("div", { className: "cee-catalog-head" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), mineNav]),
+        catalog,
+      ]),
     ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf, hidden: true },
     { id: "editor", title: t("plugins.page.editor"), node: split },
@@ -926,8 +931,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   let shown = null;
   const PAGE_ICONS = { catalog: "grid", editor: "code" };
-  // Meine Plugins opens from the catalog (and the account menu), the documentation from the editor.
-  const mineNav = el("button", { type: "button", className: "btn", id: "cee-plugins-mine", onclick: () => page("mine") }, [icon("folder"), t("plugins.page.mine")]);
   const docsNav = el("button", { type: "button", className: "btn icon", id: "cee-docs-open", title: t("plugins.page.docs"), onclick: () => page("docs") }, [icon("book")]);
   docsNav.setAttribute("aria-label", t("plugins.page.docs"));
   const editorCrumb = { text: t("plugins.page.editor"), go: () => page("editor") };
@@ -945,7 +948,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     // Meine Plugins and the editor keep their file actions in the navbar; the file input goes along, so Öffnen works on both.
     // In the editor the Öffnen button clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
-    navbar(id === "editor" ? [docsNav, openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : id === "catalog" ? [mineNav] : []);
+    navbar(id === "editor" ? [docsNav, openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
     if (id === "docs") loadDocs();
   }
 
