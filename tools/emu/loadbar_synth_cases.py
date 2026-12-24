@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import load_bar as spec  # noqa: E402
 import synthaddr  # noqa: E402
+from user_samples import USER_MAX  # noqa: E402
 import synth_probe as sp  # noqa: E402
 import lifetime  # noqa: E402
 import machine  # noqa: E402
@@ -150,8 +151,9 @@ def case_media(payload, flash):
 
 
 def case_input(payload, flash):
-    """Under the animation panel input and MIDI do nothing, as on the red (loadbar_cases.case_input_locked)."""
-    out = case_input_locked(payload, pcm_flash(flash))
+    """Under the animation panel input and MIDI do nothing, as on the red (loadbar_cases.case_input_locked). The card holds as many
+    samples as the blue loads: one more opens the window of a skipped sample over the main screen, which takes MENU."""
+    out = case_input_locked(payload, pcm_flash(flash), samples=USER_MAX)
     for e in out:
         e["id"] = e["id"].replace("loadbar:", "loadbarsynth:")
     return out
