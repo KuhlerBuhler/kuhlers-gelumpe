@@ -7,8 +7,8 @@ being set is a solid line, the other points are dashed, what lies before START o
 SAMPLE START window of the main screen (OSC EDIT turned on a part with a sample) shows the same section with the place the note
 starts at. The code is tools/patch/sample_wave.s.
 
-The peaks are not kept for every sample: they are read from the DSP while a picture is open, through the firmware's own DSP read.
-So a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a sample that is not in
+The peaks of the open sample are read from the DSP when a picture opens, through the firmware's own DSP read, and kept in RAM: while
+a point is set nothing is read. Only a section too short for them is read again, once it stands still. No other sample's are kept, so a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a sample that is not in
 the DSP simply keeps the firmware's page.
 
 With EXIT held at power-on, and before the panel object exists, the hook runs only the firmware's instruction (docs/patcher.md,
@@ -31,8 +31,9 @@ HEADER = 0x100
 RAM = 0xC0000000
 
 CODE_AT = 0xC01D9000            # FF in the image on every build, in the 128 KiB kept for code (docs/patcher.md)
-STATE = 0xC01DA000              # the state, the peaks, the picture and the buffer of the DSP reads (sample_wave.s)
-STATE_SIZE = 0xB00
+CODE_END = 0xC01DA000
+STATE = 0xC01E4000              # the state, the peaks, the picture and the buffer of the DSP reads (sample_wave.s)
+STATE_SIZE = 0x4000
 
 HOOK = 0xC0083708               # `pop {r4, lr}` of the frame function, right before its tail call sends the display
 HOOK_WAS = 0xE8BD4010
@@ -123,8 +124,8 @@ def branch_word(at, target):
 
 def build_patch(vsb):
     at, code, symbols = build_code()
-    if at != CODE_AT or at + len(code) > STATE:
-        raise SystemExit(f"code is {len(code):#x} bytes, room for {STATE - CODE_AT:#x}")
+    if at != CODE_AT or at + len(code) > CODE_END:
+        raise SystemExit(f"code is {len(code):#x} bytes, room for {CODE_END - CODE_AT:#x}")
 
     def was(addr, n):
         return vsb[file_offset(addr):file_offset(addr) + n]

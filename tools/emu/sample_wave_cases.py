@@ -4,7 +4,8 @@
 The DSP model holds the PCM the start loads, so the firmware's own DSP read gives the patch the samples of the file. What the
 display shows is compared, pixel by pixel, with a picture this file computes from the same PCM and the points: START, END and LOOP
 of SAMPLE EDIT with a mono, a stereo, a very short and a very long sample, right after a point moved and once every peak was read;
-the SAMPLE START window of the main screen forwards and backwards. A sample the swap has not loaded keeps the firmware's page until
+the SAMPLE START window of the main screen forwards and backwards. While a point is turned nothing is read from the DSP, and points
+far outside the sample leave the device running. A sample the swap has not loaded keeps the firmware's page until
 it is in the DSP; without a sample, on every other page and with EXIT held at power-on the patch draws nothing. WRITE saves the
 points as before.
 
@@ -19,6 +20,7 @@ import sys
 from pathlib import Path
 
 import unicorn
+import unicorn.arm_const
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -39,11 +41,12 @@ from splash_cases import SWITCH_SCREEN  # noqa: E402
 
 IMAGE = 0xC0000000
 COLUMNS, LEFT = 112, 8
-VIEW, FIRST, PASS, PASSES, SPAN = (spec.STATE + at for at in (0, 20, 44, 64, 68))   # sample_wave.s
+VIEW, FIRST, SPAN, STILL = (spec.STATE + at for at in (0, 20, 52, 56))              # sample_wave.s
+OVERVIEW, DETAIL = spec.STATE + 0x70, spec.STATE + 0x88                             # six words each: L_FIRST, L_SPAN, L_CELL, L_STRIDE, L_ORDER, L_NEXT
 START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF = 0
-READS, BLOCK, TRIES = 16, 32, 64    # sample_wave.s: reads a frame once a section is good, bytes a read, the most of a column
-GOOD = 4                        # sample_wave.s: passes after which a section shows its own peaks
+READS, CHUNK, STAND = 8, 2048, 5    # sample_wave.s: reads a frame, bytes a read, the frames a section stands still before it is read
+CELLS, DETAIL_CELLS = 2048, 1024    # sample_wave.s: the most cells of the whole sample and of a section
 SLOTS = {500: "mono", 501: "stereo", 502: "short", 503: "long"}
 
 
@@ -53,7 +56,7 @@ def has_hooks(payload):
         return False
     word = struct.unpack_from("<I", payload, spec.HOOK - IMAGE)[0]
     target = spec.HOOK + 8 + (((word & 0xFFFFFF) ^ 0x800000) - 0x800000) * 4
-    return word >> 24 == 0xEA and spec.CODE_AT <= target < spec.STATE
+    return word >> 24 == 0xEA and spec.CODE_AT <= target < spec.CODE_END
 
 
 def entry(name, ok, detail):
@@ -70,20 +73,19 @@ class Sample:
         self.left, self.right, self.points = left, right, points    # points: START, END, LOOP in frames
         self.frames = len(left)
 
-    def peaks(self, first, last, places=None):
-        """Lowest and highest value of the frames, or of the blocks of them at `places`."""
-        size = BLOCK // (4 if self.right else 2)
-        spans = [(first, last)] if places is None else [(first + p * size, min(first + (p + 1) * size, last)) for p in places]
-        values = [v for a, b in spans for side in (self.left, self.right or []) for v in side[a:max(a, b)]]
-        return min(values), max(values)
+    def cell(self, span, most):
+        """Frames of a cell when `span` frames are read into at most `most` of them."""
+        size = 1
+        while (span + size - 1) // size > most:
+            size *= 2
+        return size
 
-    def places(self, per_column):
-        """The blocks of a column the patch reads."""
-        blocks = per_column // (BLOCK // (4 if self.right else 2)) + 1
-        if blocks <= TRIES:
-            return range(blocks)
-        bits = TRIES.bit_length() - 1
-        return [(int(f"{n:0{bits}b}"[::-1], 2) * TRIES + n) * blocks // TRIES ** 2 for n in range(TRIES)]
+    def peaks(self, first, last, base, cell):
+        """Lowest and highest value of the cells, counted from the frame `base`, in which the frames first to last - 1 lie."""
+        read = min(cell, CHUNK // (4 if self.right else 2))
+        starts = range(base + (first - base) // cell * cell, last, cell)
+        values = [v for a in starts for side in (self.left, self.right or []) for v in side[a:a + read]]
+        return min(values), max(values)
 
 
 def samples():
@@ -142,11 +144,16 @@ class Edit(sc.Edit):
     def view(self):
         return self.dev.u32(VIEW)
 
+    def read_whole(self):
+        """The section stands still and every cell it needs was read."""
+        sample, detail = (struct.unpack("<6I", self.dev.read(at, 24)) for at in (OVERVIEW, DETAIL))
+        return self.view() != 0 and self.dev.u32(STILL) >= STAND and sample[5] >= sample[4] and (detail[1] == 0 or detail[5] >= detail[4])
+
     def finish(self, seconds=20.0):
-        """Until every peak of the section was read."""
+        """Until every peak of the picture was read."""
         for _ in range(int(seconds / 0.2)):
             self.dev.run(0.2)
-            if self.dev.u32(PASS) >= self.dev.u32(PASSES):
+            if self.read_whole():
                 self.dev.run(0.1)
                 return True
         return False
@@ -179,8 +186,11 @@ def picture(sample, marker, points, layout, number, orig):
     if number is None:              # the main screen: its section comes from the stored points, not from OSC EDIT
         first, span = section(sample.points[0], sample.points[1], sample.frames)
     at = [first + c * (span // COLUMNS) + c * (span % COLUMNS) // COLUMNS for c in range(COLUMNS + 1)]
-    places = sample.places(span // COLUMNS)
-    peaks = [sample.peaks(at[c], max(at[c + 1], at[c] + 1), places) for c in range(COLUMNS)]
+    base, cell = 0, sample.cell(sample.frames, CELLS)
+    if cell > 1 and span // COLUMNS < 2 * cell:
+        base = first // 16 * 16
+        cell = sample.cell(span + first - base, DETAIL_CELLS)
+    peaks = [sample.peaks(at[c], max(at[c + 1], at[c] + 1), base, cell) for c in range(COLUMNS)]
     gain = (half << 20) // max(1024, *(max(high, -low) for low, high in peaks))
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
     full = (2 << 2 * half) - 1
@@ -284,46 +294,121 @@ def case_kinds(payload, flash):
     return out
 
 
+class Counter:
+    """How often the firmware's DSP read starts in the UI task's picture, frame by frame."""
+
+    def __init__(self, e):
+        self.uc, self.frames = e.dev.m.uc, [0]
+        self.hooks = [self.uc.hook_add(unicorn.UC_HOOK_CODE, self.read, begin=spec.DSP_READ, end=spec.DSP_READ),
+                      self.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: self.frames.append(0), begin=spec.HOOK, end=spec.HOOK)]
+
+    def read(self, uc, *_):
+        if spec.CODE_AT <= uc.reg_read(unicorn.arm_const.UC_ARM_REG_LR) < spec.CODE_END:
+            self.frames[-1] += 1
+
+    def close(self):
+        for h in self.hooks:
+            self.uc.hook_del(h)
+        return self.frames
+
+
+def filled(shown):
+    """Columns of the wave that are not empty."""
+    return sum(any(shown[p * 128 + x] != shown[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
+
+
 def case_long(payload, flash):
     """A long sample: a value in every column soon, a bounded number of DSP reads a frame, the whole picture in the end; moving
-    END far shows the peaks known so far at their new place at once."""
+    END far shows the peaks at their new place in the next picture."""
     e = Edit(payload, flash, ("long",))
-    reads, frames = [], [0]
-    uc = e.dev.m.uc
-
-    def read(*_):
-        reads.append(frames[0])
-
-    def frame(*_):
-        frames[0] += 1
-
-    hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, read, begin=spec.DSP_READ, end=spec.DSP_READ),
-             uc.hook_add(unicorn.UC_HOOK_CODE, frame, begin=spec.HOOK, end=spec.HOOK)]
+    count = Counter(e)
     opened = e.open(503)
     e.dev.run(0.5)
-    early = e.dev.m.shown()
-    filled = sum(any(early[p * 128 + x] != early[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
+    early = filled(e.dev.m.shown())
     done = e.finish(25)
-    for h in hooks:
-        uc.hook_del(h)
-    counts = [reads.count(n) for n in sorted(set(reads))]
+    counts = [n for n in count.close() if n]
     points = e.frame_points()
     wrong = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     row = e.dev.call(spec.PHYSICAL, e.dev.call(spec.SAMPLE_INDEX, 503))
-    uc.mem_write(spec.PLAY + 16 * row + 8, struct.pack("<I", 2 * 150000))      # END by half the sample, as a far turn of the dial
-    e.dev.run(0.06)
-    shown = e.dev.m.shown()
-    kept = sum(any(shown[p * 128 + x] != shown[p * 128 + 5] for p in range(3, 7)) for x in range(LEFT + 1, LEFT + COLUMNS))
-    e.dev.run(0.16)
-    passes = e.dev.u32(PASS)
-    e.finish(25)
+    e.dev.m.uc.mem_write(spec.PLAY + 16 * row + 8, struct.pack("<I", 2 * 150000))      # END by half the sample, as a far turn of the dial
+    e.dev.run(0.09)
     points = e.frame_points()
-    cut = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
+    moved = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     return [entry("long_sample", opened and done and wrong == 0 and not e.asserts(), dict(opened=opened, done=done, wrong=wrong, points=points)),
-            entry("long_sample_has_every_column_soon", filled >= COLUMNS - 3, filled),
-            entry("few_reads_a_frame", counts and max(counts) <= COLUMNS and max(counts[GOOD + 1:]) <= READS, counts[:GOOD + 4]),
-            entry("moved_end_has_its_own_peaks_soon", passes >= GOOD, passes),
-            entry("moved_end_keeps_a_picture", kept >= COLUMNS - 3 and points[1] == 150000 and cut == 0, dict(kept=kept, points=points, cut=cut))]
+            entry("long_sample_has_every_column_soon", early >= COLUMNS - 3, early),
+            entry("few_reads_a_frame", counts and max(counts) <= READS, counts[:12]),
+            entry("moved_end_shows_its_peaks_at_once", points[1] == 150000 and moved == 0, dict(points=points, wrong=moved))]
+
+
+def case_turning(payload, flash):
+    """The dial turned without a stop on START and END and OSC EDIT turned on the main screen, once the sample was read: not one
+    DSP read, a picture in every frame."""
+    e = Edit(payload, flash, ("long",))
+    out = []
+    opened = e.open(503)
+    for name in ("start", "end"):
+        e.dev.run(4)
+        for digit in range(4):              # up to the thousands, so the section follows
+            e.dev.turn(1 if name == "start" else -1)
+            if digit < 3:
+                e.dev.press("edit_prev", 0.2)
+        before = e.frame_points()
+        e.dev.run(1)
+        count = Counter(e)
+        for n in range(40):
+            e.dev.turn(1 if name == "start" else -1, 0.05)
+        frames = count.close()
+        after = e.frame_points()
+        out.append(entry(f"turning_{name}_reads_nothing", opened and before != after and len(frames) > 40 and sum(frames) == 0
+                         and filled(e.dev.m.shown()) >= COLUMNS - 3 and not e.asserts(),
+                         dict(before=before, after=after, frames=len(frames), reads=sum(frames), most=max(frames))))
+        e.key("exit")                       # from the digits back to the page
+        if name == "start":
+            e.key("edit_next")
+    e.dev.call(SWITCH_SCREEN, 1, 0)
+    e.box.set_sample(503)
+    e.dev.run(1)
+
+    def turn(times):
+        for n in range(times):
+            e.dev.m.send([2, hc.OSC_KNOB, 0, 20 + n % 80, 0])
+            e.dev.run(0.05)
+    turn(80)
+    count = Counter(e)
+    turn(40)
+    frames = count.close()
+    out.append(entry("turning_osc_edit_reads_nothing", e.view() == 5 and len(frames) > 40 and sum(frames) == 0 and not e.asserts(),
+                     dict(view=e.view(), frames=len(frames), reads=sum(frames), most=max(frames))))
+    return out
+
+
+def case_far_points(payload, flash):
+    """Points far outside the sample, as a damaged file or a half-written table has them, on START and in the window of OSC EDIT:
+    the device keeps drawing."""
+    out = []
+    for name in ("start", "osc_edit"):
+        e = Edit(payload, flash, ("mono",))
+        uc = e.dev.m.uc
+        if name == "start":
+            opened = e.open(500)
+        else:
+            e.box.set_sample(500)
+            e.dev.run(2.5)
+            opened = True
+        row = e.dev.call(spec.PHYSICAL, e.dev.call(spec.SAMPLE_INDEX, 500))
+        kept = e.dev.read(spec.PLAY + 16 * row, 16)
+        count = Counter(e)
+        home, = struct.unpack("<I", e.dev.read(spec.META + 0x45C * row, 4))
+        for start, end in ((0, 0x7FFFFFFE), (0, 0x80000000), (0x80000000, 0xFFFFFFFE)):    # the last: 2^31 - 1 frames apart
+            uc.mem_write(spec.PLAY + 16 * row, struct.pack("<III", (home + start) & 0xFFFFFFFF, 0, end))
+            if name == "osc_edit":
+                e.dev.m.send([2, hc.OSC_KNOB, 0, 20 + end % 7, 0])
+            e.dev.run(0.4)
+        frames = len(count.close())
+        uc.mem_write(spec.PLAY + 16 * row, bytes(kept))
+        e.dev.run(0.3)
+        out.append(entry(f"far_points_{name}", opened and frames >= 25 and not e.asserts(), dict(opened=opened, frames=frames, view=e.view())))
+    return out
 
 
 def case_absent(payload, flash):
@@ -363,7 +448,7 @@ def case_main(payload, flash):
     e.dev.run(2.5)
     count = [0, 0]
     uc = e.dev.m.uc
-    hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: count.__setitem__(0, count[0] + 1), begin=spec.CODE_AT, end=spec.STATE - 1),
+    hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: count.__setitem__(0, count[0] + 1), begin=spec.CODE_AT, end=spec.CODE_END - 1),
              uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: count.__setitem__(1, count[1] + 1), begin=spec.HOOK, end=spec.HOOK)]
     e.dev.run(1)
     for h in hooks:
@@ -382,12 +467,12 @@ def case_main(payload, flash):
         at = start + (end - start) * (value - 63 if back else value) // 64
         points = (start, at, at) if back else (at, end, at)
         for _ in range(100):                # only a changed value keeps the window open
-            if e.dev.u32(PASS) >= e.dev.u32(PASSES):
+            if e.read_whole():
                 break
             for turned in (knob + 4, knob):
                 e.dev.m.send([2, hc.OSC_KNOB, 0, turned, 0])
                 e.dev.run(0.1)
-        done = e.dev.u32(PASS) >= e.dev.u32(PASSES)
+        done = e.read_whole()
         seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT)))
     e.dev.run(3)
     closed = e.view()
@@ -411,7 +496,7 @@ def case_kill_switch(payload, flash):
                   dict(screen=e.screen(), page=page, untouched=state == b"\xff" * spec.STATE_SIZE))]
 
 
-GROUPS = [case_pages, case_kinds, case_long, case_absent, case_main, case_kill_switch]
+GROUPS = [case_pages, case_kinds, case_long, case_turning, case_far_points, case_absent, case_main, case_kill_switch]
 
 
 def group_entries(payload, flash, i):

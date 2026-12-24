@@ -29,21 +29,20 @@ im BLECH-Satz als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
 
 ## Patch
 
-Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01DA000` (`0xB00` Byte). Der Haken sitzt am Ende
+Code ab `0xC01D9000`, Zustand mit Spitzenwerten, Bild und Lesepuffer ab `0xC01E4000` (`0x4000` Byte). Der Haken sitzt am Ende
 der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Firmware und vor dem Senden ans Display.
 
-- Das Bild hat 112 Spalten, je Spalte den kleinsten und den größten Sample-Wert. Die Werte liest der Patch erst, wenn ein
-  Bild offen ist, in Stücken von 32 Byte: zuerst jede Spalte einmal, dann immer dichter, höchstens 64 Stellen je Spalte. In den
-  ersten vier Bildern eines neuen Ausschnitts sind es 112 Stücke je Bild, danach höchstens 16. Das Laden der Samples bleibt
-  deshalb unberührt, ebenso Import, REVERSE, TURN MONO, Aufnahme und [Sample Swap](../glossary.md#sample-swap).
-- Bis ein neuer Ausschnitt viermal ganz gelesen ist (0,13 bis 0,16 s, gemessen im Emulator, Hacktribe, langes Sample), stehen die
-  alten Werte an ihrer neuen Stelle, damit das Bild beim Drehen nicht leer wird.
-- Last auf SAMPLE EDIT ohne laufendes Pattern, wenn sich der Ausschnitt in jedem Bild ändert: 17,3 % statt 8,3 % (gemessen im
-  Emulator, Hacktribe, je zwei Abschnitte).
-- Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind. Langsames Drehen beginnt das Lesen so
-  selten von vorn.
-- Neu gezeichnet wird beim Drehen und nach dem 1., 2., 4., 8. Durchgang und so weiter, nicht nach jedem gelesenen Wert.
-- Last mit offenem Bild auf dem Hauptbildschirm, während OSC EDIT dreht, 16 Parts spielen und ein langes Sample gelesen wird:
-  58,0 % statt 57,3 % (gemessen im Emulator, Hacktribe, drei Abschnitte mit und vier ohne Wellenform zu je 6 s im Wechsel).
-  Einzelne Abschnitte schwanken um bis zu 2 Punkte.
+- Das Bild hat 112 Spalten, je Spalte den kleinsten und den größten Sample-Wert. Geht ein Bild auf, liest der Patch das ganze
+  Sample einmal aus dem DSP und behält je Zelle den kleinsten und größten Wert, höchstens 2048 Zellen für das Sample. Gelesen
+  wird in Blöcken bis 2048 Byte, höchstens 8 je Bild, erst grob über das ganze Sample verteilt, dann immer dichter. Von einem
+  Sample über 4 MiB liest er je Zelle einen Block.
+- Jeder Ausschnitt entsteht aus diesen Zellen. Beim Drehen liest der Patch nichts aus dem DSP, das Bild stimmt sofort.
+- Sind die Zellen für einen kurzen Ausschnitt zu grob (weniger als zwei je Spalte), liest der Patch ihn mit höchstens 1024
+  eigenen Zellen nach, sobald er fünf Bilder (0,2 s) stillsteht.
+- Jede Lesung beginnt auf einem ganzen Block von 16 Frames ab dem Anfang des Samples.
+- Das Laden der Samples, Import, REVERSE, TURN MONO, Aufnahme und [Sample Swap](../glossary.md#sample-swap) brauchen keinen
+  Teil des Patches. Geht ein Bild wieder auf, liest der Patch das Sample neu.
+- Die Grenzen des Ausschnitts rücken in Schritten, die kleiner als eine Spalte sind.
+- Neu gezeichnet wird beim Drehen und nach der 1., 2., 4., 8. Lesung und so weiter, nicht nach jeder.
+- Punkte weit außerhalb des Samples (über 2^30 Frames auseinander) lassen das Bild beim ganzen Sample stehen.
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.

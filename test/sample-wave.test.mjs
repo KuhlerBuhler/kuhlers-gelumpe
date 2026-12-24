@@ -11,7 +11,8 @@ const SET = read("data/patches/blech.json");
 const HEADER = 0x100;
 const IMAGE = 0xc0000000;
 const CODE = 0xc01d9000;
-const STATE = 0xc01da000;
+const CODE_END = 0xc01da000;
+const STATE = 0xc01e4000;
 const HOOK = 0xc0083708;             // the frame function's last instruction before it sends the display
 const BORROWED = 0xc2780000;         // from here on Build Mode borrows the RAM
 const at = change => change.file - HEADER + IMAGE;
@@ -28,7 +29,7 @@ test("one jump at the end of the frame function goes into its code", () => {
   assert.equal(rest.length, 0);
   assert.equal(at(code), CODE);
   const end = CODE + fromHex(code.bytes).length;
-  assert.ok(end <= STATE);
+  assert.ok(end <= CODE_END);
   assert.equal(at(hook), HOOK);
   const word = Buffer.from(fromHex(hook.bytes)).readUInt32LE(0);
   const target = HOOK + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
@@ -36,14 +37,14 @@ test("one jump at the end of the frame function goes into its code", () => {
   assert.ok(target >= CODE && target < end);
 });
 
-test("every change lies in a start phase span with a reason, and its memory is declared behind its code", () => {
+test("every change lies in a start phase span with a reason, and its memory is declared", () => {
   for (const change of PATCH.changes) {
     const length = fromHex(change.bytes).length;
     const span = PATCH.startPhase.find(s => s.file <= change.file && change.file + length <= s.file + s.length);
     assert.ok(span?.why, change.note);
   }
-  assert.deepEqual(PATCH.ram.map(area => [Number(area.at), area.length]), [[STATE, 0xb00]]);
-  assert.ok(STATE + 0xb00 <= BORROWED);
+  assert.deepEqual(PATCH.ram.map(area => [Number(area.at), area.length]), [[STATE, 0x4000]]);
+  assert.ok(STATE + 0x4000 <= BORROWED);
 });
 
 test("its hook is in the register, before the display is sent, and the BLECH set carries it", () => {
