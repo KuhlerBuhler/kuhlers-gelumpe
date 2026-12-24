@@ -11,24 +11,25 @@ export const SPLASH_FOLDER = "KORG/blechtribe/Media/";
 /**
  * Brightness 0 (black) to 255 (white), one value per pixel, row by row, to 1 for a drawn pixel and 0 for an empty one.
  * `dither` spreads the error (Floyd-Steinberg), so grey areas become patterns; `invert` swaps drawn and empty.
+ * `width` and `height` are the display's unless a smaller or larger part of a picture is cut.
  */
-export function toMono(gray, { threshold = 128, dither = false, invert = false } = {}) {
-  const n = SPLASH_W * SPLASH_H;
+export function toMono(gray, { threshold = 128, dither = false, invert = false, width = SPLASH_W, height = SPLASH_H } = {}) {
+  const n = width * height;
   if (gray.length !== n) throw new Error(`${gray.length} Werte, ein Startbild hat ${n}`);
   const g = Float32Array.from(gray);
   const out = new Uint8Array(n);
-  for (let y = 0; y < SPLASH_H; y++) {
-    for (let x = 0; x < SPLASH_W; x++) {
-      const i = y * SPLASH_W + x;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
       const dark = g[i] < threshold;
       out[i] = dark !== invert ? 1 : 0;
       if (!dither) continue;
       const err = g[i] - (dark ? 0 : 255);
-      if (x + 1 < SPLASH_W) g[i + 1] += err * 7 / 16;
-      if (y + 1 < SPLASH_H) {
-        if (x > 0) g[i + SPLASH_W - 1] += err * 3 / 16;
-        g[i + SPLASH_W] += err * 5 / 16;
-        if (x + 1 < SPLASH_W) g[i + SPLASH_W + 1] += err / 16;
+      if (x + 1 < width) g[i + 1] += err * 7 / 16;
+      if (y + 1 < height) {
+        if (x > 0) g[i + width - 1] += err * 3 / 16;
+        g[i + width] += err * 5 / 16;
+        if (x + 1 < width) g[i + width + 1] += err / 16;
       }
     }
   }

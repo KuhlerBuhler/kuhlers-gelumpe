@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4, UC_ARM_REG_SP
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -190,18 +190,11 @@ def ready(payload, flash, part_slot=SLOT, part=0):
 
 
 def modelled(payload, flash):
-    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model).
-    A start in which Korg's queue loses an event is done again with other run slices, so the tick meets the start elsewhere."""
-    for step in (10, 0.005, 0.003, 0.007):
-        box = hc.Box.__new__(hc.Box)
-        box.dev = Dev(payload, flash, 0, adapter=True)
-        dsp = DspModel.attach(box.dev.m)
-        lost = mc.lost_events(box.dev)
-        while box.dev.m.time_ns < 1e9 and step < 1:
-            box.dev.m.run_until(box.dev.m.time_ns / 1e9 + step)
-        box.dev.run(10)
-        if not lost:
-            break
+    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model)."""
+    box = hc.Box.__new__(hc.Box)
+    box.dev = Dev(payload, flash, 0, adapter=True)
+    dsp = DspModel.attach(box.dev.m)
+    box.dev.run(10)
     return box, dsp
 
 

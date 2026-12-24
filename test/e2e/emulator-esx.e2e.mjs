@@ -165,19 +165,20 @@ test("esx: PITCH/GLIDE goes from 0 to 127 while a keyboard part is selected, and
   const page = await runningPage();
   const pitch = page.locator("#cee-esx-pitch");
   const scale = () => pitch.evaluate(node => ["now", "min", "max"].map(name => node.getAttribute(`aria-value${name}`)));
-  const [DRUM_1, DRUM_2, KEYBOARD_1] = [40, 41, 80];
-  const light = async (leds, last) => {
-    esx.broadcast("leds", Object.fromEntries(leds.map(n => [n, 255])));
-    await page.waitForFunction(id => document.querySelector(id).dataset.lit === "on", last);
+  const LEDS = { drum1: 40, drum2: 41, keyboard1: 80 };
+  const light = async (...parts) => {
+    esx.broadcast("leds", Object.fromEntries(parts.map(id => [LEDS[id], 255])));
+    await page.waitForFunction(([all, on]) => all.every(id =>
+      (document.querySelector(`#cee-esx-${id}`).dataset.lit === "on") === on.includes(id)), [Object.keys(LEDS), parts]);
   };
-  await light([KEYBOARD_1], "#cee-esx-keyboard1");
+  await light("keyboard1");
   assert.deepEqual(await scale(), ["64", "0", "127"]);
-  await light([DRUM_1, DRUM_2, KEYBOARD_1], "#cee-esx-drum2");
+  await light("drum1", "drum2", "keyboard1");
   assert.deepEqual(await scale(), ["64", "0", "127"], "PART MUTE lights more than the selected part");
   esx.seen.inputs.length = 0;
   await pitch.focus();
   await page.keyboard.press("End");
-  await light([DRUM_1], "#cee-esx-drum1");
+  await light("drum1");
   assert.deepEqual(await scale(), ["63", "-63", "63"]);
   const until = Date.now() + 5000;
   while (!esx.seen.inputs.length && Date.now() < until) await settle(50);

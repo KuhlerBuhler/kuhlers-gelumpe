@@ -75,9 +75,10 @@ export const TABLE = [
   [/^tools\/emu\/sysex_cases\.py$/, ["sysex_cases", "transfer_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],   // update_guard_cases: through synth_update_probe
   [/^tools\/emu\/shortcut_cases\.py$/, ["shortcut_cases", "ifx_idle_cases", "remote_cases"]],   // remote_cases: plugin_api33_cases imports it
   [/^tools\/emu\/preset_cases\.py$/, ["preset_cases", "fx_card_cases"]],
-  // the Blackfin worker and the CI action that builds it: only the case that runs the executed DSP code
+  // the Blackfin worker and the CI action that builds it: only the cases that run the executed DSP code (DSP_CASES in
+  // firmware-matrix.mjs)
   [/^tools\/dsp\/(ifx_quiet_qemu|build_ifx_quiet)\.py$/, ["ifx_quiet_cases", "native_ifx_quiet_cases"]],
-  [/^tools\/dsp\/|^\.github\/actions\/dsp-worker\//, ["blackfin_swap_cases", "paint_osc_dsp_cases"]],
+  [/^tools\/dsp\/|^\.github\/actions\/dsp-worker\//, ["blackfin_swap_cases", "paint_osc_dsp_cases", "native_ifx_quiet_cases", "blue_resampling_cases"]],
   [/^tools\/emu\/sample_import_(card|menu)_cases\.py$/, ["swap_cases"]],
   [/^tools\/emu\/native_sample_persistence_cases\.py$/, ["swap_cases"]],
   [/^tools\/patch\/native_sample_persistence\.py$/, ["swap_cases"]],
@@ -177,6 +178,7 @@ export const TABLE = [
   [/^tools\/patch\/value_popup\.py$|^data\/patches\/value-popup[^/]*\.json$|^data\/synth-map\/value-popup\.json$/, ["value_popup_cases"]],
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
   [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
+  [/^tools\/patch\/event_queue\.py$|^data\/patches\/event-queue[^/]*\.json$|^data\/synth-map\/event-queue\.json$/, ["menu_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // DRAW WAVE: its runtime code (in the sampler's runtime, a stub in the synth's) and the reference of its render
   [/^tools\/patch\/(paint_osc\.py|script_paint_(osc|osc_none|render)\.s)$/, ["paint_osc_cases", "paint_osc_dsp_cases"]],

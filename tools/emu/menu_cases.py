@@ -88,7 +88,6 @@ def card_image(files=None):
 
 
 OS_TICKS = 0xC06A292C                   # the OS tick, 1 ms (script_hw.s:OS_TICKS)
-QUEUE_PUT, QUEUE_PUT_END = 0xC0070978, 0xC00709BC     # Korg's event queue: (queue, event) at the end of it, from reading the end to its return
 M_IDLE = 0x156                           # IDLE SAVE: 0 OFF, 1 ON, 2 BATTERY ONLY (script_menu.s:M_IDLE)
 IDLE_ON, IDLE_BATT = 1, 2
 
@@ -112,10 +111,9 @@ def keep_awake(dev):
     m.run_slice = awake
 
 
-def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None, step=None):
+def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
-    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`.
-    `step` cuts the start into runs of that many seconds (steady_step)."""
+    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
     global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
@@ -126,44 +124,10 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     dev.m.adapter = adapter
     if card:
         dev.m.insert_card(SDCard(MemoryMedium(card_image(files) if image is None else image)))
-    while step and dev.m.time_ns < seconds * 1e9 and not dev.m.asserts:
-        dev.m.run_until(dev.m.time_ns / 1e9 + step)
-    if not step:
-        dev.run(seconds)
+    dev.run(seconds)
     if not idle:
         keep_awake(dev)
     return dev
-
-
-def lost_events(dev):
-    """Records the events Korg's queue loses: its put has no lock, so a task that puts one while another task is inside the put
-    takes the same place (the 40 ms tick against a step of the start, which then never goes on). -> [time in ms]"""
-    lost, inside = [], {}
-    first, last = dev.a(QUEUE_PUT), dev.a(QUEUE_PUT_END)
-
-    def put(uc, addr, size, _):
-        queue, sp = uc.reg_read(arm_const.UC_ARM_REG_R0), uc.reg_read(arm_const.UC_ARM_REG_SP)
-        if addr == last:
-            inside.pop(queue, None)
-        elif inside.setdefault(queue, sp) != sp:      # the same task again is a run slice that ended here
-            lost.append(round(dev.m.time_ns / 1e6, 1))
-    for at in (first, last):
-        dev.m.uc.hook_add(UC_HOOK_CODE, put, None, at, at)
-    return lost
-
-
-def steady_step(payload, flash=None, files=None, seconds=1.2):
-    """The `step` for boot() with which the start with these files on the card loses no event (lost_events): None when the
-    usual start loses none."""
-    for step in (None, 0.005, 0.003, 0.007):
-        dev = Dev(payload, flash, 0, adapter=True)
-        dev.m.insert_card(SDCard(MemoryMedium(card_image(files))))
-        lost = lost_events(dev)
-        while dev.m.time_ns < seconds * 1e9 and not dev.m.asserts:
-            dev.m.run_until(dev.m.time_ns / 1e9 + (step or seconds))
-        if not lost:
-            return step
-    raise RuntimeError(f"every start loses an event of Korg's queue, the last one at {lost} ms")
 
 
 def after_loading_animation(dev):
@@ -1268,7 +1232,66 @@ def list_reads_part(payload, flash=None):
     return out
 
 
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part)
+QUEUE_PUT = 0xC0070978                  # puts an event (r1) into Korg's event queue (r0), tools/patch/event_queue.py
+
+
+def event_queue_part(payload, flash=None):
+    """Two events put at the same time both arrive: the firmware's put runs on its own, and at each of its instructions where interrupts
+    are on, another task puts a whole event in between. Also across the wrap of the index, and the caller's interrupt state comes back."""
+    put = synthaddr.tr(QUEUE_PUT) if synthaddr.is_synth(payload) else QUEUE_PUT
+    queue, first, second, stack, back = 0xC0700000, 0xC0702000, 0xC0702100, 0xC0704000, 0xC0705000
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+    uc.mem_map(IMAGE, 0x800000)
+    uc.mem_write(IMAGE, bytes(payload))
+    uc.mem_write(first, struct.pack("<4I", 0, 0x11, 0x1111, 0x111111))
+    uc.mem_write(second, struct.pack("<4I", 0, 0x22, 0x2222, 0x222222))
+
+    def execute(begin, until):
+        uc.ctl_flush_tb()          # a block translated before runs past an end inside it
+        uc.emu_start(begin, until)
+
+    def run(start, cpsr, other_at=put):
+        """The put, with the other task's put before the instruction at `other_at` if interrupts are on there. -> (whether it got in,
+        the events in the queue, CPSR at the end)"""
+        uc.mem_write(queue, bytes(0x10 + 256 * 16))
+        uc.mem_write(queue + 4, struct.pack("<2I", start, start))
+        for reg, value in ((arm_const.UC_ARM_REG_CPSR, cpsr), (arm_const.UC_ARM_REG_SP, stack), (arm_const.UC_ARM_REG_LR, back),
+                           (arm_const.UC_ARM_REG_R0, queue), (arm_const.UC_ARM_REG_R1, first)):
+            uc.reg_write(reg, value)
+        if other_at != put:
+            execute(put, other_at)
+        entered = other_at != put and not uc.reg_read(arm_const.UC_ARM_REG_CPSR) & 0x80
+        if entered:
+            task = uc.context_save()
+            uc.reg_write(arm_const.UC_ARM_REG_R0, queue)
+            uc.reg_write(arm_const.UC_ARM_REG_R1, second)
+            execute(put, back)
+            uc.context_restore(task)
+        execute(other_at, back)
+        write, read = struct.unpack("<2I", uc.mem_read(queue + 4, 8))
+        places = [(read + i) & 0xFF for i in range((write - read) & 0xFF)]
+        events = [struct.unpack("<B3x2I", uc.mem_read(queue + 0x10 + 16 * at, 12)) for at in places]
+        return entered, sorted(events), uc.reg_read(arm_const.UC_ARM_REG_CPSR)
+
+    one, two = (0x11, 0x1111, 0x111111), (0x22, 0x2222, 0x222222)
+    lost, entered, plain = [], 0, []
+    for start in (0, 254, 255):
+        for cpsr in (0x13, 0x93):        # supervisor mode, interrupts on and off
+            _, events, after = run(start, cpsr)
+            plain.append(events == [one] and after & 0xFF == cpsr)
+        at = put + 4
+        while struct.unpack_from("<I", payload, at - 4 - IMAGE)[0] != 0xE12FFF1E:        # up to the function's bx lr
+            came, events, _ = run(start, 0x13, at)
+            entered += came
+            if came and events != [one, two]:
+                lost.append((start, (at - put) // 4, events))
+            at += 4
+    return [{"id": "menu:event_queue_puts_one", "ok": all(plain), "detail": str(plain)},
+            {"id": "menu:event_queue_keeps_both", "ok": entered > 0 and not lost,
+             "detail": f"{entered} interruptions, lost at (index, instruction, events) {lost[:6]}"}]
+
+
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part, event_queue_part)
 
 
 def cases(payload, flash=None, settings=True):
