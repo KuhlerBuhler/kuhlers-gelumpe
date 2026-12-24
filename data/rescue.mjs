@@ -120,7 +120,7 @@ export const TEST_AREAS = {
   pswitch: "rescue.area.pattern", lastpattern: "rescue.area.pattern", initpattern: "rescue.area.pattern", patterns: "rescue.area.pattern",
   "sample-errors": "rescue.area.samples", swap: "rescue.area.samples", dspswap: "rescue.area.samples", "stereo-pad": "rescue.area.samples", "import-slots": "rescue.area.samples", preview: "rescue.area.samples", "ht-osc": "rescue.area.samples", "paint-osc": "rescue.area.samples", "paint-osc-dsp": "rescue.area.samples", usersamples: "rescue.area.samples", blueresampling: "rescue.area.samples", samplecat: "rescue.area.samples",
   splash: "rescue.area.start", loadbar: "rescue.area.start", loadbarsynth: "rescue.area.start", migrate: "rescue.area.start", bootmenu: "rescue.area.start", updateguard: "rescue.area.start",
-  fxcard: "rescue.area.card", cardfault: "rescue.area.card", presets: "rescue.area.card", power_off: "rescue.area.card",
+  fxcard: "rescue.area.card", cardfiles: "rescue.area.card", cardfault: "rescue.area.card", presets: "rescue.area.card", power_off: "rescue.area.card",
   mfx: "rescue.area.sound", ifxidle: "rescue.area.sound", ifxquiet: "rescue.area.sound", "ifx-native": "rescue.area.sound", synthfilter: "rescue.area.sound", tube: "rescue.area.sound", voicerefresh: "rescue.area.sound",
   tapmotion: "rescue.area.play", noteassist: "rescue.area.play", dice: "rescue.area.play", cutgroups: "rescue.area.play", beateighth: "rescue.area.play", touchscalezero: "rescue.area.play", valuepopup: "rescue.area.play", "grooves-scales": "rescue.area.play",
   remote: "rescue.area.midi", sysex: "rescue.area.midi", devmode: "rescue.area.midi", hotpatch: "rescue.area.midi",
