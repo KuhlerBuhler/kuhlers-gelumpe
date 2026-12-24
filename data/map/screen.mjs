@@ -89,6 +89,18 @@ export default [
     ],
   },
   {
+    block: "panelQueue",
+    size: 0x1a,
+    firmware: FIRMWARE,
+    label: l("Warteschlange des Bedienfelds", "Panel queue"),
+    // The red and the blue Electribe 2 have it at the same address. `mark`: the last byte of a message a plugin sent.
+    meta: { ram: 0xc033e57c, entry: 8, entries: 1024, mark: 0xb7 },
+    fields: [
+      f("panel.queue", l("Puffer", "Buffer"), 0x04, { evidence: "measure:2026-10-29/test-modus-fernsteuerung", note: "Zeiger" }),
+      f("panel.written", l("Schreibstelle", "Write position"), 0x10, { type: "u16le", evidence: "measure:2026-10-29/test-modus-fernsteuerung", note: "Byte-Abstand im Puffer, läuft bei 8192 auf 0" }),
+    ],
+  },
+  {
     block: "screen",
     size: 0x30,
     firmware: FIRMWARE,

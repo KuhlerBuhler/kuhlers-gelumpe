@@ -319,8 +319,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   }
 
   /**
-   * Plan 5.3: a real device's display (data/map/screen.mjs) and LEDs (src/leds.mjs), read from RAM into the drawing. One
-   * loop, one read after the other, so the LED read cannot take every turn of the display read (about 180 ms against
+   * Plan 5.3: a real device's display (data/map/screen.mjs), LEDs (src/leds.mjs) and knobs (src/inputs.mjs), read from
+   * RAM into the drawing. One loop, one read after the other, so the LED read cannot take every turn of the display read (about 180 ms against
    * 110 ms on the emulator); the pause between reads leaves the line to actions that wait for the session.
    */
   const MIRROR_GAP_MS = 40;
@@ -329,6 +329,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   const LEDS_EVERY_MS = 250;
   let mirroring = false, mirrorTimer = 0, mirrorAgain = false, mirrorFor = null;
   let shownBytes = null, shownLeds = "", displayFails = 0, ledFails = 0, ledsOffFor = null, ledsAt = 0, ledsLast = false;
+  let inputFails = 0, inputsOffFor = null;
   function mirrorSoon(ms) {
     clearTimeout(mirrorTimer);
     mirrorTimer = setTimeout(mirror, ms);
@@ -344,8 +345,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       mirrorFor = s;
       shownBytes = null;
       shownLeds = "";
-      displayFails = ledFails = 0;
-      ledsOffFor = null;
+      displayFails = ledFails = inputFails = 0;
+      ledsOffFor = inputsOffFor = null;
       ledNote.textContent = displayNote.textContent = "";
     }
     if (!s || s.port === emulator() || !s.device?.ram) return mirrorSoon(MIRROR_IDLE_MS);
@@ -354,6 +355,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     mirrorAgain = false;
     let wait = MIRROR_GAP_MS;
     try {
+      // The queue's few bytes come with every turn, so a knob turned on the device moves in the drawing at once.
+      if (s !== inputsOffFor) await showInputs(s);
+      if (s !== session || s.busy || s.reserved) return;
       // After an LED read the display always comes next, however long that read took.
       ledsLast = !ledsLast && s !== ledsOffFor && Date.now() - ledsAt >= LEDS_EVERY_MS;
       if (ledsLast) {
@@ -381,6 +385,19 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
         toast(displayNote.textContent, "error");
       }
       return false;
+    }
+  }
+  /** After the third failure in a row the drawing's knobs stand still for this connection; display and LEDs go on. */
+  async function showInputs(s) {
+    try {
+      const knobs = await s.readInputs();
+      if (s === session) view()?.turnKnobs(knobs);
+      inputFails = 0;
+    } catch (e) {
+      if (s === session && ++inputFails === 3) {
+        inputsOffFor = s;
+        console.warn(e);
+      }
     }
   }
   async function showLeds(s) {

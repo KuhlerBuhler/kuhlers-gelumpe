@@ -258,9 +258,10 @@ export function endlessDial({ pre, cls }, c, send) {
 /**
  * A control that runs from 0 to 127 without clicks. `emit(value, before)`
  * says what changed; `center` makes it catch briefly in the middle. `bind` gets the function that puts the
- * control on another scale where it stands, `{center, min, max, value}`; that emits nothing.
+ * control on another scale where it stands, `{center, min, max, value}`; that emits nothing. `follow` gets the function
+ * that puts the control where a real device's knob stands; that emits nothing either.
  */
-export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, min = 0, max = FREE_MAX, start = FREE_CENTER, emit, popupEnabled = true, bind = null }) {
+export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, min = 0, max = FREE_MAX, start = FREE_CENTER, emit, popupEnabled = true, bind = null, follow = null }) {
   let value = start;
   let position = value;
   // The marker leaves its resting angle only once a real value exists: the user turned the knob.
@@ -280,6 +281,11 @@ export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c,
     dial.setAttribute("aria-valuemin", String(min));
     dial.setAttribute("aria-valuemax", String(max));
     if (popup.owner === dial) popup.close();
+    show();
+  });
+  follow?.(next => {
+    known = true;
+    value = position = clamp(next, min, max);
     show();
   });
   const land = next => {
@@ -379,9 +385,12 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
   const encoder = c => endlessDial(front, c, send);
   const freeDial = (c, options) => freeControl(front, c, options);
 
+  /** By knob number: puts the drawing's knob where the real device's stands. */
+  const followKnob = new Map();
   /** A potentiometer: the panel message carries the position itself. */
   const knob = (c, { center = null } = {}) => freeDial(c, {
     center,
+    follow: put => followKnob.set(c.index, put),
     emit: value => send({ kind: "knob", index: c.index, value: rawOf(value) }, `knob-${c.index}`),
   });
 
@@ -574,6 +583,10 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
         const level = LED_ON_OFF.has(Number(i)) ? (v > 0 ? 1 : 0) : v / 255;
         for (const apply of leds.get(Number(i)) || []) apply(level);
       }
+    },
+    /** The knobs of a real device, number to raw value; the ones not listed stay. */
+    turnKnobs(knobs) {
+      for (const [index, raw] of Object.entries(knobs)) followKnob.get(Number(index))?.(raw >> 1);
     },
     /** The display and the controls only mean something while the firmware runs. */
     setPower(on) {
