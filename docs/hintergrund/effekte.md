@@ -101,14 +101,14 @@ Facts aus dem DSP-Programm der roten Firmware (gleich Hacktribe, **offline geles
   ([Natives Aufnehmen](../messungen/2026-11-17-native-aufnahme.md)).
 
 Warum ersetzen statt hinzufügen (hergeleitet): der Clipper rechnet ohnehin jedes Sample, ein Ersatz mit ähnlich vielen Befehlen kostet kaum
-mehr DSP-Zeit, und der DSP hat nach bisherigem Stand wenig Luft (Auslastung nicht gemessen).
+mehr DSP-Zeit, und der DSP hat nach bisherigem Stand wenig Luft (im ungünstigsten gemessenen Fall 10523 von 10752 Zyklen je Sample, [IFX und DSP-Last](../messungen/2026-11-24-ifx-dsp-last.md)).
 
 Nicht gewählt: ein zweiter Effekt vor dem Clipper (Rechenzeit); Limiter oder Kompressor mit Hüllkurve (mehr Zustand und Rechenzeit);
 Tape-Sättigung mit Hysterese oder harte Kurven mit Oversampling (zu teuer); Katalog-Effekte an dieser Stelle (sie laufen in Korgs
 Effekt-Engine mit Einheit und Steuerzeilen). AUDIO IN und VOLUME scheiden als Regler aus: sie sind analog vor dem Wandler und schicken
 keine Panel-Nachricht.
 
-**Offen:** DSP-Auslastung (am Gerät oder in Zyklen im QEMU-Kern), Klangziel und Grenzen der Regler, Name und Platz des Menüpunkts.
+**Offen:** DSP-Auslastung am Gerät, Klangziel und Grenzen der Regler, Name und Platz des Menüpunkts.
 
 Quelle: Idee 113
 

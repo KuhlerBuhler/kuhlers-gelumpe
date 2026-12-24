@@ -417,7 +417,7 @@ test("patcher-esx: the update test puts the copy alone on the card of the ESX-1'
   assert.equal(esx.seen.inputs.length, 0, "a key held for the start goes nowhere yet");
   await page.click("#cee-esx-power");
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
-  assert.deepEqual(esx.seen.start, { held: [[9, 5], [10, 5]] });
+  assert.deepEqual(esx.seen.start.held, [[9, 5], [10, 5]]);
   // letting go of the power key may reach the running ESX-1 as an input; nothing else is sent again before the start
   assert.deepEqual(esx.seen.posts.filter(p => p !== "/input"), ["/stop", "/firmware", "/sd/system", "/start"]);
   assert.equal(await page.getAttribute("#cee-esx-pattern", "data-held"), "false", "let go once it runs");

@@ -292,6 +292,8 @@ class Machine:
         self._stopped = sh3.STOP_LIMIT
         self.exits = set()            # the caller's exit addresses (add_exit)
         self._marks = {p.sites[name]: name for name in MARKS if name in p.sites}
+        self._load_cycles = 0         # lengthen_loading: how long the init task waits at its last load
+        self._load_end = None         # and until when, once it got there
         self.core.reset()
         self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
         self._arm()
@@ -781,6 +783,15 @@ class Machine:
         self.exits.clear()
         self._arm()
 
+    def lengthen_loading(self, seconds):
+        """The init task waits this long at its last load, with the interrupts running. The device loads longer than the
+        model, probably because it reads Korg's samples from the NAND, which the firmware files do not hold."""
+        at = self.profile.sites.get("last_load")
+        if at is not None and not self.booted:
+            self._load_cycles = round(seconds * self.cpu_hz)
+            self._marks[at] = "last_load"
+            self._arm()
+
     def _arm(self):
         self.core.clear_exits()
         for pc in set(self._marks) | self.exits:
@@ -790,10 +801,16 @@ class Machine:
         """A place of the machine was hit: the start is done, or the firmware halted. Code in SDRAM can be
         overwritten, so it counts only while the code there is still the profile's."""
         name = self._marks.get(pc)
+        if name == "last_load" and self._load_end is not None:
+            self.core.regs.sleeping = self.cycles() < self._load_end    # back from an interrupt
+            return
         if name is None or not self.profile.intact(name, self.core.read):
             return
         if name in HALTS:                             # addr is PR: behind the last call the halted code made itself
             self.asserts.append({"kind": "halt", "code": name, "pc": f"{pc:#010x}", "addr": f"{self.core.regs.pr:#010x}"})
+        elif name == "last_load":
+            self._load_end = self.cycles() + self._load_cycles
+            self.core.regs.sleeping = 1
         elif not self.booted:
             self.booted, self.boot_ms = True, round(self.time_ns / 1e6, 1)
 

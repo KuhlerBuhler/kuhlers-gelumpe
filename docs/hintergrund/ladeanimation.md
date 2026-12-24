@@ -199,6 +199,8 @@ steht dort das Fenster "Power Off" der Firmware.
   Stecken einer Karte und rund 0,6 s, nachdem eine Datei per USB in den Ordner Media kam. Karte gezogen heißt Blechy.
   Steht auf Hacktribe und rot das Fenster "Card Error" (hier Blechys Kartenbild), liest sie nicht: jedes Öffnen auf einer toten
   Karte dauert 4 s, und so lange nähme das Fenster kein EXIT an. Dann winkt Blechy bis zur nächsten Karte.
+  Auf der blauen merkt sich das Fenster keinen Fehlercode, dort fehlt diese Abfrage (`script_card_error_none.s`): fällt die Karte
+  zwischen Laden und Hauptbildschirm aus, kann das Display einmal rund 4 s stehen (hergeleitet).
 - **Speicher:** die Datei liegt im selben Platz wie die Ladeanimation (`0xC01A6000`, 16 KiB), das Bild auf dem Schirm bei
   `0xC01ACC00`. Wer ausschaltet, solange die Ladeanimation noch spielt, sieht deshalb Blechy. Der Zustand steht in den Wörtern ab
   `0xC01A5BF0`, der Code zum Abspielen bei `0xC01DE000` bis `0xC01DE200` (`tools/patch/power_off.py`).

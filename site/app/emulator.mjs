@@ -909,9 +909,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
         if (esxPushed !== esx) { await api("/firmware", esxUpload(esx)); esxPushed = esx; }
       } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
       // keys held from power on choose the bootloader's start mode (PATTERN and STEP EDIT: ND VerUp)
-      const held = model === "esx" ? esxFront.held() : [];
+      const request = model === "esx" ? { held: esxFront.held(), controls: esxFront.controls() } : {};
       const asked = linkOf(model)?.port;
-      const answer = await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json");
+      const answer = await api("/start", JSON.stringify(request), "application/json");
       if (linkOf(model)?.port === asked) showStatus(answer);   // a service that is gone by now runs nothing
     } catch (e) {
       say("error", t("common.error"), e.message);
