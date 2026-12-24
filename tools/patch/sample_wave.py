@@ -49,7 +49,8 @@ SAMPLE_INDEX = 0xC004E4EC       # slot -> the sample's index, less than 0 when t
 PHYSICAL = 0xC004E2F0           # index -> the row of META and PLAY
 META = 0xC036AD88               # 0x45C a row: +0 DSP offset, +4 PCM bytes, +9 stereo, +11 in the DSP
 PLAY = 0xC0362EE8               # 16 a row: +0 start in the DSP, +4 loop and +8 end from there, +15 bit 1 REVERSE
-SNAP = 0xC0345A2C               # the firmware's snapshot of the stored sample: +40 start, +44 loop and +48 end from there, in bytes
+ORIG_BADGE = 0x2C               # in the screen's object: pointer to the widget of the page's ORIG badge
+ORIG_SHOWN = 0x48               # in that widget: not 0 while the page shows the badge
 KNOB_WINDOW = 0xC00E3538        # the first word of the value window of the knobs and encoders (its method table)
 KNOB_VALUE = 0xC06BD828         # the value that window shows: 1 OSC EDIT
 PATTERN = 0xC033E6A4            # pointer to the pattern: a part's record at 0x800 + 0x330 * part, +12 the slot, +15 OSC EDIT
@@ -94,7 +95,7 @@ def tables():
 
 def source():
     equ = dict(STATE=STATE, FLUSH=FLUSH, SCREEN=SCREEN, PANEL=PANEL, KILL=KILL_SWITCH, MANAGER=MANAGER, SE_PAGE=SE_PAGE, EDITED=EDITED, DIGIT=DIGIT, MODEL_GET=MODEL_GET,
-               SAMPLE_INDEX=SAMPLE_INDEX, PHYSICAL=PHYSICAL, META=META, PLAY=PLAY, SNAP=SNAP, KNOB_WINDOW=KNOB_WINDOW, KNOB_VALUE=KNOB_VALUE, PATTERN=PATTERN, PART=PART,
+               SAMPLE_INDEX=SAMPLE_INDEX, PHYSICAL=PHYSICAL, META=META, PLAY=PLAY, ORIG_BADGE=ORIG_BADGE, ORIG_SHOWN=ORIG_SHOWN, KNOB_WINDOW=KNOB_WINDOW, KNOB_VALUE=KNOB_VALUE, PATTERN=PATTERN, PART=PART,
                DRAWN_WAVE=DRAWN_WAVE, DSP_READ=DSP_READ, DIVIDE=DIVIDE)
     head = "\n".join(f".equ {name}, {value:#x}" for name, value in equ.items())
     return f"{head}\n.org {CODE_AT:#x}\n{Path(__file__).with_suffix('.s').read_text()}\n{tables()}"

@@ -35,7 +35,7 @@
 .equ ACTIVE, 100                ; the marker being set, 0 START, 1 END, 2 LOOP
 .equ GAIN, 104                  ; pixels a sample value, << 20
 .equ MARKS, 108                 ; START, END, LOOP in columns
-.equ ORIG, 120                  ; bit 0: the marker stands where the stored sample has it; from bit 1 on the digit the dial turns, 1 the last, 0 none
+.equ ORIG, 120                  ; bit 0: the firmware's page has its ORIG badge; from bit 1 on the digit the dial turns, 1 the last, 0 none
 .equ OLD_FIRST, 124             ; the section OLD belongs to; a length of 0: none
 .equ OLD_SPAN, 128
 .equ WAVE, 0x90                 ; the section's peaks
@@ -94,7 +94,10 @@ sw_page:
     bl sw_load
     cmp r0, #0
     beq sw_closed
-    bl sw_orig
+    ldr r0, [r7, #ORIG_BADGE]
+    ldrb r0, [r0, #ORIG_SHOWN]
+    cmp r0, #0
+    movne r0, #1
     orr r0, r0, r8, lsl #1
     str r0, [r4, #ORIG]
     ldr r6, =page_layout
@@ -190,24 +193,6 @@ sw_differs:
     eor r1, r1, r0
     orr r9, r9, r1
     str r0, [r8], #4
-    bx lr
-
-; -> r0 1 when the marker stands where the firmware's snapshot of the stored sample has it
-sw_orig:
-    ldr r0, =SNAP
-    ldr r1, [r4, #SHIFT]
-    ldr r2, [r0, #40]
-    ldr r3, [r4, #ACTIVE]
-    cmp r3, #1
-    ldreq r12, [r0, #48]
-    ldrhi r12, [r0, #44]
-    addhs r2, r2, r12
-    mov r2, r2, lsr r1
-    add r0, r4, #POINTS
-    ldr r0, [r0, r3, lsl #2]
-    cmp r0, r2
-    moveq r0, #1
-    movne r0, #0
     bx lr
 
 ; r0 = a sample's index (0 to 998, less than 0 none) -> r0 0 when it is not in the DSP; else its size, points and section are in

@@ -233,7 +233,7 @@ def case_pages(payload, flash):
         e.dev.run(0.08)
         seen.append((e.frame_points()[0], e.view(), e.dev.u32(FIRST) * 1.0 / 76800))
         if digits < 4:
-            e.dev.press("edit_next", 0.2)
+            e.dev.press("edit_prev", 0.2)
     moved = [s[0] for s in seen]
     e.key("exit")                       # from the digits back to the page
     e.finish()
@@ -325,18 +325,17 @@ def case_absent(payload, flash):
     shown = e.view()
     row = e.dev.call(spec.PHYSICAL, e.dev.call(spec.SAMPLE_INDEX, 500))
     flag = spec.META + 0x45C * row + 11
-    e.dev.m.uc.mem_write(flag, b"\0")       # what the swap leaves of a sample it took out
-    e.key("edit_next")
-    gone = (e.page(), e.view())
-    e.dev.m.uc.mem_write(flag, b"\1")
-    e.dev.run(0.2)
-    back = e.view()
+    e.dev.m.uc.mem_write(flag, b"\0")       # what the swap leaves of a sample it took out; it loads the open one again soon
+    e.dev.run(0.1)
+    gone = (e.dev.read(flag, 1)[0], e.page(), e.view())
+    e.dev.run(2)
+    back = (e.dev.read(flag, 1)[0], e.view())
     n = Edit(payload, flash, ())
     n.open()
     none = (n.page(), n.view())
     return [entry("swapped_out_sample_shows_once_it_is_loaded", in_dsp != 1 and opened and done and wrong == 0 and not e.asserts(),
                   dict(in_dsp=in_dsp, opened=opened, done=done, points=points, wrong=wrong)),
-            entry("sample_not_in_the_dsp_keeps_the_page", shown == START and gone == (END, 0) and back == END and not e.asserts(), dict(shown=shown, gone=gone, back=back)),
+            entry("sample_not_in_the_dsp_keeps_the_page", shown == START and gone == (0, START, 0) and back == (1, START) and not e.asserts(), dict(shown=shown, gone=gone, back=back)),
             entry("no_sample", none[1] in (0, 0xFFFFFFFF) and not n.asserts(), none)]
 
 

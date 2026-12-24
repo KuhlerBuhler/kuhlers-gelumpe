@@ -23,7 +23,7 @@ im BLECH-Satz als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
 | Bildschirm und Fenster | Zeiger `0xC03404C0`: `+0x24` das Fenster, `+0x2C` der Bildschirm (1 Hauptbildschirm, 38 SAMPLE EDIT) | gemessen |
 | Punkte | Tabelle `0xC0362EE8`, 16 Byte je Sample: START als Adresse im DSP, `+4` Loop und `+8` Ende ab START, in Byte; `+15` Bit 1 REVERSE | gelesen, gemessen |
 | Größe und Lage | Tabelle `0xC036AD88`, `0x45C` je Sample: `+0` Lage im DSP, `+4` Byte, `+9` Stereo, `+11` liegt im DSP | gelesen, gemessen |
-| Gespeicherter Stand | `0xC0345A2C`: `+40` START, `+44` Loop, `+48` Ende; daraus kommt ORIG | gemessen |
+| ORIG der Seite | Bildschirmobjekt `+0x2C` (Schildchen, gezeichnet von `0xC008BA2C`), dort Byte `+0x48`: nicht 0, solange Korgs Seite ORIG zeigt. Verglichen wird mit der Tabelle der gespeicherten Werte `0xC034C7CC` (16 Byte je Platz: START, END, LOOP START, Stimmung, Pegel; Vergleich `0xC004C49C`, gefüllt von `0xC004CC50`). Die Sicherung `0xC0345A2C` taugt dafür nicht: sie bleibt beim Sample, mit dem SAMPLE EDIT aufging, auch wenn der Drehregler dort ein anderes wählt | gemessen |
 | PCM lesen | `0xC004EDDC` (Puffer, Byte-Adresse, Zahl der 16-Bit-Worte), nimmt die Sperre des DSP-Anschlusses | gelesen |
 | OSC EDIT bei einem Sample | 0 bis 63: vorwärts ab START + Länge × Wert / 64; 64 bis 127: rückwärts ab START + Länge × (Wert - 63) / 64 (`0xC0095418`) | gelesen, gemessen |
 
