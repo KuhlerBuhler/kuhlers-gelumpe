@@ -345,14 +345,16 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_reverse`)
 ### 3.6 Wellenform beim Schneiden auf der roten
 
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät offen: am 24.12.2026 ist die rote beim Drehen von START POINT
-abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. Vorher Patterns und Karte sichern (Abschnitt 3).
+abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. Am 25.12.2026 gehen START POINT, END POINT und
+LOOP START am Gerät, mit Bildfehlern (Stand vor dem stillstehenden Bild). Vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample mit mehreren Schlägen, SAMPLE EDIT, mit EDIT rechts bis START POINT: die Wellenform steht sofort da,
-   START ist die durchgezogene Linie.
-2. START POINT eine Minute lang drehen, auch schnell und mit ENTER und EDIT an einzelnen Stellen, erst in Ruhe, dann mit laufendem
-   Pattern: Linie und Zahl laufen mit, nichts flackert, das Gerät bleibt bedienbar und der Ton läuft weiter. Bleibt es stehen:
-   aufschreiben, ob das Display noch reagiert, ob noch Ton kommt und welches Sample offen war.
-3. END POINT weit nach vorn drehen: das Bild zoomt auf den Teil zwischen START und END. Wieder ans Ende: das ganze Sample.
+1. Ein eigenes Sample mit mehreren Schlägen, SAMPLE EDIT, mit EDIT rechts bis START POINT: die ganze Wellenform steht sofort da,
+   ohne grobe Blöcke, START ist die durchgezogene Linie.
+2. START POINT eine Minute lang drehen, auch schnell und mit ENTER und EDIT an einzelnen Stellen: die Welle steht still, nur Linie
+   und Zahl laufen mit, ab und zu zoomt das Bild eine Stufe. Nichts flackert, das Gerät bleibt bedienbar. Bleibt es stehen:
+   aufschreiben, ob das Display noch reagiert und welches Sample offen war.
+3. END POINT weit nach vorn drehen, bis kurz vor START: das Bild zoomt auf den Teil zwischen START und END, die Welle ist immer eine
+   durchgehende Linie und springt nach dem Loslassen nicht um. Wieder ans Ende: das ganze Sample.
 4. LOOP START POINT: die Linie steht dort, wo die Schleife hörbar beginnt.
 5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
 6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
