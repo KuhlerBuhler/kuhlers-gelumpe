@@ -8,10 +8,10 @@ export const onPhone = (scope = globalThis) => !!scope.__GELUMPE_MOBILE;
 
 /** Says which folder to open and opens Android's window for it. The card `{ root, volume }`, or null when the person calls it off. */
 export async function addPhoneCard(scope = globalThis) {
-  if (!await scope.ui.confirm({ title: t("phoneCard.title"), text: t("phoneCard.text"), confirmLabel: t("phoneCard.pick"), cancelLabel: t("common.cancel") })) return null;
+  if (!await scope.ui.confirm({ title: t("card.phone.title"), text: t("card.phone.text"), confirmLabel: t("card.phone.pick"), cancelLabel: t("common.cancel") })) return null;
   const added = await scope.__TAURI__.core.invoke("card_add");
   if (!added) return null;
-  if (!added.korg) throw new Error(t("phoneCard.noKorg"));
+  if (!added.korg) throw new Error(t("card.phone.noKorg"));
   return added.card;
 }
 

@@ -330,7 +330,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const cardBox = el("div", { className: "cee-patch-sd", id: "cee-patch-sd", hidden: true }, [cardLead, cardPick, cardPath, cardOver, cardSystem]);
   const cardSave = el("button", { type: "button", className: "btn lg cee-primary cee-patch-download", id: "cee-patch-sd-save", textContent: t("patcher.card.save"), hidden: true });
   // a phone finds a card only after its folder was opened once
-  const cardAdd = el("button", { type: "button", className: "btn lg", id: "cee-patch-sd-add", textContent: t("phoneCard.pick"), hidden: true });
+  const cardAdd = el("button", { type: "button", className: "btn lg", id: "cee-patch-sd-add", textContent: t("card.phone.pick"), hidden: true });
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, cardAdd, download, usbPut, afraid]);
   const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-done", hidden: true });

@@ -128,7 +128,7 @@ export function backupsPage(root, { session }) {
     if (device) start.replaceChildren(button("cee-backups-go", t("backups.start"), fromDevice));
     else start.replaceChildren(...cards.map((card, i) => button(i ? `cee-backups-go-${i + 1}` : "cee-backups-go", cards.length > 1 ? t("backups.startCard", { name: card.volume }) : t("backups.start"), () => fromCard(card))));
     const none = !device && !cards.length;
-    if (none && onPhone()) start.replaceChildren(el("button", { type: "button", className: "btn", id: "cee-backups-card", textContent: t("phoneCard.pick"), disabled: busy, onclick: addCard }));
+    if (none && onPhone()) start.replaceChildren(el("button", { type: "button", className: "btn", id: "cee-backups-card", textContent: t("card.phone.pick"), disabled: busy, onclick: addCard }));
     start.hidden = none && !onPhone();
     const line = device ? t("backups.source.device") : cards.length ? t(onPhone() ? "backups.source.phoneCard" : "backups.source.card", { name: cards.map(c => c.volume).join(", ") }) : t("backups.source.none");
     if (source.textContent !== line) source.textContent = line;
