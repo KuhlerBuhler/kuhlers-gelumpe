@@ -922,6 +922,35 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   }
 }
 
+/* A phone on its side fills the screen in the Android app (MainActivity.kt): the background runs to the edges, controls keep clear of the camera.
+   Both sides keep the larger inset, so the drawn device stays centred. */
+@media (min-width: 40.01rem) and (max-width: 60rem) and (max-height: 30rem) {
+  .cee-app {
+    --cee-camera: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+
+  .cee-app .cee-navbar {
+    padding-inline: calc(var(--space-4) + env(safe-area-inset-left, 0px)) calc(var(--control-target-min) + var(--space-6) + env(safe-area-inset-right, 0px));
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-inline: max(var(--page-gutter), var(--cee-camera));
+  }
+
+  .cee-nav-fold {
+    right: calc(var(--space-3) + env(safe-area-inset-right, 0px));
+  }
+
+  .cee-app .cee-sidebar {
+    width: calc(min(18.75rem, 85vw) + env(safe-area-inset-left, 0px));
+    padding-inline-start: calc(var(--space-4) + env(safe-area-inset-left, 0px));
+  }
+
+  #app-toasts {
+    right: calc(var(--space-6) + env(safe-area-inset-right, 0px));
+  }
+}
+
 .cee-e2-pop,
 .cee-esx-pop {
   position: absolute;
