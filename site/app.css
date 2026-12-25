@@ -5246,6 +5246,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 }
 
 /* SD card page: where one is and what to add on top, below it one tile per folder or file. */
+#cee-backups-source { margin: 0; }
 .cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
 .cee-card-view[hidden] { display: none; }
 .cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }

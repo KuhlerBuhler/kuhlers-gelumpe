@@ -46,6 +46,7 @@ export const CMD = {
   SEARCH: 0x50,
   PATTERN_REQUEST: 0x10,
   PATTERN_DUMP: 0x40,
+  STORED_PATTERN_REQUEST: 0x1c,
   GLOBAL_REQUEST: 0x0e,
   GLOBAL_DUMP: 0x51,
   READ_RAM: 0x52,
@@ -150,6 +151,10 @@ export class SimDevice {
     queue[0x0c] = PANEL_QUEUE.meta.entry;
     queue.set(u32le(PANEL_QUEUE.meta.entry * PANEL_QUEUE.meta.entries - 1).slice(0, 2), 0x18);
     this.pattern = pattern ? Uint8Array.from(pattern) : blankPattern();
+    /** The stored patterns by their number from 0; the others are blank. */
+    this.bank = new Map();
+    /** The sequencer runs: neither the current nor a stored pattern is sent. */
+    this.playing = false;
     this.global = global ? Uint8Array.from(global) : blankGlobal(channel);
   }
 
@@ -225,7 +230,11 @@ export class SimDevice {
     }
 
     switch (cmd) {
-      case CMD.PATTERN_REQUEST: return [0xf0, ...this.head, CMD.PATTERN_DUMP, ...syxEnc(this.pattern), 0xf7];
+      case CMD.STORED_PATTERN_REQUEST: {
+        const n = body[6] | (body[7] << 7);
+        return this.playing || !(n < 250) ? null : [0xf0, ...this.head, 0x4c, body[6], body[7], ...syxEnc(this.bank.get(n) ?? blankPattern()), 0xf7];
+      }
+      case CMD.PATTERN_REQUEST: return this.playing ? null : [0xf0, ...this.head, CMD.PATTERN_DUMP, ...syxEnc(this.pattern), 0xf7];
       case CMD.PATTERN_DUMP: return this.loadPattern(payload);
       case CMD.GLOBAL_REQUEST: return [0xf0, ...this.head, CMD.GLOBAL_DUMP, ...syxEnc(this.global), 0xf7];
       case CMD.GLOBAL_DUMP: return this.loadGlobal(payload);

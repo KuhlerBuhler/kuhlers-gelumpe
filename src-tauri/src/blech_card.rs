@@ -1,7 +1,8 @@
 //! The Electribe's SD card put straight into the computer, as a target next to the device over USB (site/app/target.mjs).
 //! The app looks for a KORG folder on every mounted volume (the same volumes save.rs looks at) and writes only into a
 //! folder BLECHTRIBE reads below KORG/blechtribe/. The page names the folder and the file name, never a path of its own:
-//! the folder is one of FOLDERS, the name a plain one with that folder's ending.
+//! the folder is one of FOLDERS, the name a plain one with that folder's ending. For a backup it reads the device's own
+//! exports from the card (site/app/backups.mjs), only the files `exports` lists.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -9,7 +10,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::WebviewWindow;
+use tauri::{ipc::Response, WebviewWindow};
 
 use crate::card::child;
 use crate::midi::trusted_origin;
@@ -121,10 +122,85 @@ pub fn write(
     Ok(file.display().to_string())
 }
 
+/// The largest file of an export (SAMPLE_LIMIT in src/protocol.mjs).
+const EXPORT_LIMIT: u64 = 256 << 20;
+
+/// The files and folders in `dir`, without links and hidden ones, by name.
+fn entries(dir: &Path) -> (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) {
+    let mut files = Vec::new();
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        if kind.is_file() {
+            files.push((name, entry.path()));
+        } else if kind.is_dir() {
+            folders.push((name, entry.path()));
+        }
+    }
+    files.sort();
+    folders.sort();
+    (files, folders)
+}
+
+/// The exports of an Electribe on the card `root`, one of `roots`: the pattern backups in every folder below KORG and in
+/// its Patterns, and the sample file in its Sample. Each as its path from the card's top folder and where it lies.
+pub fn exports(roots: &[PathBuf], root: &str) -> Result<Vec<(String, PathBuf)>, String> {
+    let root = roots
+        .iter()
+        .find(|r| r.as_os_str() == OsStr::new(root))
+        .ok_or("Diese Karte ist nicht mehr da.")?;
+    let korg = child(root, "KORG").ok_or("Auf der Karte fehlt der Ordner KORG.")?;
+    let backup = |name: &str| {
+        let name = name.to_lowercase();
+        name.ends_with(".e2sallpat") || name.ends_with(".e2allpat")
+    };
+    let mut out = Vec::new();
+    for (firmware, dir) in entries(&korg).1 {
+        let (files, folders) = entries(&dir);
+        for (name, path) in files.into_iter().filter(|(n, _)| backup(n)) {
+            out.push((format!("KORG/{firmware}/{name}"), path));
+        }
+        for (folder, dir) in folders {
+            let patterns = folder.eq_ignore_ascii_case("Patterns");
+            let samples = folder.eq_ignore_ascii_case("Sample");
+            if !patterns && !samples {
+                continue;
+            }
+            for (name, path) in entries(&dir).0 {
+                if (patterns && backup(&name))
+                    || (samples && name.eq_ignore_ascii_case("e2sSample.all"))
+                {
+                    out.push((format!("KORG/{firmware}/{folder}/{name}"), path));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The bytes of `path`, one `exports` gave for this card.
+pub fn read_export(roots: &[PathBuf], root: &str, path: &str) -> Result<Vec<u8>, String> {
+    let (_, file) = exports(roots, root)?
+        .into_iter()
+        .find(|(p, _)| p == path)
+        .ok_or(format!("{path} gibt es nicht."))?;
+    let failed = |e: std::io::Error| format!("{path} ließ sich nicht lesen: {e}");
+    if fs::metadata(&file).map_err(failed)?.len() > EXPORT_LIMIT {
+        return Err(format!("{path} ist zu groß."));
+    }
+    fs::read(&file).map_err(failed)
+}
+
 fn allow(window: &WebviewWindow) -> Result<(), String> {
     let address = window.url().map_err(|e| e.to_string())?;
     if !trusted_origin(window.label(), address.as_str()) {
-        return Err("Nur das lokale Hauptfenster darf auf die Karte schreiben.".into());
+        return Err("Nur das lokale Hauptfenster darf auf die Karte.".into());
     }
     Ok(())
 }
@@ -151,6 +227,37 @@ pub async fn blech_card_write(
     tauri::async_runtime::spawn_blocking(move || write(&mounted(), &root, &folder, &name, &bytes))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The exports on the card `root` (one blech_cards named), as paths from its top folder. Reads only.
+#[tauri::command]
+pub async fn blech_card_exports(
+    window: WebviewWindow,
+    root: String,
+) -> Result<Vec<String>, String> {
+    allow(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(exports(&mounted(), &root)?
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// One of these exports. Reads only.
+#[tauri::command]
+pub async fn blech_card_read(
+    window: WebviewWindow,
+    root: String,
+    path: String,
+) -> Result<Response, String> {
+    allow(&window)?;
+    tauri::async_runtime::spawn_blocking(move || read_export(&mounted(), &root, &path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Response::new)
 }
 
 #[cfg(test)]
@@ -212,6 +319,58 @@ mod tests {
             fs::read(card.join("KORG/blechtribe/plugin/Echo_1.blech")).unwrap(),
             b"two"
         );
+    }
+
+    #[test]
+    fn exports_are_the_pattern_backups_and_the_sample_file_and_nothing_else_is_read() {
+        let card = volume("CARD");
+        let put = |rel: &str| {
+            let file = card.join(rel);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, rel).unwrap();
+        };
+        let wanted = [
+            "KORG/blechtribe/old.e2sallpat",
+            "KORG/blechtribe/Patterns/all.E2SALLPAT",
+            "KORG/blechtribe/Sample/e2sSample.all",
+            "KORG/electribe/electribe_allpattern.e2allpat",
+        ];
+        for rel in wanted {
+            put(rel);
+        }
+        for rel in [
+            "all.e2sallpat",
+            "KORG/blechtribe/Patterns/._all.e2sallpat",
+            "KORG/blechtribe/Patterns/001.e2spat",
+            "KORG/blechtribe/Sample/e2sSample.tmp",
+            "KORG/blechtribe/System/SYSTEM.VSB",
+            "KORG/blechtribe/Plugin/x.e2sallpat",
+        ] {
+            put(rel);
+        }
+        let roots = [card.clone()];
+        let root = card.display().to_string();
+        let mut found: Vec<String> = exports(&roots, &root)
+            .unwrap()
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+        found.sort();
+        let mut want = wanted.map(String::from);
+        want.sort();
+        assert_eq!(found, want);
+        assert_eq!(
+            read_export(&roots, &root, wanted[2]).unwrap(),
+            wanted[2].as_bytes()
+        );
+        for path in [
+            "KORG/blechtribe/System/SYSTEM.VSB",
+            "KORG/blechtribe/Patterns/../old.e2sallpat",
+            "/etc/hosts",
+        ] {
+            assert!(read_export(&roots, &root, path).is_err(), "{path}");
+        }
+        assert!(exports(&roots, "/elsewhere").is_err());
     }
 
     #[test]

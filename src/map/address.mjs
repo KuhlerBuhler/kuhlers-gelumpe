@@ -12,7 +12,7 @@ export const ramToFile = a => a - RAM_BASE + 0x100;
 export const fileToRam = f => f - 0x100 + RAM_BASE;
 
 /** measure:2026-09-16/pattern-diff */
-export const PATTERN_FILE = { header: 0x10100, count: 250, magic: "KORG", device: "e2sampler" };
+export const PATTERN_FILE = { header: 0x10100, count: 250, magic: "KORG", device: "e2sampler", blueDevice: "electribe", globals: 0x100 };
 export const SINGLE_PATTERN_FILE = { header: 0x100 };
 
 /** Byte offset of pattern n (0-based) in a .e2sallpat. */

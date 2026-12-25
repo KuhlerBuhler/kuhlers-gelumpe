@@ -18,13 +18,13 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   const page = await h.page();
   await page.goto(h.url);
   assert.equal(await selectedTab(page), "start");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Zubehör", "Dateien", "BPM & Loops", "Discord", "Support me"]);
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Dateien", "BPM & Loops", "Discord", "Support me"]);
   assert.deepEqual(await page.locator("#cee-sidebar .cee-nav-group").allTextContents(), ["Willkommen", "Gerät", "Sample Manager", "Social"]);
   // What the eye reads from top to bottom, the pages that are not built yet included; those cannot be opened.
   const rows = await page.locator("#cee-sidebar .cee-nav-item:visible, #cee-sidebar .cee-nav-group").evaluateAll(all => all.map(n => [n.getBoundingClientRect().top, n.textContent.trim(), n.disabled ?? null]).sort((a, b) => a[0] - b[0]).map(([, text, off]) => (off ? `(${text})` : text)));
   assert.deepEqual(rows, [
     "Willkommen", "Startseite", "Features", "Blechy",
-    "Gerät", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "(Recordings)", "(Backups)", "Zubehör",
+    "Gerät", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "(Recordings)", "Backups", "Zubehör",
     "Sample Manager", "(Katalog)", "Dateien", "BPM & Loops", "(Stem Extractor)", "(Editor)", "(Sample AI)",
     "Social", "Discord", "(Blech2Gether)", "(OnlyBlech)", "Support me",
   ]);
@@ -65,7 +65,7 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.equal(await selectedTab(page), "start", "a remembered hidden page is ignored");
   await page.goto(`${h.url}?labs#ptools`);
   assert.equal(await selectedTab(page), "ptools", "with ?labs the pages stay reachable for tests");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Zubehör", "Dateien", "BPM & Loops", "Discord", "Support me", "Pattern-Werkzeuge", "Samples"]);
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Dateien", "BPM & Loops", "Discord", "Support me", "Pattern-Werkzeuge", "Samples"]);
 });
 
 test("the start page names no page in the navbar; the other pages do, and only the emulator has the settings button", async () => {

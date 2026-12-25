@@ -18,6 +18,8 @@ export const DEVICE_ID = 0x24;
 export const FUNC = {
   PATTERN_REQUEST: 0x10,
   PATTERN_DUMP: 0x40,
+  STORED_PATTERN_REQUEST: 0x1c,
+  STORED_PATTERN_DUMP: 0x4c,
   GLOBAL_REQUEST: 0x0e,
   GLOBAL_DUMP: 0x51,
   READ_RAM: 0x52,
@@ -216,8 +218,8 @@ export function classify(msg, channel) {
   // the Sampler's model byte, or the blue Electribe 2's for BLECH's own replies (its update file goes the same way)
   const ours = channel != null && [DEVICE_ID, 0x23].some(model => head(channel, model).every((b, i) => d[1 + i] === b));
   if (!ours) return "other";
-  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT, BLECH.R_CARD].includes(d[6])) return "other";
-  return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
+  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT, BLECH.R_CARD, FUNC.STORED_PATTERN_DUMP, FUNC.GLOBAL_DUMP].includes(d[6])) return "other";
+  return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.STORED_PATTERN_DUMP]: "stored-pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
     [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
@@ -258,16 +260,28 @@ export function parsePatternDump(msg, channel) {
   return decodeExact(d, 7, PATTERN_SIZE, text("sysex.op.patternDump"));
 }
 
-export const globalRequest = channel => frame([...head(channel), FUNC.GLOBAL_REQUEST]);
+/**
+ * Pattern `n` (0-based) as it is stored in the flash, Korg's own request on every firmware and both colours. Like the request for the
+ * current pattern it gets no answer while the sequencer runs (docs/hintergrund/korg-sysex.md).
+ */
+export const storedPatternRequest = (channel, n, model = DEVICE_ID) => frame([...head(channel, model), FUNC.STORED_PATTERN_REQUEST, n & 0x7f, n >> 7]);
+
+export function parseStoredPattern(msg, channel, model = DEVICE_ID) {
+  const d = checkFrame(msg);
+  checkHead(d, channel, FUNC.STORED_PATTERN_DUMP, model);
+  return { number: d[7] | (d[8] << 7), block: decodeExact(d, 9, PATTERN_SIZE, text("sysex.op.patternDump")) };
+}
+
+export const globalRequest = (channel, model = DEVICE_ID) => frame([...head(channel, model), FUNC.GLOBAL_REQUEST]);
 
 export function globalDump(channel, block) {
   if (block.length !== GLOBAL_SIZE) throw new RangeError(`the global block is ${GLOBAL_SIZE} bytes, got ${block.length}`);
   return frame([...head(channel), FUNC.GLOBAL_DUMP, ...syxEnc(block)]);
 }
 
-export function parseGlobalDump(msg, channel) {
+export function parseGlobalDump(msg, channel, model = DEVICE_ID) {
   const d = checkFrame(msg);
-  checkHead(d, channel, FUNC.GLOBAL_DUMP);
+  checkHead(d, channel, FUNC.GLOBAL_DUMP, model);
   return decodeExact(d, 7, GLOBAL_SIZE, text("sysex.op.globalDump"));
 }
 
@@ -552,6 +566,6 @@ export function describeMessage(msg) {
     const kind = { [FUNC.READ_RAM]: "read-ram", [FUNC.WRITE_ADDR]: "write-address", [FUNC.READ_FLASH]: "read-flash" }[func];
     return { kind, channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   }
-  const kinds = { 0x10: "pattern-request", 0x40: "pattern-dump", 0x0e: "global-request", 0x51: "global-dump", 0x54: "write-data", 0x57: "execute" };
+  const kinds = { 0x10: "pattern-request", 0x40: "pattern-dump", 0x1c: "stored-pattern-request", 0x4c: "stored-pattern-dump", 0x0e: "global-request", 0x51: "global-dump", 0x54: "write-data", 0x57: "execute" };
   return { kind: kinds[func] ?? "unknown", channel: d[2] - 0x30, length: payload.length };
 }

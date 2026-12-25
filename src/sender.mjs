@@ -195,6 +195,16 @@ export class Sender {
     }
   }
 
+  /** Pattern `n` (0-based) as WRITE stored it, `{ number, block }`. It only reads; a running sequencer leaves it without an answer. */
+  async storedPattern(n, model) {
+    return P.parseStoredPattern(await this.exchange({ msg: P.storedPatternRequest(this.channel, n, model), expect: { kind: "stored-pattern", timeout: "ack" } }), this.channel, model);
+  }
+
+  /** The global settings, GLOBAL_SIZE bytes. */
+  async globalBlock(model) {
+    return P.parseGlobalDump(await this.exchange({ msg: P.globalRequest(this.channel, model), expect: { kind: "global" } }), this.channel, model);
+  }
+
   /** One BLECH message and the one reply of its kind; a timeout is not retried. */
   blechExchange(msg, kind, bytes = 0) {
     return this.exchange({ msg, expect: { kind, timeout: kind === "blech-info" ? "info" : this.timeouts.ack + Math.ceil(bytes * LINE_MS_PER_BYTE) } });
