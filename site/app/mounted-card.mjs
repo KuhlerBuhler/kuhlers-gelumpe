@@ -20,6 +20,8 @@ export class MountedCard {
     this.root = root;
     this.volume = volume;
     this.scope = scope;
+    /** Free and all bytes, where the card says it. */
+    this.space = null;
     /** Android opens no folder above KORG for an app, so on a phone the card starts there. */
     this.top = onPhone(scope) ? CardPath.of("KORG") : new CardPath();
   }
@@ -39,8 +41,12 @@ export class MountedCard {
   async write(path, bytes, { replace = false } = {}) {
     if (bytes.length > usb.MAX_FILE) throw new TextError("card.tooLarge");
     if (cardRole(path.text) === "firmware" && bytes.length !== BLECH.FILE_LIMIT) throw new TextError("card.wrongFirmwareSize");
+    await this.put(path, bytes, replace);
+  }
+
+  put(path, bytes, replace) {
     const text = encodeURIComponent;
-    await this.call("card_file_write", bytes, { headers: { "x-card-root": text(this.root), "x-card-path": text(path.text), "x-card-replace": replace ? "1" : "0" } });
+    return this.call("card_file_write", bytes, { headers: { "x-card-root": text(this.root), "x-card-path": text(path.text), "x-card-replace": replace ? "1" : "0" } });
   }
 
   async rename(path, name) {
@@ -62,8 +68,7 @@ export const cardUsable = from => mounted(from) || usb.cardUsable(from);
 /** The folder the card's path starts with. */
 export const topOf = from => (mounted(from) ? from.top : new CardPath());
 export const readFolder = async (from, path) => (mounted(from) ? usb.inOrder(await from.list(path)) : usb.readFolder(from, path));
-/** A mounted card does not say how much room is left. */
-export const readSpace = async from => (mounted(from) ? null : usb.readSpace(from));
+export const readSpace = async from => (mounted(from) ? from.space : usb.readSpace(from));
 export const readCardFile = async (from, path, options) => (mounted(from) ? new Uint8Array(await from.call("card_file_read", { root: from.root, path: path.text })) : usb.readCardFile(from, path, options));
 export const writeCardFile = (from, path, bytes, options) => (mounted(from) ? from.write(path, bytes, options) : usb.writeCardFile(from, path, bytes, options));
 export const renameCard = (from, path, name) => (mounted(from) ? from.rename(path, name) : usb.renameCard(from, path, name));
