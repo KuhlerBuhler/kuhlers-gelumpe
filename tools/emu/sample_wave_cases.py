@@ -42,6 +42,7 @@ import synthaddr  # noqa: E402
 from dsp_model import LEVEL, DspModel  # noqa: E402
 from machine import load_flash  # noqa: E402
 from splash_cases import SWITCH_SCREEN  # noqa: E402
+from transfer_cases import once  # noqa: E402
 
 IMAGE = 0xC0000000
 TITLE = (80, 32)                # first column and top row of the title in the windows of the main screen
@@ -859,12 +860,11 @@ def case_osc_wave(payload, flash):
         if 0 < wave < 50 and entries[32 * slot]:
             first.setdefault(wave, slot)
     semitones = struct.unpack("<128h", dev.read(spec.PITCH - 128, 256))
-    calls = dict(shape=0, reads=0)
-    count = lambda _uc, _at, _size, name: calls.__setitem__(name, calls[name] + 1)  # noqa: E731
+    shapes, reads = [], []                  # (ns, the oscillator's slot and OSC EDIT) of every calculation
     shape_at = spec.build_code()[2]["sw_shape"]
-    uc.hook_add(unicorn.UC_HOOK_CODE, count, "shape", shape_at, shape_at)
+    uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: shapes.append((dev.m.time_ns, dev.read(record + 8, OSC_EDIT - 7).hex())), None, shape_at, shape_at)
     if spec.BUILD != "synth":
-        uc.hook_add(unicorn.UC_HOOK_CODE, count, "reads", spec.DSP_READ, spec.DSP_READ)
+        uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: reads.append(dev.m.time_ns), None, spec.DSP_READ, spec.DSP_READ)
     seen, noises, audio, titles = [], {}, [], set()
     for wave, slot in sorted(first.items()):
         uc.mem_write(record + 8, struct.pack("<H", slot))
@@ -886,10 +886,13 @@ def case_osc_wave(payload, flash):
             pixels = differs(dev.m.shown(), drawn(peaks, [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, loudest=full), spec.MAIN_LAYOUT)
             seen.append((hex(wave), slot, edit, e.view(), pixels, round(alike(peaks, osc_peaks(shape, wave)), 3) if shape else 1))
     wrong = [v for v in seen if v[3] != 5 or v[4] or v[5] < ALIKE]
+    shapes = once(shapes)                   # the case swaps the oscillator under the open window, which may show the new one with the old value first
+    again = [b for a, b in zip(shapes, shapes[1:], strict=False) if a[1] == b[1]]
     return [entry("osc_edit_shows_the_wave", len(first) > 30 and not wrong and not e.asserts(), wrong or seen),
             entry("osc_edit_keeps_its_title", titles == {("OSC", "EDIT")}, sorted(titles)),
             entry("osc_edit_of_a_noise", len(noises) == 5 and all(len(v) == 3 for v in noises.values()), {hex(k): len(v) for k, v in noises.items()}),
-            entry("osc_edit_calculates_a_value_once", 0 < calls["shape"] <= 2 * len(seen) and calls["reads"] == 0, dict(calls, values=2 * len(seen))),
+            entry("osc_edit_calculates_a_value_once", len(shapes) >= len(seen) and not again and not reads,
+                  dict(shapes=len(shapes), again=again[:5], reads=len(reads), values=2 * len(seen))),
             entry("osc_edit_of_audio_in_keeps_the_window", audio and not any(audio), audio)]
 
 
