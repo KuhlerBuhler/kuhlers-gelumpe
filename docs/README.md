@@ -18,7 +18,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [plugins.md](plugins.md) | Plugins: das erste eigene Plugin, Rezepte und die Liste aller Seiten in [plugins/](plugins/): jeder Aufruf mit Beispiel, das BLECH-Menü, Karte, Editor, Teststand ([English](plugins.en.md), [Französisch, nur der Einstieg](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
 | [sample-editor.md](sample-editor.md) | Der Sample-Editor: schneiden, Loops finden, auf Electribe, Karte oder in den Katalog speichern ([English](sample-editor.en.md)) |
-| [sample-catalog.md](sample-catalog.md) | Der Katalog: eigene Samples sammeln, suchen, ihr Tempo ändern und eine neue Sample-Datei bauen ([English](sample-catalog.en.md)) |
+| [sample-catalog.md](sample-catalog.md) | Der Katalog: Samples und Patterns pro Liveset sammeln, ändern und auf die Electribe schreiben ([English](sample-catalog.en.md)) |
 | [ki-werkzeuge.md](ki-werkzeuge.md) | Stem Extractor und Sample AI: Modelle, was der Rechner braucht, wo die Dateien liegen, Lizenzen ([English](ki-werkzeuge.en.md)) |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |

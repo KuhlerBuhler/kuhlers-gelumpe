@@ -2,42 +2,59 @@
 
 [Deutsche Version](sample-catalog.md) | English version
 
-The Catalogue page in the Sample Manager collects your own samples. You listen to them, search, change them and build a new sample file
-for the Electribe from them. The samples are on this device and are not uploaded anywhere.
+A catalogue is a collection of samples for your Electribe, with slots, names and values, and the patterns that go with them if you like.
+On the Catalogue page in the Sample Manager you make as many as you want, for example one per live set. The catalogues are on this
+device and are not uploaded anywhere.
 
-## Add samples
+## Make a catalogue
 
-"Add" takes:
+"New catalogue" takes:
 
-| Source | What goes into the catalogue |
+| Source | What is in the catalogue |
 |---|---|
 | Sample file of the Electribe 2 (`.all`) | every sample with its name, values and slot |
+| Pattern file with it (`.e2sallpat`, `.e2allpat`) | all patterns that belong to the samples |
 | File of an ESX-1 or EMX-1 (`.esx`) | every sample with its name, pitch and loop |
 | WAVs, a whole folder too | the sounds |
 | Electribe, card or emulator | the samples that are there |
+| Empty catalogue | nothing yet |
 
-You can also drag files onto the page. The [editor](sample-editor.en.md), the Stem Extractor and Sample AI save straight into the
-catalogue. The catalogue recognises a sample it already has by its audio and keeps it once.
+Several files at once make several catalogues. You can also drag files onto the page. Behind the three dots of a catalogue you rename it,
+duplicate it, save it as a sample file, add a pattern file or delete it.
 
-## Search and change
+## Add and change samples
 
-The search finds names, tempo and key, for example "kick" or "125 bpm". The checkboxes pick several samples, on a phone a long press
-does. For the picked ones you can set the category, change the tempo, save WAVs or delete them. Behind the three dots of a sample you
-open it in the editor or pass it on to the Electribe.
+A click on a catalogue opens its samples. "Add" takes files, a folder or samples from your other catalogues. Those show only samples that
+are missing here, each once. The app recognises a sample by its audio, under another name too.
+
+You change name, slot, category, tune, +12 dB and one shot right in the list. The search finds names, slot, tempo and key, for example
+"kick" or "125 bpm". Behind the three dots of a sample you replace it, open it in the [editor](sample-editor.en.md) or save it as a WAV.
+For several samples at once set the checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue.
+
+The editor, the Stem Extractor and Sample AI save into a catalogue of your choice.
+
+## Patterns with it
+
+With a pattern file the catalogue shows for every sample how many patterns play it, and filters used and unused ones. The app asks before
+a used sample loses its slot. When patterns play empty slots, their numbers are above the list. "Get the missing ones" fills them from a
+sample file or another catalogue.
 
 ## Change the tempo
 
-Enter the new tempo and listen to it first. The pitch stays the same or follows the tempo. The catalogue makes new samples with the
-tempo in their name, the old ones stay. The editor has the same button beside the tempo.
+Enter the new tempo and listen to it first. The pitch stays the same or follows the tempo. This makes new samples with the tempo in their
+name, the old ones stay. The editor has the same button beside the tempo.
 
-## Build a new sample file
+## Write to the Electribe
 
-1. Pick the samples and click "New sample file".
-2. "Slots" decides whether every sample keeps the slot of its old file or gets a new one. You can change the number of every sample.
-3. With "Match a pattern file" the app reads your patterns and puts the samples they play on the right slots. When one is missing it
-   says so, and "Get the missing ones" takes it from a sample file, the card or the Electribe.
-4. Save the file on the computer or write it to the Electribe, a card or the emulator. There it replaces all samples of your own, the
-   app asks first.
+1. "Write to the device" shows what is there: the Electribe on the USB cable, its card in the computer, the emulator.
+2. The catalogue replaces all samples of your own there. With "Keep what is there now as a catalogue first" checked, the old samples stay
+   as a catalogue of their own.
+3. Switch the Electribe off and on again, it only loads samples at startup.
+4. When a pattern file belongs to it, that is now on the card in the folder `KORG/blechtribe/Patterns`. Load it on the device with IMPORT
+   ALL PATTERN. This replaces all patterns on the device.
 
-The Electribe only loads samples at startup: switch it off and on again afterwards. The blue Electribe loads 64 samples of your own at
-most.
+The blue Electribe loads 64 samples of your own at most. When the catalogue has more, the window says so before writing.
+
+## Work on the Electribe itself
+
+"Read from the Electribe" opens the samples of the connected Electribe in the same list. "Write to the card" transfers only your changes.

@@ -8,8 +8,8 @@ Studio.
 ## Einen Sound öffnen
 
 - Zieh eine Datei auf die Seite oder wähl eine aus: WAV, MP3 und andere Audiodateien, bis zu 10 Minuten lang.
-- Auf der Seite Dateien hat jedes Sample den Punkt "Im Editor öffnen".
-- Im Stem Extractor und in Sample AI führt die Schere hierher, im Katalog der Knopf "Bearbeiten".
+- Im [Katalog](sample-catalog.md) hat jedes Sample den Punkt "Im Editor öffnen".
+- Im Stem Extractor und in Sample AI führt die Schere hierher.
 
 ## Schneiden
 
@@ -50,8 +50,7 @@ schneller oder langsamer, die Tonhöhe bleibt gleich oder geht mit.
 | Electribe | sie ist über USB verbunden |
 | Karte | eine SD-Karte steckt im Computer |
 | Emulator | der Emulator der App läuft |
-| Katalog | immer |
-| Zu den Samples | immer, der Sound kommt in die Liste auf der Seite Dateien |
+| Katalog | immer, du wählst, in welchen |
 | Als WAV speichern | immer |
 
 Bei Electribe, Karte und Emulator wählst du den Platz, vorgeschlagen ist der nächste freie. Du kannst auch ein vorhandenes Sample
@@ -62,4 +61,5 @@ eigene Samples. Passt eins nicht mehr dazu, sagt das Fenster es vor dem Schreibe
 
 ## Katalog
 
-Der [Katalog](sample-catalog.md) sammelt deine eigenen Sounds. Du suchst und änderst sie dort und baust daraus eine neue Sample-Datei.
+Ein [Katalog](sample-catalog.md) sammelt Samples für deine Electribe. Hast du ein Sample von dort geöffnet, legt "Speichern" es auf Wunsch
+an die Stelle des alten.

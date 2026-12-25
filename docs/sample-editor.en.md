@@ -7,8 +7,8 @@ The page Editor in the Sample Manager cuts and edits sounds and puts them on the
 ## Open a sound
 
 - Drop a file on the page or pick one: WAV, MP3 and other audio files, up to 10 minutes long.
-- On the Files page every sample has the entry "Open in the editor".
-- In the Stem Extractor and in Sample AI the scissors lead here, in the catalogue the button "Edit".
+- In the [catalogue](sample-catalog.en.md) every sample has the entry "Open in the editor".
+- In the Stem Extractor and in Sample AI the scissors lead here.
 
 ## Cut
 
@@ -48,8 +48,7 @@ sound faster or slower, the pitch stays the same or follows.
 | Electribe | it is connected over USB |
 | Card | an SD card is in the computer |
 | Emulator | the app's emulator is running |
-| Catalogue | always |
-| To the samples | always, the sound goes into the list on the Files page |
+| Catalogue | always, you pick which one |
 | Save as WAV | always |
 
 For the Electribe, a card and the emulator you pick the slot, the next free one is suggested. You can also replace a sample that is
@@ -60,4 +59,5 @@ most. When one no longer fits, the window says so before it writes.
 
 ## Catalogue
 
-The [catalogue](sample-catalog.en.md) collects your own sounds. There you search and change them and build a new sample file from them.
+A [catalogue](sample-catalog.en.md) collects samples for your Electribe. When you opened a sample from there, "Save" can put it in the place
+of the old one.

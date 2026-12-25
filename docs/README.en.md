@@ -25,7 +25,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [plugins.en.md](plugins.en.md) | Plugins: your first own plugin, recipes and the list of all pages in [plugins/](plugins/): every call with an example, the BLECH menu, card, editor, test status ([German](plugins.md), [French, only the start](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Studio catalog and what an effect cannot do |
 | [sample-editor.en.md](sample-editor.en.md) | The sample editor: cut, find loops, save to the Electribe, a card or the catalogue ([German](sample-editor.md)) |
-| [sample-catalog.en.md](sample-catalog.en.md) | The catalogue: collect and search your own samples, change their tempo and build a new sample file ([German](sample-catalog.md)) |
+| [sample-catalog.en.md](sample-catalog.en.md) | The catalogue: collect samples and patterns per live set, change them and write them to the Electribe ([German](sample-catalog.md)) |
 | [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample AI: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
