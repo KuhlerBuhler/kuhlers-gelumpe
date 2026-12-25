@@ -774,7 +774,7 @@ test("patcher: Korg's zip goes into the field as it is, and the app loads it fro
   await app.addInitScript(([bytes]) => {
     window.__GELUMPE_APP = { version: "0.0.0" };
     window.__korgAsked = [];
-    window.__TAURI__ = { core: { invoke: async (command, args) => { window.__korgAsked.push([command, args]); return new Uint8Array(bytes).buffer; } } };
+    window.__TAURI__ = { core: { invoke: async (command, args) => { if (command === "nearby_state") return {}; window.__korgAsked.push([command, args]); return new Uint8Array(bytes).buffer; } } };
   }, [[...zip]]);
   await app.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
   await app.click("#cee-tab-patcher");
@@ -799,7 +799,7 @@ test("patcher: in the app a file of the user's own stays when Weiter is clicked"
   await app.addInitScript(() => {
     window.__GELUMPE_APP = { version: "0.0.0" };
     window.__korgAsked = [];
-    window.__TAURI__ = { core: { invoke: async (command, args) => { window.__korgAsked.push([command, args]); throw new Error("no download in this test"); } } };
+    window.__TAURI__ = { core: { invoke: async (command, args) => { if (command === "nearby_state") return {}; window.__korgAsked.push([command, args]); throw new Error("no download in this test"); } } };
   });
   await app.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
   await app.click("#cee-tab-patcher");
@@ -843,7 +843,7 @@ test("patcher: in the app a changed Korg file of one's own is replaced by Korg's
     script: ([bytes]) => {
       window.__GELUMPE_APP = { version: "0.0.0" };
       window.__korgAsked = [];
-      window.__TAURI__ = { core: { invoke: async (command, args) => { window.__korgAsked.push([command, args]); return new Uint8Array(bytes).buffer; } } };
+      window.__TAURI__ = { core: { invoke: async (command, args) => { if (command === "nearby_state") return {}; window.__korgAsked.push([command, args]); return new Uint8Array(bytes).buffer; } } };
     },
     args: [[...zip]],
   });
