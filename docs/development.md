@@ -579,7 +579,7 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Von App zu App
 
-Die Seite "Dateien senden" (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Im Menü "Einstellungen" der Seite Emulator
+Der Abschnitt "Dateien senden" der Einstellungen (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Im Menü "Einstellungen" der Seite Emulator
 steht dazu das Steuern vom Handy: am Computer der Schalter, am Handy der Knopf. Der Rust-Teil liegt in `src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
 
 | Datei | Aufgabe |

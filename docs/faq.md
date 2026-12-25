@@ -113,7 +113,7 @@ auf die Karte.
 
 ## Wie schicke ich eine Datei vom Computer aufs Handy?
 
-Mit GELUMPE auf beiden Geräten, unter `Gerät -> Dateien senden`. Beide brauchen Bluetooth.
+Mit GELUMPE auf beiden Geräten, unter `Einstellungen -> Dateien senden`. Beide brauchen Bluetooth.
 
 1. Am Handy "Dateien empfangen" einschalten. Beim ersten Mal fragt das Handy, ob die App Geräte in der Nähe finden darf.
 2. Am Computer die Datei auswählen und das Handy antippen. Eine fertige `SYSTEM.VSB`, ein Backup und die Dateien auf der Seite

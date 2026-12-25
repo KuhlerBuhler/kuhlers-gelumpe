@@ -43,7 +43,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
-import { nearbyPage, openNearby, steerControl } from "./nearby.mjs";
+import { nearbySection, openNearby, steerControl } from "./nearby.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -958,11 +958,10 @@ function boot() {
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
   openNearby().then(nearby => {
-    if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
-    nearbyPage($("#cee-nearby"), nearby);
+    if (!nearby) return;
+    $("#cee-midi").before(nearbySection(nearby));
     const control = steerControl(nearby, { phone: !!window.__GELUMPE_MOBILE });
     $("#cee-steer-row").replaceChildren(control);
-    $("#cee-tab-nearby").hidden = false;
     // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
     const where = el("span", { className: "ui-break", role: "status" });
     const bar = el("div", { className: "actions", id: "cee-steer", hidden: true }, [where, el("button", { type: "button", className: "btn", id: "cee-steer-end", textContent: t("nearby.steer.end"), onclick: () => nearby.leave() })]);

@@ -130,7 +130,7 @@ function nearby(invoke, desktop, Channel) {
     if (transfer.step === "connecting") show(heading, [el("p", { role: "status", textContent: t("nearby.connecting", { peer }) })], [cancel]);
     if (transfer.step === "code") {
       if (sends) show(heading, [line(t("nearby.code.ask", { peer })), digits(code)], [button("cee-nearby-no", t("nearby.code.no"), () => answer(false)), button("cee-nearby-yes", t("nearby.code.yes"), () => answer(true), true)]);
-      else show(t("nav.nearby"), [line(t("nearby.knock", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false))]);
+      else show(t("nearby.connect"), [line(t("nearby.knock", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false))]);
     }
     if (transfer.step === "waiting") show(heading, [el("p", { role: "status", textContent: t("nearby.waiting", { peer }) }), code && digits(code)], [cancel]);
     if (transfer.step === "offer") show(heading, [line(t("nearby.offer", { peer })), what({ name, bytes }), code && line(t("nearby.offer.code", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false)), button("cee-nearby-yes", t("nearby.accept"), () => answer(true), true)]);
@@ -303,7 +303,8 @@ export function sendButton(id, file) {
   return button;
 }
 
-export function nearbyPage(root, api) {
+/** The section of the settings page: a file to send, and the switch that lets others send files here. */
+export function nearbySection(api) {
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-nearby-pick" });
   const zone = el("label", { className: "ui-dropzone", id: "cee-nearby-zone" }, [
     pick,
@@ -317,9 +318,14 @@ export function nearbyPage(root, api) {
     zone.removeAttribute("data-filled");
     if (file) api.send(new Uint8Array(await file.arrayBuffer()), file.name);
   });
-  root.replaceChildren(
-    el("p", { textContent: t("nearby.intro") }),
+  const receive = nearbySwitch(api, "receive", "cee-nearby-receive", el("span", { className: "ui-switch-text" }, [t("nearby.receive.switch"), el("span", { className: "ui-switch-hint", textContent: t("nearby.receive.hint") })]));
+  receive.setAttribute("data-end", "");
+  const section = el("section", { className: "cee-settings cee-midi", id: "cee-nearby" }, [
+    el("h2", { id: "cee-nearby-heading", textContent: t("nearby.title") }),
+    el("p", { className: "muted", textContent: t("nearby.intro") }),
     zone,
-    nearbySwitch(api, "receive", "cee-nearby-receive", el("span", { className: "ui-switch-text" }, [t("nearby.receive.switch"), el("span", { className: "ui-switch-hint", textContent: t("nearby.receive.hint") })])),
-  );
+    receive,
+  ]);
+  section.setAttribute("aria-labelledby", "cee-nearby-heading");
+  return section;
 }

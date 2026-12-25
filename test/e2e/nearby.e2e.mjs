@@ -34,16 +34,16 @@ async function open({ mobile = false, supported = true, off = false } = {}) {
 const step = (page, change) => page.evaluate(c => window.__app.step(c), change);
 const calls = (page, command) => page.evaluate(c => window.__app.calls.filter(line => line.startsWith(c)), command);
 const says = (page, text) => page.locator("#cee-nearby-dialog[open]", { hasText: text }).waitFor();
-const onPage = async options => { const page = await open(options); await page.click("#cee-tab-nearby"); return page; };
+const onPage = async options => { const page = await open(options); await page.evaluate(() => document.querySelector("#cee-tab-settings").click()); return page; };
 
 test("without the app, or where it has no radio, nothing of it shows", async () => {
   const web = await h.page();
   await web.goto(h.url);
   await web.waitForFunction(() => document.documentElement.dataset.ceeReady === "1");
-  assert.equal(await web.locator("#cee-tab-nearby").isVisible(), false);
+  assert.equal(await web.locator("#cee-nearby").count(), 0);
   assert.equal(await web.locator("#cee-patch-send").evaluate(b => b.hidden), true);
   const windows = await open({ supported: false });
-  assert.equal(await windows.locator("#cee-tab-nearby").isVisible(), false);
+  assert.equal(await windows.locator("#cee-nearby").count(), 0);
 });
 
 test("a picked file goes to the tapped device after the digits were compared", async () => {
