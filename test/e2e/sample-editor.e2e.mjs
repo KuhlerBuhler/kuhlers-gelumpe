@@ -1,13 +1,14 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { connectReal, setUp } from "./harness.mjs";
+import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { file } from "../support/sample-file.mjs";
 import { drumTrack, RATE } from "../loop-audio.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 import { SAMPLE_FILE } from "../../src/device.mjs";
-import { parseSampleFile } from "../../src/sample-file.mjs";
+import { BLUE_MAX, FIRST_USER, parseSampleFile } from "../../src/sample-file.mjs";
 
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
@@ -131,6 +132,42 @@ test("a sound goes straight onto the card of the connected Electribe, into the n
   const card = Uint8Array.from(await page.evaluate(n => Array.from(window.__ceeCard.get(n)), SAMPLE_FILE));
   assert.deepEqual(parseSampleFile(card).samples.map(s => [s.slot, s.name, s.channels]), [[500, "Kick", 1], [501, "Snare", 1], [502, "Ton", 2]]);
   assert.deepEqual(card.subarray(0x1000, old.length), old.subarray(0x1000), "the samples that were there stay");
+  assert.deepEqual(page.errors, []);
+});
+
+test("a sound goes onto the emulator's card, whose folders are made, and the emulator starts anew after the question", async t => {
+  const fake = await fakeService(new URL(h.url).origin);
+  t.after(() => fake.server.close());
+  const page = await h.page();
+  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+  fake.broadcast("status", { state: "running", booted: true, device_ms: 5000, speed: 1 });
+  await page.click("#cee-tab-sample-editor");
+  await pick(page, "Ton.wav", tone(1));
+  await way(page, "emulator");
+  await page.click("#cee-save-go");
+  await page.getByRole("dialog", { name: "Emulator neu starten?" }).getByRole("button", { name: "Neu starten" }).waitFor();
+  assert.equal(fake.seen.start, null, "nothing starts before the answer");
+  const card = Uint8Array.from(fake.card.own["KORG/blechtribe/Sample/e2sSample.all"]);
+  assert.deepEqual(parseSampleFile(card).samples.map(s => [s.slot, s.name, s.channels]), [[500, "Ton", 2]]);
+  await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === "/start"), page.getByRole("button", { name: "Neu starten" }).click()]);
+  assert.deepEqual(fake.seen.start, {});
+  assert.deepEqual(page.errors, []);
+});
+
+test("a blue that is full says so before anything is written; a sample can still be replaced", async () => {
+  const page = await h.page({ device: true });
+  await page.goto(`${h.url}?card&blue#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  const full = file(Object.fromEntries(Array.from({ length: BLUE_MAX }, (_, i) => [FIRST_USER + i, `S${i + 1}`])));
+  await page.evaluate(([n, b]) => window.__ceeCard.set(n, Uint8Array.from(b)), [SAMPLE_FILE, Array.from(full)]);
+  await connectReal(page);
+  await page.click("#cee-tab-sample-editor");
+  await pick(page, "Ton.wav", tone(1));
+  await way(page, "device");
+  await page.locator("#cee-save-note", { hasText: String(BLUE_MAX) }).waitFor();
+  assert.equal(await page.locator("#cee-save-go").isDisabled(), true);
+  await page.selectOption("#cee-save-slot", String(FIRST_USER));
+  assert.equal(await page.locator("#cee-save-go").isDisabled(), false);
   assert.deepEqual(page.errors, []);
 });
 
