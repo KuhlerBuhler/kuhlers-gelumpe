@@ -70,6 +70,7 @@ test("a picked file goes to the tapped device after the digits were compared", a
 test("a cancelled transfer says so and can be tried again with the same file", async () => {
   const page = await onPage();
   await page.setInputFiles("#cee-nearby-pick", FILE);
+  await says(page, "SYSTEM.VSB, 16 B");
   await page.evaluate(found => { window.__app.state.found = [found]; }, PHONE);
   await page.click("#cee-nearby-devices button");
   await step(page, { step: "moving", peer: "Pascals Handy", done: 4 });
