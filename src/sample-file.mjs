@@ -260,17 +260,17 @@ export function editEntry(entry, fields) {
  * that gets another slot or other values keeps its place in the file: the header and the start of its record change (`patches`).
  * @param {Uint8Array} header the first 4096 bytes of the old file (or the whole file)
  * @param {{ samples: { slot: number, offset: number, length: number }[], size: number }} parsed
- * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[] }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots
+ * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[], anySlot?: boolean }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots. `anySlot`: new entries may lie below the user slots too
  * @returns {{ header: Uint8Array, keeps: { from: number, to: number, length: number }[], moves: { from: number, to: number, length: number }[], patches: { at: number, bytes: Uint8Array }[], appends: { at: number, bytes: Uint8Array }[], size: number }}
  */
-export function planChange(header, parsed, { remove = [], edit = [], add = [] } = {}) {
+export function planChange(header, parsed, { remove = [], edit = [], add = [], anySlot = false } = {}) {
   const gone = new Set(remove);
   const edits = new Map([...edit].filter(([slot]) => !gone.has(slot)));
   const target = new Map([...edits].map(([from, { slot = from }]) => [from, slot]).filter(([from, to]) => from !== to));
   const slots = new Set(parsed.samples.map(s => s.slot).filter(s => !gone.has(s) && !target.has(s)));
   const claim = slot => {
     if (slots.has(slot)) throw new SampleFileError("samplefile.slotTaken", { slot: slot + 1 });
-    if (slot < FIRST_USER || slot > LAST_USER) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
+    if (!anySlot && (slot < FIRST_USER || slot > LAST_USER)) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
     slots.add(slot);
   };
   for (const to of target.values()) claim(to);

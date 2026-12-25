@@ -57,7 +57,7 @@ test("a track shows its tempo; the saved loop has the picked number of bars", as
   }
   await page.click("#cee-edit-play");
   assert.equal(await page.locator("#cee-edit-play").textContent(), "Stopp");
-  await page.click("#cee-tab-sampleset");
+  await page.click("#cee-tab-sample-catalog");
   assert.equal(await page.locator("#cee-edit-play").textContent(), "Abspielen", "leaving the page ends the playback");
   assert.deepEqual(page.errors, []);
 });
@@ -97,20 +97,25 @@ test("a cut on the beat takes whole beats; without the switch it goes where it i
   assert.ok(off(await picked(page)) > 1000, String(await picked(page)));
 });
 
-test("a loop goes into the open sample file, or waits for the next one that is opened", async () => {
+test("a loop goes into a new catalogue, then into the open list of the same one, which has changes", async () => {
   const page = await open();
   await bars(page, 2);
-  await way(page, "samples");
-  await page.locator("#cee-area-sampleset").waitFor();
-  await page.locator("#app-toasts .cee-toast", { hasText: "Mein Track_125" }).waitFor();
-  await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file({ 500: "Kick" })));
-  await page.locator(".cee-sf-row").nth(1).waitFor();
-  assert.deepEqual(await names(page), ["Kick", "Mein Track_125"]);
-  assert.equal(await page.locator("#cee-sf-save").isDisabled(), false, "the loop is a change to save");
+  await way(page, "catalog");
+  assert.equal(await page.locator("#cee-to-name").inputValue(), "Meine Sounds");
+  await page.click("#cee-save-go");
+  await page.locator("#app-toasts .cee-toast", { hasText: "Mein Track_125 ist in Meine Sounds." }).waitFor();
+  await page.click("#cee-tab-sample-catalog");
+  await page.getByRole("button", { name: /^Meine Sounds/ }).click();
+  const tune = page.locator("#cee-sampleset .cee-sf-row .cee-sf-tune input");
+  await tune.fill("3");
+  await tune.press("Enter");
   await page.click("#cee-tab-sample-editor");
-  await way(page, "samples");
-  await page.locator(".cee-sf-row").nth(2).waitFor();
-  assert.deepEqual(await names(page), ["Kick", "Mein Track_125", "Mein Track_125"]);
+  await way(page, "catalog");
+  await page.click("#cee-save-go");
+  await page.locator("#cee-sampleset .cee-sf-row").nth(1).waitFor();
+  assert.deepEqual(await names(page), ["Mein Track_125", "Mein Track_125"]);
+  assert.equal(await tune.first().inputValue(), "3", "the change is still there");
+  assert.equal(await page.locator("#cee-sf-save").isDisabled(), false);
   assert.deepEqual(page.errors, []);
 });
 

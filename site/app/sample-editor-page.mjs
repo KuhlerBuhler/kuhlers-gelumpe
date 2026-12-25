@@ -46,7 +46,7 @@ export async function decodeFile(file) {
 /**
  * @param {HTMLElement} root
  * @param {{ save: ReturnType<import("./sound-save.mjs").soundSaver> }} options
- * @returns {{ select: (on: boolean) => void, open: (file: File, options?: { bpm?: number|null, over?: { id: number, name: string }|null }) => Promise<void> }}
+ * @returns {{ select: (on: boolean) => void, open: (file: File, options?: { bpm?: number|null, over?: { catalog: number, title: string, slot: number, name: string }|null }) => Promise<void> }}
  *   select: whether the page is the open one; open: takes a sound of another page
  */
 export function sampleEditorPage(root, { save }) {
@@ -434,7 +434,7 @@ export function sampleEditorPage(root, { save }) {
     return !dirty() || !!await window.ui?.confirm({ title: t("card.discard.title"), text: t("editor.discard"), confirmLabel: t("card.discard.confirm"), danger: true });
   }
 
-  /** bpm: the tempo of the song a track comes from; a bass or a voice alone does not tell it reliably. over: the sound of the catalog it is. */
+  /** bpm: the tempo of the song a track comes from; a bass or a voice alone does not tell it reliably. over: the sample of a catalog it is. */
   async function open(file, { bpm: known = null, over: from = null } = {}) {
     if (!await mayDrop()) return;
     stop();

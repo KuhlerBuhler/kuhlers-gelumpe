@@ -19,23 +19,23 @@ const menu = async (page, slot, entry) => { await row(page, slot).locator(".cee-
 const listed = (page, names) => page.waitForFunction(n => [...document.querySelectorAll(".cee-sf-name input")].map(i => i.value).join() === n, names);
 const cardFile = (page, name) => page.evaluate(n => { const f = window.__ceeCard.get(n); return f ? Array.from(f) : null; }, name).then(a => (a ? Uint8Array.from(a) : null));
 
-/** The page with the simulated Electribe attached, its card holding `files`, the Samples tab open. */
+/** The page with the simulated Electribe attached, its card holding `files`, the page Katalog open. */
 async function open(files = { [SAMPLE]: file({ 500: "Kick", 501: "Snare", 502: "Hat", 503: "Clap" }) }, query = "card") {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?${query}#device`);
   await page.evaluate(() => window.__ceeStubReady);
   for (const [name, bytes] of Object.entries(files)) await page.evaluate(([n, b]) => window.__ceeCard.set(n, Uint8Array.from(b)), [name, Array.from(bytes)]);
   await connectReal(page);
-  await page.click("#cee-tab-sampleset");
+  await page.click("#cee-tab-sample-catalog");
   return page;
 }
 
-test("Von der Electribe lesen is off without a device and on with one", async () => {
+test("Von der Electribe lesen is there only with a device", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#sampleset`);
-  assert.equal(await page.locator("#cee-sf-device").isDisabled(), true);
+  assert.equal(await page.locator("#cee-sf-device").isVisible(), false);
   const connected = await open();
-  assert.equal(await connected.locator("#cee-sf-device").isDisabled(), false);
+  assert.equal(await connected.locator("#cee-sf-device").isVisible(), true);
 });
 
 test("a connected blue shows the same numbers as the red, says what it will not load and offers no optimizing", async () => {
@@ -88,9 +88,9 @@ test("a read of the sidebar running at the click is waited for, not refused", as
   const page = await open(undefined, "card&latency=30");
   for (let i = 0; i < 3; i++) {
     await page.click("#cee-sf-device");
-    await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
+    await listed(page, "Kick,Snare,Hat,Clap");
+    await page.locator(".cee-crumb-link").click();
   }
-  assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat", "Clap"]);
   assert.equal(await page.locator("#app-toasts .cee-toast", { hasText: "läuft schon eine Sendung" }).count(), 0);
 });
 
@@ -192,12 +192,11 @@ test("a broken temp file is offered to delete; the sample file beside it is not 
   assert.deepEqual(await cardFile(page, SAMPLE), old);
 });
 
-test("Als Datei speichern is off without a device; with one it saves the whole sample file of the card", async () => {
-  const page = await h.page();
-  await page.goto(`${h.url}#sampleset`);
-  assert.equal(await page.locator("#cee-sf-download").isHidden(), true);
+test("Als Datei speichern saves the whole sample file of the card", async () => {
   const old = file({ 500: "Kick", 501: "Snare", 502: "Hat", 503: "Clap" });
   const connected = await open({ [SAMPLE]: old });
+  await connected.click("#cee-sf-device");
+  await listed(connected, "Kick,Snare,Hat,Clap");
   const download = connected.waitForEvent("download");
   await connected.click("#cee-sf-download");
   const saved = await download;
@@ -214,6 +213,8 @@ test("a download of the sample file can be cancelled while it runs; nothing is s
   const page = await open({});
   // a big file made in the page: a header and 16 MB behind it, so the download runs long enough to be cancelled
   await page.evaluate(head => { const f = new Uint8Array(16 << 20); f.set(head); window.__ceeCard.set("e2sSample.all", f); }, Array.from(file({}).subarray(0, 4096)));
+  await page.click("#cee-sf-device");
+  await page.locator("#cee-sf-download:enabled").waitFor();
   let saved = false;
   page.on("download", () => { saved = true; });
   await page.click("#cee-sf-download");
@@ -227,6 +228,7 @@ test("a download of the sample file can be cancelled while it runs; nothing is s
 
 test("a card without a sample file says so instead of saving", async () => {
   const page = await open({});
+  await page.click("#cee-sf-device");
   await page.click("#cee-sf-download");
   await page.locator("#app-toasts .cee-toast", { hasText: "noch keine Sample-Datei" }).waitFor();
 });

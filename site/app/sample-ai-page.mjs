@@ -33,9 +33,9 @@ const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().sli
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toSamples: (file: { wav: Uint8Array, name: string }) => void, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<boolean> }} options toSamples: hands a sound to the Samples page and opens it; toEditor: opens it in the editor
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<void> }} options toEditor: opens a sound in the editor; toCatalog: asks for a catalog and puts it in
  */
-export function sampleAiPage(root, { client, toSamples, toEditor, toCatalog }) {
+export function sampleAiPage(root, { client, toEditor, toCatalog }) {
   let shown = false;
   let step = null;
   let sending = false;
@@ -90,12 +90,11 @@ export function sampleAiPage(root, { client, toSamples, toEditor, toCatalog }) {
       player.stop();
       await results.remove(sound.id);
     }));
-    const pass = el("button", { type: "button", className: "btn", textContent: t("loop.toSamples"), onclick: attempt(async () => { const wav = new Uint8Array(await read()); player.stop(); toSamples({ wav, name: sound.title }); }) });
     const node = el("li", { className: "ui-card cee-sample-ai-card" }, [
       el("p", { className: "cee-sample-ai-text", title: sound.title, textContent: sound.title }),
       player.node,
       el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
-      el("div", { className: "actions" }, [pass, cut, keep, save, again, drop]),
+      el("div", { className: "actions" }, [cut, keep, save, again, drop]),
     ]);
     return { node, stop: player.stop };
   }

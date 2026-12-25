@@ -129,7 +129,7 @@ const HOME = [
     { id: "editor", title: "plugins.page.editor", text: "studio.editor.text", icon: "scissors", area: "sample-editor" },
     { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", desktop: true },
     { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", desktop: true },
-    { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
+    { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sample-catalog" },
   ] },
 ];
 

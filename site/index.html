@@ -58,7 +58,6 @@
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-splash" hidden data-tab="splash" aria-controls="cee-area-splash" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3Z"/><path d="m3 16 5-5 4 4 3-3 6 6"/><path d="M15 9h.01"/></svg><span data-i18n="nav.splash">Splash Screen</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-anim" hidden data-tab="anim" aria-controls="cee-area-anim" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v18"/><path d="M17 3v18"/><path d="M3 12h18"/><path d="M3 7.5h4"/><path d="M3 16.5h4"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg><span data-i18n="nav.anim">Animationen</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-sample-catalog" data-tab="sample-catalog" aria-controls="cee-area-sample-catalog" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3Z"/><path d="M14 3h7v7h-7Z"/><path d="M3 14h7v7H3Z"/><path d="M14 14h7v7h-7Z"/></svg><span data-i18n="plugins.page.catalog">Katalog</span></button>
-          <button type="button" class="cee-nav-item" role="tab" id="cee-tab-sampleset" data-tab="sampleset" aria-controls="cee-area-sampleset" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h2l2-6 4 12 3-9 2 3h5"/></svg><span data-i18n="nav.sampleset">Dateien</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-sample-editor" data-tab="sample-editor" aria-controls="cee-area-sample-editor" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/><path d="M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></svg><span data-i18n="plugins.page.editor">Editor</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-stems" data-tab="stems" data-desktop aria-controls="cee-area-stems" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg><span data-i18n="nav.stems">Stem Extractor</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-sample-ai" data-tab="sample-ai" data-desktop aria-controls="cee-area-sample-ai" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg><span data-i18n="nav.sampleAi">Sample AI</span></button>
@@ -164,7 +163,7 @@
               <li class="ui-card cee-start-wide-only" id="cee-start-card-samples">
                 <div class="ui-card-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 12h3l3-7 4 14 3-7h5"></path></svg><h3 data-i18n="start.f.samples">Samples und Patterns</h3></div>
                 <p data-i18n="start.f.samples.text">Samples aufs Gerät bringen, sortieren und Patterns verwalten.</p>
-                <a class="ui-card-go ui-card-link" href="#sampleset"><span data-i18n="start.f.samples.go">Zu den Samples</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+                <a class="ui-card-go ui-card-link" href="#sample-catalog"><span data-i18n="start.f.samples.go">Zu den Samples</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
               </li>
               <li class="ui-card" id="cee-start-card-emu">
                 <div class="ui-card-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"></path></svg><h3 data-i18n="start.f.emu">Electribe Emulator</h3></div>
@@ -293,7 +292,7 @@
               <li><a class="ui-card" href="#scripts" id="cee-start-next-plugins"><strong class="ui-card-title" data-i18n="start.card.plugins">Plugins und Spiele</strong><span data-i18n="start.card.plugins.hint">Erweiterungen und Spiele aus dem Katalog, oder bau dein eigenes.</span></a></li>
               <li><a class="ui-card" href="#baukasten" id="cee-start-next-fx"><strong class="ui-card-title" data-i18n="start.card.fx">Neue Effekte und Presets</strong><span data-i18n="start.card.fx.hint">Eigene Effekte und Modulationen bauen, aus fertigen oder aus Bausteinen.</span></a></li>
               <li><a class="ui-card" href="#splash" id="cee-start-next-design"><strong class="ui-card-title" data-i18n="start.card.design">Eigenes Startbild</strong><span data-i18n="start.card.design.hint">Startbild und Ladeanimation fürs Display selbst gestalten.</span></a></li>
-              <li><a class="ui-card" href="#sampleset" id="cee-start-next-samples"><strong class="ui-card-title" data-i18n="start.card.samples">Samples</strong><span data-i18n="start.card.samples.hint">Die Samples auf der Karte ansehen und eigene dazupacken.</span></a></li>
+              <li><a class="ui-card" href="#sample-catalog" id="cee-start-next-samples"><strong class="ui-card-title" data-i18n="start.card.samples">Samples</strong><span data-i18n="start.card.samples.hint">Die Samples auf der Karte ansehen und eigene dazupacken.</span></a></li>
               <li><a class="ui-card" href="#patcher" id="cee-start-next-patcher"><strong class="ui-card-title" data-i18n="start.card.patcher">Firmware Patcher</strong><span data-i18n="start.card.patcher.hint">Patches wählen und eine neue Firmware bauen.</span></a></li>
             </ul>
           </div>
@@ -379,15 +378,12 @@
         <section class="ui-section" id="cee-ptools" data-no-reveal></section>
       </div>
 
-      <div class="ui-tabpanel" role="tabpanel" id="cee-area-sampleset" aria-labelledby="cee-tab-sampleset" tabindex="0" hidden>
-        <section class="ui-section" id="cee-sampleset" data-no-reveal></section>
-      </div>
-
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-sample-editor" aria-labelledby="cee-tab-sample-editor" tabindex="0" hidden>
         <section class="ui-section" id="cee-sample-editor" data-no-reveal></section>
       </div>
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-sample-catalog" aria-labelledby="cee-tab-sample-catalog" tabindex="0" hidden>
         <section class="ui-section" id="cee-sample-catalog" data-no-reveal></section>
+        <section class="ui-section" id="cee-sampleset" data-no-reveal hidden></section>
       </div>
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-stems" aria-labelledby="cee-tab-stems" tabindex="0" hidden>
         <section class="ui-section" id="cee-stems" data-no-reveal></section>

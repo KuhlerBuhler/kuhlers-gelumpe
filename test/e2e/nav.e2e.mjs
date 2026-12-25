@@ -18,14 +18,14 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   const page = await h.page();
   await page.goto(h.url);
   assert.equal(await selectedTab(page), "start");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Katalog", "Dateien", "Editor", "Discord", "Support me"]);
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Katalog", "Editor", "Discord", "Support me"]);
   assert.deepEqual(await page.locator("#cee-sidebar .cee-nav-group").allTextContents(), ["Willkommen", "Gerät", "Sample Manager", "Social"]);
   // What the eye reads from top to bottom, the pages that are not built yet included; those cannot be opened.
   const rows = await page.locator("#cee-sidebar .cee-nav-item:visible, #cee-sidebar .cee-nav-group").evaluateAll(all => all.map(n => [n.getBoundingClientRect().top, n.textContent.trim(), n.disabled ?? null]).sort((a, b) => a[0] - b[0]).map(([, text, off]) => (off ? `(${text})` : text)));
   assert.deepEqual(rows, [
     "Willkommen", "Startseite", "Features", "Blechy",
     "Gerät", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "(Recordings)", "Backups", "Zubehör",
-    "Sample Manager", "Katalog", "Dateien", "Editor",
+    "Sample Manager", "Katalog", "Editor",
     "Social", "Discord", "(Blech2Gether)", "(OnlyBlech)", "Support me",
   ]);
   assert.equal(await page.locator("#cee-soon-recordings").getAttribute("title"), "Kommt noch");
@@ -65,7 +65,7 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.equal(await selectedTab(page), "start", "a remembered hidden page is ignored");
   await page.goto(`${h.url}?labs#ptools`);
   assert.equal(await selectedTab(page), "ptools", "with ?labs the pages stay reachable for tests");
-  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Katalog", "Dateien", "Editor", "Discord", "Support me", "Pattern-Werkzeuge", "Samples"]);
+  assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Startseite", "Features", "Blechy", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "Backups", "Zubehör", "Katalog", "Editor", "Discord", "Support me", "Pattern-Werkzeuge", "Samples"]);
 });
 
 test("the start page names no page in the navbar; the other pages do, and only the emulator has the settings button", async () => {
@@ -216,7 +216,7 @@ test("on a phone the sidebar is a drawer behind the menu button and the page doe
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false");
   await page.click("#cee-menu");
-  assert.equal(await page.locator("#cee-tab-sampleset").isVisible(), true, "the entries are in the drawer");
+  assert.equal(await page.locator("#cee-tab-sample-catalog").isVisible(), true, "the entries are in the drawer");
   assert.ok((await page.locator("#cee-sidebar").boundingBox()).width <= 375 * 0.85 + 1);
   await page.mouse.click(370, 400);
   assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false", "a tap beside the drawer closes it");
@@ -404,7 +404,7 @@ test("the welcome: title and its two ways on in the first screen, cards to what 
   }
   // The harness answers GitHub with no release, so a Linux browser gets the release page instead of a file.
   assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-get", "href")], ["#cee-start-what", "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest"]);
-  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#scripts", "#rescue"]);
+  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sample-catalog", "#emu", "#splash", "#baukasten", "#scripts", "#rescue"]);
   assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
   assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
   assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");

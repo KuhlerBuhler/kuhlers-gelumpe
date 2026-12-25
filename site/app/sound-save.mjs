@@ -1,11 +1,12 @@
 /**
- * The window that saves a sound: into the catalog of own sounds, as a WAV, into the list of the Samples page, or straight into the
+ * The window that saves a sound: into a catalog, as a WAV, or straight into the
  * sample file of the Electribe, a card or the emulator, whatever is there.
  */
 import { blueLoad, cleanSampleName, BLUE_MAX, FIRST_USER, LAST_USER, NAME_MAX, SAMPLE_MAX } from "../../src/sample-file.mjs";
 import { itemFromWav, sampleEdits } from "../../src/sample-edits.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 import { number } from "../../src/text.mjs";
+import { catalogChoice } from "./catalog-add.mjs";
 import { segmented } from "./controls.mjs";
 import { el } from "./fields.mjs";
 import { PLACE_SYMBOL, dialogField as field, jobDialog, wayButtons } from "./job-dialog.mjs";
@@ -17,6 +18,9 @@ import { beginTransfer } from "./analytics-transfer.mjs";
 const toast = toastFor("h:wavs");
 const SKIP = { room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 export const secondsText = value => `${number(value, { minimumFractionDigits: 1, maximumFractionDigits: value < 10 ? 2 : 1 })} s`;
+
+/** The field for the name of a sample, as short as the Electribe takes it. */
+const nameField = (id, name) => el("input", { className: "input", id, maxLength: NAME_MAX, value: cleanSampleName(name), spellcheck: false, autocomplete: "off" });
 
 /** Writes a plan to a place with the progress in the window of `run`, and tells the Samples page. False when it failed. */
 export async function writePlan({ place, state, plan, run, samples }) {
@@ -34,43 +38,66 @@ export async function sayWritten({ place, restart, done, ask }) {
 }
 
 /**
- * Puts one sound into the catalog and says how it went.
- * @param {ReturnType<import("./my-sounds.mjs").mySounds>} sounds
- * @param {{ name: string, wav: Uint8Array, bpm?: number|null }} sound
- * @returns {Promise<boolean>} whether it is in the catalog
+ * @param {{ catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, samples: { holds: Function, addSound: Function }, openSamples: () => void }} options samples: the list, which may show the catalog with open changes
  */
-export async function keepInCatalog(sounds, { name, wav, bpm }) {
-  try {
-    const { broken: [bad], known } = await sounds.take([{ name, load: async () => wav, about: bpm ? { bpm } : {} }]);
-    if (bad) throw new Error(bad.problem);
-    if (known) toast(t("sounds.known", { count: 1 }), "info");
-    else toast(t("editor.saved.sounds", { name }), "ok");
-    return true;
-  } catch (e) {
-    toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error");
-    return false;
+export function catalogKeeper({ catalogs, samples, openSamples }) {
+  /**
+   * Puts one sound into a catalog and says how it went; `slot` is the sample it takes the place of.
+   * @param {{ id: number, name: string }} to
+   * @param {{ name: string, wav: Uint8Array, bpm?: number|null }} sound
+   * @returns {Promise<boolean>} whether it is there
+   */
+  async function put(to, sound, slot) {
+    if (samples.holds(to.id)) {
+      samples.addSound(sound, slot);
+      openSamples();
+      toast(t("editor.pending"), "info");
+      return true;
+    }
+    try {
+      if (await catalogs.put(to.id, { ...sound, slot }) === null) throw new Error(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }));
+      toast(t("editor.saved.sounds", { name: sound.name, catalog: to.name }), "ok");
+      return true;
+    } catch (e) {
+      toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error");
+      return false;
+    }
   }
+  /** The window that asks for the name of a sound and its catalog. */
+  async function ask(sound) {
+    const job = jobDialog({ id: "cee-keep", title: t("catalogs.keep"), toast });
+    const name = nameField("cee-keep-name", sound.name);
+    const choice = await catalogChoice(catalogs);
+    const go = el("button", { type: "button", className: "btn cee-primary", id: "cee-keep-go", textContent: t("common.save"), onclick: async () => {
+      go.disabled = true;
+      if (await put(await choice.chosen(), { ...sound, name: cleanSampleName(name.value) || t("editor.unnamed") })) job.dialog.close(); else go.disabled = false;
+    } });
+    job.page([field(t("sampleset.col.name"), name, name.id), ...choice.nodes], [go]);
+    await job.open();
+  }
+  return { put, ask };
 }
 
 /**
  * @typedef {{ id: string, label: string, name: string, frames: number, channels: number, sound: () => Float32Array[] }} Part what can be saved
- * @param {{ places: () => Promise<import("./sample-places.mjs").SamplePlace[]>, sounds: ReturnType<import("./my-sounds.mjs").mySounds>,
+ * @param {{ places: () => Promise<import("./sample-places.mjs").SamplePlace[]>, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, keeper: ReturnType<typeof catalogKeeper>,
  *   samples: { pending: Function, written: Function, addSound: Function }, openSamples: () => void, restart: () => Promise<void>|null }} options
  *   restart: starts the emulator anew when it runs, else null
  */
-export function soundSaver({ places, sounds, samples, openSamples, restart }) {
+export function soundSaver({ places, catalogs, keeper, samples, openSamples, restart }) {
   /**
-   * @param {{ rate: number, parts: Part[], bpm?: number|null, own?: boolean, over?: { id: number, name: string }|null }} what the first part is the chosen one;
-   *   own: whether it can go into the catalog; over: the sound of the catalog it was made from
+   * @param {{ rate: number, parts: Part[], bpm?: number|null, over?: { catalog: number, title: string, slot: number, name: string }|null }} what the first part is the chosen one;
+   *   over: the sample of a catalog it was made from
    * @returns {Promise<boolean>} whether it was saved
    */
-  return function save({ rate, parts, bpm = null, own = true, over = null }) {
+  return function save({ rate, parts, bpm = null, over = null }) {
     let part = parts[0];
     let named = false;
     let saved = false;
     let there = [];
 
-    const name = el("input", { className: "input", id: "cee-save-name", maxLength: NAME_MAX, value: part.name, spellcheck: false, autocomplete: "off", oninput: () => { named = true; } });
+    const name = nameField("cee-save-name", part.name);
+    name.addEventListener("input", () => { named = true; });
     const which = parts.length > 1 ? segmented("cee-save-part", parts.map(p => [p.id, p.label]), t("editor.save.part")) : null;
     const stereo = parts.some(p => p.channels > 1) ? segmented("cee-save-channels", [["2", t("sampleset.stereo")], ["1", t("sampleset.mono")]], t("editor.save.channels")) : null;
     const long = el("p", { className: "ui-dialog-text", id: "cee-save-long", hidden: true });
@@ -92,9 +119,8 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
       long.textContent = tooLong ? t("editor.save.long", { max: secondsText(Math.floor(SAMPLE_MAX / 2 / channels() / rate)) }) : "";
       const ways = wayButtons([
         ...there.map(place => [place.kind, PLACE_SYMBOL[place.kind], place.name, () => void into(place), tooLong]),
-        ...(own ? [["sounds", "archive", t("plugins.page.catalog"), () => void keep()]] : []),
-        ...(over ? [["replace", "archive", t("sounds.replace", { name: over.name }), () => void keep(over)]] : []),
-        ["samples", "layers", t("editor.to.samples"), () => { const file = { wav: wav(), name: called() }; finish(); openSamples(); samples.addSound(file); }, tooLong],
+        ...(over ? [["replace", "archive", t("sounds.replace", { name: over.name }), async () => { if (await keeper.put({ id: over.catalog, name: over.title }, { name: over.name, wav: wav(), bpm }, over.slot)) finish(); }]] : []),
+        ["catalog", "archive", t("plugins.page.catalog"), () => void keep()],
         ["wav", "download", t("loop.save"), () => { saveFile(wav(), `${called().replace(/[\\/:*?"<>|]/g, "_")}.wav`, { type: "audio/wav", analytics: { feature: "samples" } }); finish(); }],
       ]);
       ways.id = "cee-save-ways";
@@ -108,13 +134,14 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
     for (const input of which?.inputs ?? []) input.addEventListener("change", () => { part = parts.find(p => p.id === which.value()); if (!named) name.value = part.name; first(); input.focus(); });
     for (const input of stereo?.inputs ?? []) input.addEventListener("change", () => { first(); input.focus(); });
 
-    async function keep(old) {
-      if (!old) { if (await keepInCatalog(sounds, { name: called(), wav: wav(), bpm })) finish(); return; }
-      try {
-        await sounds.replace(old.id, wav(), { bpm });
-        toast(t("editor.saved.sounds", { name: old.name }), "ok");
-        finish();
-      } catch (e) { toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error"); }
+    /** The second page, for a catalog: which one. */
+    async function keep() {
+      const choice = await catalogChoice(catalogs);
+      const go = el("button", { type: "button", className: "btn cee-primary", id: "cee-save-go", textContent: t("common.save"), onclick: async () => {
+        go.disabled = true;
+        if (await keeper.put(await choice.chosen(), { name: called(), wav: wav(), bpm })) finish(); else go.disabled = false;
+      } });
+      job.page(choice.nodes, [el("button", { type: "button", className: "btn", textContent: t("patcher.back"), onclick: () => { first(); name.focus(); } }), go]);
     }
 
     /** The second page, for a sample file: its slot. The file is read first, so the list is the one of now. */

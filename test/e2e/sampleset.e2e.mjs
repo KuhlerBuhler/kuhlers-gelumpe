@@ -12,8 +12,9 @@ after(async () => { await h.tearDown(); });
 async function open(slots = { 500: "Kick", 501: "Snare", 502: "Hat" }) {
   const page = await h.page();
   await page.goto(`${h.url}#sampleset`);
-  await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file(slots)));
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.click("#cee-cat-new");
+  await page.setInputFiles("#cee-add-files", h.file("Live.all", file(slots)));
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   return page;
 }
 const rows = page => page.locator(".cee-sf-row .cee-sf-name input").evaluateAll(list => list.map(i => i.value));
@@ -22,14 +23,16 @@ const slots = page => page.locator(".cee-sf-row .cee-sf-nr input").evaluateAll(l
 const row = (page, slot) => page.locator(`.cee-sf-table tr[data-slot="${slot - 1}"]`);
 const menu = async (page, slot, entry) => { await row(page, slot).locator(".cee-sf-menu-cell button").click(); await page.getByRole("menuitem", { name: entry }).click(); };
 const saved = (page, click) => h.download(page, click);
+/** Saves the changes into the catalogue and gives it back as a sample file. */
+const savedFile = async page => {
+  await page.click("#cee-sf-save");
+  await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);
+  return saved(page, () => page.click("#cee-sf-download"));
+};
 
-test("the tab is in the sidebar, says to restart the device, and lists the samples of an opened file", async () => {
-  const page = await h.page();
-  await page.goto(`${h.url}#sampleset`);
-  assert.match(await page.locator(".cee-sf-intro").textContent(), /nur beim Start/);
-  await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file({ 500: "Kick", 501: "Snare", 502: "Hat" })));
-  await page.locator(".cee-sf-row").first().waitFor();
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Dateien");
+test("a sample file becomes a catalogue: the list shows its samples, the name of the catalogue stands above", async () => {
+  const page = await open();
+  assert.match(await page.locator("#cee-nav-title").innerText(), /Katalog\s+Live/);
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat"]);
   assert.deepEqual(await slots(page), ["501", "502", "503"]);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /^3 Samples/);
@@ -38,26 +41,15 @@ test("the tab is in the sidebar, says to restart the device, and lists the sampl
   assert.deepEqual(page.errors, []);
 });
 
-test("the page starts with the upload field alone; an open file brings the tools and the table", async () => {
+test("a file that is no e2sSample.all is refused with the reason and makes no catalogue", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#sampleset`);
-  assert.equal(await page.locator("#cee-sampleset .ui-dropzone #cee-sf-file").count(), 1);
-  assert.equal(await page.locator("#cee-sf-wav").isDisabled(), true, "WAVs only once a file is open");
-  for (const id of ["#cee-sf-search", "#cee-sf-summary", "#cee-sf-open", "#cee-sf-list"]) assert.equal(await page.locator(id).isHidden(), true, id);
-  assert.equal(await page.locator(".cee-sf-intro").evaluate(p => getComputedStyle(p).display), "block");
-  await page.setInputFiles("#cee-sf-file", h.file("e2sSample.all", file({ 500: "Kick" })));
-  await page.locator(".cee-sf-row").first().waitFor();
-  assert.equal(await page.locator("#cee-sampleset .ui-dropzone").isHidden(), true);
-  for (const id of ["#cee-sf-search", "#cee-sf-summary", "#cee-sf-open"]) assert.equal(await page.locator(id).isVisible(), true, id);
-});
-
-test("a file that is no e2sSample.all is refused with a toast and the list stays empty", async () => {
-  const page = await h.page();
-  await page.goto(`${h.url}#sampleset`);
-  await page.setInputFiles("#cee-sf-file", h.file("bad.all", new Uint8Array(5000)));
-  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "e2s sample all" }).waitFor();
-  assert.equal(await page.locator(".cee-sf-row").count(), 0);
-  assert.equal(await page.locator("#cee-sf-wav").isDisabled(), true);
+  await page.click("#cee-cat-new");
+  await page.setInputFiles("#cee-add-files", h.file("bad.all", new Uint8Array(5000)));
+  await page.locator("#cee-add-broken li", { hasText: "e2s sample all" }).waitFor();
+  await page.getByRole("dialog").locator(".ui-dialog-foot").getByRole("button", { name: "Schließen" }).click();
+  await page.locator("#cee-cat-empty").waitFor();
+  assert.equal(await page.locator("#cee-catalogs tbody tr").count(), 0);
 });
 
 test("removing frees the slot, undo and redo take it back and forth, and the saved file has no gap", async () => {
@@ -69,13 +61,13 @@ test("removing frees the slot, undo and redo take it back and forth, and the sav
   assert.deepEqual(await rows(page), ["A", "B", "C", "D"]);
   assert.equal(await page.locator("#cee-sf-save").isDisabled(), true, "nothing left to save");
   await page.click("#cee-sf-redo");
-  const bytes = await saved(page, () => page.click("#cee-sf-save"));
+  const bytes = await savedFile(page);
   const next = parseSampleFile(bytes);
   assert.deepEqual(next.samples.map(s => s.name), ["A", "C", "D"]);
   assert.ok(next.samples.every(s => s.problem === null));
   assert.equal(next.samples.at(-1).offset + next.samples.at(-1).length, bytes.length, "the file ends where the last sample does");
   await page.locator("#app-toasts .cee-toast", { hasText: "nur beim Start" }).waitFor();
-  assert.equal(await page.locator("#cee-sf-save").isDisabled(), true, "the saved file is the new base");
+  assert.equal(await page.locator("#cee-sf-save").isDisabled(), true, "the saved catalogue is the new base");
   assert.deepEqual(await rows(page), ["A", "C", "D"]);
 });
 
@@ -86,7 +78,7 @@ test("adding a WAV takes the first free user slot and the file name; save writes
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat", "Dose"]);
   assert.equal(await page.locator(".cee-sf-row[data-state=new] .cee-sf-nr input").inputValue(), "504");
-  const bytes = await saved(page, () => page.click("#cee-sf-save"));
+  const bytes = await savedFile(page);
   assert.deepEqual(Array.from(bytes.subarray(0, old.length)).slice(4096), Array.from(old.subarray(4096)), "what was there is untouched");
   assert.equal(parseSampleFile(bytes).samples.at(-1).name, "Dose");
 });
@@ -119,7 +111,7 @@ test("removing a new row drops it; remove one and add one in a single save", asy
   await menu(page, 501, "Entfernen");
   await page.setInputFiles("#cee-sf-wav", h.file("N2.wav", wav()));
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
-  const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
+  const next = parseSampleFile(await savedFile(page));
   assert.deepEqual(next.samples.map(s => [s.slot, s.name]), [[500, "N2"], [501, "Snare"], [502, "Hat"]], "the new sample takes the slot that was freed");
 });
 
@@ -141,7 +133,7 @@ test("a new number in the slot field moves a sample, a taken one swaps two, and 
   assert.match(await row(page, 502).textContent(), /vorher auf 12/);
   await move(501, 503);
   await page.locator("#app-toasts .cee-toast", { hasText: "501 und 503 sind getauscht" }).waitFor();
-  const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
+  const next = parseSampleFile(await savedFile(page));
   assert.deepEqual(next.samples.map(s => [s.slot, s.name]), [[500, "Snare"], [501, "Alt"], [502, "Kick"]]);
   assert.deepEqual(page.errors, []);
 });
@@ -171,7 +163,7 @@ test("name, category, tune, level and one shot are changed in the row; a click r
   assert.equal(await kick.locator(".cee-sf-tune input").inputValue(), "-63");
   await kick.locator(".cee-sf-shot input").uncheck();
   assert.equal(await kick.getAttribute("data-state"), "edited");
-  const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
+  const next = parseSampleFile(await savedFile(page));
   assert.equal(next.samples[0].name, "Wumms");
   assert.deepEqual(next.samples.map(s => recordFields(s.record.bytes)), [
     { category: 15, tune: -63, level: false, oneShot: false }, { category: 2, tune: 0, level: true, oneShot: true }, { category: 2, tune: 0, level: false, oneShot: true },
@@ -218,7 +210,7 @@ test("on a phone a tap opens the values in a window, a long press picks samples 
   assert.equal(await detail.count(), 0);
   await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await page.click("#cee-sf-page-menu");
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Alle auswählen", "Änderungen verwerfen"]);
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Als Datei speichern", "Alle auswählen", "Änderungen verwerfen"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 
@@ -286,7 +278,7 @@ test("one list for red and blue: a 24-bit stereo WAV becomes 16-bit stereo, opti
   await added.nth(1).waitFor();
   await menu(page, 505, /^Speicher halbieren/);
   assert.equal(await row(page, 505).locator(".cee-sf-tune input").inputValue(), "-12");
-  const next = parseSampleFile(await saved(page, () => page.click("#cee-sf-save")));
+  const next = parseSampleFile(await savedFile(page));
   assert.deepEqual(next.samples.slice(-2).map(s => [s.name, s.bits, s.channels, s.frames]), [["Deep", 16, 2, 90], ["Half", 16, 2, 45]]);
   assert.deepEqual(page.errors, []);
 });

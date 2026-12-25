@@ -55,7 +55,7 @@ function piece([left, right], from, to) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, toCatalog: (sound: { name: string, wav: Uint8Array, bpm?: number }) => Promise<boolean> }} options toEditor: opens a track in the editor
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, toCatalog: (sound: { name: string, wav: Uint8Array, bpm?: number }) => Promise<void> }} options toEditor: opens a track in the editor; toCatalog: asks for a catalog and puts it in
  */
 export function stemsPage(root, { client, toEditor, toCatalog }) {
   let shown = false;

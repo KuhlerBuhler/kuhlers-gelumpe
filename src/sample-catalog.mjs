@@ -1,20 +1,17 @@
 /**
- * The person's own collection of samples: taking a sample file apart into sounds, telling the same audio again, and putting picked
- * sounds into a new sample file. Works on bytes only, the store is site/app/my-sounds.mjs.
+ * The catalogs of the app: a catalog is one sample file. Its audio is cut out, so audio several catalogs hold is kept once, and the
+ * rest (the frame) puts the file together again byte for byte. Works on bytes only, the store is site/app/catalogs.mjs.
  */
 import { crc32 } from "./protocol.mjs";
-import { ESLI, FIRST_USER, LAST_USER, cleanSampleName, editEntry, entryFromWav, parseSampleFile, SampleFileError, recordFields, to16Bit, wavChunks } from "./sample-file.mjs";
+import { ESLI, FIRST_USER, LAST_USER, parseSampleFile, planChange, SampleFileError, recordFields, to16Bit, wavChunks } from "./sample-file.mjs";
 import { detectBpm } from "./bpm-detect.mjs";
 import { detectKey } from "./key-detect.mjs";
 import { NO_SAMPLE, PARTS } from "./pattern-set.mjs";
 
 /**
- * Where a sound came from: the slot in the sample file `set`, with the name and the whole esli record it had there. The same audio can
- * lie on several slots with other names and loops. A folder has no slots; the record is null once the audio was edited, whose length
- * and loop it would no longer tell.
- * @typedef {{ set: number, slot: number|null, name: string, record: Uint8Array|null }} Origin
- * @typedef {{ id: number, name: string, category: number|null, origins: Origin[], changed?: { name?: string, category?: number, tune?: number, level?: boolean, oneShot?: boolean } }} CatalogSound
- *   changed: what the person changed in the catalog; it goes over the values of every origin
+ * A sample of a catalog; `audio` names its audio, null for an entry that cannot be read, which stays in the frame.
+ * @typedef {{ slot: number, name: string, category: number|null, tune: number, level: boolean, oneShot: boolean, offset: number, length: number, audio: string|null }} CatalogSample
+ * @typedef {{ at: number, size: number, audio: string }} Piece audio cut out of the file at `at`
  */
 
 /** Below this a sound is a single hit, whose tempo and key would be guesses. */
@@ -61,15 +58,116 @@ export function tempoAndKey(channels, rate) {
   return { bpm: tempo.confidence >= SURE_TEMPO ? tempo.bpm : null, tone: tone?.confidence >= SURE_KEY ? { key: tone.key, mode: tone.mode } : null };
 }
 
-/** The samples of a sample file, each as a WAV of its own, and the broken ones with the reason. */
-export function takeApart(bytes) {
-  const sounds = [];
-  const broken = [];
-  for (const { slot, name, offset, length, problem } of parseSampleFile(bytes).samples) {
-    if (problem) { broken.push({ slot, name, problem }); continue; }
-    sounds.push({ slot, name, wav: bytes.slice(offset, offset + length) });
+/**
+ * A sample file without its audio.
+ * @returns {{ frame: Uint8Array, pieces: Piece[], samples: CatalogSample[], audio: Map<string, { sample: CatalogSample, raw: Uint8Array, key: string }> }}
+ */
+export function splitSampleFile(bytes) {
+  const pieces = [];
+  const audio = new Map();
+  const samples = parseSampleFile(bytes).samples.map(({ slot, name, offset, length, problem }) => {
+    const sample = { slot, name, offset, length, category: null, tune: 0, level: false, oneShot: true, audio: null };
+    if (problem) return sample;
+    const entry = bytes.subarray(offset, offset + length);
+    try {
+      const { key, bits, category, tune, level, oneShot } = soundFacts(entry);
+      const { data } = wavChunks(entry);
+      const raw = entry.subarray(data.at, data.at + data.size);
+      const id = bits === 16 ? key : `${key}-${bits}-${crc32(raw).toString(16)}`;
+      Object.assign(sample, { category, tune, level, oneShot, audio: id });
+      if (!audio.has(id)) audio.set(id, { sample, raw, key });
+      pieces.push({ at: offset + data.at, size: data.size, audio: id });
+    } catch (e) { if (!(e instanceof SampleFileError)) throw e; }
+    return sample;
+  });
+  // Two slots can point at one entry, whose audio is cut out once.
+  const cut = [];
+  let end = 0;
+  for (const piece of pieces.sort((a, b) => a.at - b.at)) {
+    if (piece.at < end) continue;
+    cut.push(piece);
+    end = piece.at + piece.size;
   }
-  return { sounds, broken };
+  const frame = new Uint8Array(bytes.length - cut.reduce((sum, p) => sum + p.size, 0));
+  let from = 0;
+  let to = 0;
+  for (const { at, size } of [...cut, { at: bytes.length, size: 0 }]) {
+    frame.set(bytes.subarray(from, at), to);
+    to += at - from;
+    from = at + size;
+  }
+  return { frame, pieces: cut, samples, audio };
+}
+
+/** The file again, or only its bytes from `offset` on; `audio` gives the audio of a piece by its name. */
+export function joinSampleFile(frame, pieces, audio, { offset = 0, length = frame.length + pieces.reduce((sum, p) => sum + p.size, 0) - offset } = {}) {
+  const out = new Uint8Array(length);
+  const put = (bytes, at) => {
+    const from = Math.max(0, offset - at);
+    const to = Math.min(bytes.length, offset + length - at);
+    if (from < to) out.set(bytes.subarray(from, to), at + from - offset);
+  };
+  let at = 0;
+  let used = 0;
+  for (const piece of pieces) {
+    put(frame.subarray(used, used + piece.at - at), at);
+    used += piece.at - at;
+    if (piece.at < offset + length && piece.at + piece.size > offset) put(audio(piece.audio), piece.at);
+    at = piece.at + piece.size;
+  }
+  put(frame.subarray(used), at);
+  return out;
+}
+
+/**
+ * A slot for each sound: its own one while that is free, else the next free one from `first` on. `left` found none.
+ * @template {{ slot?: number|null }} T
+ * @param {T[]} sounds
+ * @param {Set<number>} taken the slots that are not free
+ * @returns {{ placed: { sound: T, slot: number }[], left: T[] }}
+ */
+export function giveSlots(sounds, taken, first = FIRST_USER) {
+  const full = new Set(taken);
+  const own = new Map();
+  for (const sound of sounds) {
+    if (!(sound.slot >= FIRST_USER && sound.slot <= LAST_USER) || full.has(sound.slot)) continue;
+    own.set(sound, sound.slot);
+    full.add(sound.slot);
+  }
+  const placed = [];
+  const left = [];
+  let next = first;
+  for (const sound of sounds) {
+    while (!own.has(sound) && full.has(next)) next++;
+    if (own.has(sound)) placed.push({ sound, slot: own.get(sound) });
+    else if (next > LAST_USER) left.push(sound);
+    else placed.push({ sound, slot: next++ });
+  }
+  return { placed, left };
+}
+
+/**
+ * The change that makes a sample file hold the samples of a catalog. What is the same already stays where it is; so do samples below
+ * the user slots the catalog has none for.
+ * @param {Uint8Array} header the file's header, or the whole file
+ * @param {ReturnType<typeof parseSampleFile>} parsed
+ * @param {Uint8Array} catalog the catalog as a sample file
+ * @param {(sample: object) => Promise<number>} crcOf the checksum of an entry in the file
+ */
+export async function planReplace(header, parsed, catalog, crcOf) {
+  const wanted = parseSampleFile(catalog).samples.filter(s => !s.problem);
+  const there = new Map(parsed.samples.map(s => [s.slot, s]));
+  const slots = new Set(wanted.map(s => s.slot));
+  const remove = parsed.samples.filter(s => s.slot >= FIRST_USER && !slots.has(s.slot)).map(s => s.slot);
+  const add = [];
+  for (const { slot, offset, length, name } of wanted) {
+    const bytes = catalog.subarray(offset, offset + length);
+    const old = there.get(slot);
+    if (old && !old.problem && old.length === length && old.name === name && await crcOf(old) === crc32(bytes)) continue;
+    if (old) remove.push(slot);
+    add.push({ slot, bytes });
+  }
+  return planChange(header, parsed, { remove, add, anySlot: true });
 }
 
 /** The user slots the patterns play, each with the numbers of its patterns, from 1. A pattern keeps only the number of a sample. */
@@ -84,75 +182,4 @@ export function usedSlots(patterns) {
     }
   });
   return used;
-}
-
-/**
- * Gives every sound its slot in a new sample file. A slot the patterns play belongs to the sound that lay there in one of the files
- * `sets`, the first of them that has one; that sound comes along even when it was not picked, and without one the slot stays free for
- * the person to fill. The others keep their slot when `keep` is on
- * and it is free, else they follow on the free slots by category and name.
- * @param {CatalogSound[]} sounds the whole catalog
- * @param {Iterable<number>} picked the ids of the picked sounds
- * @param {{ keep?: boolean, sets?: number[], used?: Map<number, number[]> }} [options]
- * @returns {{ places: { sound: CatalogSound, origin: Origin|null, slot: number }[], moved: { sound: CatalogSound, from: number, to: number }[], gaps: number[], left: CatalogSound[] }}
- *   moved: sounds whose own slot was taken; left: sounds without a slot
- */
-export function assignSlots(sounds, picked, { keep = true, sets = [], used = new Map() } = {}) {
-  const taken = new Map();
-  const gaps = [];
-  const placed = new Set();
-  const place = (sound, origin, slot) => { taken.set(slot, { sound, origin, slot }); placed.add(sound.id); };
-  const inSets = new Map();
-  for (const set of sets) for (const sound of sounds) for (const origin of sound.origins) if (origin.set === set && origin.slot !== null && !inSets.has(origin.slot)) inSets.set(origin.slot, { sound, origin });
-  for (const slot of [...used.keys()].sort((a, b) => a - b)) {
-    const there = inSets.get(slot);
-    if (there) place(there.sound, there.origin, slot); else gaps.push(slot);
-  }
-  const closed = new Set(gaps);
-  const free = slot => slot >= FIRST_USER && slot <= LAST_USER && !taken.has(slot) && !closed.has(slot);
-  const wanted = new Set(picked);
-  const rest = [];
-  const displaced = new Map();
-  for (const sound of sounds) {
-    if (!wanted.has(sound.id)) continue;
-    // Several slots of one file with the same audio are several samples there, and stay that.
-    const slots = sound.origins.filter(o => o.slot !== null);
-    const own = sets.map(set => slots.filter(o => o.set === set)).find(list => list.length) ?? [];
-    const origins = own.length ? own : slots.slice(-1);
-    const fits = keep ? origins.filter(o => free(o.slot)) : [];
-    for (const origin of fits) place(sound, origin, origin.slot);
-    if (placed.has(sound.id)) continue;
-    rest.push({ sound, origin: origins[0] ?? null });
-    if (keep && origins.length) displaced.set(sound.id, origins[0].slot);
-  }
-  const category = ({ sound }) => sound.changed?.category ?? sound.category ?? Infinity;
-  rest.sort((a, b) => category(a) - category(b) || a.sound.name.localeCompare(b.sound.name) || a.sound.id - b.sound.id);
-  const moved = [];
-  const left = [];
-  let slot = FIRST_USER;
-  for (const { sound, origin } of rest) {
-    while (slot <= LAST_USER && !free(slot)) slot++;
-    if (slot > LAST_USER) { left.push(sound); continue; }
-    place(sound, origin, slot);
-    if (displaced.has(sound.id)) moved.push({ sound, from: displaced.get(sound.id), to: slot });
-  }
-  return { places: [...taken.values()].sort((a, b) => a.slot - b.slot), moved, gaps, left };
-}
-
-/** The places with the sound of slot `from` on slot `to`; a sound that lies there goes to `from`. Null when `to` is no user slot. */
-export function movePlace(places, from, to) {
-  if (!Number.isInteger(to) || to < FIRST_USER || to > LAST_USER) return null;
-  return places.map(p => (p.slot === from ? { ...p, slot: to } : p.slot === to ? { ...p, slot: from } : p)).sort((a, b) => a.slot - b.slot);
-}
-
-/** The entry of a placed sound: its audio with the record it had where it came from. On its old slot it is the old entry byte for byte. */
-export function entryFor({ sound, origin, slot }, wav) {
-  const { name, ...fields } = sound.changed ?? {};
-  const entry = entryFromWav(wav, origin?.slot ?? slot, origin?.name ?? (cleanSampleName(sound.name) || `Sample${slot + 1}`), { record: origin?.record });
-  const changes = {
-    ...fields,
-    ...(origin && origin.slot !== slot ? { slot } : {}),
-    ...(origin && name !== undefined ? { name: cleanSampleName(name) } : {}),
-  };
-  return Object.keys(changes).length ? editEntry(entry, changes) : entry;
 }

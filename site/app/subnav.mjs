@@ -15,7 +15,7 @@ export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
   { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, "backups", "accessories"] },
   { title: "nav.groupSamples", items: [
-    "sample-catalog", "sampleset", "sample-editor", "stems", "sample-ai",
+    "sample-catalog", "sample-editor", "stems", "sample-ai",
   ] },
   { title: "nav.groupSocial", items: ["discord", { soon: "blech2gether", title: "nav.blech2gether", icon: "users" }, { soon: "onlyblech", title: "nav.onlyblech", icon: "star" }, "support"] },
 ];

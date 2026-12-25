@@ -5148,15 +5148,15 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cee-sf-row .input { user-select: text; -webkit-user-select: text; }
 .cee-sf-table tbody tr[data-selected] { background: var(--color-accent-primary-ring-soft); }
-#cee-sf-page-menu, #cee-sf-filters, #cee-cat-filters { display: none; }
+#cee-sf-page-menu, #cee-sf-filters { display: none; }
 .cee-sf-check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; }
 .cee-sf-listen { display: flex; align-items: center; gap: var(--space-3); }
 .cee-sf-listen canvas { display: block; flex: 1; min-width: 0; height: var(--space-16); color: var(--color-accent-primary); }
 .cee-sf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .cee-sf-field-wide { grid-column: 1 / -1; }
-:is(#cee-sf-detail, #cee-cat-detail) :is(.muted, .cee-sf-note) { margin: 0; padding: 0; }
-:is(#cee-sf-detail, #cee-cat-detail) .actions { flex-flow: row wrap; }
-:is(#cee-sf-detail, #cee-cat-detail) .actions > .btn { flex: 1 1 auto; padding-inline: var(--space-3); }
+#cee-sf-detail :is(.muted, .cee-sf-note) { margin: 0; padding: 0; }
+#cee-sf-detail .actions { flex-flow: row wrap; }
+#cee-sf-detail .actions > .btn { flex: 1 1 auto; padding-inline: var(--space-3); }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
 .cee-sf-table input[type="checkbox"] { display: block; }
@@ -5167,26 +5167,30 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-table tbody tr.cee-sf-dragging { opacity: 0.4; }
 .cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-ring); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
 
-/* The catalog and a new sample file: the same rows with other columns. */
-#cee-sample-catalog { container-type: inline-size; }
-.cee-cat-list tr {
-  grid-template: "pick hear wave name category facts origin more" auto
-    / var(--space-8) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-14) * 2) calc(var(--space-12) * 4) calc(var(--space-12) * 4) var(--space-10);
+/* The catalogs, and the samples of the other catalogs in their window: the same rows with other columns. */
+#cee-sample-catalog, #cee-pick .ui-dialog-body { container-type: inline-size; }
+.cee-catalogs tr {
+  grid-template: "name facts origin more" auto
+    / minmax(0, 1fr) calc(var(--space-16) * 5) calc(var(--space-16) * 2) var(--space-10);
 }
-.cee-build-list tr {
-  grid-template: "nr hear wave name facts more" auto
-    / var(--space-16) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-12) * 4) var(--space-10);
+.cee-catalogs .cee-sf-row { min-height: var(--space-12); cursor: pointer; }
+.cee-catalogs-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: var(--space-1) var(--space-2); border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.cee-catalogs-open > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cee-catalogs-open .cee-sf-title-name { font-weight: 500; }
+.cee-catalogs-open .cee-sf-brief, .cee-pick-brief { display: none; }
+#cee-pick { width: min(100%, calc(var(--space-16) * 15)); }
+.cee-pick-list tr {
+  grid-template: "pick hear wave name facts origin" auto
+    / var(--space-8) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-12) * 4) calc(var(--space-12) * 4);
 }
 .cee-sf-facts { grid-area: facts; }
 .cee-sf-origin { grid-area: origin; }
-:is(.cee-cat-list, .cee-build-list) td:is(.cee-sf-facts, .cee-sf-origin) { color: var(--color-text-muted); font-size: var(--text-xs); }
+:is(.cee-catalogs, .cee-pick-list) td:is(.cee-sf-facts, .cee-sf-origin) { color: var(--color-text-muted); font-size: var(--text-xs); }
 .cee-sf-origin > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its fields keep the distance the window gives them. */
 #cee-tempo-form { display: contents; }
 .cee-cat-name { padding-inline: var(--space-2); font-weight: 500; }
-.cee-cat-hits, .cee-cat-broken { display: flex; flex-direction: column; gap: var(--space-1); max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-sm); }
-.cee-cat-hits .btn { justify-content: space-between; width: 100%; text-align: start; }
-.cee-cat-hits .muted { padding: 0; font-size: var(--text-xs); }
+.cee-cat-broken { display: flex; flex-direction: column; gap: var(--space-1); max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-sm); }
 
 .cee-sf-batch {
   display: flex;
@@ -5251,24 +5255,22 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-format > span + span::before { content: ", "; }
 }
 @container (max-width: 820px) {
-  .cee-cat-list tbody tr { grid-template: "pick hear wave name category facts more" auto / var(--space-8) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-14) * 2) calc(var(--space-12) * 3) var(--space-10); }
-  .cee-cat-list .cee-sf-origin { display: none; }
-  .cee-build-list tbody tr { grid-template: "nr hear wave name facts more" auto / var(--space-16) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-12) * 3) var(--space-10); }
+  .cee-catalogs tbody tr { grid-template: "name facts more" auto / minmax(0, 1fr) calc(var(--space-16) * 4) var(--space-10); }
+  .cee-pick-list tbody tr { grid-template: "pick hear wave name facts" auto / var(--space-8) var(--space-10) calc(var(--space-12) * 2) minmax(0, 1fr) calc(var(--space-12) * 3); }
+  :is(.cee-catalogs, .cee-pick-list) .cee-sf-origin { display: none; }
 }
 /* A phone: the list comes first. A row shows its name and opens a window with its values, the bar for the staged changes or the
    picked samples is at the bottom edge, the rarer actions are in a menu. */
 @container (max-width: 520px) {
   #cee-sampleset > .actions { flex-flow: row nowrap; }
-  #cee-sampleset > .actions > .btn:not(.icon) { flex: 1; }
+  #cee-sampleset > .actions > .btn:not(.icon) { flex: 1 1 auto; padding-inline: var(--space-3); }
   #cee-sampleset > .actions > .btn[hidden], #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
-  #cee-sampleset[data-attached] #cee-sf-open { display: none; }
-  #cee-sampleset:not([data-attached]) > .actions:has(#cee-sf-open:not([hidden])) #cee-sf-device { display: none; }
-  :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters, #cee-cat-filters) { display: inline-flex; }
+  :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters) { display: inline-flex; }
   .cee-sf-skip { flex-wrap: nowrap; }
   .cee-sf-skip .cee-state { flex: 1; }
   .cee-sf-tool-row .input { flex-basis: 0; }
   .cee-sf-tool-row > .select { flex: 1; }
-  :is(#cee-sf-filters, #cee-cat-filters)[aria-expanded="false"] ~ .select { display: none; }
+  #cee-sf-filters[aria-expanded="false"] ~ .select { display: none; }
   .cee-sf-changes {
     order: 1;
     position: sticky;
@@ -5307,11 +5309,12 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 }
 
 @container (max-width: 520px) {
-  .cee-cat-list tbody tr { grid-template: "hear name" auto / var(--space-10) minmax(0, 1fr); }
-  .cee-cat-list[data-selecting] tbody tr { grid-template: "pick hear name" auto / var(--space-10) var(--space-10) minmax(0, 1fr); }
-  .cee-cat-list:not([data-selecting]) .cee-sf-pick, .cee-cat-list :is(.cee-sf-facts, .cee-sf-origin) { display: none; }
-  .cee-build-list tbody tr { grid-template: "nr hear name more" auto / var(--space-16) var(--space-10) minmax(0, 1fr) var(--space-10); }
-  .cee-build-list :is(.cee-sf-wave, .cee-sf-facts) { display: none; }
+  .cee-catalogs tbody tr { grid-template: "name more" auto / minmax(0, 1fr) var(--space-10); }
+  .cee-pick-list tbody tr { grid-template: "pick hear name" auto / var(--space-10) var(--space-10) minmax(0, 1fr); }
+  .cee-pick-list:not([data-selecting]) .cee-sf-pick .cee-sf-check { display: flex; }
+  :is(.cee-catalogs, .cee-pick-list) .cee-sf-facts { display: none; }
+  .cee-catalogs .cee-sf-row > .cee-sf-menu-cell { display: block; }
+  .cee-catalogs-open .cee-sf-brief, .cee-pick-brief { display: block; }
 }
 
 @media (min-width: 721px) {
