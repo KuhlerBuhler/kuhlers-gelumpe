@@ -30,7 +30,7 @@ test("a product and its page come together, and the page is Thomann's for every 
 test("a picture comes with a product and its page, from the shop's picture server", () => {
   assert.equal(new URL(ACCESSORY_IMAGES).origin, "https://thumbs.static-thomann.de");
   const pictured = ACCESSORIES.filter(e => e.image !== null);
-  assert.ok(pictured.length);
+  assert.deepEqual(pictured, ACCESSORIES.filter(e => e.product));
   for (const e of pictured) {
     assert.ok(e.product && e.link, e.id);
     assert.ok(e.image.startsWith(ACCESSORY_IMAGES), e.id);

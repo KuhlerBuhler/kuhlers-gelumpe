@@ -50,11 +50,10 @@ Apple-Geräte).
 
 ## Bilder
 
-`image` in `data/accessories.mjs` ist die Adresse des Produktbilds auf Thomanns Bildserver. Sie steht auf der Produktseite
-im Feld zum Teilen (BB-Code, Klasse `js-social-share-bb`). Die Seite bindet das Bild von dort ein, im Repository und in den
-Downloads liegt keins. Unter jedem Bild steht "Bild: Thomann".
-Ein Bild haben das Sync-Kabel und der MIDI-Adapter. Bei den anderen Produkten ist die Adresse noch nicht geprüft, dort ist
-`image` leer (`null`).
+`image` in `data/accessories.mjs` ist die Adresse des Produktbilds auf Thomanns Bildserver, der Dateiname ist die
+Artikelnummer. Dieselbe Adresse steht auf der Produktseite im Feld zum Teilen (BB-Code). Die Seite bindet das Bild von dort
+ein, im Repository und in den Downloads liegt keins. Unter jedem Bild steht "Bild: Thomann". Alle 13 Bilder sind am
+25.12.2026 angesehen, jedes zeigt das genannte Produkt. Ohne Produkt ist `image` leer (`null`).
 
 - Die Bilder laden erst, wenn die Zubehörseite offen ist. Thomann erhält dabei die IP-Adresse, das steht in der
   [Datenschutzerklärung](../../site/analytics-privacy.html).
