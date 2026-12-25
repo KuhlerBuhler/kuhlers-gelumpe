@@ -368,7 +368,7 @@ Für Schleifen über viele Werte. `field` ist die Nummer aus den Listen oben. Mi
 
 ### `korg.seq.setPartValue(part, field, value)`
 
-Schreibt den Wert field (die Nummer wie bei `korg.read.patternValue`) von Part part wie ein Regler, auf seinen Bereich geklemmt. Einfacher ist `korg.parts[i].cutoff = 64;`
+Schreibt den Wert field (die Nummer wie bei `korg.read.patternValue`) von Part part wie ein Regler, auf seinen Bereich geklemmt. Einfacher ist `korg.parts[i].cutoff`.
 
 ```js
 const fields = [2, 3, 8, 9];
@@ -386,7 +386,7 @@ In jedem Ereignis erlaubt, nicht im Rumpf und nicht in `save`. Ab API 14.
 
 ### `korg.seq.setPatternValue(field, value)`
 
-Schreibt den Wert field (die Nummer wie bei `korg.read.patternValue` mit part -1) des laufenden Patterns, auf seinen Bereich geklemmt. Einfacher ist `korg.pattern.current.level = 100;`
+Schreibt den Wert field (die Nummer wie bei `korg.read.patternValue` mit part -1) des laufenden Patterns, auf seinen Bereich geklemmt. Einfacher ist `korg.pattern.current.level`.
 
 ```js
 const fields = [1, 4, 5];
