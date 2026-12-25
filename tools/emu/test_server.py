@@ -20,6 +20,7 @@ import types
 import unittest
 import unittest.mock
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flashstore  # noqa: E402
@@ -722,12 +723,12 @@ class CardServiceTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/start", body=b"{}")[0].status, 200)
 
     def test_every_route_needs_the_token_the_page_origin_and_the_host(self):
-        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/card"), ("POST", "/sd/open"), ("POST", "/sd/system")]:
+        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/card"), ("POST", "/sd/open"), ("POST", "/sd/system"),
+                             ("GET", "/sd/files"), ("GET", "/sd/file"), ("POST", "/sd/file"), ("POST", "/sd/delete"), ("GET", "/sd/copy"), ("POST", "/sd/copy/drop")]:
             self.assertEqual(self.request(method, path, token=None)[0].status, 401, (method, path))
             self.assertEqual(self.request(method, path, origin="https://example.com")[0].status, 403, (method, path))
             self.assertEqual(self.request(method, path, host="evil.example:80")[0].status, 403, (method, path))
         self.assertEqual(self.request("GET", "/sd")[0].status, 200)
-        self.assertEqual(self.request("GET", "/sd/files")[0].status, 404, "the folder is browsed in the file manager")
 
     def test_without_a_card_folder_the_routes_say_so(self):
         server, _, _ = serve(0, token=TOKEN, origins={ORIGIN}, emulator=Emulator(lambda p, f: FakeMachine(p, f)))
@@ -918,6 +919,160 @@ class CardServiceTest(unittest.TestCase):
         self.assertTrue(self.request("GET", "/sd")[1]["busy"])
         seen = self.events(lambda s: any(x["written"] == 1 for x in s.get("sd", [])))
         self.assertTrue(any(x["written"] == 1 for x in seen["sd"]), "the page hears about card writes")
+
+    def files(self, path=""):
+        return {e["name"]: e["size"] for e in self.request("GET", f"/sd/files?path={quote(path)}")[1]["entries"]}
+
+    def read(self, path):
+        return self.request("GET", f"/sd/file?path={quote(path)}")[1]
+
+    def change(self, route, path, body=b"", **query):
+        r, answer = self.request("POST", f"/sd/{route}?{urlencode({'path': path, **query})}", body=body)
+        return r.status, answer.get("error")
+
+    def test_the_page_reads_and_changes_the_files_of_the_card(self):
+        self.assertEqual(self.change("folder", "Notes"), (200, None))
+        self.assertEqual(self.change("file", "Notes/set.txt", b"one"), (200, None))
+        (self.card / "Notes" / ".DS_Store").write_bytes(b"junk")
+        (self.card / "Notes" / "link").symlink_to(self.card / "KORG")
+        self.assertEqual(self.files("notes"), {"set.txt": 3}, "names match in any letters, as on the card")
+        self.assertEqual(self.read("Notes/SET.txt"), b"one")
+        self.assertEqual(self.change("file", "Notes/SET.TXT", b"two")[0], 400, "not over a file that is there")
+        self.assertEqual(self.change("file", "Notes/SET.TXT", b"two!", replace=1), (200, None))
+        self.assertEqual([(p.name, p.read_bytes()) for p in (self.card / "Notes").glob("*.*") if p.name != ".DS_Store"], [("set.txt", b"two!")])
+        self.assertEqual(self.change("folder", "Notes")[0], 400)
+        self.assertEqual(self.change("rename", "Notes/set.txt", name="Set.txt"), (200, None))
+        self.assertEqual(self.change("file", "Notes/b.txt", b"b"), (200, None))
+        self.assertEqual(self.change("rename", "Notes/b.txt", name="SET.TXT")[0], 400, "a taken name")
+        self.assertEqual(self.files("Notes"), {"Set.txt": 4, "b.txt": 1})
+        self.assertEqual(self.change("delete", "Notes")[0], 400, "a folder with something in it")
+        for name in ("Set.txt", "b.txt", "gone.txt"):
+            self.assertEqual(self.change("delete", f"Notes/{name}"), (200, None), name)
+        (self.card / "Notes" / "link").unlink()
+        self.assertEqual(self.change("delete", "Notes"), (200, None), "what the file manager left does not hold it")
+        body = self.request("GET", "/sd/files")[1]
+        self.assertEqual([e["name"] for e in body["entries"]], ["KORG"])
+        self.assertEqual(body["total"], 1024 * 1024 * 1024)
+        self.assertLess(0, body["total"] - body["free"])
+
+    def test_no_path_of_the_page_leaves_the_card(self):
+        secret = self.root / "secret.txt"
+        secret.write_text("secret")
+        (self.card / "out").symlink_to(self.root)
+        (self.card / "file").symlink_to(secret)
+        for path in ("../secret.txt", "KORG/../../secret.txt", str(secret), "out/secret.txt", "file", "KORG//x", "C:x", "a\\b", ".hidden", "", "KORG/."):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", f"/sd/file?path={quote(path)}")[0].status, 400)
+                self.assertEqual(self.change("file", path, b"x", replace=1)[0], 400)
+                self.assertEqual(self.change("folder", path)[0], 400)
+                self.assertEqual(self.change("rename", "KORG", name=path)[0], 400)
+                self.change("delete", path)
+        self.assertTrue((self.card / "file").is_symlink())
+        self.assertEqual(secret.read_text(), "secret")
+        self.assertEqual(sorted(p.name for p in self.root.iterdir() if not p.name.startswith(".")), ["card", "secret.txt", "state.json"])
+
+    def test_a_change_takes_the_card_out_of_the_running_device_and_puts_it_in_again(self):
+        self.request("POST", "/sd/insert", body=json.dumps({"writeProtect": True}).encode())
+        self.boot()
+        m = self.machines[0]
+        out = []
+        eject, insert = m.eject_card, m.insert_card
+        m.eject_card = lambda: (out.append(m.time_ns), eject())
+        m.insert_card = lambda card: (out.append(m.time_ns), insert(card))
+        self.assertEqual(self.change("file", "new.txt", b"new"), (200, None))
+        self.assertGreaterEqual(out[-1] - out[0], 1e9, "long enough for the firmware to see that the card was out")
+        self.assertTrue(self.request("GET", "/sd")[1]["inserted"])
+        self.assertTrue(m.card.write_protect, "the card keeps its options")
+        with m.card.medium.lock:
+            v = Volume(m.card.medium.data)
+            self.assertEqual(v.read("/new.txt"), b"new")
+            v.close()
+        self.assertFalse(os.access(self.card / "new.txt", os.W_OK), "the folder is protected again")
+        card = m.card
+        self.assertEqual(self.change("file", "new.txt", b"x")[0], 400)
+        self.assertTrue(self.request("GET", "/sd")[1]["inserted"], "also after a refusal")
+        self.assertIsNot(m.card, card)
+
+    def test_while_the_firmware_writes_the_page_changes_nothing(self):
+        self.request("POST", "/sd/insert")
+        self.boot()
+        m = self.machines[0]
+        card = m.card
+        m.write_lba, m.write_data, m.write_at = 100, bytes(512), m.steps + 2
+        self.wait_for(lambda: m.card.sectors_written == 1)
+        status, error = self.change("file", "new.txt", b"new")
+        self.assertEqual(status, 409, error)
+        self.assertIs(m.card, card, "the card stayed in")
+        self.assertFalse((self.card / "new.txt").exists())
+
+    def bring_copy(self):
+        self.assertEqual(self.request("POST", "/sd/copy/begin")[0].status, 200)
+        self.assertEqual(self.change("copy/folder", "KORG/blechtribe/Sample"), (200, None))
+        for path, data in (("KORG/blechtribe/settings.bin", b"settings"), ("KORG/blechtribe/old.txt", b"old"), ("KORG/set.txt", b"same")):
+            self.assertEqual(self.change("copy/file", path, data), (200, None))
+        note = {"root": "/Volumes/CARD", "volume": "CARD", "files": {"KORG/set.txt": [4, 1]}}
+        self.assertEqual(self.request("POST", "/sd/copy/use", body=json.dumps(note).encode())[0].status, 200)
+
+    def changes(self):
+        body = self.request("GET", "/sd/copy")[1]
+        return {key: [e["path"] for e in body[key]] for key in ("added", "changed", "deleted")}
+
+    def test_a_copy_of_a_real_card_stands_beside_the_emulators_own_card(self):
+        (self.card / "KORG" / "mine.txt").write_text("mine")
+        self.assertEqual(self.request("GET", "/sd/copy")[1], {})
+        self.bring_copy()
+        state = self.request("GET", "/sd")[1]
+        self.assertEqual(state["copy"], {"root": "/Volumes/CARD", "volume": "CARD"})
+        self.assertEqual(self.files("KORG"), {"blechtribe": 0, "set.txt": 4})
+        self.assertEqual(self.request("GET", "/sd/copy")[1]["files"], {"KORG/set.txt": [4, 1]})
+        self.assertEqual(self.request("POST", "/sd/copy/begin")[0].status, 400, "a copy with changes is not written over")
+
+        self.request("POST", "/sd/insert")
+        self.boot(self.firmware(b"blechtribe"))
+        m = self.machines[0]
+        self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 400, "not while it is in")
+        with m.card.medium.lock:
+            v = Volume(m.card.medium.data, on_change=m.card.medium.touch)
+            v.write("/KORG/blechtribe/settings.bin", b"SETTINGS", overwrite=True)
+            v.write("/KORG/set.txt", b"same", overwrite=True)
+            v.write("/KORG/blechtribe/Sample/kick.wav", b"RIFF")
+            v.delete("/KORG/blechtribe/old.txt")
+            v.close()
+        self.request("POST", "/sd/eject")
+        self.assertEqual(self.changes(), {"added": ["KORG/blechtribe/Sample/kick.wav"], "changed": ["KORG/blechtribe/settings.bin"], "deleted": ["KORG/blechtribe/old.txt"]},
+                         "a file written with the same bytes is no change, and no folder is made for the firmware")
+        self.assertEqual(self.read("KORG/blechtribe/settings.bin"), b"SETTINGS")
+        self.assertEqual([p.name for p in (self.card / "KORG").iterdir() if p.is_file()], ["mine.txt"])
+
+        self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 200)
+        self.assertIsNone(self.request("GET", "/sd")[1]["copy"])
+        self.assertIn("mine.txt", self.files("KORG"))
+        self.assertEqual(sorted(p.name for p in self.root.iterdir() if not p.name.startswith(".")), ["card", "state.json"])
+
+    def test_a_copy_with_changes_outlives_the_service_and_half_a_copy_does_not(self):
+        self.bring_copy()
+        self.request("POST", "/sd/insert")
+        self.emu.stop()
+        self.server.shutdown()
+        self.server.server_close()
+        self.store._stop.set()
+        self.store._lockfile.close()                   # no eject: as if the process were gone
+        self.start_service()
+        self.assertEqual(self.changes(), {"added": [], "changed": [], "deleted": []})
+        self.assertEqual(self.change("file", "KORG/more.txt", b"more"), (200, None), "the folder is free again")
+        self.stop_service()
+        self.start_service()
+        self.assertEqual(self.changes()["added"], ["KORG/more.txt"])
+        self.assertEqual(self.request("GET", "/sd")[1]["copy"]["volume"], "CARD")
+
+        self.request("POST", "/sd/copy/drop")
+        self.request("POST", "/sd/copy/begin")
+        self.change("copy/file", "KORG/part.txt", b"part")
+        self.assertNotIn("part.txt", self.files("KORG"), "half a copy is not the card")
+        self.stop_service()
+        self.start_service()
+        self.assertFalse((self.root / "copy.part").exists())
+        self.assertEqual(self.files(), {"KORG": 0})
 
     def test_a_folder_too_big_for_the_card_is_refused_and_stays_untouched(self):
         big = self.card / "big.bin"

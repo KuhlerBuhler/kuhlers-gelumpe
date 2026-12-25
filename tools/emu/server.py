@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cardstore  # noqa: E402
 from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E402
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
@@ -64,6 +65,9 @@ START_WAIT_S = 10.0         # but after this long the start is shown, as far as 
 # for on the device is open. The hold begins with the image, before the light dims for the first time: on the device that comes later.
 BOOTLOADER_S = 2.0
 START_IMAGE_HOLD_S = 1.2
+CARD_GAP_S = 1.0            # device time a card stays out while its files change (change_files)
+CARD_GAP_LIMIT_S = 15.0     # and the most the page waits for that
+COPY_NOTE_MAX = 16 << 20    # the list of files of a real card (POST /sd/copy/use)
 POWER_HOLD_S = 2.0          # the device switches off only after the switch is held this long
 MIDI_LIMIT = 0x10000        # a pattern dump is 18733 bytes, the whole MFX table in one write 59894
 # A running firmware refreshes the panel LEDs about 265 times a second; a hang
@@ -268,6 +272,40 @@ class Emulator(http_service.Events):
                 self.cards.eject()
         self.set_status(card=self.card_summary())
 
+    def change_files(self, change):
+        """`change()` on the files of the card, with the card out: one that is in comes out for it and goes in again. Not while
+        the firmware writes. The firmware looks at the card-detect input now and then, so the card stays out for CARD_GAP_S of
+        device time; swapped faster, it goes on with what it remembers of the old card (measured, docs/emulator.md)."""
+        with self.card_lock:
+            if not self.cards.inserted:
+                return change()
+            options, refused = self.card_raw, []
+
+            def out(m):
+                if refused or (self.card is not None and self.card.medium.busy()):
+                    refused.append(True)
+                else:
+                    self._plug(m, None)
+            try:
+                self._card_change(out)
+            except Conflict:
+                refused.append(True)        # a machine that takes it up later leaves the card in
+                raise
+            if refused:
+                raise Conflict("Die Electribe schreibt gerade auf die Karte. Versuch es gleich noch einmal.")
+            m = self.machine if self.live else None
+            since = m.time_ns if m else 0
+            self.insert_card(False)
+            try:
+                return change()
+            finally:
+                limit = time.monotonic() + CARD_GAP_LIMIT_S
+                while self.live and self.machine is m and m.time_ns - since < CARD_GAP_S * 1e9:
+                    if time.monotonic() > limit:
+                        raise Conflict("Die Karte ist jetzt draußen. Leg sie wieder ein.")
+                    time.sleep(0.01)
+                self.insert_card(True, options)
+
     def _plug(self, m, card):
         self.card = card
         if card is None:
@@ -323,7 +361,9 @@ class Emulator(http_service.Events):
         return {"available": True, "folder": str(c.dir), "korg": self.card_folder or "hacktribe",
                 "inserted": c.inserted, "running": self.live, "busy": self.card_busy(), "error": c.sync_error,
                 "card": (card or SDCard(c.image, **SDCard.options(self.card_raw))).describe() if c.inserted else None,
-                "stats": {"read": card.sectors_read, "written": card.sectors_written} if card else None}
+                "stats": {"read": card.sectors_read, "written": card.sectors_written} if card else None,
+                "size": cardstore.CARD_MB * cardstore.MIB, "cluster": cardstore.fat32.geometry(cardstore.CARD_MB * cardstore.MIB)[0] * 512,
+                "copy": {key: c.source[key] for key in ("root", "volume")} if c.source else None}
 
     def save_cards(self):
         if self.cards is not None:
@@ -762,13 +802,15 @@ def make_handler(emu):
         def _sd(self, method, path, query):
             """Everything under /sd. Errors of the card layers become the status codes a page can act on."""
             try:
-                self._sd_route(method, path)
+                self._sd_route(method, path, {key: values[0] for key, values in query.items()})
             except Conflict as error:
                 self._fail(409, str(error))
-            except (CardError, ValueError, json.JSONDecodeError) as error:
+            except (CardError, ValueError, KeyError, TypeError) as error:
                 self._fail(400, str(error))
+            except OSError as error:
+                self._fail(400, f"Die Karte im Emulator: {error.strerror or error}")
 
-        def _sd_route(self, method, path):
+        def _sd_route(self, method, path, query):
             cards = emu.cards
             if cards is None:
                 return self._fail(404, "Dieser Dienst hat keinen Kartenordner.")
@@ -796,7 +838,55 @@ def make_handler(emu):
                 if self._body(1024) is None:
                     return
                 return self._send(200, {"folder": cards.open_folder()})
-            self._fail(404, "Unbekannter Pfad.")
+            if path.startswith("/sd/copy"):
+                return self._sd_copy(method, path, query)
+            self._sd_files(method, path, query)
+
+        def _sd_files(self, method, path, query):
+            """The card's folders and files for the page SD-Karte; `path` in the query is the one on the card."""
+            cards, at = emu.cards, query.get("path", "")
+            if method == "GET" and path == "/sd/files":
+                return self._send(200, {"entries": cardstore.list_folder(cards.dir, at), **cards.space()})
+            if method == "GET" and path == "/sd/file":
+                return self._send(200, cardstore.read_file(cards.dir, at), "application/octet-stream")
+            changes = {
+                "/sd/file": lambda body: cardstore.write_file(cards.dir, at, body, query.get("replace") == "1"),
+                "/sd/folder": lambda body: cardstore.make_folder(cards.dir, at),
+                "/sd/rename": lambda body: cardstore.rename_entry(cards.dir, at, query.get("name", "")),
+                "/sd/delete": lambda body: cardstore.delete_entry(cards.dir, at),
+            }
+            if method != "POST" or path not in changes:
+                return self._fail(404, "Unbekannter Pfad.")
+            body = self._body(cardstore.FILE_MAX if path == "/sd/file" else 1024)
+            if body is None:
+                return
+            emu.change_files(lambda: changes[path](body))
+            self._send(200, {})
+
+        def _sd_copy(self, method, path, query):
+            """The copy of a real card: begin, its folders and files one by one, use; then changes and drop."""
+            cards, at = emu.cards, query.get("path", "")
+            if method == "GET" and path == "/sd/copy":
+                return self._send(200, cards.copy_changes() or {})
+            limit = {"/sd/copy/file": cardstore.FILE_MAX, "/sd/copy/use": COPY_NOTE_MAX}.get(path, 1024)
+            if method != "POST" or path not in ("/sd/copy/begin", "/sd/copy/folder", "/sd/copy/file", "/sd/copy/use", "/sd/copy/drop"):
+                return self._fail(404, "Unbekannter Pfad.")
+            body = self._body(limit)
+            if body is None:
+                return
+            with emu.card_lock:
+                if path == "/sd/copy/begin":
+                    cards.begin_copy()
+                elif path == "/sd/copy/folder":
+                    cardstore.make_folder(cards.copying, at, make=True)
+                elif path == "/sd/copy/file":
+                    cardstore.write_file(cards.copying, at, body, make=True)
+                elif path == "/sd/copy/use":
+                    note = json.loads(body)
+                    cards.use_copy(str(note["root"]), str(note["volume"]), dict(note["files"]))
+                else:
+                    cards.drop_copy()
+            self._send(200, {})
 
         def get(self, path):
             if path == "/sd" or path.startswith("/sd/"):
