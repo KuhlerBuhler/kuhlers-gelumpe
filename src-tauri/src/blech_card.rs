@@ -125,8 +125,11 @@ pub fn write(
 /// The largest file of an export (SAMPLE_LIMIT in src/protocol.mjs).
 const EXPORT_LIMIT: u64 = 256 << 20;
 
+/// A name or path, and where it lies.
+type Named = (String, PathBuf);
+
 /// The files and folders in `dir`, without links and hidden ones, by name.
-fn entries(dir: &Path) -> (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) {
+fn entries(dir: &Path) -> (Vec<Named>, Vec<Named>) {
     let mut files = Vec::new();
     let mut folders = Vec::new();
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -150,7 +153,7 @@ fn entries(dir: &Path) -> (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) {
 
 /// The exports of an Electribe on the card `root`, one of `roots`: the pattern backups in every folder below KORG and in
 /// its Patterns, and the sample file in its Sample. Each as its path from the card's top folder and where it lies.
-pub fn exports(roots: &[PathBuf], root: &str) -> Result<Vec<(String, PathBuf)>, String> {
+pub fn exports(roots: &[PathBuf], root: &str) -> Result<Vec<Named>, String> {
     let root = roots
         .iter()
         .find(|r| r.as_os_str() == OsStr::new(root))
