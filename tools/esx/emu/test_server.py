@@ -725,6 +725,17 @@ class NandTest(Service):
         self.assertIn("nicht überschrieben", body["error"])
         self.assertEqual(self.store.path.read_bytes(), b"short")
 
+    def test_a_reset_starts_from_a_new_nand_and_keeps_the_old_one(self):
+        own = machine.Machine.internal_image(parts(files()), SMALL, global_defaults=False)
+        own.write(machine.PATTERN_SECTOR, b"\x21" * ssfdc.PAGE)
+        self.store.save(own.raw)
+        self.boot()
+        r, status = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual((r.status, status["state"]), (200, "running"))
+        read = [m.internal.image.read(machine.PATTERN_SECTOR, 1) for m in self.machines]
+        self.assertEqual(read, [b"\x21" * ssfdc.PAGE, b"\xff" * ssfdc.PAGE])
+        self.assertEqual(self.store.backup.read_bytes(), bytes(own.raw))
+
     def test_a_nand_that_cannot_be_saved_is_named_in_the_status(self):
         self.boot()
         m = self.machines[0]

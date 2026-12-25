@@ -403,7 +403,10 @@ Zahlen aus Formeln, kein Audio, keine Korg-Daten), ohne die alle Werksplätze au
 Eintrag zeigten und ein zweites Sample für einen Werksplatz als "Unknown Error." abgelehnt
 wurde ([Messung](messungen/2026-10-15-sample-fehler.md)). Die Seite bietet keinen Flash-Import;
 `POST /flash` ersetzt den Inhalt der Datei (Tests, Werkzeuge). Eine Datei falscher Größe
-wird nicht angefasst, der Start meldet das. Test: `test/emulator-flash.test.mjs`
+wird nicht angefasst, der Start meldet das. `Einstellungen -> Emulator zurücksetzen` (`POST /reset`) legt die Datei des
+gezeigten Geräts als `flash.backup.bin` daneben, bei der blauen `flash-synth.backup.bin`, bei der ESX-1
+`esx.backup.nand`; der nächste Start beginnt mit einem gelöschten Flash. Eine ältere Sicherung wird dabei ersetzt, die
+Karte bleibt. Zurück geht es, wenn man die Sicherung bei geschlossener App wieder umbenennt. Test: `test/emulator-flash.test.mjs`
 (`npm run test:emu`) importiert eine selbstgebaute Sicherung, startet den Dienst neu und
 findet das Pattern im neuen Export.
 Der Test wartet, bis alle 250 Patterns im Flash ab `0x240000` der Sicherung gleichen: eine gleich bleibende Dateigröße sagt nichts (die Datei hat immer 16 MiB).

@@ -372,6 +372,22 @@ class Emulator(http_service.Events):
             self.nand = bytes(data)
         self.publish("nand", {"loaded": True})
 
+    def reset_nand(self):
+        """Start over with a new NAND made from the firmware: patterns, songs and samples go, the card stays. The file is
+        kept as a backup (FlashStore.set_aside). A running device starts again."""
+        running, thread = self.status["state"] in ("running", "hung"), self.thread
+        self.stop()
+        if thread is not None and thread.is_alive():      # it writes its NAND back when it ends
+            raise ValueError("Der Emulator hält gerade nicht an. Versuch es gleich nochmal.")
+        if self.nand_store is not None:
+            try:
+                self.nand_store.set_aside()
+            except FlashError as error:
+                raise ValueError(str(error)) from None
+        self.nand = None
+        if running:
+            self.start()
+
     def current_nand(self):
         """What the device boots from: the NAND file, else an uploaded image, else None (a new NAND is made from the
         firmware, machine.Machine.internal_image)."""
@@ -683,6 +699,9 @@ def make_handler(emu):
                     body = self._body(NAND_BYTES)
                     if body is None: return
                     emu.load_nand(body)
+                elif path == "/reset":
+                    if self._body(1024) is None: return
+                    emu.reset_nand()
                 elif path == "/start":
                     body = self._body(1024)
                     if body is None: return

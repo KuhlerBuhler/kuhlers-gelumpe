@@ -78,6 +78,7 @@ export function fakeService(origin, { sdDir = "" } = {}) {
           send(s, "leds", { 35: 255, 45: 128 });       // SEQUENCER, blue LED of pad 1
         }
       }
+      if (url.pathname === "/reset") { seen.reset = JSON.parse(body.toString()); status = { state: "running", device_ms: 10, speed: 1 }; }
       if (url.pathname === "/check/cancel") { seen.cancels = (seen.cancels ?? 0) + 1; endCheck?.(); }
       const finish = () => {
         res.writeHead(200, { ...cors, "Content-Type": "application/json" });

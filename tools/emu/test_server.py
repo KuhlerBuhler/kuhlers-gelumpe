@@ -22,8 +22,10 @@ import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flashstore  # noqa: E402
 import server as server_module  # noqa: E402
 import http_service  # noqa: E402
+from flashstore import FLASH_SIZE, FlashStore  # noqa: E402
 from server import Emulator, serve, VSB_SIZE, FIRMWARE_AT  # noqa: E402
 from firmware import ProfileError  # noqa: E402
 from machine import SysexReader  # noqa: E402
@@ -987,6 +989,75 @@ class SysexReaderTest(unittest.TestCase):
     def test_a_message_cut_off_by_another_status_is_dropped(self):
         r = SysexReader()
         self.assertEqual(r.feed(bytes([0xF0, 0x42, 0x90, 60, 0xF7, 0xF0, 0x7E, 0xF7])), [bytes([0xF0, 0x7E, 0xF7])])
+
+
+class ResetTest(unittest.TestCase):
+    """POST /reset: the flash file goes aside as a backup and the next start gets an erased flash."""
+
+    request = ServiceTest.request
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = FlashStore(Path(self.tmp.name) / "flash")
+        self.blue = self.store.other(server_module.SYNTH_FLASH_FILE)
+        self.machines = []
+
+        def factory(payload, flash):
+            m = FakeMachine(payload, flash)
+            m.flash_given = flash
+            m.flash = types.SimpleNamespace(mem=bytearray(flash or b"\xff" * FLASH_SIZE), dirty=False)
+            self.machines.append(m)
+            return m
+
+        self.server, _, self.emu = serve(0, token=TOKEN, origins={ORIGIN}, emulator=Emulator(factory, flash_store=self.store))
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.mine = b"mine" * (FLASH_SIZE // 4)
+
+    def tearDown(self):
+        self.emu.stop()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_a_running_device_starts_again_from_an_erased_flash_and_the_old_one_is_kept(self):
+        self.store.save(self.mine)
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        self.request("POST", "/start", body=b"{}")
+        self.machines[0].flash.mem[0] = 0x21
+        self.machines[0].flash.dirty = True
+        r, status = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual((r.status, status["state"]), (200, "running"))
+        self.assertEqual(self.machines[0].flash_given, self.mine)
+        self.assertIsNone(self.machines[1].flash_given, "the next start gets no flash, so an erased one")
+        self.assertEqual(self.store.backup.read_bytes(), b"\x21" + self.mine[1:], "the backup has the last change too")
+        self.assertFalse(self.store.path.exists())
+
+    def test_a_device_that_is_off_stays_off(self):
+        self.store.save(self.mine)
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        r, status = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual((r.status, status["state"]), (200, "loaded"))
+        self.assertEqual(self.machines, [])
+        self.assertEqual(self.request("POST", "/reset", body=b"{}")[0].status, 200, "nothing left to reset is no error")
+        self.assertEqual(self.store.backup.read_bytes(), self.mine, "and leaves the backup alone")
+
+    def test_only_the_shown_electribe_is_reset(self):
+        self.store.save(self.mine)
+        self.blue.save(self.mine)
+        self.assertEqual(self.request("POST", "/reset", body=b'{"hardware": "blue"}')[0].status, 200)
+        self.assertTrue(self.store.path.exists(), "the red one keeps its patterns")
+        self.assertFalse(self.blue.path.exists())
+        self.assertEqual(self.blue.backup.name, "flash-synth.backup.bin")
+        self.assertEqual(self.request("POST", "/reset", body=b'{"hardware": "green"}')[0].status, 400)
+
+    def test_without_a_backup_nothing_is_deleted(self):
+        self.store.save(self.mine)
+        with unittest.mock.patch.object(flashstore.os, "replace", side_effect=PermissionError(13, "Zugriff verweigert")):
+            r, body = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual(r.status, 400)
+        self.assertIn("Zugriff verweigert", body["error"])
+        self.assertEqual(self.store.path.read_bytes(), self.mine)
 
 
 class RestartAfterUpdateTest(unittest.TestCase):
