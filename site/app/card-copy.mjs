@@ -39,10 +39,14 @@ export async function survey(card, signal) {
 }
 
 const stamps = found => Object.fromEntries([...found].map(([path, { folder, size: bytes, modified }]) => [path, folder ? null : [bytes, modified]]));
-/** Whether two lists of stamps name the same files with the same sizes and dates. */
+/**
+ * Whether two lists of stamps name the same files with the same sizes and dates. A card keeps dates in steps of 2 s, and Android
+ * gives the exact one of a file until it reads the card anew.
+ */
 export const sameCard = (a, b) => {
   const paths = Object.keys(a);
-  return paths.length === Object.keys(b).length && paths.every(path => path in b && String(a[path]) === String(b[path]));
+  const same = (x, y) => (x && y ? x[0] === y[0] && Math.abs(x[1] - y[1]) <= 2000 : x === y);
+  return paths.length === Object.keys(b).length && paths.every(path => path in b && same(a[path], b[path]));
 };
 
 /** Throws when KORG does not fit into the emulator; `state` is what GET /sd says. The service counts the same way (folder_size). */
