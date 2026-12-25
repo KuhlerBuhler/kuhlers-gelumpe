@@ -179,15 +179,16 @@ test("clicking on in one place deletes one sound after the other, each with a se
 
   // From the end of the page, where a shorter list would scroll the page.
   await page.evaluate(() => { for (let n = document.querySelector("#cee-sample-ai-list"); n; n = n.parentElement) n.scrollTop = n.scrollHeight; });
-  const box = await trash(cards.nth(7)).boundingBox();
+  await trash(cards.nth(8)).scrollIntoViewIfNeeded();
+  const box = await trash(cards.nth(8)).boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 10; i++) { await page.mouse.down(); await page.mouse.up(); }
-  assert.equal(await cards.count(), 7);
-  assert.deepEqual((await asked(page, "ai_result_remove")).map(({ id }) => id), sounds.slice(7).map(({ id }) => id));
+  assert.equal(await cards.count(), 8);
+  assert.deepEqual((await asked(page, "ai_result_remove")).map(({ id }) => id), sounds.slice(8).map(({ id }) => id));
   assert.equal(await page.locator("dialog[open]").count(), 0);
 
   await trash(cards.nth(0)).focus();
-  for (let i = 0; i < 14; i++) await page.keyboard.press("Enter");
+  for (let i = 0; i < 16; i++) await page.keyboard.press("Enter");
   await cards.first().waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.activeElement.id), "cee-sample-ai-prompt");
   assert.deepEqual(page.errors, []);
