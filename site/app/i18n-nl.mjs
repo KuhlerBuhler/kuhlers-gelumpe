@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "Het bestand is niet volledig op de kaart aangekomen en weer verwijderd. Probeer het nog eens.",
   "usbsamples.download.short": "Het samplebestand op de kaart eindigt bij byte {at} in plaats van {size}.",
   "usbsamples.download.changed": "Het samplebestand op de kaart is tijdens het lezen veranderd van {size} naar {after} bytes.",
+  "usbsamples.changed": "De samples op de Electribe zijn veranderd sinds ze zijn gelezen. Er is niets geschreven. Noteer je wijzigingen, klik op “Van de Electribe lezen” en maak ze daarna opnieuw.",
   "usbsamples.phase.send": "Nieuwe samples versturen",
   "usbsamples.phase.header": "De kop schrijven",
   "usbsamples.phase.build": "Het nieuwe bestand op de kaart opbouwen",

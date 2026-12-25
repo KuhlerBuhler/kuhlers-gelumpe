@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "O ficheiro não chegou completo ao cartão e foi apagado. Tenta outra vez.",
   "usbsamples.download.short": "O ficheiro de samples no cartão termina no byte {at} em vez de {size}.",
   "usbsamples.download.changed": "O ficheiro de samples no cartão mudou de {size} para {after} bytes durante a leitura.",
+  "usbsamples.changed": "Os samples na Electribe mudaram desde que foram lidos. Nada foi escrito. Anota as tuas alterações, clica em «Ler da Electribe» e volta a fazê-las.",
   "usbsamples.phase.send": "A enviar samples novos",
   "usbsamples.phase.header": "A escrever o cabeçalho",
   "usbsamples.phase.build": "A montar o ficheiro novo no cartão",

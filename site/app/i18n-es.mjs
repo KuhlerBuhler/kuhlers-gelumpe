@@ -2600,6 +2600,7 @@ export default {
   "usbmedia.verify": "El archivo no llegó completo a la tarjeta y se ha borrado otra vez. Inténtalo de nuevo.",
   "usbsamples.download.short": "El archivo de samples de la tarjeta termina en el byte {at} en lugar de {size}.",
   "usbsamples.download.changed": "El archivo de samples de la tarjeta cambió de {size} a {after} bytes mientras se leía.",
+  "usbsamples.changed": "Los samples de la Electribe han cambiado desde que se leyeron. No se ha escrito nada. Anota tus cambios, haz clic en «Leer de la Electribe» y vuelve a hacerlos.",
   "usbsamples.phase.send": "Enviando samples nuevos",
   "usbsamples.phase.header": "Escribiendo la cabecera",
   "usbsamples.phase.build": "Creando el archivo nuevo en la tarjeta",
