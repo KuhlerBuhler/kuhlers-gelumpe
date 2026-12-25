@@ -1,9 +1,11 @@
 package de.kbproductions.gelumpe
 
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -13,8 +15,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    // The page is dark in either system theme: light signs on the bars, and --color-bg-page of the design behind them.
+    val bar = SystemBarStyle.dark(Color.TRANSPARENT)
+    enableEdgeToEdge(bar, bar)
     super.onCreate(savedInstanceState)
+    findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor("#0a0a0b"))
     // Upright, the content view is padded by the bars. Sideways the page fills the screen and keeps clear of the camera itself (safe-area-inset in app.css).
     ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
