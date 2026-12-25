@@ -42,7 +42,6 @@ import synthaddr  # noqa: E402
 from dsp_model import LEVEL, DspModel  # noqa: E402
 from machine import load_flash  # noqa: E402
 from splash_cases import SWITCH_SCREEN  # noqa: E402
-from transfer_cases import once  # noqa: E402
 
 IMAGE = 0xC0000000
 TITLE = (80, 32)                # first column and top row of the title in the windows of the main screen
@@ -886,8 +885,9 @@ def case_osc_wave(payload, flash):
             pixels = differs(dev.m.shown(), drawn(peaks, [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, loudest=full), spec.MAIN_LAYOUT)
             seen.append((hex(wave), slot, edit, e.view(), pixels, round(alike(peaks, osc_peaks(shape, wave)), 3) if shape else 1))
     wrong = [v for v in seen if v[3] != 5 or v[4] or v[5] < ALIKE]
-    shapes = once(shapes)                   # the case swaps the oscillator under the open window, which may show the new one with the old value first
-    again = [b for a, b in zip(shapes, shapes[1:], strict=False) if a[1] == b[1]]
+    # The case swaps the oscillator under the open window, which may show the new one with the old value first. Within 20 us it is unicorn's
+    # second sight of the same call.
+    again = [b for a, b in zip(shapes, shapes[1:], strict=False) if a[1] == b[1] and b[0] - a[0] > 20000]
     return [entry("osc_edit_shows_the_wave", len(first) > 30 and not wrong and not e.asserts(), wrong or seen),
             entry("osc_edit_keeps_its_title", titles == {("OSC", "EDIT")}, sorted(titles)),
             entry("osc_edit_of_a_noise", len(noises) == 5 and all(len(v) == 3 for v in noises.values()), {hex(k): len(v) for k, v in noises.items()}),
