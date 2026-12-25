@@ -90,8 +90,11 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.deepEqual(await severeViolations(page), []);
   const one = await h.download(page, () => page.getByRole("button", { name: "Bass als WAV speichern" }).click());
   assert.deepEqual(wavShape(one), { channels: 2, seconds: 1 });
-  // The toast about the saved track stands beside the button for the mix, not over it.
+  // The toast about the saved track stands beside the button for the mix, not over it, in the smallest window too.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 900, height: 600 });
   await page.click("#cee-stems-save", { trial: true, timeout: 2000 });
+  await page.setViewportSize(wide);
   const mix = await h.download(page, () => page.click("#cee-stems-save"));
   assert.equal(wavShape(mix).channels, 2);
   await page.click("#cee-stems-play");
