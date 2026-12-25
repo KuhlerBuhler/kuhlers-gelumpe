@@ -161,6 +161,27 @@ test("a description becomes a sound to hear, save and hand to the samples", asyn
   assert.deepEqual(page.errors, []);
 });
 
+test("the sound output is open only while a sound plays", async () => {
+  const page = await open("sample-ai", { installed: ["sound-sfx"] });
+  await page.evaluate(() => {
+    window.outputs = [];
+    window.AudioContext = class extends window.AudioContext { constructor(...args) { super(...args); window.outputs.push(this); } };
+  });
+  const outputs = state => page.waitForFunction(want => window.outputs.map(o => o.state).join() === want, state);
+  await page.fill("#cee-sample-ai-prompt", "tiny click");
+  await page.locator("#cee-sample-ai-seconds").fill("1");
+  await page.click("#cee-sample-ai-go");
+  const card = page.locator("#cee-sample-ai-new .cee-sample-ai-card", { hasText: "tiny click" });
+  await card.locator(".ui-player-time", { hasText: "0:00 / 0:01" }).waitFor();
+  await outputs("");
+  for (let i = 0; i < 2; i++) {
+    await card.locator(".ui-player-toggle").click();
+    await outputs("running");
+    await outputs("suspended");
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test("a job that fails says why and leaves the page ready for the next", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] });
   await page.evaluate(() => { window.__ai.fail = "memory"; });
