@@ -69,7 +69,7 @@ Verdrängt wird er nur, wenn seine Metadatenzeile ihm gehört (Feld `+22` der Ze
 
 Gemessen im Emulator, Korg rot und Hacktribe, Fall `swap:a_factory_sample_in_the_file_is_loaded_evicted_and_reloaded`: Werks-Plätze 330 und 331 in der Datei, das Startpattern nutzt sie nicht. Der Wechsel auf ihr Pattern lädt sie, zwei Patterns später sind sie verdrängt, beim nächsten Wechsel wieder geladen, PCM jedes Mal gleich, keine Asserts.
 
-Offen: Zeigen zwei Plätze mit derselben Importnummer auf eine Werkszeile, verliert der Alias beim Verdrängen des Besitzers sein Sample bis zum nächsten Start. Echte Dateien haben eindeutige Nummern; `src/sample-file.mjs` vergibt für WAVs ohne `esli` aber `0x226 + Platz % 100`.
+Offen: Zeigen zwei Plätze mit derselben Importnummer auf eine Werkszeile, verliert der Alias beim Verdrängen des Besitzers sein Sample bis zum nächsten Start. `src/sample-file.mjs` gibt jedem Nutzerplatz seine eigene Nummer (Platz + 50) und stellt eine abweichende beim nächsten Schreiben der Datei richtig. Am Gerät gesehen: 531 und 631 mit derselben Nummer 580, 631 spielte nicht und der OSC-Drehgeber übersprang den Platz.
 
 ## Stimmen und Belegung
 
