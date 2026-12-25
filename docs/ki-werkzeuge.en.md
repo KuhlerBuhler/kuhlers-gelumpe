@@ -36,6 +36,14 @@ Drop a song on the page, up to 10 minutes long. The tracks then lie below each o
 what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors hand a track to BPM & Loops, where you
 cut a loop and add it to your samples.
 
+Measured on a Mac with M4 and 64 GB, a song of 4 minutes:
+
+| Model | Time | Memory |
+|---|---|---|
+| 2 tracks | 4.9 s | 1.0 GB |
+| 4 tracks | 9.6 s | 1.6 GB |
+| 5 tracks | 10.8 s | 1.9 GB |
+
 ## Sample AI
 
 Describe the sound, best in English, and choose its length. Every sound stays in the history: listen, save as WAV, edit, or add it to

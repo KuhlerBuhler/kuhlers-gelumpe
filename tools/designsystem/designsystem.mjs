@@ -11,12 +11,14 @@ import { choiceGroup, choiceCard, markChoices } from "/app/patcher-cards.mjs";
 import { dropzoneClear } from "/app/dropzone-clear.mjs";
 import { catalogBrowse } from "/app/catalog-browse.mjs";
 import { knob } from "/app/fx-knob.mjs";
+import { soundPlayer } from "/app/playback.mjs";
 import { drawDisplay, drawCharacters, textScreen, ESX_LCD } from "/app/emulator.mjs";
 import { devicePanel } from "/app/panel.mjs";
 import { esxPanel } from "/app/panel-esx.mjs";
 import { e2Outline, e2Keys } from "/app/e2-art.mjs";
 import { esxOutline } from "/app/esx-art.mjs";
 import { parseMarkdown } from "/app/markdown.mjs";
+import { toWav16 } from "/src/loop-cut.mjs";
 import { field } from "/src/map/index.mjs";
 import { PADS } from "/data/panel.mjs";
 
@@ -104,6 +106,11 @@ const DEMOS = {
       el("li", { className: "ui-card ui-card--media" }, [picture(["ROM", "INFO"]), el("h3", {}, "Mit Display"), el("p", {}, "Bild über die ganze Breite")]),
       device,
     ]);
+  },
+  player() {
+    const rate = 44100;
+    const sound = Float32Array.from({ length: rate * 2 }, (_, i) => Math.sin((i / rate) * 2 * Math.PI * 110) * Math.exp(-((i / rate) % 0.5) * 8) * 0.8);
+    return soundPlayer({ name: "Beispiel", seconds: 2, load: async () => toWav16(sound, rate), onError: error => toast(error.message, "error") }).node;
   },
   choiceCards() {
     const group = choiceGroup("ds-choice", "Gerät");

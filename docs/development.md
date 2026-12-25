@@ -584,7 +584,8 @@ Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft 
 den Datenordner der App und startet für jeden Auftrag `tools/ai/worker.py`. Die Datei schreibt `node tools/ai/lock.mjs`; nach einer
 neuen Version dort einmal ausführen. Was zu einem Rechner passt, entscheidet `src/ai-fit.mjs`. `tools/ai/requirements.txt` braucht
 nur `test/ai-worker.test.mjs`. Die Browser-Tests (`test/e2e/ai.e2e.mjs`) laden kein Modell: `test/e2e/support/ai-app.mjs` spielt die
-App. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
+App. Den ganzen Weg mit einem echten Modell geht der Rust-Test `a_real_model_works` in `src-tauri/src/ai/job.rs`; er ist ausgenommen und
+wird von Hand gestartet, der Aufruf steht darüber. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
 
 ### Android (Beta)
 

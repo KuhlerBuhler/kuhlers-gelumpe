@@ -36,6 +36,14 @@ Zieh einen Song auf die Seite, bis zu 10 Minuten lang. Danach liegen die Spuren 
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
 Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
 
+Gemessen auf einem Mac mit M4 und 64 GB, ein Song von 4 Minuten:
+
+| Modell | Rechenzeit | Arbeitsspeicher |
+|---|---|---|
+| 2 Spuren | 4,9 s | 1,0 GB |
+| 4 Spuren | 9,6 s | 1,6 GB |
+| 5 Spuren | 10,8 s | 1,9 GB |
+
 ## Sample AI
 
 Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern, bearbeiten
