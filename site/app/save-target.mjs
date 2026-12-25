@@ -57,7 +57,7 @@ export async function saveAs(bytes, name, { scope = globalThis, download, analyt
 
 /** The mounted cards with the KORG folder of `target` ("KORG/<folder>/System/"), only in the app. */
 export async function findCards(target, scope = globalThis) {
-  const invoke = scope.__GELUMPE_MOBILE ? null : scope.__TAURI__?.core?.invoke;
+  const invoke = scope.__TAURI__?.core?.invoke;
   return invoke ? invoke("save_cards", { target }) : [];
 }
 

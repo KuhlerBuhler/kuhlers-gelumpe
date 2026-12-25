@@ -620,7 +620,10 @@ erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die Sma
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
-über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
+über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
+keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
+findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
+`card_android.rs` heißen wie die der Desktop-App. Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,

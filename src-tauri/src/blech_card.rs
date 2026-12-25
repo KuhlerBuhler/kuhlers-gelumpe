@@ -10,10 +10,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+#[cfg(desktop)]
 use tauri::{ipc::Response, WebviewWindow};
 
 use crate::card::child;
+#[cfg(desktop)]
 use crate::midi::trusted_origin;
+#[cfg(desktop)]
 use crate::save::mounted;
 
 /// The folders below KORG/blechtribe/ a file may go to, each with the ending its files have. Plugin: the plugin files
@@ -69,6 +72,17 @@ fn plain_name(name: &str, ending: &str) -> bool {
     })
 }
 
+/// Whether `write` takes `bytes` as `name` for `folder`.
+pub(crate) fn takes(folder: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+    if !plain_name(name, ending_of(folder)?) {
+        return Err(format!("{name} ist kein Dateiname für {folder}."));
+    }
+    if bytes.is_empty() || bytes.len() > LIMIT {
+        return Err(format!("{name} ist zu groß oder leer."));
+    }
+    Ok(())
+}
+
 /// The folder in `dir` named `name`, made when it is missing; it has to stay inside `dir`.
 fn folder_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let found = match child(dir, name) {
@@ -97,13 +111,7 @@ pub fn write(
     name: &str,
     bytes: &[u8],
 ) -> Result<String, String> {
-    let ending = ending_of(folder)?;
-    if !plain_name(name, ending) {
-        return Err(format!("{name} ist kein Dateiname für {folder}."));
-    }
-    if bytes.is_empty() || bytes.len() > LIMIT {
-        return Err(format!("{name} ist zu groß oder leer."));
-    }
+    takes(folder, name, bytes)?;
     let root = roots
         .iter()
         .find(|r| r.as_os_str() == OsStr::new(root))
@@ -123,7 +131,7 @@ pub fn write(
 }
 
 /// The largest file of an export (SAMPLE_LIMIT in src/protocol.mjs).
-const EXPORT_LIMIT: u64 = 256 << 20;
+pub(crate) const EXPORT_LIMIT: u64 = 256 << 20;
 
 /// A name or path, and where it lies.
 type Named = (String, PathBuf);
@@ -151,6 +159,19 @@ fn entries(dir: &Path) -> (Vec<Named>, Vec<Named>) {
     (files, folders)
 }
 
+/// Whether `name` is a pattern backup.
+pub(crate) fn is_backup(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.ends_with(".e2sallpat") || name.ends_with(".e2allpat")
+}
+
+/// Whether `name` in KORG/<firmware>/`folder` is an export of the device: a pattern backup in Patterns, the sample file
+/// in Sample.
+pub(crate) fn is_export(folder: &str, name: &str) -> bool {
+    (folder.eq_ignore_ascii_case("Patterns") && is_backup(name))
+        || (folder.eq_ignore_ascii_case("Sample") && name.eq_ignore_ascii_case("e2sSample.all"))
+}
+
 /// The exports of an Electribe on the card `root`, one of `roots`: the pattern backups in every folder below KORG and in
 /// its Patterns, and the sample file in its Sample. Each as its path from the card's top folder and where it lies.
 pub fn exports(roots: &[PathBuf], root: &str) -> Result<Vec<Named>, String> {
@@ -159,26 +180,15 @@ pub fn exports(roots: &[PathBuf], root: &str) -> Result<Vec<Named>, String> {
         .find(|r| r.as_os_str() == OsStr::new(root))
         .ok_or("Diese Karte ist nicht mehr da.")?;
     let korg = child(root, "KORG").ok_or("Auf der Karte fehlt der Ordner KORG.")?;
-    let backup = |name: &str| {
-        let name = name.to_lowercase();
-        name.ends_with(".e2sallpat") || name.ends_with(".e2allpat")
-    };
     let mut out = Vec::new();
     for (firmware, dir) in entries(&korg).1 {
         let (files, folders) = entries(&dir);
-        for (name, path) in files.into_iter().filter(|(n, _)| backup(n)) {
+        for (name, path) in files.into_iter().filter(|(n, _)| is_backup(n)) {
             out.push((format!("KORG/{firmware}/{name}"), path));
         }
         for (folder, dir) in folders {
-            let patterns = folder.eq_ignore_ascii_case("Patterns");
-            let samples = folder.eq_ignore_ascii_case("Sample");
-            if !patterns && !samples {
-                continue;
-            }
             for (name, path) in entries(&dir).0 {
-                if (patterns && backup(&name))
-                    || (samples && name.eq_ignore_ascii_case("e2sSample.all"))
-                {
+                if is_export(&folder, &name) {
                     out.push((format!("KORG/{firmware}/{folder}/{name}"), path));
                 }
             }
@@ -200,6 +210,7 @@ pub fn read_export(roots: &[PathBuf], root: &str, path: &str) -> Result<Vec<u8>,
     fs::read(&file).map_err(failed)
 }
 
+#[cfg(desktop)]
 fn allow(window: &WebviewWindow) -> Result<(), String> {
     let address = window.url().map_err(|e| e.to_string())?;
     if !trusted_origin(window.label(), address.as_str()) {
@@ -209,6 +220,7 @@ fn allow(window: &WebviewWindow) -> Result<(), String> {
 }
 
 /// The mounted volumes with a KORG folder. Reads only.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn blech_cards(window: WebviewWindow) -> Result<Vec<Card>, String> {
     allow(&window)?;
@@ -218,6 +230,7 @@ pub async fn blech_cards(window: WebviewWindow) -> Result<Vec<Card>, String> {
 }
 
 /// Writes one file into KORG/blechtribe/`folder` on the card `root` (one blech_cards named); the full path written.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn blech_card_write(
     window: WebviewWindow,
@@ -233,6 +246,7 @@ pub async fn blech_card_write(
 }
 
 /// The exports on the card `root` (one blech_cards named), as paths from its top folder. Reads only.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn blech_card_exports(
     window: WebviewWindow,
@@ -250,6 +264,7 @@ pub async fn blech_card_exports(
 }
 
 /// One of these exports. Reads only.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn blech_card_read(
     window: WebviewWindow,
