@@ -96,6 +96,27 @@ test("adding sends the new samples behind the old ones first and the header last
   assert.ok(seen.includes("Sende neue Samples") && seen.includes("Schreibe den Kopf"));
 });
 
+test("a new sample that was damaged on the card is found before the list names it", async () => {
+  const old = file({ 500: "Kick" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const plan = planChange(parsed.header, parsed, { add: [{ slot: 501, bytes: entryFromWav(wav({ frames: 300 }), 501, "Hat") }] });
+  card.damage = { key: SAMPLE_FILE, from: old.length + 1, at: old.length + 60 };
+  await assert.rejects(writeDeviceChange(session, parsed, plan), /Prüfsumme/);
+  assert.deepEqual(card.get(SAMPLE_FILE).subarray(0, old.length), old, "the list and the old samples are as they were");
+});
+
+test("a plan for an older state of the file is refused, what came in since stays", async () => {
+  const old = file({ 500: "Kick" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const add = (slot, name) => planChange(parsed.header, parsed, { add: [{ slot, bytes: entryFromWav(wav({ frames: 300 }), slot, name) }] });
+  await writeDeviceChange(session, parsed, add(501, "Hat"));
+  const now = card.get(SAMPLE_FILE);
+  await assert.rejects(writeDeviceChange(session, parsed, add(502, "Clap")), /geändert/);
+  assert.deepEqual(card.get(SAMPLE_FILE), now);
+});
+
 test("removing builds the new file beside the old one, checks it, then swaps; the temp file is gone at the end", async () => {
   const old = file({ 500: "A", 501: "B", 502: "C", 503: "D" });
   const { session, card } = await device({ [SAMPLE_FILE]: old });
