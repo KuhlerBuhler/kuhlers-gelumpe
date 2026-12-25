@@ -1934,7 +1934,7 @@ export default {
   "patcher.patch.valuePopup": "Кнопки закрывают окно значения",
   "patcher.patch.stage2Memory": "Своя память для ступени 2 insert-эффектов",
   "patcher.patch.voiceRefresh": "Меньше нагрузка на процессор, когда звучит много партий",
-  "patcher.patch.sampleWave": "Форма волны при обрезке и при DECAY/RELEASE",
+  "patcher.patch.sampleWave": "Форма волны при обрезке и при OSC EDIT и DECAY/RELEASE",
   "patcher.patch.eggSample": "Сэмпл 500 из пасхалки",
   "patcher.patch.tubeCurve": "Ламповая кривая на выходе",
   "patcher.patch.ifxQuiet": "Отдых DSP для тихих партий и выключенного IFX",

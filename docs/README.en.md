@@ -59,6 +59,7 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) | Firmware tasks, hooks and memory as the base of the plugin runtime |
 | [hintergrund/virtuelle-sd.md](hintergrund/virtuelle-sd.md) | File functions of the firmware, FatFs, the sample loader, the virtual card |
 | [hintergrund/huellkurve.en.md](hintergrund/huellkurve.en.md) | ATTACK, DECAY/RELEASE and AMP EG: structure, times, separating release |
+| [hintergrund/oszillator-wellen.en.md](hintergrund/oszillator-wellen.en.md) | The waves of the oscillators as formulas: what OSC EDIT changes on each |
 | [hintergrund/sample-datei.md](hintergrund/sample-datei.md) | The `e2sSample.all` format and the transfer over USB with a swap file |
 | [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md) | The start image in flash and its editor |
 | [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md) | The file format of the loading animation and the GIF import |

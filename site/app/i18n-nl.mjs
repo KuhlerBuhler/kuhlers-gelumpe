@@ -1934,7 +1934,7 @@ export default {
   "patcher.patch.valuePopup": "Toetsen sluiten het waardevenster",
   "patcher.patch.stage2Memory": "Eigen geheugen voor trap 2 van de inserteffecten",
   "patcher.patch.voiceRefresh": "Minder processorbelasting als veel parts klinken",
-  "patcher.patch.sampleWave": "Golfvorm bij het bijsnijden en bij DECAY/RELEASE",
+  "patcher.patch.sampleWave": "Golfvorm bij het bijsnijden en bij OSC EDIT en DECAY/RELEASE",
   "patcher.patch.eggSample": "Sample 500 van het paasei",
   "patcher.patch.tubeCurve": "Buizencurve op de uitgang",
   "patcher.patch.ifxQuiet": "DSP-rust voor stille parts en IFX uit",
