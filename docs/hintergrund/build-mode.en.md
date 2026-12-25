@@ -11,7 +11,7 @@ the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open*
 1. `BLECH > FEATURES > BUILD MODE` opens the workspace with an empty pattern. Samples that are not playing are unloaded first.
 2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
    for pattern and part, STEP EDIT and PART UTILITY. In the last two MENU opens the functions, EDIT◄/► turns their pages and EXIT
-   leads back. STEPS says how many steps are recorded (1 to 64, 4 at the start).
+   leads back. Behind them are COPY PART, SAVE PRESET and LOAD PRESET; EDIT◄ is the quickest way there from BUILD. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. While samples of the pattern are still missing the display shows `WORKING...` until they are loaded; EXIT calls
    that off. A sample that is not on the card holds nothing up. When loading makes no headway for ten seconds, WRITE records nothing and
    says `SAMPLES NOT LOADED`. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
@@ -26,11 +26,24 @@ the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open*
 At most 16 steps. When the memory runs out, `CLEAR HISTORY` asks: the last result stays, the steps before it go. `TOO LONG` means
 that the recording does not fit even then.
 
+When a recording does not work out, the display shows `RECORDING FAILED` with a number. The pattern and all steps stay, WRITE tries
+again. The number says which order got stuck (`WHY` in `tools/patch/build_mode.py`).
+
+- **COPY PART** copies a pad with its sound and steps to another one. Pressing a pad picks the source, the dial the target, MENU
+  copies. The line below says whether the target is empty or gets replaced.
+- **SAVE PRESET** saves the pattern of the open step and the recording settings to the card under a name. MENU opens the name, WRITE
+  saves. When the name exists, `REPLACE PRESET` asks. Pads that play the result of the previous step are empty in the preset, as that
+  sample exists only in Build Mode.
+- **LOAD PRESET** shows the saved presets, the dial picks, MENU loads. The preset replaces the whole pattern, part 1 as well. When the
+  pattern was changed, the device asks first.
+
+Presets are pattern files in `KORG/blechtribe/Build`. Build Mode shows up to 48.
+
 The workspace is no pattern of the memory: CHAIN TO and a MIDI program change do not switch it.
 
 ## Structure
 
-- **Surface:** `script_build.s` and `script_build_take.s` in the runtime. `build_input` takes the keys, `build_frame` does
+- **Surface:** `script_build.s`, `script_build_take.s` and `script_build_preset.s` in the runtime. `build_input` takes the keys, `build_frame` does
   everything else, once per frame.
 - **Sample memory:** only the step of the [sample swap](sample-swap.md) touches it. The surface writes an order into the block at
   `0xC018FCD0`, `build_orders.py` carries it out: read, install, delete, save, unload, lend memory and give it back, find a free slot.
@@ -38,6 +51,10 @@ The workspace is no pattern of the memory: CHAIN TO and a MIDI program change do
   the previous pattern, a pattern and a result per step, and a table of them. The card only gets the sample that is saved.
 - **Hearing the result:** `bld_hear` takes Korg's way from SAMPLE EDIT, like the preview in [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4`
   keeps the pattern and puts the result on all 16 parts, `0xC007F130` brings the pattern back (read).
+- **Empty pattern:** Korg's template at `0xC00CFF58` has a beat on part 9 (measured: both red firmwares). `bld_blank_pattern`
+  switches every step off.
+- **Presets:** a file as EXPORT PATTERN writes it, 0x100 bytes of header and the pattern. From 0x24 on the header holds `BLD1` and the
+  recording settings. Nothing is loaded before the whole file is read and checked.
 - **Korg's menus:** the pattern menu (screen 3) and the part menu (7) show the page their own object remembers. The page in the
   message of `0xC0083D28` does not count. Build Mode sets it first with `0xC007D3C0` and `0xC007BFD0` (measured in the emulator,
   case `pages`).

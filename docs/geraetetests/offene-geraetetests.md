@@ -528,6 +528,10 @@ Danach, wenn 1 bis 8 gehen:
 11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
     Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
 12. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
+13. Auf der Seite BUILD dreimal EDIT◄: `COPY PART`. Ein Pad mit Klang drücken, mit dem Drehrad ein leeres Ziel wählen, MENU: Das Ziel klingt
+    genauso und spielt dieselben Schritte.
+14. Einmal EDIT►: `SAVE PRESET`. MENU, Namen eingeben, WRITE. Aus- und einschalten, Build Mode öffnen, einmal EDIT◄:
+    `LOAD PRESET`. MENU: Pads, Klänge und STEPS sind wie gespeichert. Dauer von Speichern und Laden notieren.
 
 Quelle: Emulator 2026-12-25 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
 

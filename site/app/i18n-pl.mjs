@@ -792,7 +792,7 @@ export default {
   "features.tapMotion.how": "Naciśnij TAP. Przytrzymaj MASTER FX + TAP dla gestów Master FX. Ustawienia w Menu -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
   "features.buildMode.text": "Buduj brzmienie warstwa po warstwie: tworzysz coś krótkiego, Electribe to nagrywa i kładzie na partii 1 pustego patternu, a na to trafia kolejna warstwa, do 16 razy. Pokrętłem wracasz do wcześniejszych kroków. Na końcu zapisujesz jeden sampel, twój pattern pozostaje nietknięty.",
-  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE nagrywa, przy CONTINUE? WRITE idzie dalej albo najpierw obróć pokrętło, żeby zapisać. EXIT na stronie BUILD kończy.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE nagrywa, przy CONTINUE? WRITE idzie dalej albo najpierw obróć pokrętło, żeby zapisać. EXIT na stronie BUILD kończy. EDIT◄ na stronie BUILD prowadzi do LOAD PRESET, SAVE PRESET i COPY PART.",
   "features.patternSwitch.title": "Zmiana patternu z potwierdzeniem",
   "features.patternSwitch.text": "Podczas grania pokrętło tylko przegląda patterny. Zmiana następuje dopiero po potwierdzeniu.",
   "features.patternSwitch.how": "Kręć pokrętłem, MENU potwierdza, EXIT cofa.",

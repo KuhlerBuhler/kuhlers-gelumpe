@@ -13,7 +13,8 @@ im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist *
    gerade nicht spielen.
 2. Die Seiten wechselt EDIT◄/►: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, danach
    Korgs Seiten für Pattern und Part, STEP EDIT und PART UTILITY. In den letzten beiden öffnet MENU die Funktionen, EDIT◄/► blättert
-   sie durch und EXIT führt zurück. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
+   sie durch und EXIT führt zurück. Dahinter liegen COPY PART, SAVE PRESET und LOAD PRESET; von BUILD aus sind sie mit EDIT◄
+   am schnellsten erreicht. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
 3. WRITE nimmt auf. Fehlen noch Samples des Patterns, steht dort `WORKING...`, bis sie geladen sind; EXIT bricht das ab. Ein Sample,
    das auf der Karte fehlt, hält nichts auf. Geht das Laden zehn Sekunden lang nicht voran, nimmt WRITE nichts auf und meldet
    `SAMPLES NOT LOADED`. Die Aufnahme endet nach den gewählten Steps, wird auf -0,3 dBFS gehoben und ausgeblendet und spielt dann auf Part 1.
@@ -28,11 +29,24 @@ im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist *
 Höchstens 16 Schritte. Reicht der Speicher nicht, fragt `CLEAR HISTORY`: Das letzte Ergebnis bleibt, die Schritte davor
 verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
 
+Klappt eine Aufnahme nicht, steht dort `RECORDING FAILED` mit einer Zahl. Das Pattern und alle Schritte bleiben, WRITE versucht es
+noch einmal. Die Zahl sagt, welcher Auftrag stecken blieb (`WHY` in `tools/patch/build_mode.py`).
+
+- **COPY PART** kopiert ein Pad mit Klang und Schritten auf ein anderes. Ein Druck auf ein Pad wählt die Quelle, das Drehrad das Ziel,
+  MENU kopiert. Darunter steht, ob das Ziel leer ist oder ersetzt wird.
+- **SAVE PRESET** speichert das Pattern des offenen Schritts und die Aufnahme-Einstellungen unter einem Namen auf die Karte. MENU öffnet
+  den Namen, WRITE speichert. Gibt es den Namen schon, fragt `REPLACE PRESET`. Pads, die das Ergebnis des vorigen Schritts spielen,
+  sind im Preset leer, denn dieses Sample gibt es nur in Build Mode.
+- **LOAD PRESET** zeigt die gespeicherten Presets, das Drehrad wählt, MENU lädt. Das Preset ersetzt das ganze Pattern, auch Part 1. Wurde am
+  Pattern etwas geändert, fragt das Gerät vorher.
+
+Presets liegen als Pattern-Dateien in `KORG/blechtribe/Build`. Build Mode zeigt bis zu 48.
+
 Der Arbeitsbereich ist kein Pattern des Speichers: CHAIN TO und Program Change über MIDI wechseln ihn nicht.
 
 ## Aufbau
 
-- **Oberfläche:** `script_build.s` und `script_build_take.s` in der Laufzeit. Die Tasten nimmt `build_input` an, alles andere tut
+- **Oberfläche:** `script_build.s`, `script_build_take.s` und `script_build_preset.s` in der Laufzeit. Die Tasten nimmt `build_input` an, alles andere tut
   `build_frame`, einmal je Bild.
 - **Sample-Speicher:** Nur der Schritt des [Sample-Swap](sample-swap.md) fasst ihn an. Die Oberfläche schreibt dafür einen Auftrag
   in den Block bei `0xC018FCD0`, `build_orders.py` führt ihn aus: lesen, einsetzen, löschen, speichern, entladen, Speicher leihen
@@ -42,6 +56,10 @@ Der Arbeitsbereich ist kein Pattern des Speichers: CHAIN TO und Program Change �
   man speichert.
 - **Anhören:** `bld_hear` nimmt Korgs Weg aus SAMPLE EDIT, wie das Vorhören im [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4` sichert
   das Pattern und legt das Ergebnis auf alle 16 Parts, `0xC007F130` holt das Pattern zurück (gelesen).
+- **Leeres Pattern:** Korgs Vorlage bei `0xC00CFF58` hat auf Part 9 einen Beat (gemessen: beide roten Firmwares). `bld_blank_pattern`
+  schaltet alle Schritte aus.
+- **Presets:** eine Datei wie bei EXPORT PATTERN, 0x100 Byte Kopf und das Pattern. Ab 0x24 im Kopf stehen `BLD1` und die
+  Aufnahme-Einstellungen. Geladen wird erst, wenn die ganze Datei gelesen und geprüft ist.
 - **Korgs Menüs:** Das Pattern-Menü (Bildschirm 3) und das Part-Menü (7) zeigen die Seite, die sich ihr eigenes Objekt gemerkt hat.
   Die Seite in der Nachricht von `0xC0083D28` zählt nicht. Build Mode setzt sie vorher mit `0xC007D3C0` und `0xC007BFD0`
   (gemessen im Emulator, Fall `pages`).
