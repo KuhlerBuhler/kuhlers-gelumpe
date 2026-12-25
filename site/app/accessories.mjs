@@ -11,9 +11,25 @@ function offer(entry, partner) {
   return [el("p", {}, [t("accessories.example"), entry.product]), link];
 }
 
+/** The picture of the product. The icon stands in its place without one, until it has loaded and when it does not load. */
+function picture(entry) {
+  const tile = el("div", { className: "cee-accessory-picture" }, [icon(entry.icon)]);
+  if (!entry.image) return el("figure", { className: "ui-card-media cee-accessory-media" }, [tile]);
+  const source = el("figcaption", { textContent: t("accessories.source") });
+  tile.append(el("img", {
+    alt: entry.product, loading: "lazy", referrerPolicy: "no-referrer", crossOrigin: "anonymous",
+    onload() { tile.classList.add("cee-accessory-loaded"); },
+    onerror() { this.remove(); source.remove(); },
+    // Last: the request starts with src and takes the settings above.
+    src: entry.image,
+  }));
+  return el("figure", { className: "ui-card-media cee-accessory-media" }, [tile, source]);
+}
+
 function card(entry, partner) {
-  return el("li", { className: "ui-card ui-card--static", id: `cee-accessory-${entry.id}` }, [
-    el("div", { className: "ui-card-head" }, [icon(entry.icon), el("h3", { textContent: t(entry.title) })]),
+  return el("li", { className: "ui-card ui-card--media ui-card--static", id: `cee-accessory-${entry.id}` }, [
+    picture(entry),
+    el("h3", { textContent: t(entry.title) }),
     el("p", { textContent: t(entry.text) }),
     el("p", { className: "cee-accessory-care" }, [el("strong", { textContent: t("accessories.care") }), t(entry.care)]),
     ...(entry.link ? offer(entry, partner) : []),
