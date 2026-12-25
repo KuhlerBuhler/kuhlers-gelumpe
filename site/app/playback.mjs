@@ -11,11 +11,20 @@ import { t } from "./i18n.mjs";
 const DRAG_PX = 6;
 /** The sources get this long to start together. */
 const LEAD = 0.05;
+/** The output closes this long after the last sound, so stepping through a list does not reopen it for each one. */
+const IDLE_MS = 1000;
+/** The sounds of both AI tools have this rate. */
+const RATE = 44100;
 
 let context = null;
+let idle = 0;
 const audio = () => (context ??= new (globalThis.AudioContext ?? globalThis.webkitAudioContext)());
 
-export const decodeSound = bytes => audio().decodeAudioData(bytes);
+/** A running context holds the sound output of the computer open even in silence, which keeps macOS from going to sleep. */
+const openOutput = () => { clearTimeout(idle); void audio().resume(); };
+const closeOutput = () => { clearTimeout(idle); idle = setTimeout(() => void context.suspend(), IDLE_MS); };
+
+export const decodeSound = bytes => new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(1, 1, RATE).decodeAudioData(bytes);
 
 export const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
@@ -40,6 +49,7 @@ export function playback(onChange) {
       track.source = null;
     }
     window.ui?.releaseAudio(stop);
+    closeOutput();
     onChange();
   }
 
@@ -53,8 +63,8 @@ export function playback(onChange) {
   function play() {
     if (playing || !tracks.length) return;
     const ctx = audio();
-    void ctx.resume();
     window.ui?.claimAudio(stop);
+    openOutput();
     begun = ctx.currentTime + LEAD;
     for (const track of tracks) {
       if (!track.node) { track.node = ctx.createGain(); track.node.connect(ctx.destination); }
