@@ -56,22 +56,34 @@ test("VU Meter draws a bar as wide as the level and holds the peak mark", () => 
   assert.equal(lit(device, 12, 26, 14), 14, "after the hold the mark sits at the level, 0");
 });
 
-test("Spettro draws a bar where the spectrum has a peak, holds it with BAR 1, stops on close and names the blue Electribe", () => {
+test("Spettro draws a bar and the Hz of a peak, holds it with EDIT<, takes the mix with MENU, stops on close and names the blue Electribe", () => {
   const { device, hw, api } = load("spettro");
-  assert.equal(api, 31);
+  const key = name => device.post("buttonPress", NAMES.key.get(name).value);
+  assert.equal(api, 42);
   assert.ok(device.openApp(0));
   device.run(1);
   assert.equal(hw.audioSource, 1, "part 1 is captured");
   assert.ok(lit(device, 27, 35) > 0, "WAIT while the window fills");
   hw.audioStatus = 0;
-  hw.audioColumns[0][64] = 96;
+  hw.audioColumns[0][64] = 60;
   device.run(1);
-  assert.equal(lit(device, 8, 56, 64) - lit(device, 8, 56, 65), 48, "one full bar at column 64, x 64");
+  assert.equal(lit(device, 26, 56, 64) - lit(device, 26, 56, 65), 30, "one bar of 30 pixels at column 64, x 64");
+  const number = lit(device, 16, 24, 48);
+  assert.ok(number > 0, "its frequency above it");
+  hw.audioHz[0][64] = 1111;
+  device.run(1);
+  assert.notEqual(lit(device, 16, 24, 48), number, "the number follows the frequency");
   const picture = rows(device, 0, 56);
-  device.post("buttonPress", NAMES.key.get("BAR_1").value);
+  key("EDIT_LEFT");
   hw.audioColumns[0][64] = 0;
   device.run(1);
-  assert.equal(rows(device, 8, 56), picture.split("\n").slice(8).join("\n"), "BAR 1 holds the picture");
+  assert.equal(rows(device, 8, 56), picture.split("\n").slice(8).join("\n"), "EDIT< holds the picture");
+  key("MENU");
+  device.run(1);
+  assert.equal(hw.audioSource, 25, "MENU captures the whole mix");
+  key("MENU");
+  device.run(1);
+  assert.equal(hw.audioSource, 1, "and the part again");
   device.closeApp();
   device.run(1);
   assert.equal(hw.audioSource, 0, "closing stops the capture");

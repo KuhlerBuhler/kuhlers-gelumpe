@@ -486,9 +486,11 @@ Ladestand wie das Symbol oben rechts. Alle Werte kommen aus dem Objektbaum (`kor
 neu), jeder mit einer Marke, die seinen Spitzenwert eine Sekunde hält. Welche Seite links ist, ist am Gerät nicht geprüft, die
 Balken heißen darum 1 und 2.
 
-**Spettro** ist eine App unter TOOLS: das Spektrum des gewählten Parts, 64 Balken von 20 Hz bis 20 kHz (BAR 2: 20 Hz bis 2 kHz),
-0 bis 96 dB, über `korg.audio.capture` und `korg.audio.spectrum`. BAR 1 hält das Bild. Nur auf dem Sampler: auf der blauen
-Electribe sagt die App das.
+**Spettro** ist eine App unter TOOLS: das Spektrum des gewählten Parts oder nach MENU von allem zusammen (ALL, bleibt
+gespeichert), 64 Balken von 20 Hz bis 20 kHz (EDIT>: 20 Hz bis 2 kHz), 0 bis 96 dB, über `korg.audio.capture`, `korg.audio.spectrum` und
+`korg.audio.frequency`. An den bis zu vier lautesten Spitzen steht die Frequenz in Hz. Die Punkte über den Balken fallen langsam, die Zahlen
+gehören zu ihnen. EDIT< hält das Bild. Pads, Regler und alle Tasten außer MENU, WRITE, SHIFT und EDIT gehen weiter an die Firmware. Nur auf dem
+Sampler: auf der blauen Electribe sagt die App das.
 
 **MIDI Echo** läuft im Hintergrund: jeder Pad-Anschlag geht auch als MIDI-Note auf einem eigenen Kanal hinaus, Pad 1 als Note 36
 bis Pad 16 als Note 51, mit der Velocity des Pads, beim Loslassen folgt ein Note Off auf dem Kanal des Note On. Die Seite MIDI
@@ -531,7 +533,7 @@ Alles hier lief in der echten Firmware (2.02 mit Hacktribe) im Emulator mit virt
 
 - Compiler, Prüfer und Referenz-VM in JavaScript (`src/script/`), die Seite
   Plugins mit Lauf, Probe und Export (`site/app/scripts.mjs`), Tests in
-  `test/script-*.test.mjs`. Blockformat 2, API Version 41
+  `test/script-*.test.mjs`. Blockformat 2, API Version 42
   (`data/script/contract.mjs`).
 - ARM-VM (`tools/patch/script_vm.s`): alle 34 Opcodes, die Vergleichsfälle gegen
   die JS-VM stimmen ([Messung](../messungen/2026-10-14-skript-arm-vm.md)).
