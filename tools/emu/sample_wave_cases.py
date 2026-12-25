@@ -687,6 +687,12 @@ class Decay(Edit):
         self.finish()
         ram, record = self.dev.read(PATTERNS, PATTERNS_SIZE), self.dev.read(self.box.record(0), 26)
         self.records = [PATTERNS + at for at in range(0, len(ram), 2) if ram.startswith(record, at)]     # the display's and the sound's
+        # While a frame is worked out, POINTS holds the sample's own points for a moment: only what it ends with is shown.
+        self.points_shown = self.dev.read(POINTS, 12)
+        self.dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, self.frame_done, begin=spec.FLUSH, end=spec.FLUSH)
+
+    def frame_done(self, *_):
+        self.points_shown = self.dev.read(POINTS, 12)
 
     def put(self, one_shot, amp_eg, osc_edit=0, attack=0, pitch=0, tune=0):
         uc, flag = self.dev.m.uc, spec.PLAY + 16 * self.row + 14
@@ -704,7 +710,7 @@ class Decay(Edit):
         self.note = start + (end - start) * (osc_edit - 63 if self.back else osc_edit) // 64
 
     def shown_points(self):
-        return struct.unpack("<3i", self.dev.read(POINTS, 12))
+        return struct.unpack("<3i", self.points_shown)
 
 
 def case_decay_gate(payload, flash):
