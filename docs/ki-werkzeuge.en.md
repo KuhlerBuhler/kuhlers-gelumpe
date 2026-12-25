@@ -13,12 +13,12 @@ download others later or delete one.
 
 | Model | For | Download | Memory |
 |---|---|---|---|
-| 2 tracks | vocals and accompaniment | 73 MB | from 4 GB |
-| 4 tracks | vocals, drums, bass, rest | 146 MB | from 4 GB |
-| 5 tracks | like 4 tracks, plus piano | 183 MB | from 8 GB |
-| Effects | single sounds, hits, noises | 1.7 GB, otherwise 2.5 GB | from 8 GB |
-| Music | melodies, chords, loops | 1.7 GB, otherwise 2.5 GB | from 8 GB |
-| Large | sounds and music | 5.2 GB, otherwise 6.9 GB | from 16 GB |
+| 2 tracks | vocals and accompaniment | 70 MB | from 4 GB |
+| 4 tracks | vocals, drums, bass, rest | 140 MB | from 4 GB |
+| 5 tracks | like 4 tracks, plus piano | 174 MB | from 8 GB |
+| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Music | melodies, chords, loops | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
 For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all others. The first model of each page
 brings another 50 to 80 MB for Python and the programs that run it.

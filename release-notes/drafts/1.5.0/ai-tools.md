@@ -6,7 +6,7 @@ BLECHTRIBE 1.5.0 und die App 1.5.0.
   - Gut zu wissen: läuft in der Desktop-App auf deinem Computer. Das Modell dafür lädst du einmal auf der Seite, sie zeigt dir, welches passt.
 - Sample AI
   - Was: du beschreibst einen Sound und dein Computer macht ihn. Von dort legst du ihn zu deinen Samples oder speicherst ihn als WAV.
-  - Gut zu wissen: läuft in der Desktop-App unter Windows, Linux und auf Macs mit Apple-Chip. Das Modell ist ab 1,7 GB groß. Powered by Stability AI.
+  - Gut zu wissen: läuft in der Desktop-App unter Windows, Linux und auf Macs mit Apple-Chip. Das Modell ist ab 1,6 GB groß. Powered by Stability AI.
 
 ## English
 
@@ -16,4 +16,4 @@ BLECHTRIBE 1.5.0 und die App 1.5.0.
   - Good to know: runs in the desktop app on your computer. You download its model once on the page, which shows you the one that fits.
 - Sample AI
   - What: you describe a sound and your computer makes it. From there you add it to your samples or save it as WAV.
-  - Good to know: runs in the desktop app on Windows, Linux and Macs with an Apple chip. The model starts at 1.7 GB. Powered by Stability AI.
+  - Good to know: runs in the desktop app on Windows, Linux and Macs with an Apple chip. The model starts at 1.6 GB. Powered by Stability AI.

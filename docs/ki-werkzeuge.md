@@ -13,12 +13,12 @@ du später andere laden oder eines löschen.
 
 | Modell | Wofür | Download | Arbeitsspeicher |
 |---|---|---|---|
-| 2 Spuren | Gesang und Begleitung | 73 MB | ab 4 GB |
-| 4 Spuren | Gesang, Schlagzeug, Bass, Rest | 146 MB | ab 4 GB |
-| 5 Spuren | wie 4 Spuren, dazu Klavier | 183 MB | ab 8 GB |
-| Effekte | einzelne Sounds, Schläge, Geräusche | 1,7 GB, sonst 2,5 GB | ab 8 GB |
-| Musik | Melodien, Akkorde, Loops | 1,7 GB, sonst 2,5 GB | ab 8 GB |
-| Groß | Sounds und Musik | 5,2 GB, sonst 6,9 GB | ab 16 GB |
+| 2 Spuren | Gesang und Begleitung | 70 MB | ab 4 GB |
+| 4 Spuren | Gesang, Schlagzeug, Bass, Rest | 140 MB | ab 4 GB |
+| 5 Spuren | wie 4 Spuren, dazu Klavier | 174 MB | ab 8 GB |
+| Effekte | einzelne Sounds, Schläge, Geräusche | 1,6 GB, sonst 2,3 GB | ab 8 GB |
+| Musik | Melodien, Akkorde, Loops | 1,6 GB, sonst 2,3 GB | ab 8 GB |
+| Groß | Sounds und Musik | 4,8 GB, sonst 6,4 GB | ab 16 GB |
 
 Bei Sample AI gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen. Zum ersten Modell jeder Seite
 kommen 50 bis 80 MB für Python und die Programme, mit denen es rechnet.
