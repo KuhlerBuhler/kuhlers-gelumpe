@@ -10,6 +10,8 @@ import struct
 import traceback
 from pathlib import Path
 
+import unicorn
+
 import build_mode_rig as rig
 import cardstore
 import fat32
@@ -800,6 +802,51 @@ def case_other_samples(payload):
     return checks
 
 
+def takes_with_all(box, slots):
+    """For every recording that starts from now on: the samples of `slots` that are not in the sample memory by then."""
+    missing = []
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: missing.append([s for s in slots if not box.resident(s)]),
+                      begin=rig.START_TAKE, end=rig.START_TAKE)
+    box.m.uc.ctl_flush_tb()
+    return missing
+
+
+def case_take_waits_samples(payload):
+    """A take starts when every sample of its pattern is loaded: right after a change, and for an older step whose samples went out."""
+    slots = [501, 502, 503]
+    box = rig.Box(payload, None, SAMPLES | {502: ("third", 20001), 503: ("fourth", 2003)}, [500], record_dsp=True)
+    checks = dict(entered=box.enter())
+    checks["not_there"] = not any(box.resident(s) for s in slots) or [s for s in slots if box.resident(s)]
+    missing = takes_with_all(box, slots)
+    box.set_parts(box.u32(rig.c.PATPTR) + 4, slots + [900])     # nothing is on 900: it holds nothing up
+    box.tap("write", 0.0)
+    checks["waits"] = box.word("BUSY") == 2 and box.word("ACTIVE") == 1
+    box.tap("exit", 0.1)
+    checks["called_off"] = box.idle(1.0) and (box.word("ACTIVE"), box.word("PROMPT"), missing) == (1, 0, [])
+    checks["recorded"] = box.record(1, 30.0) is not None and box.word("PROMPT") == 2
+    checks["first_take"] = missing == [[]] or missing
+    box.tap("write", 0.0)
+    checks["next_step"] = box.idle() and box.word("STEP") == 2
+    checks["unload"] = box.order(orders.UNLOAD, entry=1) == 1 and not any(box.resident(s) for s in slots)
+    box.turn(-1)
+    box.run(0.1)
+    uc = box.m.uc
+    uc.mem_write(box.u32(rig.c.PATPTR) + 4 + 0x900, bytes([99]))
+    box.turn(1)
+    box.run(0.6)
+    checks["marked"] = box.word("FLAGS") & 1 == 1 and box.word("STEP") == 2
+    checks["unload_again"] = box.order(orders.UNLOAD, entry=1) == 1 and not any(box.resident(s) for s in slots)
+    del missing[:]
+    box.tap("write", 0.0)
+    checks["again"] = box.recording(30.0) and box.word("STEP") == 1
+    checks["second_take"] = missing == [[]] or missing
+    box.feed_recording(4)
+    checks["chain_done"] = box.idle(30.0) and (box.word("STEP"), box.word("ACTIVE"), box.word("FLAGS") & 1) == (2, 1, 0)
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 def case_outside_clock(payload):
     """Under an external MIDI clock at 125 BPM the take is as long as four steps of that clock, whatever the pattern's tempo says."""
     box = rig.ClockedBox(payload, None, SAMPLES, [500], record_dsp=True)
@@ -858,7 +905,7 @@ def case_chain(payload):
 
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
-          case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_outside_clock,
+          case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_take_waits_samples, case_outside_clock,
           case_chain)
 
 

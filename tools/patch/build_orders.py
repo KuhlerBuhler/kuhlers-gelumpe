@@ -545,6 +545,17 @@ bp_none:
     bne pick
     mov r0, #0
     bx lr
+
+; pick found nothing to load for the live pattern: what it lacks is not on the card, failed or has no room. Build Mode waiting
+; for that (BUSY 2) reads it in SETTLED, and no other pattern is read ahead. -> r0 = 0 to read ahead. Clobbers r2.
+bld_scanned:
+    ldr r2, =BLD
+    ldrb r0, [r2, #BLD_BUSY]
+    cmp r0, #2
+    ldrne r0, [r11, #PFULL]
+    moveq r0, #1
+    strbeq r0, [r2, #BLD_SETTLED]
+    bx lr
 bp_order:
     push {r4-r10, lr}
     mov r10, r2

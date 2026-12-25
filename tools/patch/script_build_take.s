@@ -300,10 +300,39 @@ bre_again:
 bre_take:
     mov r0, #0
     strb r0, [r10, #BLD_PPHASE] ; nothing unloaded yet for this take
+    bl bld_forget_keys
+    bl bld_load_samples
+    pop {pc}
+
+; A take of the live pattern begins with the samples its parts play: BUSY 2 lets the swap load them and nothing else.
+bld_load_samples:
+    mov r0, #0
+    strb r0, [r10, #BLD_SETTLED]
+    mov r0, #2
+    strb r0, [r10, #BLD_BUSY]
+    mov r0, #ST_SAMPLES
+    b bld_go
+
+bld_st_samples:
+    push {lr}
+    bl bld_called_off
+    bne bsm_off
+    ldr r0, =BLD_SWAP
+    ldr r0, [r0, #SW_MODE]
+    cmp r0, #1
+    ldrbeq r0, [r10, #BLD_SETTLED]
+    cmpeq r0, #0
+    popeq {pc}
     mov r0, #1
     strb r0, [r10, #BLD_BUSY]
     mov r0, #ST_TAKE
     bl bld_go
+    pop {pc}
+bsm_off:
+    mov r0, #1
+    strb r0, [r10, #BLD_BUSY]
+    mov r0, #0xFF
+    bl bld_take_refused
     pop {pc}
 
 ; ACTIVE 1: the open step's take, right below its pattern. ACTIVE 3: STEP again, from the lower end of the lease up.
@@ -1650,8 +1679,7 @@ bld_st_chain_loaded:
     bl bld_show_step
     mov r0, #0
     strb r0, [r10, #BLD_PPHASE]
-    mov r0, #ST_TAKE
-    bl bld_go
+    bl bld_load_samples
     pop {pc}
 bcd_failed:
     bl bld_take_refused

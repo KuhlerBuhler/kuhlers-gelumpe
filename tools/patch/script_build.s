@@ -578,6 +578,7 @@ bot_done:
 .equ ST_SAVE_WRITTEN, 37
 .equ ST_SAVE_UNDONE, 38
 .equ ST_SAVE_BACK, 39
+.equ ST_SAMPLES, 40
 .align 4
 bld_step_table:
     .word bld_st_check, bld_st_quiet, bld_st_lease, bld_st_empty
@@ -591,7 +592,8 @@ bld_step_table:
     .word bld_st_chain_placed, bld_st_chain_end, bld_st_chain_done, bld_st_name
     .word bld_st_name_slot, bld_st_save, bld_st_save_room, bld_st_save_installed
     .word bld_st_save_written, bld_st_save_undone, bld_st_save_back
-.equ ST_COUNT, 40
+    .word bld_st_samples
+.equ ST_COUNT, 41
 
 ; r0 = the next step; its wait counter starts at 0. Clobbers r1.
 bld_go:

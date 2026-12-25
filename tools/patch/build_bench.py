@@ -146,6 +146,8 @@ class Bench:
 
     def frame(self, count=1):
         for _ in range(count):
+            if self.word("BUSY") == 2:      # the swap has nothing left to load
+                self.set(SETTLED=1)
             self.call("build_frame")
 
     def until(self, done, frames=2000):

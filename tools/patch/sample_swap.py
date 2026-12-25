@@ -1564,7 +1564,7 @@ pk_skip:
     add r6, r6, #2
     subs r7, r7, #1
     bne pk_scan
-    ldr r0, [r11, #PFULL]
+    bl bld_scanned
     cmp r0, #0
     bne pk_none
     bl fill_ok

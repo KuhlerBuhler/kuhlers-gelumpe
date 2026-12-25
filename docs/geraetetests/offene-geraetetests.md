@@ -502,6 +502,8 @@ Electribe, Karte mit eigenen Samples, vorher sichern.
 10. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
 11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
     Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
+12. Einem Part ein großes Sample geben, das noch nicht geladen ist, und sofort WRITE: `WORKING...`, dann die Aufnahme, und das Sample ist
+    darin zu hören. Dauer notieren.
 
 Quelle: Emulator 2026-12-24 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
 
