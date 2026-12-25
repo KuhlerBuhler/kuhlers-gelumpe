@@ -5,6 +5,7 @@ import { sha256 } from "../src/firmware.mjs";
 import { BLECH } from "../src/protocol.mjs";
 import { syxDec, readU32le } from "../src/bytes.mjs";
 import { ramToFile } from "../src/map/address.mjs";
+import { BLOCKS } from "../src/map/index.mjs";
 import { findRemote, panelSteps, panel, command, KEY, ENCODER, RELEASE } from "../src/remote.mjs";
 import { TOUCH_BUTTON } from "../data/panel.mjs";
 import EXEC from "../data/exec.mjs";
@@ -161,6 +162,14 @@ test("the blue Electribe with a current BLECHTRIBE is steered like the red: only
   assert.deepEqual(got, [{ message: [0, 9, 1, 0, 0] }, { message: [0, 9, 0, 0, 0] }, { word: command(ENCODER, 0, 1) }]);
   for (const m of sent.filter(m => func(m) === BLECH.BEGIN)) assert.equal(readU32le(syxDec(m.slice(7, -1)), 0), EXEC.stubAt, "writes go to the stub buffer only");
   assert.deepEqual(stubBuffer(sim), before);
+});
+
+test("the display is read from the picture the firmware sent, not from the one it is drawing", async () => {
+  const { session, sim } = await connect();
+  const { ram, sent } = BLOCKS.get("display").meta;
+  sim.work.find(w => w.start === ram).bytes = new Uint8Array(1024).fill(1);
+  sim.work.find(w => w.start === sent).bytes = new Uint8Array(1024).fill(7);
+  assert.deepEqual(await session.readDisplay(), new Uint8Array(1024).fill(7));
 });
 
 test("a read of the display in flight is waited for, not refused", async () => {
