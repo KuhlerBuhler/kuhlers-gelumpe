@@ -13,6 +13,10 @@ RATE = 44100
 PER_LATENT = 4096
 STEPS = 8
 TOKENS = 256
+# Shares of the loudest value: 50 dB and 60 dB below it. The decoder leaves a trace of up to -61 dB in the first
+# milliseconds, which must not count as the start of the sound.
+START_LEVEL = 10 ** (-50 / 20)
+END_LEVEL = 10 ** (-60 / 20)
 
 
 def module(path):
@@ -119,12 +123,24 @@ def with_litert(files, prompt, seconds, seed, threads, progress):
     return decoder.decode(latents)[0]
 
 
+def without_silence(audio):
+    """The sound [channels, frames] without the silence before and after it."""
+    level = np.abs(audio).max(axis=0)
+    peak = level.max()
+    if not peak:
+        return audio
+    start = np.argmax(level > peak * START_LEVEL)
+    end = np.flatnonzero(level > peak * END_LEVEL)[-1] + 1
+    return audio[:, start:end]
+
+
 def run(job, progress, write_wav):
     seconds, seed = float(job["seconds"]), int(job["seed"])
     make = with_mlx if job["engine"] == "mlx" else with_litert
     audio = make(job["files"], job["prompt"], seconds, seed, job["threads"], progress)[:, :round(seconds * RATE)]
     if not np.isfinite(audio).all():
         raise ValueError("the model returned no sound")
+    audio = without_silence(audio)
     peak = float(np.abs(audio).max())
     write_wav(os.path.join(job["out"], "sound.wav"), [np.rint(audio.T * (32767 / max(peak, 1)))])
     return {"seconds": audio.shape[1] / RATE}
