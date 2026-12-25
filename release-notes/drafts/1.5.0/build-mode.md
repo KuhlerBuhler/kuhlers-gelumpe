@@ -1,4 +1,4 @@
-BLECHTRIBE 1.6.0 und die App 1.6.0.
+BLECHTRIBE 1.5.0 und die App 1.5.0.
 
 **Neu**
 - Build Mode auf der roten Electribe

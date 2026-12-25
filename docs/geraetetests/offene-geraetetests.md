@@ -486,28 +486,36 @@ Quelle: Emulator 2026-12-24
 ## 9. Build Mode
 
 Klärt, was der Emulator nicht zeigt: Klang, Wartezeiten und Bedienung. Erwartung aus [Build Mode](../hintergrund/build-mode.md). Rote
-Electribe, Karte mit eigenen Samples, vorher sichern.
+Electribe, Karte mit eigenen Samples. Die Reihenfolge ist wichtig: 1 bis 8 entscheiden, ob Build Mode in 1.5 kommt.
 
-1. Ein Pattern mit eigenen Samples laden, etwas daran ändern, ohne WRITE. `BLECH > FEATURES > BUILD MODE`: Ein leeres Pattern öffnet sich.
-   Zeit bis dahin notieren.
-2. Einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint. Der Klang auf Part 1
-   beginnt ohne Pause und ohne abgeschnittenen Anschlag. Bei `CONTINUE?` spielt jedes Pad den Klang.
-3. GLOBAL PARAMETERS, METRONOME an, noch einmal aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
-4. YES, eine zweite und dritte Schicht aufnehmen. Drehrad auf Schritt 1: MENU blinkt. MENU drücken: Der Klang von
-   Schritt 1 spielt, das Blinken hört auf.
-5. In Schritt 1 etwas ändern, zurück zu Schritt 3: `RESAMPLE NEEDED`, WRITE blinkt. WRITE nimmt die Schritte neu auf, die Änderung ist in
-   Schritt 3 zu hören.
-6. Während einer Aufnahme STOP, danach dasselbe mit EXIT: Die Aufnahme ist weg, der Schritt bleibt offen, die nächste Aufnahme geht.
-7. `CONTINUE?` mit NO, Namen und Platz wählen, WRITE. Aus- und einschalten: Das Sample ist auf der Karte, genau eines mehr als vorher.
-8. Nach dem Verlassen ist das Pattern aus Schritt 1 samt Änderung wieder da und klingt wie vorher.
-9. Danach Korgs RESAMPLING (SHIFT + REC) länger als die letzte Build-Aufnahme laufen lassen: Es hält nicht von selbst an.
-10. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
+**Zuerst sichern:** Karte in den Computer, den Ordner `KORG` komplett kopieren. Darin liegt `Sample/e2sSample.all` mit allen Samples.
+
+1. Build Mode noch nicht öffnen. Fünf Minuten wie immer spielen: Patterns wechseln, eine Kette laufen lassen, Samples mit dem OSC-Regler
+   wählen. Alles klingt und lädt wie vorher.
+2. An einem Pattern mit eigenen Samples etwas ändern, ohne WRITE. `BLECH > FEATURES > BUILD MODE`: Ein leeres Pattern öffnet sich. Zeit bis dahin
+   notieren. EXIT, `LEAVE BUILD` bestätigen: Das Pattern ist samt Änderung wieder da und klingt wie vorher.
+3. Wieder hinein, einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint, jedes Pad
+   spielt den Klang. Er beginnt ohne Pause und ohne abgeschnittenen Anschlag.
+4. YES. Einem Part ein großes Sample geben, das noch nicht geladen ist, und sofort WRITE: `WORKING...`, dann die Aufnahme, und das Sample
+   ist darin zu hören. Dauer notieren.
+5. YES, eine dritte Schicht aufnehmen, dann noch einmal YES. Drehrad auf Schritt 1: MENU blinkt. MENU drücken: Der Klang von Schritt 1 spielt,
+   das Blinken hört auf.
+6. In Schritt 1 etwas ändern, zurück zum letzten Schritt: `RESAMPLE NEEDED`, WRITE blinkt. WRITE nimmt die Schritte neu auf, die Änderung ist
+   zu hören, und keine Schicht fehlt.
+7. WRITE, `CONTINUE?` mit NO, Namen und Platz wählen, WRITE. Aus- und einschalten: Das Sample ist auf der Karte, genau eines mehr als vorher, und
+   die anderen Samples klingen wie vorher.
+8. Danach Patterns wechseln und Korgs RESAMPLING (SHIFT + REC) länger als die letzte Build-Aufnahme laufen lassen: Die Patterns laden wie
+   immer, die Aufnahme hält nicht von selbst an.
+
+Danach, wenn 1 bis 8 gehen:
+
+9. Während einer Aufnahme STOP, danach dasselbe mit EXIT: Die Aufnahme ist weg, der Schritt bleibt offen, die nächste Aufnahme geht.
+10. GLOBAL PARAMETERS, METRONOME an, aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
 11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
     Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
-12. Einem Part ein großes Sample geben, das noch nicht geladen ist, und sofort WRITE: `WORKING...`, dann die Aufnahme, und das Sample ist
-    darin zu hören. Dauer notieren.
+12. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
 
-Quelle: Emulator 2026-12-24 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
+Quelle: Emulator 2026-12-25 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
 
 ## 10. SD-Karte in der App
 

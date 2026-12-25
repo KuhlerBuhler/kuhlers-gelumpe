@@ -1116,8 +1116,8 @@
       },
       "code": {
         "at": "0xC01E9000",
-        "length": 2560,
-        "size": 2560
+        "length": 2588,
+        "size": 2588
       },
       "code_state": {
         "at": "0xC01889E4",
@@ -1145,9 +1145,9 @@
         "size": 4
       },
       "state_areas": {
-        "at": "0xC01E9A00",
-        "length": 5632,
-        "size": 5632
+        "at": "0xC01E9A1C",
+        "length": 5604,
+        "size": 5604
       }
     },
     "data/patches/sample-wave-synth.json": {
@@ -1197,8 +1197,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 17240,
-        "size": 17240
+        "length": 17336,
+        "size": 17336
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1336,9 +1336,9 @@
         "size": 132
       },
       "state_code_end": {
-        "at": "0xC01EF358",
-        "length": 15528,
-        "size": 15528
+        "at": "0xC01EF3B8",
+        "length": 15432,
+        "size": 15432
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1647,8 +1647,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 17240,
-        "size": 17240
+        "length": 17336,
+        "size": 17336
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1786,9 +1786,9 @@
         "size": 132
       },
       "state_code_end": {
-        "at": "0xC01EF358",
-        "length": 15528,
-        "size": 15528
+        "at": "0xC01EF3B8",
+        "length": 15432,
+        "size": 15432
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
