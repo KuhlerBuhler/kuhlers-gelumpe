@@ -58,6 +58,7 @@ class Bench:
         self.uc.mem_write(build_mode.CODE, code.bytes)
         self.end = build_mode.CODE + len(code.bytes)
         self.calls = []
+        self.loading = False    # the swap still has samples to load
         self.stubs = {self.address(key): act for key, act in (stubs or {}).items()}
         self.uc.mem_write(build_mode.BLOCK, b"\xff" * build_mode.BLOCK_BYTES)
         self.write(self.symbols["SC_PATPTR"], PATTERN_OBJECT)
@@ -146,7 +147,7 @@ class Bench:
 
     def frame(self, count=1):
         for _ in range(count):
-            if self.word("BUSY") == 2:      # the swap has nothing left to load
+            if self.word("BUSY") == 2 and not self.loading:
                 self.set(SETTLED=1)
             self.call("build_frame")
 

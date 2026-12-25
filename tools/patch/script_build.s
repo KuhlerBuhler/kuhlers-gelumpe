@@ -2089,7 +2089,8 @@ bld_value_fade:
 .equ NT_CARD, 10
 .equ NT_SLOT, 11
 .equ NT_SAVED, 12
-.equ NT_LAST, 12
+.equ NT_NOSAMPLES, 13
+.equ NT_LAST, 13
 bld_draw_note:
     push {lr}
     ldrb r9, [r10, #BLD_NOTE]
@@ -2118,7 +2119,7 @@ bld_note_table:
     .word str_bn_long, str_bn_long2, str_bn_steplong, str_bn_none, str_bn_full, str_bn_none, str_bn_locked, str_bn_locked2
     .word str_bn_failed, str_bn_failed2, str_bn_notloaded, str_bn_notloaded2, str_bn_savefailed, str_bn_savefailed2
     .word str_bn_aborted, str_bn_aborted2, str_bn_restart, str_bn_none, str_bn_card, str_bn_none, str_bn_slot, str_bn_none
-    .word str_bn_saved, str_bn_none
+    .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2
 
 ; LEAVE BUILD and CLEAR HISTORY in the words of the firmware's own question; CONTINUE? with the dial's choice.
 bld_draw_question:
@@ -2649,4 +2650,6 @@ str_bn_slot:
     .asciz "SLOT IN USE"
 str_bn_saved:
     .asciz "SAVED"
+str_bn_nosamples:
+    .asciz "SAMPLES NOT"
 .align 4

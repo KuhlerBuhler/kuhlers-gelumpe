@@ -15,7 +15,8 @@ im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist *
    Korgs Seiten für Pattern und Part, STEP EDIT und PART UTILITY. In den letzten beiden öffnet MENU die Funktionen, EDIT◄/► blättert
    sie durch und EXIT führt zurück. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
 3. WRITE nimmt auf. Fehlen noch Samples des Patterns, steht dort `WORKING...`, bis sie geladen sind; EXIT bricht das ab. Ein Sample,
-   das auf der Karte fehlt, hält nichts auf. Die Aufnahme endet nach den gewählten Steps, wird auf -0,3 dBFS gehoben und ausgeblendet und spielt dann auf Part 1.
+   das auf der Karte fehlt, hält nichts auf. Geht das Laden zehn Sekunden lang nicht voran, nimmt WRITE nichts auf und meldet
+   `SAMPLES NOT LOADED`. Die Aufnahme endet nach den gewählten Steps, wird auf -0,3 dBFS gehoben und ausgeblendet und spielt dann auf Part 1.
    Solange `CONTINUE?` oder die Namensseite steht, spielt jedes Pad das Ergebnis.
 4. `CONTINUE?` mit YES öffnet den nächsten Schritt: ein leeres Pattern, in dem Step 1 von Part 1 das Ergebnis spielt. Mit NO
    kommt die Namensseite, WRITE speichert dort ein einziges Sample auf die Karte und beendet Build Mode. EXIT verwirft die Aufnahme.

@@ -13,7 +13,8 @@ the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open*
    for pattern and part, STEP EDIT and PART UTILITY. In the last two MENU opens the functions, EDIT◄/► turns their pages and EXIT
    leads back. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. While samples of the pattern are still missing the display shows `WORKING...` until they are loaded; EXIT calls
-   that off. A sample that is not on the card holds nothing up. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
+   that off. A sample that is not on the card holds nothing up. When loading makes no headway for ten seconds, WRITE records nothing and
+   says `SAMPLES NOT LOADED`. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
    While `CONTINUE?` or the name page stands, every pad plays the result.
 4. `CONTINUE?` with YES opens the next step: an empty pattern in which step 1 of part 1 plays the result. NO brings the name page,
    where WRITE saves a single sample to the card and ends Build Mode. EXIT drops the recording.

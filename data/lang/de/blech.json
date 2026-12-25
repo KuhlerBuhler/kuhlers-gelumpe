@@ -944,6 +944,9 @@
   "str_bn_none": {
    "keep": "leer"
   },
+  "str_bn_nosamples": {
+   "text": "SAMPLES"
+  },
   "str_bn_notloaded": {
    "text": "SCHRITT"
   },

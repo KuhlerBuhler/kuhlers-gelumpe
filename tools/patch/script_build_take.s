@@ -316,23 +316,34 @@ bld_load_samples:
 bld_st_samples:
     push {lr}
     bl bld_called_off
-    bne bsm_off
-    ldr r0, =BLD_SWAP
-    ldr r0, [r0, #SW_MODE]
+    movne r0, #0xFF
+    bne bsm_refuse
+    ldr r2, =BLD_SWAP
+    ldr r0, [r2, #SW_MODE]
     cmp r0, #1
     ldrbeq r0, [r10, #BLD_SETTLED]
     cmpeq r0, #0
-    popeq {pc}
+    bne bsm_take
+    ldr r0, [r2, #SW_J_DONE]    ; a window or another user of the file keeps the swap from looking at all
+    ldr r1, [r10, #BLD_LASTDONE]
+    str r0, [r10, #BLD_LASTDONE]
+    cmp r0, r1
+    movne r0, #0
+    strhne r0, [r10, #BLD_WAITED]
+    mov r0, #250
+    bl bld_waited
+    poplo {pc}
+    mov r0, #NT_NOSAMPLES
+bsm_refuse:
+    mov r1, #1
+    strb r1, [r10, #BLD_BUSY]
+    bl bld_take_refused
+    pop {pc}
+bsm_take:
     mov r0, #1
     strb r0, [r10, #BLD_BUSY]
     mov r0, #ST_TAKE
     bl bld_go
-    pop {pc}
-bsm_off:
-    mov r0, #1
-    strb r0, [r10, #BLD_BUSY]
-    mov r0, #0xFF
-    bl bld_take_refused
     pop {pc}
 
 ; ACTIVE 1: the open step's take, right below its pattern. ACTIVE 3: STEP again, from the lower end of the lease up.

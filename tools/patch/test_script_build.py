@@ -16,7 +16,7 @@ DSP_TOP = 0x1C65EC0
 EXIT, STOP, MENU, WRITE, BACK, LEFT, RIGHT, PLAY = range(8)
 PADS = 0xC1030000
 LEAVE, CONTINUE, NAME, CLEAR = range(1, 5)
-NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7)
+NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7, NOSAMPLES=13)
 IDLE = 0xFF
 CODE = None
 
@@ -183,7 +183,7 @@ class Sampler:
         for _ in range(count):
             b.write(b.symbols["LM_OS_TICKS"], b.read(b.symbols["LM_OS_TICKS"]) + 40)
             self.orders()
-            b.call("build_frame")
+            b.frame()
 
     def settle(self, frames=3000):
         """Runs until Build Mode waits for a key again."""
@@ -340,6 +340,42 @@ class BuildFailures(unittest.TestCase):
             self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT"), s.b.word("NOTE") % 255, s.transport(), s.window), (1, 0, 0, 0, 0))
             self.assertIsNone(s.result(1))
             self.assertEqual(s.limit, DSP_TOP - 4)
+
+    def test_a_key_ends_the_wait_for_a_sample_that_never_loads(self):
+        for which in (EXIT, STOP):
+            s = Sampler()
+            s.b.loading = True
+            s.key(WRITE, settle=False)
+            s.frame(200)
+            self.assertEqual((s.b.word("BUSY"), s.b.word("ACTIVE"), s.takes()), (2, 1, []))
+            s.key(which)
+            self.assertEqual((s.b.word("BUSY"), s.b.word("ACTIVE"), s.b.word("NOTE") % 255, s.takes()), (0, 1, 0, []))
+            s.b.loading = False
+            s.key(WRITE)
+            self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+
+    def test_the_wait_for_samples_ends_when_nothing_moves(self):
+        s = Sampler()
+        s.b.loading = True
+        s.key(WRITE, settle=False)
+        for done in range(1, 7):
+            s.b.swap("J_DONE", done * 0x1000)
+            s.frame(200)
+            self.assertEqual((s.b.word("BUSY"), s.b.word("NOTE") % 255), (2, 0), "a long load is no standstill")
+        s.settle(60)
+        self.assertEqual((s.b.word("BUSY"), s.b.word("ACTIVE"), s.b.word("NOTE"), s.takes()), (0, 1, NOTES["NOSAMPLES"], []))
+
+    def test_a_chain_whose_samples_never_load_keeps_the_mark(self):
+        s = Sampler().steps(3)
+        s.turn(-3)
+        s.edit(99)
+        s.turn(3)
+        before = s.takes()
+        s.b.loading = True
+        s.key(WRITE)
+        self.assertEqual((s.b.word("BUSY"), s.b.word("ACTIVE"), s.b.word("STEP"), s.b.word("FLAGS") & 1), (0, 1, 4, 1))
+        self.assertEqual((s.b.word("NOTE"), s.takes()), (NOTES["NOSAMPLES"], before))
+        s.check_lease(self)
 
     def test_a_take_that_cannot_be_read(self):
         s = Sampler()
