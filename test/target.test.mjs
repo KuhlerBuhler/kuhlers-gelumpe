@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chooseTarget, sendPlugin, targetLabel, findCards, PLUGIN_FOLDER } from "../site/app/target.mjs";
+import { pickCard } from "../site/app/card-access.mjs";
 import { ARCHIVE } from "../data/script/contract.mjs";
 
 const bytes = Uint8Array.of(0x42, 0x4c, 0x45, 0x43);
@@ -35,12 +36,44 @@ test("target in the app: one card found is the target, none or several say why",
     { kind: "none", why: "target.several", cards: ["A", "B"] });
 });
 
-test("a browser and the Android app see no card", async () => {
+const KORG = { root: "content://card/tree/1234-ABCD%3AKORG", volume: "SD card" };
+/** The Android app; `ok` is the answer to the sentence that says which folder to open. */
+const phone = (answers, ok = true) => ({ ...app(answers), __GELUMPE_MOBILE: { platform: "android" }, ui: { confirm: async () => ok } });
+const commands = scope => scope.asked.map(([command]) => command);
+
+test("on a phone a card opened before is the target without a question", async () => {
+  const scope = phone({ blech_cards: [KORG] });
+  const target = await chooseTarget({ scope });
+  assert.deepEqual([target.kind, target.card.name], ["card", "SD card"]);
+  assert.deepEqual(commands(scope), ["blech_cards"]);
+});
+
+test("on a phone without a known card the person opens its folder, and the file goes there", async () => {
+  const scope = phone({ blech_cards: [], card_add: { card: KORG, korg: true } });
+  await sendPlugin(await chooseTarget({ scope }), "Echo 1", bytes);
+  assert.deepEqual(commands(scope), ["blech_cards", "card_add", "blech_card_write"]);
+  assert.equal(scope.asked.at(-1)[1].root, KORG.root);
+  assert.equal(targetLabel(null, [], scope), "plugins.toCard");
+});
+
+test("on a phone a folder that is not opened is no error, a folder without KORG is one", async () => {
+  const no = phone({ blech_cards: [] }, false);
+  assert.deepEqual(await chooseTarget({ scope: no }), { kind: "cancelled" });
+  assert.deepEqual(commands(no), ["blech_cards"]);
+  assert.deepEqual(await chooseTarget({ scope: phone({ blech_cards: [], card_add: null }) }), { kind: "cancelled" });
+  await assert.rejects(chooseTarget({ scope: phone({ blech_cards: [], card_add: { card: KORG, korg: false } }) }), /KORG/);
+});
+
+test("on a phone Blechy looks at the card the app finds", async () => {
+  const scope = phone({ blech_cards: [KORG], card_pick: "SD card", card_exists: true });
+  const card = await pickCard(scope);
+  assert.deepEqual([card.name, card.writable, await card.exists("SYSTEM.VSB")], ["SD card", true, true]);
+  assert.deepEqual(scope.asked[1], ["card_pick", { root: KORG.root }]);
+  assert.equal(await pickCard(phone({ blech_cards: [] }, false)), null);
+});
+
+test("a browser sees no card", async () => {
   assert.deepEqual(await findCards({}), []);
-  const android = { ...app({ blech_cards: [{ root: "/x", volume: "X" }] }), __GELUMPE_MOBILE: { platform: "android" } };
-  assert.deepEqual(await findCards(android), []);
-  assert.deepEqual(await chooseTarget({ scope: android }), { kind: "none", why: "target.none" });
-  assert.deepEqual(android.asked, []);
   assert.deepEqual(await chooseTarget({ scope: {} }), { kind: "none", why: "target.none" });
 });
 

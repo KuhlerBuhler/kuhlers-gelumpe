@@ -566,7 +566,7 @@ export function scriptsSuite(index, parts) {
       await newPlugin(page);
       const prompt = page.locator("dialog.ui-dialog[open]");
       await prompt.locator("input[name=value]").fill(name);
-      await prompt.getByRole("button", { name: "Übernehmen" }).click();
+      await prompt.getByRole("button", { name: "Weiter" }).click();
       const kind = page.locator("#cee-script-kind[open]");
       await kind.waitFor();
       assert.deepEqual(await kind.locator(".ui-segmented-option").allTextContents(), ["App in GAMES", "App in TOOLS", "Hintergrund"]);
@@ -607,7 +607,7 @@ export function scriptsSuite(index, parts) {
     await newPlugin(page);
     const prompt = page.locator("dialog.ui-dialog[open]");
     await prompt.locator("input[name=value]").fill("abbruch");
-    await prompt.getByRole("button", { name: "Übernehmen" }).click();
+    await prompt.getByRole("button", { name: "Weiter" }).click();
     const kind = page.locator("#cee-script-kind[open]");
     await kind.waitFor();
     await page.keyboard.press("Escape");

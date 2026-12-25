@@ -49,6 +49,21 @@ class FlashStore:
                              "Sie wird nicht überschrieben; verschiebe sie, dann startet ein leerer Flash.")
         return data
 
+    @property
+    def backup(self):
+        """Where set_aside() keeps the last file: flash.backup.bin next to flash.bin."""
+        return self.path.with_name(f"{self.path.stem}.backup{self.path.suffix}")
+
+    def set_aside(self):
+        """Take the file out of use, so that the next start gets an erased flash. It takes the place of an older backup;
+        without a file nothing happens."""
+        try:
+            os.replace(self.path, self.backup)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            raise FlashError(f"Der Speicher des Emulators ließ sich nicht beiseitelegen: {error.strerror}. Er ist unverändert.") from None
+
     def save(self, mem):
         """Write the flash back whole: to a temporary file, flushed, then renamed over the old one."""
         tmp = self.path.with_name(self.path.name + ".tmp")

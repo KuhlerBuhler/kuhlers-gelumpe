@@ -8,7 +8,7 @@
 import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
-import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
+import { identify, buildOf, hardwareOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
 import { esxPanel } from "./panel-esx.mjs";
 import { LCD_WIDTH } from "../../data/panel-esx.mjs";
@@ -16,6 +16,7 @@ import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
 import { appLog, emuBase, parseEmuLink, phoneEmulator, withService } from "./emu-link.mjs";
 import { firmwareDialog } from "./firmware-dialog.mjs";
+import { icon } from "./icons.mjs";
 import { unzipFirmware } from "../../src/zip.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -599,7 +600,28 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   const offerText = el("span");
   const offer = el("button", { type: "button", className: "cee-emu-offer", id: "cee-emu-offer" }, [offerTitle, " ", offerText]);
   offer.addEventListener("click", () => (real() ? onBlocked() : vsbInput.click()));
+  /** Clears what the shown device keeps inside (patterns, Globals; on the ESX-1 its samples too), for the settings menu. */
+  const resetButton = el("button", { type: "button", className: "cee-mode-item", id: "cee-emu-reset" }, [icon("eraser"), t("emu.reset")]);
+  resetButton.addEventListener("click", async () => {
+    const which = model;
+    const yes = await window.ui?.confirm({ title: t("emu.reset.title"), text: t(which === "esx" ? "emu.reset.text.esx" : "emu.reset.text"), confirmLabel: t("emu.reset.confirm"), danger: true });
+    if (!yes || model !== which) return;
+    resetButton.disabled = true;
+    try {
+      await booting;
+      await needed(which);
+      // The service of a phone that has just started holds no firmware yet, so the page says which Electribe it is.
+      const answer = await api("/reset", JSON.stringify(which === "esx" ? {} : { hardware: hardwareOf(vsb) }), "application/json", which);
+      if (model === which) showStatus(answer);
+      toast(t("emu.reset.done"), "ok");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      resetButton.disabled = false;
+    }
+  });
   function renderOffer() {
+    resetButton.hidden = !(model === "esx" ? esx : vsb);
     const off = lastState !== "running" && lastState !== "hung" && !fake && !real();
     const held = real() && !mirrored;
     offer.hidden = !off && !held;
@@ -1005,6 +1027,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     get model() { return model; },
     /** The choice between the two devices, for the settings menu in the navbar. */
     modelSwitch,
+    /** Empties the shown device's memory, for the same menu; hidden while there is no firmware. */
+    resetButton,
     /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
     get esx() { return esx; },
     /** Files of the ESX-1 another page took (as `esx`), kept while this area has none; true when it took them. */

@@ -6,6 +6,7 @@
  * Writing is for the Media folder only (MEDIA_FOLDER: the start image and the loading animation the firmware reads at start).
  */
 import { DEPTH, isVsb, skipDir } from "../../src/card-check.mjs";
+import { onPhone, phoneCard } from "./phone-card.mjs";
 
 const parts = path => path.split("/").filter(Boolean);
 
@@ -156,10 +157,14 @@ export async function writeMedia(name, bytes, scope = globalThis) {
 
 /**
  * Asks the person for the card's top folder; null when they cancel. Call it straight from the click: the browser opens
- * its dialogs only in answer to one.
+ * its dialogs only in answer to one. On a phone the card the app finds is taken without asking.
  */
 export async function pickCard(scope = globalThis) {
   const invoke = scope.__TAURI__?.core?.invoke;
+  if (invoke && onPhone(scope)) {
+    const card = await phoneCard(scope);
+    return card ? nativeCard(invoke, await invoke("card_pick", { root: card.root })) : null;
+  }
   if (invoke) {
     const name = await invoke("card_pick");
     return name == null ? null : nativeCard(invoke, name);

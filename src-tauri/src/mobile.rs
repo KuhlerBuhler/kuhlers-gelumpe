@@ -57,7 +57,6 @@ pub fn run() {
             Arc::new(NativeDriver),
             MidiConfig::default(),
         ))
-        .manage(crate::card::CardRoot::default())
         .manage(crate::nearby::commands::Nearby::default())
         .invoke_handler(tauri::generate_handler![
             crate::account::account_session_read,
@@ -70,12 +69,19 @@ pub fn run() {
             midi::midi_read,
             midi::midi_close,
             crate::korg::korg_firmware,
-            crate::card::card_pick,
-            crate::card::card_list,
-            crate::card::card_read,
-            crate::card::card_exists,
-            crate::card::card_move,
-            crate::card::card_write,
+            crate::card_android::card_add,
+            crate::card_android::card_pick,
+            crate::card_android::card_list,
+            crate::card_android::card_read,
+            crate::card_android::card_exists,
+            crate::card_android::card_move,
+            crate::card_android::card_write,
+            crate::card_android::save_cards,
+            crate::card_android::save_card,
+            crate::card_android::blech_cards,
+            crate::card_android::blech_card_write,
+            crate::card_android::blech_card_exports,
+            crate::card_android::blech_card_read,
             file_save,
             crate::emulator::emulator_start,
             crate::emulator::emulator_stop,
@@ -97,6 +103,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(crate::emulator::init())
         .plugin(crate::nearby::radio::android::init())
+        .plugin(crate::card_android::init())
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let handle = app.handle().clone();

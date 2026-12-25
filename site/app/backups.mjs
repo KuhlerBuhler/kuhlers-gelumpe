@@ -1,6 +1,6 @@
 /**
  * Backups: one press saves all patterns and the samples (src/backup.mjs). What it is taken from shows by itself: the connected Electribe,
- * else a card the desktop app finds in the computer (src-tauri/src/blech_card.rs), else the files the user picks.
+ * else a card the app finds (src-tauri/src/blech_card.rs, on a phone card_android.rs), else the files the user picks.
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -9,6 +9,7 @@ import { saveFile } from "./save-file.mjs";
 import { sendButton } from "./nearby.mjs";
 import { showJob, size } from "./job.mjs";
 import { findCards } from "./target.mjs";
+import { addPhoneCard, onPhone } from "./phone-card.mjs";
 import { t } from "./i18n.mjs";
 import { render, text, TextError } from "../../src/text.mjs";
 import { backupFile, backupZip, cardExports, readPatterns, readSamples } from "../../src/backup.mjs";
@@ -116,16 +117,22 @@ export function backupsPage(root, { session }) {
     return { files, notes: lacking(files) };
   });
 
+  async function addCard() {
+    try { if (await addPhoneCard()) await look(); } catch (e) { toast(e?.message ?? String(e), "error"); }
+  }
+
   const button = (id, label, onclick) => el("button", { type: "button", className: "btn cee-primary", id, disabled: busy, onclick }, [icon("archive"), el("span", { textContent: label })]);
 
   function draw() {
     const device = session();
     if (device) start.replaceChildren(button("cee-backups-go", t("backups.start"), fromDevice));
     else start.replaceChildren(...cards.map((card, i) => button(i ? `cee-backups-go-${i + 1}` : "cee-backups-go", cards.length > 1 ? t("backups.startCard", { name: card.volume }) : t("backups.start"), () => fromCard(card))));
-    start.hidden = !device && !cards.length;
-    const line = device ? t("backups.source.device") : cards.length ? t("backups.source.card", { name: cards.map(c => c.volume).join(", ") }) : t("backups.source.none");
+    const none = !device && !cards.length;
+    if (none && onPhone()) start.replaceChildren(el("button", { type: "button", className: "btn", id: "cee-backups-card", textContent: t("card.phone.pick"), disabled: busy, onclick: addCard }));
+    start.hidden = none && !onPhone();
+    const line = device ? t("backups.source.device") : cards.length ? t(onPhone() ? "backups.source.phoneCard" : "backups.source.card", { name: cards.map(c => c.volume).join(", ") }) : t("backups.source.none");
     if (source.textContent !== line) source.textContent = line;
-    zone.hidden = !start.hidden;
+    zone.hidden = !none;
     pick.disabled = busy;
     done.hidden = !result || busy;
     if (done.hidden) return;

@@ -26,6 +26,35 @@ test("a browser in English gets the English app, and the choice in the settings 
   await context.close();
 });
 
+test("the cancel button of a question speaks the chosen language", async () => {
+  const context = await h.browser.newContext({ locale: "en-US" });
+  const page = await context.newPage();
+  await page.goto(h.url);
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  const shown = await page.evaluate(async ids => {
+    const { loadLanguage } = await import(new URL("app/i18n.mjs", document.baseURI));
+    const cancel = ask => {
+      ask({ title: "?" });
+      const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+      const text = dialog.querySelector("button[value=cancel]").textContent;
+      dialog.close();
+      return text;
+    };
+    const out = { start: cancel(window.ui.confirm) };
+    for (const id of ids) {
+      await loadLanguage(id);
+      out[id] = [cancel(window.ui.confirm), cancel(window.ui.prompt)];
+    }
+    return out;
+  }, LANGUAGES.map(([id]) => id));
+  assert.equal(shown.start, en["common.cancel"]);
+  for (const [id] of LANGUAGES) {
+    const word = (await import(`../../site/app/i18n-${id}.mjs`)).default["common.cancel"];
+    assert.deepEqual(shown[id], [word, word], id);
+  }
+  await context.close();
+});
+
 test("the settings button in the sidebar opens the settings, whose language list names every language in its own words", async () => {
   const context = await h.browser.newContext({ locale: "de-DE", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
