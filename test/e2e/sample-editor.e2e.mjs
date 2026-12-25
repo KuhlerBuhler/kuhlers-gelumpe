@@ -225,3 +225,25 @@ test("the sound's name is the title; another one takes its place, after a questi
   assert.ok(Math.abs(Number(await page.inputValue("#cee-edit-bpm")) - 100) < 0.3);
   assert.deepEqual(page.errors, []);
 });
+
+test("another tempo changes the length, not the pitch, and undo brings the old one back", async () => {
+  const page = await open(125, 8);
+  const before = samplesOf(await h.download(page, () => way(page, "wav")));
+  await page.click("#cee-edit-tempo");
+  const dialog = page.getByRole("dialog", { name: "Tempo ändern" });
+  assert.equal(await dialog.getByRole("button", { name: "Ändern" }).isDisabled(), true, "the tempo is still the old one");
+  await dialog.locator("#cee-tempo-bpm").fill("100");
+  assert.deepEqual(await severeViolations(page), []);
+  await dialog.locator("#cee-tempo-play").click();
+  await dialog.locator("#cee-tempo-play[title=Stopp]").waitFor();
+  await dialog.getByRole("button", { name: "Ändern" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await page.inputValue("#cee-edit-bpm"), "100.0");
+  const after = samplesOf(await h.download(page, () => way(page, "wav")));
+  assert.ok(Math.abs(after.length / before.length - 1.25) < 0.003, `${before.length} to ${after.length}`);
+  await page.click("#cee-edit-undo");
+  assert.ok(Math.abs(Number(await page.inputValue("#cee-edit-bpm")) - 125) < 0.3);
+  await page.click("#cee-edit-redo");
+  assert.equal(await page.inputValue("#cee-edit-bpm"), "100.0");
+  assert.deepEqual(page.errors, []);
+});

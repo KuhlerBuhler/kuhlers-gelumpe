@@ -15,8 +15,8 @@ const PEAKS = 120;
  *   tune: number, level: boolean, oneShot: boolean, bpm: number|null, tone: { key: string, mode: string }|null, peaks: Float32Array }} Sound
  * A file or folder sounds came from; `mark` tells the same one again.
  * @typedef {{ id: number, name: string, created: number, mark: number, slots: boolean }} SoundSet
- * What comes in: `load` gives the WAV; `crc`, where the audio is far away, only its checksum.
- * @typedef {{ name: string, slot?: number, problem?: string|null, size?: number, channels?: number, rate?: number, bits?: number, load: () => Promise<Uint8Array>, crc?: () => Promise<number>, record?: () => Promise<Uint8Array|null>, about?: { bpm?: number } }} Incoming
+ * What comes in: `load` gives the WAV; `crc`, where the audio is far away, only its checksum. `about` is for the list, `values` go into a sample file too.
+ * @typedef {{ name: string, slot?: number, problem?: string|null, size?: number, channels?: number, rate?: number, bits?: number, load: () => Promise<Uint8Array>, crc?: () => Promise<number>, record?: () => Promise<Uint8Array|null>, about?: { bpm?: number }, values?: { category?: number, tune?: number, level?: boolean, oneShot?: boolean } }} Incoming
  */
 
 const done = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -112,7 +112,7 @@ export function mySounds() {
         }
         const there = byKey.get(got.about.key);
         if (there) result.known++; else result.added++;
-        const sound = there ?? { name: item.name, created, origins: [], ...got.about, ...item.about };
+        const sound = there ?? { name: item.name, created, origins: [], ...got.about, ...item.about, ...(item.values ? { ...item.values, changed: item.values } : {}) };
         placed(sound, { ...origin, record: got.record });
         waiting.set(sound, there ? waiting.get(there) : wav);
         byKey.set(sound.key, sound);

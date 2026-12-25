@@ -201,6 +201,9 @@ export function soundEdit(source, rate) {
       ]);
     },
 
+    /** Another version of the whole sound, `ratio` times as long, with the beats at their new places. */
+    retime(channels, ratio) { push([whole(channels)], steps[now].beats.map(b => ({ ...b, at: Math.round(b.at * ratio) }))); },
+
     silence(from, to) { if (to > from) level(from, to, 0); },
 
     /** Changes the level by `gain`, at most up to full scale. Returns the factor used. */

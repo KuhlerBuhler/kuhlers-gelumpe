@@ -1,5 +1,7 @@
 /** The page Katalog: the person's own sounds to find, hear, name, edit and pass on, and to build a new sample file from. */
+import { toWav16 } from "../../src/loop-cut.mjs";
 import { cleanSampleName, NAME_MAX } from "../../src/sample-file.mjs";
+import { atTempo } from "../../src/time-stretch.mjs";
 import { zipFiles } from "../../src/zip.mjs";
 import { iconButton } from "./controls.mjs";
 import { el } from "./fields.mjs";
@@ -8,9 +10,11 @@ import { size } from "./job.mjs";
 import { openMenu } from "./menu.mjs";
 import { pressable } from "./row-press.mjs";
 import { decodeFile, RATE } from "./sample-editor-page.mjs";
+import { pcmOf } from "./sample-audio.mjs";
 import { saveFile } from "./save-file.mjs";
 import { soundBuild } from "./sound-build.mjs";
 import { SAMPLE_CATEGORIES, cell, factsOf, line, searched, soundTable, soundVoice, titleOf } from "./sound-rows.mjs";
+import { changeTempo } from "./tempo-change.mjs";
 import { toastFor } from "./toast.mjs";
 
 const toast = toastFor("h:wavs");
@@ -55,10 +59,11 @@ export function soundCatalogPage(root, { sounds, save, add, edit, ...build }) {
   const sort = labelled(choice([["newest", t("sounds.sort.newest")], ["name", t("sampleset.sort.name")], ["length", t("sounds.sort.length")], ["tempo", t("sounds.sort.tempo")]], { id: "cee-cat-sort", onchange: first }), t("sampleset.sort"));
   const count = el("span", { role: "status" });
   const batchCategory = labelled(choice([["", t("sampleset.category.set")], ...SAMPLE_CATEGORIES], { onchange: () => { const value = Number(batchCategory.value); batchCategory.value = ""; void attempt(() => sounds.change([...selected], { category: value })); } }), t("sampleset.category.set"));
+  const batchTempo = el("button", { type: "button", className: "btn sm", textContent: t("tempo.change"), onclick: () => void attempt(() => otherTempo([...selected])) });
   const none = iconButton("", "x", t("sampleset.select.none"));
   none.addEventListener("click", () => { selected.clear(); render(); });
   const batch = el("div", { className: "cee-sf-batch", id: "cee-cat-batch", hidden: true }, [
-    count, batchCategory,
+    count, batchCategory, batchTempo,
     el("button", { type: "button", className: "btn sm", textContent: t("sampleset.saveWav"), onclick: () => void attempt(() => saveWavs([...selected])) }),
     el("button", { type: "button", className: "btn sm danger", textContent: t("ai.remove"), onclick: () => void attempt(() => drop([...selected])) }),
     none,
@@ -102,8 +107,24 @@ export function soundCatalogPage(root, { sounds, save, add, edit, ...build }) {
     await save({ rate: RATE, own: false, parts: [{ id: "all", label: "", name: sound.name, frames: channels[0].length, channels: channels.length, sound: () => channels }] });
   }
   const openInEditor = async sound => { voice.stop(); edit(await wavOf(sound), sound.bpm, { id: sound.id, name: titleOf(sound) }); };
+  /** Copies of the picked loops at another tempo; those whose tempo is not known stay out. */
+  async function otherTempo(ids) {
+    voice.stop();
+    const loops = all.filter(s => ids.includes(s.id) && s.bpm);
+    const pcm = async sound => pcmOf(await sounds.read(sound.id));
+    await changeTempo({ tempos: loops.map(s => s.bpm), hear: () => pcm(loops[0]) }, async ({ to, samePitch }, step) => {
+      const ending = `_${Math.round(to)}`;
+      const { added, known } = await sounds.take(loops.map(sound => ({
+        name: `${sound.name.replace(new RegExp(`[ _-]?${Math.round(sound.bpm)}$`), "").slice(0, NAME_MAX - ending.length)}${ending}`,
+        load: async () => { const { channels, rate } = await pcm(sound); return toWav16(atTempo(channels, rate, { from: sound.bpm, to, samePitch }), rate); },
+        about: { bpm: to }, values: { ...(sound.category === null ? {} : { category: sound.category }), tune: sound.tune, level: sound.level, oneShot: sound.oneShot },
+      })), { step: (item, done, total) => step(item.name, done, total) });
+      toast([added && t("sounds.added", { count: added }), known && t("sounds.known", { count: known })].filter(Boolean).join(" "), "ok");
+    });
+  }
   const actions = sound => [
     [t("editor.open"), () => void attempt(() => openInEditor(sound))],
+    ...(sound.bpm ? [[t("tempo.change"), () => void attempt(() => otherTempo([sound.id]))]] : []),
     [t("catalog.pass"), () => void attempt(() => pass(sound))],
     [t("sampleset.saveWav"), () => void attempt(() => saveWavs([sound.id]))],
     [t("ai.remove"), () => void attempt(() => drop([sound.id]))],
@@ -134,14 +155,15 @@ export function soundCatalogPage(root, { sounds, save, add, edit, ...build }) {
     const heading = el("h2", { className: "ui-dialog-title", id: "cee-cat-detail-title", textContent: titleOf(sound) });
     const field = (label, control) => el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: label, ariaHidden: "true" }), control]);
     const button = (textContent, act, props) => el("button", { type: "button", className: "btn", textContent, onclick: () => { dialog.close(); act(); }, ...props });
-    const [open, give, wav, remove] = actions(sound);
+    const ways = actions(sound);
+    const remove = ways.pop();
     const dialog = el("dialog", { className: "ui-dialog", id: "cee-cat-detail" }, [el("div", { className: "ui-dialog-box" }, [
       el("header", { className: "ui-dialog-head" }, heading),
       el("div", { className: "ui-dialog-body" }, [
         field(t("sampleset.col.name"), fields.name), field(t("sampleset.category"), fields.category),
         el("p", { className: "muted", textContent: [...factsOf(sound), size(sound.bytes)].join(", ") }),
         sound.origins.length ? el("p", { className: "muted", textContent: originText(sound) }) : null,
-        el("div", { className: "actions" }, [button(...open), button(...give), button(...wav)]),
+        el("div", { className: "actions" }, ways.map(way => button(...way))),
       ]),
       el("footer", { className: "ui-dialog-foot" }, [button(...remove, { className: "btn danger" }), button(t("common.close"), () => {}, { className: "btn cee-primary" })]),
     ])]);
@@ -180,6 +202,7 @@ export function soundCatalogPage(root, { sounds, save, add, edit, ...build }) {
   function renderHead() {
     const here = visible();
     batch.hidden = !selected.size;
+    batchTempo.hidden = !all.some(s => s.bpm && selected.has(s.id));
     table.toggleAttribute("data-selecting", selected.size > 0);
     count.textContent = t("sampleset.selected", { count: selected.size });
     every.checked = selected.size > 0 && selected.size === here.length;

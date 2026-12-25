@@ -5181,6 +5181,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-origin { grid-area: origin; }
 :is(.cee-cat-list, .cee-build-list) td:is(.cee-sf-facts, .cee-sf-origin) { color: var(--color-text-muted); font-size: var(--text-xs); }
 .cee-sf-origin > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its fields keep the distance the window gives them. */
+#cee-tempo-form { display: contents; }
 .cee-cat-name { padding-inline: var(--space-2); font-weight: 500; }
 .cee-cat-hits, .cee-cat-broken { display: flex; flex-direction: column; gap: var(--space-1); max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-sm); }
 .cee-cat-hits .btn { justify-content: space-between; width: 100%; text-align: start; }

@@ -12,18 +12,18 @@ import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { keyName } from "./sound-rows.mjs";
 import { secondsText } from "./sound-save.mjs";
+import { BPM_MAX, BPM_MIN, changeTempo } from "./tempo-change.mjs";
 import { stamp, waveView } from "./wave-view.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
-import { detectKeySteps } from "../../src/key-detect.mjs";
+import { detectKeySteps, transposed } from "../../src/key-detect.mjs";
 import { findDownbeat, snapZero } from "../../src/loop-cut.mjs";
 import { beatCandidates, snapBeat, soundEdit } from "../../src/sound-edit.mjs";
+import { atTempo } from "../../src/time-stretch.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
 
 const toast = toastFor("h:wavs");
 export const RATE = 48000;
 const MAX_SECONDS = 600;
-const BPM_MIN = 60;
-const BPM_MAX = 200;
 const BARS = [1, 2, 4, 8];
 /** What fits in one row on a phone. */
 const MAX_CANDS = 4;
@@ -59,11 +59,15 @@ export function sampleEditorPage(root, { save }) {
   let token = null;
   /** Samples from beat to beat, null while no tempo is known. */
   let period = null;
+  /** The key of the sound, null while none is known. */
+  let tone = null;
   let bars = null;
   let cands = [];
   let clip = null;
   /** What was picked before each step, so undo brings that back too. */
   let trail = [];
+  /** Tempo and key of every step. */
+  let grids = [];
   let step = 0;
   let savedStep = 0;
 
@@ -140,12 +144,13 @@ export function sampleEditorPage(root, { save }) {
   const candField = field(t("loop.cands"), candBox);
   const beatSnap = switchOf("cee-edit-snap", t("editor.snap"), true);
   const metro = switchOf("cee-edit-metro", t("loop.metronome"), false);
+  const faster = button("cee-edit-tempo", t("tempo.change"), () => void otherTempo());
   const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, metro.node]);
   const shifts = [-10, -1, 1, 10].map(ms => button(`cee-edit-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift(ms * MS), "btn sm"));
   const shiftRow = field(t("loop.shift"), el("div", { className: "toolbar", id: "cee-edit-shifts" }, shifts));
   const beat = el("div", { className: "cee-sec", id: "cee-edit-beat" }, [
     el("h2", { className: "ui-section-title", textContent: t("nav.bpm") }),
-    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double]), { htmlFor: bpmInput.id }), keyField, barsField, candField, shiftRow]),
+    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double, faster]), { htmlFor: bpmInput.id }), keyField, barsField, candField, shiftRow]),
     beatRow,
   ]);
   const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-edit-save", textContent: t("common.save"), onclick: () => void saveSound() });
@@ -210,7 +215,7 @@ export function sampleEditorPage(root, { save }) {
   }
 
   /** Runs a step on the picked stretch or on everything; `work` may give the stretch to pick afterwards. */
-  function change(work) {
+  function change(work, now = { period, key: tone }) {
     if (!edit) return;
     const was = edit.length;
     const could = edit.canRedo;
@@ -222,6 +227,8 @@ export function sampleEditorPage(root, { save }) {
     if (edit.channels === mark && edit.length === was && edit.canRedo === could) return;
     trail = [...trail.slice(0, step), before];
     step++;
+    grids = [...grids.slice(0, step), now];
+    recall();
     if (savedStep >= step) savedStep = -1;
     refresh();
     if (next) wave.select(next.from, next.to);
@@ -239,6 +246,7 @@ export function sampleEditorPage(root, { save }) {
     stop();
     edit.undo();
     step--;
+    recall();
     refresh();
     const { stretch, cursor } = trail[step];
     wave.select(stretch?.from ?? cursor, stretch?.to ?? cursor);
@@ -249,6 +257,7 @@ export function sampleEditorPage(root, { save }) {
     stop();
     edit.redo();
     step++;
+    recall();
     refresh();
     wave.select(Math.min(wave.cursor, edit.length), Math.min(wave.cursor, edit.length));
   }
@@ -258,6 +267,7 @@ export function sampleEditorPage(root, { save }) {
     if (value >= BPM_MIN && value <= BPM_MAX) {
       const first = edit.beats[0]?.at ?? 0;
       period = (60 * RATE) / value;
+      grids[step] = { period, key: tone };
       const beats = [];
       for (let at = first % period; at < edit.length; at += period) beats.push(at);
       markBeats(beats);
@@ -267,12 +277,33 @@ export function sampleEditorPage(root, { save }) {
     }
     showBpm();
   }
+  function otherTempo() {
+    stop();
+    const from = bpm();
+    const { from: start, to: end } = reach();
+    return changeTempo({ tempos: [from], hear: async () => ({ channels: edit.channels.map(data => data.subarray(start, end)), rate: RATE }) }, async ({ to, samePitch }) => {
+      const sound = atTempo(edit.channels, RATE, { from, to, samePitch });
+      const key = samePitch || !tone ? tone : transposed(tone, 12 * Math.log2(to / from));
+      change(() => { edit.retime(sound, from / to); return { from: 0, to: 0 }; }, { period: (60 * RATE) / to, key });
+    });
+  }
   function markBeats(places) {
     const down = findDownbeat(edit.mono, RATE, places.map(at => at / RATE));
     edit.beats = places.map((at, i) => ({ at: Math.round(at), bar: (i - down) % 4 === 0 }));
     wave.beats = edit.beats;
   }
+  /** Tempo and key as they are at this step. */
+  function recall() {
+    ({ period, key: tone } = grids[step]);
+    showBpm();
+    showKey();
+  }
+  function showKey() {
+    keyField.hidden = !tone;
+    keyOut.textContent = tone ? keyName(tone) : "";
+  }
   function showBpm() {
+    faster.disabled = !period;
     bpmInput.value = period ? bpm().toFixed(1) : "";
     halve.disabled = !period || bpm() / 2 < BPM_MIN;
     double.disabled = !period || bpm() * 2 > BPM_MAX;
@@ -433,8 +464,9 @@ export function sampleEditorPage(root, { save }) {
     bars = null;
     cands = [];
     period = tempo.bpm ? (60 * RATE) / tempo.bpm : null;
-    keyField.hidden = !key;
-    keyOut.textContent = key ? keyName(key) : "";
+    tone = key;
+    grids = [{ period, key }];
+    showKey();
     job.hidden = true;
     result.hidden = false;
     loop.ariaPressed = "false";

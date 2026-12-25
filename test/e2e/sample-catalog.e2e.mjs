@@ -11,7 +11,7 @@ import { SAMPLE_FILE } from "../../src/device.mjs";
 import { Pattern } from "../../src/pattern.mjs";
 import { PATTERN_FILE } from "../../src/map/address.mjs";
 import { NO_SAMPLE, PARTS } from "../../src/pattern-set.mjs";
-import { applyPlan, editEntry, emptySampleFile, entryFromWav, parseSampleFile, planChange } from "../../src/sample-file.mjs";
+import { applyPlan, editEntry, emptySampleFile, entryFromWav, parseSampleFile, planChange, recordFields } from "../../src/sample-file.mjs";
 
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
@@ -166,5 +166,29 @@ test("a new sample file replaces the one on the emulator's card after a question
   await ask.getByRole("button", { name: "Alle ersetzen" }).click();
   await page.getByRole("dialog", { name: "Emulator neu starten?" }).waitFor();
   assert.deepEqual(samples(fake.card.own["KORG/blechtribe/Sample/e2sSample.all"]), [[501, "Snare"], [899, "Kick"]]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("several loops get one tempo; the new ones keep the category and stand beside the old ones", async () => {
+  const page = await catalog();
+  const loops = [["Break 125", 125], ["Beat", 100]].map(([name, bpm], i) => ({ slot: 500 + i, bytes: editEntry(entryFromWav(toWav16(drumTrack(bpm, 8, 1), RATE), 500 + i, name), { category: 15, oneShot: false }) }));
+  const empty = emptySampleFile();
+  await add(page, ["Live.all", applyPlan(empty, planChange(empty, parseSampleFile(empty), { add: loops }))], ["Kick.wav", wav({ frames: 70 })]);
+  await toast(page, "Neu im Katalog: 3.");
+  await page.check("#cee-cat-all");
+  await page.locator("#cee-cat-batch").getByRole("button", { name: "Tempo ändern" }).click();
+  await page.fill("#cee-tempo-bpm", "140");
+  await page.getByRole("dialog").getByRole("button", { name: "Ändern" }).click();
+  await toast(page, "Neu im Katalog: 2.");
+  await page.waitForFunction(() => document.querySelectorAll("#cee-cat-list .cee-sf-row").length === 5);
+  assert.deepEqual((await names(page)).sort(), ["Beat", "Beat_140", "Break 125", "Break_140", "Kick"]);
+  await page.fill("#cee-cat-search", "140 bpm");
+  assert.deepEqual((await names(page)).sort(), ["Beat_140", "Break_140"]);
+  await page.locator("#cee-cat-batch").getByRole("button", { name: "Auswahl aufheben" }).click();
+  await page.check("#cee-cat-all");
+  await page.click("#cee-cat-build");
+  await page.click("#cee-build-save");
+  const made = parseSampleFile(await h.download(page, () => page.click('#cee-build-to [data-way="file"]'))).samples;
+  assert.deepEqual(made.map(s => [s.name, recordFields(s.record.bytes).category, recordFields(s.record.bytes).oneShot]).sort(), [["Beat_140", 15, false], ["Break_140", 15, false]]);
   assert.deepEqual(page.errors, []);
 });
