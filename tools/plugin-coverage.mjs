@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Writes the table "Coverage" of docs/plugins.md, plugins.en.md and plugins.fr.md from data/script/coverage.mjs, between the
+ * Writes the table "Coverage" of docs/plugins/coverage.md and coverage.en.md from data/script/coverage.mjs, between the
  * lines `<!-- coverage -->` and `<!-- /coverage -->`. `--check` writes nothing and exits 1 when a doc differs.
  *
  *   node tools/plugin-coverage.mjs [--check]
@@ -9,11 +9,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AREAS, COVERAGE } from "../data/script/coverage.mjs";
 
-export const DOCS = Object.freeze({ de: "docs/plugins.md", en: "docs/plugins.en.md", fr: "docs/plugins.fr.md" });
+export const DOCS = Object.freeze({ de: "docs/plugins/coverage.md", en: "docs/plugins/coverage.en.md" });
 const HEAD = {
   de: ["Bereich", "Lesen", "Setzen", "Event", "nein"],
   en: ["Part", "Read", "Set", "Event", "no"],
-  fr: ["Élément", "Lire", "Régler", "Événement", "non"],
 };
 export const START = "<!-- coverage -->";
 export const END = "<!-- /coverage -->";
