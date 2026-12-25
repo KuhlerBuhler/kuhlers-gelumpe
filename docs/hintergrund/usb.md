@@ -68,7 +68,8 @@ Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdesse
 FEATURES > USB AUDIO im BLECH-Menü (ab Werk OFF) meldet das Gerät mit einer zweiten Schnittstelle an: Klasse `0xFF`, EP2 IN Bulk, 512 Byte
 (Full Speed 64). Die App findet sie über die GUID in `ua_ms_guid`. Darüber geht Stereo mit 16 Bit und 48000 Frames je Sekunde (192 KB/s)
 an die GELUMPE-App, MIDI bleibt auf Schnittstelle 0. Für andere Programme ist das keine Soundkarte. Der Code liegt in
-`tools/patch/script_usb_audio.s`. Er sendet einen Testton: links ein Sägezahn mit 440 Hz, rechts die Nummer des Frames.
+`tools/patch/script_usb_audio.s` (USB) und `tools/patch/script_usb_sound.s` (Ton). Zu hören ist die Summe hinter dem Master-Effekt, ohne AUDIO IN und
+Metronom, auf der blauen mono.
 
 | Stelle | Haken | Aufgabe |
 |---|---|---|
@@ -98,6 +99,24 @@ lassen SOFTWARE UPDATE von der Karte mit eingeschaltetem Ton laufen. **im Emulat
 ist eher die Arbeit im Gerät (7-Bit-Packen, ein Block unterwegs) als der Bus: gemessen sind 152 bis 200 KiB/s beim
 Flash-Lesen ([Ganzer Flash](../messungen/2026-10-09-flash-dump.md)). Größere Blöcke und mehrere Blöcke unterwegs im
 bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, ist nicht gemessen. **hergeleitet**
+
+### <a id="usb-audio-ton"></a>Woher der Ton kommt
+
+- **Abgriff:** Die Erfassung des DSP (Befehl `0x37`) schreibt in einen Ring von 4800 Frames (100 ms). `script_usb_sound.s` startet sie und setzt
+  ihren Quellenzeiger auf die Summe, rot mit zwei Wörtern über den Host-Port, blau über den Abgriff von RESAMPLING in der DSP-Datei. Ein
+  Durchlauf alle 20 ms holt die neuen Frames in einen Ring von 32 KiB, aus dem der USB-Teil sendet.
+- **Eigener Task:** Eine Datei über USB hält CommandTask bis 120 ms und UiTask bis 151 ms an, länger als der Ring reicht. Der Ton läuft deshalb in einem
+  eigenen Task. Er benutzt Platz und Stack der StartupTask, die nach dem Start beendet ist. **im Emulator gemessen**
+- **Vorrang:** Korgs USB-Task (Priorität 0) rechnet beim Empfang einer Datei bis 129 ms am Stück. Solange der Ton läuft, hat er Priorität 1 und der
+  Ton 0. Die Sperre des DSP kennt ihren Halter nicht: hält VoiceTask sie, leiht `ul_lock` ihr für die Wartezeit die Priorität des Tons. Ohne das
+  wartete der Ton einmal 76 ms, damit höchstens 1,4 ms. **im Emulator gemessen**
+- **Nur bei Bedarf:** Die Erfassung läuft, solange ein Rechner den Ton abholt, und endet 2 s nach dem letzten Paket.
+- **Vorfahrt der anderen:** Holt ein Plugin Ton über `korg.audio` oder nimmt die rote mit SAMPLING oder RESAMPLING auf, gibt der Ton die Erfassung ab,
+  sendet so lange Stille und kommt von selbst zurück. Auf der blauen laufen RESAMPLING und Ton gleichzeitig.
+- **Zustand für den Rechner:** Die Herstelleranfrage `C1 22 00 00 01 00 10 00` liefert 16 Byte: Version (1), Zustand (0 wartet, 1 Ton, 2 belegt,
+  3 DSP ohne Abgriff, 4 Host-Port gestört), Kanäle, 0, dann je 32 Bit zu spät gelesene Ringe, ausgelassene Frames, gesendete Frames.
+- **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
+  Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot; am Gerät offen.
 
 ## Im Emulator
 
