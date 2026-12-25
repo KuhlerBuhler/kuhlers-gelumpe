@@ -873,8 +873,8 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   /** Writes the changed copy back to its place on the card. */
   async function saveToCard() {
-    if (!session()) { toast(t("sampleset.device.gone"), "error"); return; }
     const to = copy;
+    if (!to.mounted && !session()) { toast(t("sampleset.device.gone"), "error"); return; }
     const out = applyPlan(base, edits.plan());
     if (!(await window.ui?.confirm({ title: t("card.changed.title", { name: to.path }), text: t("card.replace.text"), confirmLabel: t("sampleset.device.confirm.label") }))) return;
     const stop = new AbortController();

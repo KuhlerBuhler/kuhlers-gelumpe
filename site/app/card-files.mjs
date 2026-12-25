@@ -1,6 +1,7 @@
 /**
- * The whole card of the connected Electribe as folders and files, over USB (src/card-files.mjs). Works in the app only; the website
- * shows a sentence with the way to the app instead. Not the emulator's virtual card (site/app/sdcard.mjs).
+ * The whole card as folders and files: in the connected Electribe over USB (src/card-files.mjs), or in the computer, the phone or a
+ * reader (mounted-card.mjs). Works in the app only; the website shows a sentence with the way to the app instead. Not the emulator's
+ * virtual card (site/app/sdcard.mjs).
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -12,13 +13,17 @@ import { DOWNLOAD } from "./emulator.mjs";
 import { locale, t } from "./i18n.mjs";
 import { showJob, size } from "./job.mjs";
 import { SendError } from "../../src/sender.mjs";
-import { CardPath, cardRole, cardUsable, deleteCard, makeCardFolder, MAX_FILE, nameProblem, readCardFile, readFolder, readSpace, renameCard, writeCardFile } from "../../src/card-files.mjs";
+import { CardPath, cardRole, MAX_FILE, nameProblem } from "../../src/card-files.mjs";
+import { cardUsable, deleteCard, makeCardFolder, MountedCard, readCardFile, readFolder, readSpace, renameCard, topOf, writeCardFile } from "./mounted-card.mjs";
+import { addPhoneCard, onPhone } from "./phone-card.mjs";
+import { findCards } from "./target.mjs";
 
 const toast = toastFor("app");
 /** Files the page opens in its own editor where no program of the computer can (open-file.mjs), up to this size. */
 const TEXT = /\.(txt|md|json|csv|ini|cfg|conf|log|xml|yml|yaml|js|mjs|nfo)$/i;
 const TEXT_MAX = 0x10000;
 const LOOK_MS = 1000;                // how often the opened copies are looked at
+const FIND_MS = 2000;                // how often the page looks for a card while it is open
 const EXISTS = 8;                    // FatFs FR_EXIST
 const NOT_EMPTY = 7;                 // FatFs FR_DENIED, what f_unlink says to a folder that holds something
 
@@ -52,12 +57,19 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   let rows = null;
   let space = null;
   let readFrom = null;
-  const opened = [];                 // the copies a program has open: { id, target, bytes, last, done }
+  let cards = [];                    // the cards in the computer or the phone
+  let chosen = null;                 // the one of `sources` the page shows
+  let listed = [];                   // the sources the switch shows
+  let finding = null;
+  const opened = [];                 // the copies a program has open: { id, from, target, bytes, last, done }
   let looking = false;
   let nearby = null;                 // sends a file to another app, where this one can
   openNearby().then(api => { nearby = api; });
 
-  const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
+  const cabled = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
+  const sources = () => [cabled(), ...cards].filter(Boolean);
+  /** The connected Electribe or a card, what the person chose, else the first that can be read. */
+  const session = () => { const all = sources(); return all.includes(chosen) ? chosen : all.find(cardUsable) ?? all[0] ?? null; };
   const button = (id, name, label, onclick) => el("button", { type: "button", className: "btn", id, onclick }, [icon(name), el("span", { textContent: t(label) })]);
 
   const webNote = el("p", { className: "cee-note", id: "cee-card-web", hidden: true }, [
@@ -68,7 +80,9 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     `${t("card.old.text")} `,
     el("button", { type: "button", className: "cee-text-link", textContent: t("nav.patcher"), onclick: () => go("patcher") }),
   ]);
-  const hint = el("p", { className: "muted", id: "cee-card-connect", textContent: t("card.connect") });
+  const hint = el("p", { className: "muted", id: "cee-card-connect", textContent: t(onPhone() ? "card.connectPhone" : "card.connect") });
+  const add = el("button", { type: "button", className: "btn", id: "cee-card-add", textContent: t("card.phone.pick"), onclick: () => addCard() });
+  const where = el("div", { className: "ui-segmented", id: "cee-card-source", role: "radiogroup", ariaLabel: t("card.root") });
   const crumbs = el("nav", { className: "cee-card-path", id: "cee-card-path" });
   crumbs.setAttribute("aria-label", t("card.path"));
   const pick = el("input", { type: "file", id: "cee-card-file", multiple: true, hidden: true });
@@ -77,7 +91,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     b.setAttribute("aria-label", t(label));
     return b;
   };
-  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => openFolder(path.up(path.parts.length - 1)));
+  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => openFolder(path.up()));
   const make = button("cee-card-new", "plus", "card.new", () => chooseNew());
   make.setAttribute("aria-haspopup", "dialog");
   const reload = iconButton("cee-card-reload", "refresh", "card.reload", () => refresh());
@@ -92,7 +106,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   const list = el("ul", { className: "ui-card-grid cee-card-tiles", id: "cee-card-list", tabIndex: -1 });
   const bar = el("div", { className: "cee-card-bar" }, [back, el("div", { className: "cee-card-where" }, [crumbs, summary]), make, reload]);
   const view = el("div", { className: "cee-card-view" }, [bar, job, list, pick]);
-  root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, oldNote, hint, view);
+  root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, where, oldNote, hint, add, view);
 
   /**
    * Runs `work(session, step, signal)` with the page held; with a `name` it shows its progress and can be stopped. The session is
@@ -123,10 +137,10 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   const readHere = async (s, to = path) => {
     rows = await readFolder(s, to);
     path = to;
-    readFrom = s;
+    readFrom = chosen = s;
     try { space = await readSpace(s); } catch { space = null; }
   };
-  const refresh = () => run(s => readHere(s));
+  const refresh = () => run(s => readHere(s, readFrom === s ? path : topOf(s)));
   async function openFolder(to) {
     if (await run(async s => { await readHere(s, to); return true; })) (crumbs.hidden ? list : crumbs.querySelector("[aria-current]"))?.focus({ preventScroll: true });
   }
@@ -157,7 +171,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     if (name === null) return;
     if (found(name)) { toast(t("card.nameTaken", { name }), "error"); return; }
     const target = path.named(name);
-    if (canOpen()) { await openCopy(target, new Uint8Array()); return; }
+    if (canOpen()) { await openCopy(session(), target, new Uint8Array()); return; }
     editText(name, "", text => store(target, new TextEncoder().encode(text), new Date(), false));
   }
 
@@ -216,30 +230,35 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
 
   async function openRow(row) {
     const target = path.entry(row);
+    const from = session();
     const bytes = await run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name }));
-    if (bytes) await openCopy(target, bytes);
+    if (bytes) await openCopy(from, target, bytes);
   }
 
-  /** The Samples page shows the file the device reads through its own commands, a copy of it as `{ path, read, write }`. */
+  /** The Samples page shows the file the device reads through its own commands, any other as `{ path, mounted, read, write }`. */
   function openSampleFile(row) {
     const target = path.entry(row);
-    return openSamples(cardRole(target.text) === "samples" ? null : {
+    const mounted = session() instanceof MountedCard ? session() : null;
+    return openSamples(!mounted && cardRole(target.text) === "samples" ? null : {
       path: target.text,
+      mounted: !!mounted,
       read: () => run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name })),
       write: async (s, bytes, onProgress, signal) => {
-        await writeCardFile(s, target, bytes, { replace: true, onProgress, signal });
-        await readHere(s);
+        const to = mounted ?? s;
+        await writeCardFile(to, target, bytes, { replace: true, onProgress, signal });
+        if (session() !== to) return;
+        await readHere(to, path);
         render();
       },
     });
   }
 
-  /** Opens `bytes` in a program; what the program saves goes to `target` on the card after a question. */
-  async function openCopy(target, bytes) {
+  /** Opens `bytes` in a program; what the program saves goes to `target` on the card `from` after a question. */
+  async function openCopy(from, target, bytes) {
     try {
       const id = await openFile(target.name, bytes);
       const state = await openedState(id);
-      opened.push({ id, target, bytes, last: state, done: state });
+      opened.push({ id, from, target, bytes, last: state, done: state });
     } catch (e) { toast(t("card.openFailed", { name: target.name, error: e?.message ?? String(e) }), "error"); return; }
     toast(t("card.opened", { name: target.name }), "info");
     if (opened.length === 1) setInterval(look, LOOK_MS);
@@ -251,6 +270,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     looking = true;
     try {
       for (const copy of opened) {
+        if (copy.from instanceof MountedCard ? copy.from !== session() : session() instanceof MountedCard) continue;
         const state = await openedState(copy.id);
         const settled = state !== null && state === copy.last;
         copy.last = state;
@@ -332,7 +352,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
       danger: true,
     }))) return;
     await run(async s => {
-      try { await deleteCard(s, target); }
+      try { await deleteCard(s, target, row.folder); }
       catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(t("card.folderFull", { name: row.name }), "error"); return; } throw e; }
       await readHere(s);
       toast(t("card.deleted", { name: row.name }), "ok");
@@ -410,18 +430,31 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   function render() {
     const s = session();
     const usable = cardUsable(s);
-    if (readFrom && readFrom !== s) { rows = space = readFrom = null; path = new CardPath(); }
+    if (readFrom && readFrom !== s) { rows = space = readFrom = null; path = topOf(s); }
+    const depth = topOf(s).parts.length;
+    const all = sources();
+    where.hidden = onWebsite || all.length < 2;
+    if (all.length !== listed.length || all.some((source, i) => source !== listed[i])) {
+      listed = all;
+      where.replaceChildren(...all.map(source => {
+        const input = el("input", { type: "radio", name: "cee-card-source", onchange: () => { if (!busy) chosen = source; render(); readIfShown(); } });
+        return el("label", { className: "ui-segmented-option" }, [input, el("span", { textContent: source instanceof MountedCard ? source.volume : t("card.inDevice") })]);
+      }));
+    }
+    where.querySelectorAll("input").forEach((input, i) => { input.checked = all[i] === s; });
+    add.hidden = onWebsite || !onPhone() || cards.length > 0;
+    add.disabled = busy;
     webNote.hidden = !onWebsite;
     oldNote.hidden = onWebsite || !s || usable;
     hint.hidden = onWebsite || !!s;
     view.hidden = onWebsite || !usable;
     for (const b of [upload, make]) b.disabled = busy || !rows;
     back.disabled = reload.disabled = busy;
-    back.hidden = crumbs.hidden = !path.parts.length;
+    back.hidden = crumbs.hidden = path.parts.length <= depth;
     if (view.hidden) { list.replaceChildren(); return; }
-    const parts = [t("card.root"), ...path.parts];
+    const parts = [t("card.root"), ...path.parts.slice(depth)];
     crumbs.replaceChildren(...parts.map((name, i) => {
-      const b = el("button", { type: "button", className: "cee-text-link", textContent: name, disabled: busy, onclick: () => openFolder(path.up(i)) });
+      const b = el("button", { type: "button", className: "cee-text-link", textContent: name, disabled: busy, onclick: () => openFolder(path.up(depth + i)) });
       if (i === parts.length - 1) b.setAttribute("aria-current", "location");
       return b;
     }));
@@ -429,6 +462,28 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     list.replaceChildren(uploadTile, ...(rows ?? []).map(tile));
     const left = space?.free != null ? ` ${t("card.space", { free: size(space.free), total: size(space.total) })}` : "";
     summary.textContent = rows ? (rows.length ? t("card.count", { count: rows.length }) : t("card.empty")) + left : busy ? t("card.loading") : "";
+  }
+
+  /** Looks for cards; one that stays keeps its object, so what the page shows of it stays too. */
+  async function find() {
+    if (busy) return;
+    let found;
+    try { found = await findCards(); } catch { return; }
+    if (busy || (found.length === cards.length && found.every((c, i) => c.root === cards[i].root))) return;
+    cards = found.map(c => cards.find(k => k.root === c.root) ?? new MountedCard(c));
+    render();
+    readIfShown();
+  }
+
+  async function addCard() {
+    try {
+      const added = await addPhoneCard();
+      if (!added) return;
+      await find();
+      chosen = cards.find(c => c.root === added.root) ?? chosen;
+      render();
+      readIfShown();
+    } catch (e) { toast(e?.message ?? String(e), "error"); }
   }
 
   const readIfShown = () => { if (shown && !onWebsite && !busy && !rows && cardUsable(session())) void refresh(); };
@@ -455,6 +510,11 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   return {
     sessionChanged() { render(); readIfShown(); },
     /** The page is open now, or another one is. */
-    select(open) { shown = open; readIfShown(); },
+    select(open) {
+      shown = open;
+      clearInterval(finding);
+      if (open) { void find(); finding = setInterval(find, FIND_MS); }
+      readIfShown();
+    },
   };
 }

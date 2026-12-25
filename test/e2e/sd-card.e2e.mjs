@@ -6,7 +6,7 @@ import { makeFirmware } from "../helpers.mjs";
 import { file } from "../support/sample-file.mjs";
 import { parseSampleFile } from "../../src/sample-file.mjs";
 
-// The page SD-Karte (site/app/card-files.mjs) in Chrome against the simulated device (src/card-sim.mjs).
+// The page SD-Karte (site/app/card-files.mjs) in Chrome against the simulated device (src/card-sim.mjs) and cards the test plays.
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
 after(async () => { await h.tearDown(); });
@@ -324,4 +324,117 @@ test("a running recording, a full card and a pulled cable end in a message, not 
   await page.evaluate(() => { const out = window.__ceeSim.access.outputs.get("sim-out"); out.state = "disconnected"; window.__ceeSim.access.onstatechange?.({ port: out }); });
   await page.locator("#cee-card-connect").waitFor();
   assert.equal(await page.locator("#cee-card-list").isVisible(), false);
+});
+
+/** The app's side of cards in the computer or the phone (src-tauri/src/card_folder.rs): `window.__cards`, files by their path, folders null. */
+const withCards = (page, cards, { mobile = false, next = null } = {}) => page.addInitScript(({ cards, mobile, next }) => {
+  if (mobile) window.__GELUMPE_MOBILE = true;
+  window.__cards = cards;
+  const run = {
+    blech_cards: () => window.__cards.map(({ root, volume }) => ({ root, volume })),
+    card_add: () => { if (next?.korg) window.__cards.push(next.card); return next && { card: { root: next.card.root, volume: next.card.volume }, korg: next.korg }; },
+    card_folder_list: (files, { path }) => {
+      const rows = new Map();
+      for (const [at, bytes] of Object.entries(files)) {
+        if (path && !at.startsWith(`${path}/`)) continue;
+        const [name, ...more] = at.slice(path ? path.length + 1 : 0).split("/");
+        rows.set(name, { name, folder: more.length > 0 || bytes === null, size: more.length || !bytes ? 0 : bytes.length, modified: 1766620800000 });
+      }
+      return [...rows.values()];
+    },
+    card_folder_make: (files, { path }) => { files[path] = null; },
+    card_file_read: (files, { path }) => Uint8Array.from(files[path]).buffer,
+    card_rename: (files, { path, name }) => { files[[...path.split("/").slice(0, -1), name].join("/")] = files[path]; delete files[path]; },
+    card_delete: (files, { path }) => { delete files[path]; },
+  };
+  window.__TAURI__ = { core: { invoke: async (command, args, options) => {
+    const sent = options?.headers && Object.fromEntries(Object.entries(options.headers).map(([k, v]) => [k, decodeURIComponent(v)]));
+    const card = window.__cards.find(c => c.root === (sent?.["x-card-root"] ?? args?.root));
+    if (command === "card_file_write") { card.files[sent["x-card-path"]] = [...args]; (card.replaced ??= []).push(sent["x-card-replace"]); return null; }
+    if (!run[command]) throw command;
+    if (/^card_(f|r|d)/.test(command)) { if (!card) throw "Diese Karte ist nicht mehr da."; return run[command](card.files, args); }
+    return run[command]();
+  } } };
+}, { cards, mobile, next });
+const inCard = (page, i = 0) => page.evaluate(n => window.__cards[n].files, i);
+const READER = () => ({ root: "/Volumes/NO NAME", volume: "NO NAME", files: { "KORG/blechtribe/System/SYSTEM.VSB": [1], "Notes/set.txt": [104, 105], "Notes/Old/a.txt": [1], "readme.txt": [1, 2] } });
+
+test("a card in the computer is read and changed like the one in the device", async () => {
+  const page = await h.page();
+  await withCards(page, [READER()]);
+  await page.goto(`${h.url}#card`);
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  for (const id of ["#cee-card-connect", "#cee-card-source", "#cee-card-add"]) assert.equal(await page.locator(id).isVisible(), false, id);
+  assert.equal(await page.locator("#cee-card-summary").textContent(), "Einträge: 3.");
+  await press(page, "Notes");
+  await listed(page, ["Old", "set.txt"]);
+
+  const pick = bytes => page.setInputFiles("#cee-card-file", { name: "Käse.bin", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pick([7, 8]);
+  await dialog(page).locator("input").fill("Kaese.bin");
+  await answer(page, "Hochladen");
+  await said(page, "Kaese.bin ist auf der Karte");
+  assert.deepEqual((await inCard(page))["Notes/Kaese.bin"], [7, 8]);
+  await page.setInputFiles("#cee-card-file", { name: "set.txt", mimeType: "text/plain", buffer: Buffer.from([9]) });
+  await answer(page, "Ersetzen");
+  await said(page, "set.txt ist auf der Karte");
+  assert.deepEqual((await inCard(page))["Notes/set.txt"], [9]);
+  assert.deepEqual(await page.evaluate(() => window.__cards[0].replaced), ["0", "1"]);
+
+  await act(page, "Kaese.bin", "rename");
+  await dialog(page).locator("input").fill("SET.txt");
+  await answer(page, "Umbenennen");
+  await said(page, "SET.txt gibt es");
+  assert.deepEqual((await inCard(page))["Notes/Kaese.bin"], [7, 8]);
+  await act(page, "Old", "delete");
+  await answer(page, "Löschen");
+  await said(page, "Im Ordner Old liegt noch etwas");
+  assert.deepEqual((await inCard(page))["Notes/Old/a.txt"], [1]);
+  await act(page, "Kaese.bin", "delete");
+  await answer(page, "Löschen");
+  await listed(page, ["Old", "set.txt"]);
+
+  await page.evaluate(() => { window.__cards = []; });
+  await page.locator("#cee-card-connect").waitFor();
+  assert.equal(await page.locator("#cee-card-list").isVisible(), false, "a pulled card is not shown any more");
+});
+
+test("on the phone the card is chosen on this page and starts in its folder KORG", async () => {
+  const page = await h.page();
+  await withCards(page, [], { mobile: true, next: { korg: true, card: { root: "content://card", volume: "SD", files: { "KORG/blechtribe/System/SYSTEM.VSB": [1], "KORG/notes.txt": [1, 2] } } } });
+  await page.goto(`${h.url}#card`);
+  assert.match(await page.locator("#cee-card-connect").textContent(), /im Handy/);
+  await page.click("#cee-card-add");
+  await answer(page, "SD-Karte wählen");
+  await listed(page, ["blechtribe", "notes.txt"]);
+  assert.equal(await page.locator("#cee-card-add").isVisible(), false);
+  assert.equal(await page.locator("#cee-card-back").isVisible(), false);
+  await press(page, "blechtribe");
+  await listed(page, ["System"]);
+  assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "blechtribe"]);
+  await page.setInputFiles("#cee-card-file", { name: "a.bin", mimeType: "application/octet-stream", buffer: Buffer.from([5]) });
+  await said(page, "a.bin ist auf der Karte");
+  assert.deepEqual((await inCard(page))["KORG/blechtribe/a.bin"], [5]);
+  await page.click("#cee-card-back");
+  await listed(page, ["blechtribe", "notes.txt"]);
+});
+
+test("with the Electribe and a card there the person chooses between them", async () => {
+  const page = await h.page({ device: true });
+  await withCards(page, [READER()]);
+  await page.goto(`${h.url}?cardfiles#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  await page.evaluate(() => window.__ceeFiles.put("device.txt", [1]));
+  await connectReal(page);
+  await page.click("#cee-tab-card");
+  const where = page.locator("#cee-card-source");
+  await where.waitFor();
+  assert.deepEqual(await where.locator("label").allTextContents(), ["In der Electribe", "NO NAME"]);
+  await where.locator("label", { hasText: "In der Electribe" }).click();
+  await tile(page, "device.txt").waitFor();
+  await where.locator("label", { hasText: "NO NAME" }).click();
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  await where.locator("label", { hasText: "In der Electribe" }).click();
+  await tile(page, "device.txt").waitFor();
+  assert.equal(await tile(page, "Notes").count(), 0);
 });
