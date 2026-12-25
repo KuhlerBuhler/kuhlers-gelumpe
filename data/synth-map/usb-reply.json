@@ -1,0 +1,88 @@
+{
+ "entries": [
+  {
+   "from": "0xC0024BF4",
+   "to": "0xC002051C",
+   "kind": "code",
+   "why": "puts bytes into an output ring with its lock held; the same words up to branch targets and literals, once in the image; 60 words"
+  },
+  {
+   "from": "0xC00251A8",
+   "to": "0xC0020AD0",
+   "kind": "code",
+   "why": "puts a clock byte into the USB ring from the timer interrupt; the same words up to branch targets and literals, once in the image; 50 words"
+  },
+  {
+   "from": "0xC0025E50",
+   "to": "0xC0021778",
+   "kind": "code",
+   "why": "sets bit 0 of the clock sender's byte 5, the clock goes out; the same words up to branch targets and literals, once in the image; 11 words"
+  },
+  {
+   "from": "0xC0025E24",
+   "to": "0xC002174C",
+   "kind": "code",
+   "why": "clears it; the same words up to branch targets and literals, once in the image; 10 words"
+  },
+  {
+   "from": "0xC0027788",
+   "to": "0xC0023198",
+   "kind": "code",
+   "why": "the sender of a three-byte message (Sampler 0xC002775C, synth 0xC002316C, 14 words): its second bl, for the USB ring"
+  },
+  {
+   "from": "0xC00277C4",
+   "to": "0xC00231D4",
+   "kind": "code",
+   "why": "the sender of a two-byte message (0xC002779C, 0xC00231AC, 13 words): its second bl, for the USB ring"
+  },
+  {
+   "from": "0xC0027820",
+   "to": "0xC0023230",
+   "kind": "code",
+   "why": "the sender of one byte (0xC00277D8, 0xC00231E8, 20 words): its last bl"
+  },
+  {
+   "from": "0xC0027850",
+   "to": "0xC0023260",
+   "kind": "code",
+   "why": "the sender of a buffer (0xC0027834, 0xC0023244, 15 words): beq for port 2, USB"
+  },
+  {
+   "from": "0xC0027F30",
+   "to": "0xC0023950",
+   "kind": "code",
+   "why": "the clock sender (0xC0027EE0, 0xC0023900, 20 words): its last b, for the USB ring"
+  },
+  {
+   "from": "0xC034040C",
+   "to": "0xC03405FC",
+   "kind": "ram",
+   "why": "the USB output ring: the second ring of the senders above, from their literals"
+  },
+  {
+   "from": "0xC033E67C",
+   "to": "0xC033E67C",
+   "kind": "same",
+   "why": "the object of the MIDI clock sent out: the literal of TX_BEGIN (Sampler 0xC0027D54, synth 0xC0023774) in both"
+  },
+  {
+   "from": "0xC005E914",
+   "to": "0xC00553D4",
+   "kind": "code",
+   "why": "SeqTask's tick (tools/emu/transfer_cases.py --read-speed): the same words up to branch targets and literals, once in the image; 12 words from the third on"
+  },
+  {
+   "from": "0xC005B434",
+   "to": "0xC0051F40",
+   "kind": "code",
+   "why": "Korg's note start (8 words from Sampler 0xC005B42C, synth 0xC0051F38, once in the image): bl to the fill of the output rings; over 80 the note is dropped"
+  },
+  {
+   "from": "0xC0027E3C",
+   "to": "0xC002385C",
+   "kind": "code",
+   "why": "how full the output rings are in percent; the same words up to branch targets and literals, once in the image; 12 words"
+  }
+ ]
+}
