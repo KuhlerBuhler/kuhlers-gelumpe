@@ -103,14 +103,15 @@ export class PatternFile {
     this.blocks = blocks;
   }
 
-  /** Check identity, size and every pattern's frame before anything is shown. */
-  static parse(input) {
+  /** Check identity, size and every pattern's frame before anything is shown. `blue`: a backup of the blue Electribe 2 is taken as well. */
+  static parse(input, { blue = false } = {}) {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     const min = PATTERN_FILE.header + BLOCK_SIZE;
     if (bytes.length < min) {
       throw new FileError("patternfile.small", { size: bytes.length, min });
     }
-    if (ascii(bytes, 0, 4) !== PATTERN_FILE.magic || ascii(bytes, 0x10, 9) !== PATTERN_FILE.device) {
+    const device = ascii(bytes, 0x10, 9);
+    if (ascii(bytes, 0, 4) !== PATTERN_FILE.magic || !(device === PATTERN_FILE.device || (blue && device === PATTERN_FILE.blueDevice))) {
       throw new FileError("patternfile.notBackup");
     }
     const rest = bytes.length - PATTERN_FILE.header;
@@ -135,6 +136,13 @@ export class PatternFile {
       throw new FileError(broken.length > 5 ? "patternfile.brokenMore" : "patternfile.broken", { count: broken.length, list: list.map(render).join(", ") }, { broken });
     }
     return new PatternFile(bytes.slice(0, PATTERN_FILE.header), blocks);
+  }
+
+  /** The file EXPORT ALL PATTERN writes, from the global settings and the patterns read out of the device (docs/hintergrund/korg-sysex.md). */
+  static build(globals, blocks, { blue = false } = {}) {
+    const header = fileHeader(PATTERN_FILE.header, blue ? PATTERN_FILE.blueDevice : PATTERN_FILE.device);
+    header.set(globals, PATTERN_FILE.globals);
+    return new PatternFile(header, blocks);
   }
 
   get count() { return this.blocks.length; }
@@ -163,19 +171,22 @@ export class PatternFile {
   }
 }
 
+/** The first bytes of every pattern file a device writes, `size` bytes with the rest 0xFF. */
+function fileHeader(size, device) {
+  const h = new Uint8Array(size);
+  h.fill(0xff, 0x24);
+  [...PATTERN_FILE.magic].forEach((c, i) => { h[i] = c.charCodeAt(0); });
+  [...device].forEach((c, i) => { h[0x10 + i] = c.charCodeAt(0); });
+  h[0x20] = 0x01;
+  return h;
+}
+
 /**
  * The wrapper a device writes around one pattern. Byte-identical across the
  * device-written files Electribe Studio compared; the slot lives only in the
  * file name.
  */
-function singlePatternHeader() {
-  const h = new Uint8Array(SINGLE_PATTERN_FILE.header);
-  h.fill(0xff, 0x24);
-  [..."KORG"].forEach((c, i) => { h[i] = c.charCodeAt(0); });
-  [..."e2sampler"].forEach((c, i) => { h[0x10 + i] = c.charCodeAt(0); });
-  h[0x20] = 0x01;
-  return h;
-}
+const singlePatternHeader = () => fileHeader(SINGLE_PATTERN_FILE.header, PATTERN_FILE.device);
 
 /** The pattern, and the header as the device wrote it, so saving keeps it. */
 export function parseSinglePattern(input) {

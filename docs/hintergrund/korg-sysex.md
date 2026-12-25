@@ -59,6 +59,20 @@ nicht verfolgt sind. **offline gelesen**
 
 Start, Stop und Continue (`FA`, `FB`, `FC`) und Clock gehen durch denselben Ausführer, sind aber keine SysEx-Nachrichten.
 
+### Die ganze Pattern-Bank mit `0x1C`
+
+Die Seite Backups der App holt damit alle 250 Patterns (`src/backup.mjs`). **im Emulator**, über USB, mit BLECH auf Hacktribe rot und auf
+Korgs blauer, dazu mit Korgs roter und blauer 2.02 ohne BLECH:
+
+- Die Antworten sind Byte für Byte die Blöcke, die EXPORT ALL PATTERN danach in die Datei schreibt, geprüft an 24 verschiedenen
+  Patterns auf Hacktribe rot, Korg rot und BLECH blau, darunter 1 und 250.
+- Die Datei besteht aus 256 Byte Kopf (`KORG`, ab `0x10` `e2sampler` oder `electribe`, ab `0x20` das Wort 1, ab `0x24` nur `FF`), dem
+  Global-Block bei `0x100`, `FF` bis `0x10100` und den 250 Blöcken. Der Global-Block ist der von `0x0E`. Mit BLECH auf der roten wich
+  ein Byte ab (244): dort steht das zuletzt gewählte Pattern (LAST PATTERN), die Datei hat den Stand aus dem Flash.
+- Bei laufendem Sequencer bleiben `0x10` und `0x1C` ohne Antwort, `0x0E` und die Gerätesuche antworten weiter. Nach STOP kommen die
+  Patterns wieder. Rot, blau und Korg rot gleich.
+- Ein Pattern braucht 55 bis 85 ms Gerätezeit, alle 250 etwa 14 s. Am Gerät ist die Zeit nicht gemessen.
+
 ## Hacktribe und die blaue Electribe 2
 
 Hacktribe lässt Korgs Befehle wie sie sind und hängt eigene an (`0x52` bis `0x58`: RAM lesen und schreiben, Flash

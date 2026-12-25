@@ -190,7 +190,8 @@ export class Sender {
       case "read": return P.parseReadRam(reply, this.channel, step.expect.length);
       case "flash": return P.parseReadFlash(reply, this.channel, step.expect.length);
       case "pattern": return P.parsePatternDump(reply, this.channel);
-      case "global": return P.parseGlobalDump(reply, this.channel);
+      case "stored-pattern": return P.parseStoredPattern(reply, this.channel, step.expect.model);
+      case "global": return P.parseGlobalDump(reply, this.channel, step.expect.model);
       default: throw new Error(`unknown expectation ${step.expect.kind}`);
     }
   }

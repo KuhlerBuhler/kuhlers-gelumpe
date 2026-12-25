@@ -521,3 +521,28 @@ Karte nicht. Rot und blau:
    herausnehmen). Mit gehaltenem EXIT einschalten.
 
 Quelle: Emulator 2026-12-24
+
+## 12. Backups in der App
+
+Emulator auf Hacktribe rot, Korg rot und blau, das Lesen der Patterns über USB ([Korgs SysEx](../hintergrund/korg-sysex.md)). Die App
+liest dabei nur. Rot und blau, jeweils mit der App am USB-Kabel, Seite `Gerät -> Backups`, das Gerät steht:
+
+1. "Backup machen": Der Balken zählt die Patterns bis 250, dann kommen die Samples, am Ende stehen Name und Ordner da. Zeit für die
+   Patterns und für die Samples notieren, dazu die Größe von `e2sSample.all`.
+2. Am Gerät EXPORT ALL PATTERN, die Datei über `Gerät -> SD-Karte` herunterladen und mit der aus dem Backup vergleichen: gleich bis auf
+   höchstens Byte `0x1F4` (LAST PATTERN).
+3. PLAY, dann "Backup machen": Die App zeigt "Drück STOP". Nach STOP läuft es von selbst weiter und das Backup ist vollständig.
+4. Mitten in den Patterns PLAY drücken, dann STOP: wie in 3. Am Gerät darf nichts hängen oder aussetzen.
+5. Mitten im Backup abbrechen, dann mitten im Backup das USB-Kabel ziehen: Es wird nichts gespeichert, das Gerät spielt normal weiter,
+   nach dem Einstecken klappt ein neues Backup.
+6. Karte aus dem Gerät nehmen und ein Backup machen: Die Patterns sind da, bei den Samples steht, warum sie fehlen.
+7. Rot: ein Sample am Gerät ändern und mit WRITE speichern, dann ein Backup: `e2sSample.all` daraus in der App unter `Dateien` öffnen, die
+   Änderung ist drin. Blau dasselbe mit einem `[User]`-Sample.
+8. Backup zurückspielen: Zip auspacken, Pattern-Datei auf die Karte, am Gerät IMPORT ALL PATTERN. **Vorher** die Patterns sichern, der Import
+   ersetzt alle 250. Die Patterns sind wie vorher.
+9. Kabel ab, Karte in den Kartenleser am Rechner: Die Seite nennt die Karte, "Backup machen" speichert beide Dateien. Einmal auf Mac, Windows
+   und Linux.
+10. Android: 1 und 3 am Handy. Beim Speichern einmal abbrechen: Das Backup bleibt da, "Speichern" fragt noch einmal nach dem Ort. Ohne
+    Electribe die Dateien von einer Karte am Handy auswählen.
+
+Quelle: Emulator 2026-12-25

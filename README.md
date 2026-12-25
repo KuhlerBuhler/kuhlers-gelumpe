@@ -140,6 +140,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **Stereo-Samples:** Ein Stereo-Sample belegt nur noch ein Pad, das Pad daneben spielt wieder sein eigenes Sample (rot, abschaltbar unter BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in der App:** Die Seite Samples zeigt die Samples deiner Electribe als Tabelle mit Wellenform, per Kartenleser oder direkt über das USB-Kabel. Du hörst sie an, änderst Name, Kategorie, Tune, Pegel und One Shot in der Zeile, ziehst sie auf einen anderen Platz, fügst WAV-Dateien hinzu, ersetzt oder entfernst Samples und speicherst sie als WAV.
 - **SD-Karte in der App (neu in 1.6):** Auf der Seite SD-Karte siehst du alle Ordner und Dateien auf der Karte in deiner Electribe und kannst sie über das USB-Kabel herunterladen, hochladen, bearbeiten, umbenennen und löschen. Nur in der App, nicht auf der Website. Nur im Emulator geprüft.
+- **Backup mit einem Klick (neu in 1.5):** Die Seite Backups holt alle 250 Patterns und deine Samples über das USB-Kabel und legt sie als eine Datei mit Datum im Namen auf deinen Rechner oder dein Handy, rot und blau. Ohne Kabel nimmt die App am Rechner die SD-Karte im Kartenleser. Nur im Emulator geprüft.
 
 **Patterns**
 
@@ -383,8 +384,8 @@ Ein falscher Schreibzugriff oder eine fehlerhafte Firmware kann das Gerät häng
 - **Notschalter:** EXIT beim Einschalten halten. Dann läuft die Firmware ohne Patches, und über
   DATA UTILITY, SOFTWARE UPDATE lässt sich eine andere Firmware aufspielen. Das gilt nur für diesen
   Start.
-- **Sichern, bevor du etwas änderst:** die SD-Karte (Samples, Patterns, die originale `SYSTEM.VSB`)
-  und die Global-Einstellungen. Ausschalten, WRITE und mit AUTO SAVE das Verlassen von GLOBAL PARAMETERS
+- **Sichern, bevor du etwas änderst:** Patterns und Samples in der App unter `Gerät -> Backups`, dazu die SD-Karte (mit der
+  originalen `SYSTEM.VSB`) und die Global-Einstellungen. Ausschalten, WRITE und mit AUTO SAVE das Verlassen von GLOBAL PARAMETERS
   speichern, was gerade im RAM steht, schalte also bei einer Abweichung nicht aus.
 - **Zurück:** die gesicherte Original-`SYSTEM.VSB` wieder aufspielen. Wie das geübt wurde, steht in
   [docs/messungen/2026-10-10-rueckweg-geuebt.md](docs/messungen/2026-10-10-rueckweg-geuebt.md).
