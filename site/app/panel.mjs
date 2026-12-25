@@ -28,9 +28,13 @@ function set(node, attrs) {
   return node;
 }
 
-/** Holding a control down: pointer or Enter/Space, released on every way out. */
+/** A second finger moves the focus to its own key: that alone lets go of nothing, leaving the window does. */
+const focusLeftWindow = () => !document.hasFocus();
+
+/** Holding a control down: pointer or Enter/Space, released on every way out. Each finger holds its own key. */
 export function holdable(node, onChange) {
   let down = false;
+  let pointer = null;
   const go = state => {
     if (state === down) return;
     down = state;
@@ -40,18 +44,21 @@ export function holdable(node, onChange) {
   node.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (pointer !== null) return;
+    pointer = e.pointerId;
     node.setPointerCapture?.(e.pointerId);
     node.focus();
     go(true);
   });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(ev, () => go(false));
+  const release = () => { pointer = null; go(false); };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(ev, e => { if (e.pointerId === pointer) release(); });
   node.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); go(true); }
   });
   node.addEventListener("keyup", e => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(false); }
   });
-  node.addEventListener("blur", () => go(false));
+  node.addEventListener("blur", () => { if (pointer === null || focusLeftWindow()) release(); });
   return node;
 }
 
@@ -75,6 +82,7 @@ export function shiftKey(node, onChange) {
     show();
     onChange(state);
   };
+  let pointer = null;
   let releasing = false;
   const begin = () => {
     if (since !== null) return;
@@ -93,18 +101,29 @@ export function shiftKey(node, onChange) {
   node.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (pointer !== null) return;
+    pointer = e.pointerId;
     node.setPointerCapture?.(e.pointerId);
     node.focus();
     begin();
   });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(ev, () => { if (since !== null) end(); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) node.addEventListener(ev, e => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    end();
+  });
   node.addEventListener("keydown", e => {
     if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); begin(); }
   });
   node.addEventListener("keyup", e => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); end(); }
   });
-  node.addEventListener("blur", () => { if (!latched && since !== null) { since = null; go(false); } });
+  node.addEventListener("blur", () => {
+    if (latched || since === null || (pointer !== null && !focusLeftWindow())) return;
+    pointer = null;
+    since = null;
+    go(false);
+  });
   node.setAttribute("aria-pressed", "false");
   return node;
 }

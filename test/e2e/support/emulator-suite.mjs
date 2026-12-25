@@ -190,6 +190,58 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(page.errors, []);
   });
 
+  test("emulator: several fingers hold several keys, each until it lifts", async () => {
+    const page = await h.page();
+    await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+    await powerOn(page, new Uint8Array(0x200100));
+    await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+    await page.locator("#cee-e2-pad1").scrollIntoViewIfNeeded();
+    fake.seen.inputs.length = 0;
+    const cdp = await page.context().newCDPSession(page);
+    const middle = async id => {
+      const box = await page.locator(`#cee-e2-${id}`).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const at = { pad1: await middle("pad1"), pad2: await middle("pad2"), menu: await middle("menu"), shift: await middle("shift") };
+    // Chrome counts the listed fingers only: a touchStart presses them, a touchEnd lifts them
+    const touch = (type, id, name) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [{ ...at[name], id }] });
+    const fingers = new Map();
+    const down = async (id, name) => { fingers.set(id, name); await touch("touchStart", id, name); };
+    const up = id => touch("touchEnd", id, fingers.get(id));
+
+    await down(1, "pad1");
+    await down(2, "pad2");
+    await down(3, "menu");
+    await up(1);
+    await up(3);
+    await up(2);
+    await down(1, "shift");
+    await page.waitForTimeout(400);   // longer than a click: SHIFT is held, not latched
+    await down(2, "menu");
+    await up(2);
+    await up(1);
+    // a key held while the window loses the focus does not hang
+    await page.evaluate(() => { document.hasFocus = () => false; });
+    await down(1, "pad1");
+    await page.evaluate(() => document.activeElement.blur());
+    const until = Date.now() + 5000;
+    while (fake.seen.inputs.length < 12 && Date.now() < until) await new Promise(r => setTimeout(r, 50));
+    await up(1);
+    const pad = (index, on) => on ? { kind: "pad", index, down: true, velocity: 100 } : { kind: "pad", index, down: false };
+    const button = (index, on) => ({ kind: "button", index, down: on });
+    const { MENU, SHIFT } = await page.evaluate(async () => {
+      const { BUTTONS } = await import("/data/panel.mjs");
+      const index = id => BUTTONS.find(b => b.id === id).index;
+      return { MENU: index("menu"), SHIFT: index("shift") };
+    });
+    assert.deepEqual(fake.seen.inputs, [
+      pad(0, true), pad(1, true), button(MENU, true), pad(0, false), button(MENU, false), pad(1, false),
+      button(SHIFT, true), button(MENU, true), button(MENU, false), button(SHIFT, false),
+      pad(0, true), pad(0, false),
+    ]);
+    assert.deepEqual(page.errors, []);
+  });
+
   test("emulator: the terminal page connects to the running emulator over its MIDI, and the device area shows it", async () => {
     for (const context of h.browser.contexts()) await context.close();   // pages of earlier tests also talk to the service
     const page = await h.page();
