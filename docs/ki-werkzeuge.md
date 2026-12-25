@@ -36,7 +36,7 @@ Zieh einen Song auf die Seite, bis zu 10 Minuten lang. Danach liegen die Spuren 
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
 Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
 
-Gemessen auf einem Mac mit M4 und 64 GB, ein Song von 4 Minuten:
+Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 
 | Modell | Rechenzeit | Arbeitsspeicher |
 |---|---|---|
@@ -49,7 +49,7 @@ Gemessen auf einem Mac mit M4 und 64 GB, ein Song von 4 Minuten:
 Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern, bearbeiten
 oder "Zu den Samples", von dort kommt er auf die Electribe.
 
-Gemessen auf einem Mac mit M4 und 64 GB:
+Gemessen auf einem Mac mit M5 und 32 GB:
 
 | Modell | Dauer des Sounds | Rechenzeit | Arbeitsspeicher |
 |---|---|---|---|
