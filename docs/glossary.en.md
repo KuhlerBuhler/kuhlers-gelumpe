@@ -10,7 +10,7 @@ Terms used in these docs, repo-specific names included (the German ones are name
 
 In the plugin docs, an app is a plugin that registers itself with `korg.app(name, group)` and has a screen of its own. It is opened from the BLECH menu under GAMES or TOOLS, owns the display while open, and EXIT always closes it.
 
-See: [plugins.md](plugins.md) ("Apps und das Display"), `data/script/contract.mjs` (SCRIPT_APPS)
+See: [Apps and the display](plugins/display.en.md), `data/script/contract.mjs` (SCRIPT_APPS)
 
 ## ARM
 
@@ -368,7 +368,7 @@ See: [architektur.md](architektur.md)
 
 The routine hooked into the firmware's UI task that runs once per frame (every 40 ms, 25 times a second). It compares the firmware's state to create sequencer events, delivers the event ring, timers and frame events to the plugins, sends LED packets and copies the plugin display.
 
-See: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
+See: `tools/patch/script_hooks.s`, [plugin-technik.md](hintergrund/plugin-technik.md#ereignisse)
 
 ## RAM
 
@@ -477,7 +477,7 @@ See: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (section 1
 
 The CPU emulation library the emulator tools use to execute ARM code, also for single routines without the whole firmware (for example to count the instructions of a display call).
 
-See: [plugins.md](plugins.md) ("Im Emulator"), `tools/patch/test_script_display.py`
+See: [plugin-technik.md](hintergrund/plugin-technik.md#im-emulator-geprüft), `tools/patch/test_script_display.py`
 
 ## VM
 

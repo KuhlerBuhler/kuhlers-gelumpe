@@ -221,7 +221,7 @@ Schleifenliste j), wie `decodeAnimation` sie liefert. Die ganze Datei wird einma
 kaputte Liste irgendwo heißt -1 für jedes Bild. Ein gezeichneter Punkt ist dort dunkel wie beim Laden, auch auf Blau, wo
 der Ladebalken-Code fehlt. Der Viewer spielt alle N+M Bilder und fängt danach bei Bild 0 an, die Schleife allein spielt
 er nicht. Zeiten im Emulator: [Messung](../messungen/2026-11-16-image-viewer-timing.md); Format der Aufrufe:
-[Plugins, Karte und Dateiformat](../plugins.md#karte-und-dateiformat).
+[Plugins, Werte und Dateien speichern](../plugins/storage.md).
 
 ## Größe
 

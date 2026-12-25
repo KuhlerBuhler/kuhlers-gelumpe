@@ -3242,17 +3242,17 @@ select,
 
 /* Farben der Wörter: nur Tokens, in beiden Themen mit Kontrast für Text. */
 /* Token colours of the editor, and of a plugin's code on its page (src/script/highlight.mjs). */
-:is(.cee-script-editor, .cee-detail-code) .tok-keyword { color: var(--color-accent-primary); }
-:is(.cee-script-editor, .cee-detail-code) .tok-string { color: var(--color-text-success); }
-:is(.cee-script-editor, .cee-detail-code) .tok-number,
-:is(.cee-script-editor, .cee-detail-code) .tok-bool,
-:is(.cee-script-editor, .cee-detail-code) .tok-null { color: var(--color-text-warning); }
-:is(.cee-script-editor, .cee-detail-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
-:is(.cee-script-editor, .cee-detail-code) .tok-namespace { color: var(--color-text-accent-soft); }
-:is(.cee-script-editor, .cee-detail-code) .tok-atom { color: var(--color-chart-blue); }
-:is(.cee-script-editor, .cee-detail-code) .tok-definition { font-weight: 700; }
-:is(.cee-script-editor, .cee-detail-code) .tok-operator,
-:is(.cee-script-editor, .cee-detail-code) .tok-punctuation { color: var(--color-text-secondary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-keyword { color: var(--color-accent-primary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-string { color: var(--color-text-success); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-number,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-bool,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-null { color: var(--color-text-warning); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-namespace { color: var(--color-text-accent-soft); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-atom { color: var(--color-chart-blue); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-definition { font-weight: 700; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-operator,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-punctuation { color: var(--color-text-secondary); }
 
 .cee-script-editor .cm-lintRange-error {
   background-image: none;
@@ -3983,13 +3983,12 @@ html[data-motion="reduce"] *::after {
 
 .cee-bg[hidden] { display: none; }
 
-/* The documentation page (scripts.mjs, markdown.mjs). */
+/* The documentation page (plugin-docs.mjs, markdown.mjs). */
 .cee-docs-head { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
 .cee-docs-head .input { width: 24rem; max-width: 100%; }
 .cee-docs { line-height: 1.7; color: var(--color-text-secondary); }
 .cee-docs-body { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--space-8); align-items: start; }
 .cee-docs-toc { position: sticky; top: 0; max-height: calc(100dvh - 12rem); overflow-y: auto; }
-.cee-docs-toc > summary { display: none; }
 .cee-docs-text { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .cee-docs-article { display: flex; flex-direction: column; gap: var(--space-8); }
 .cee-doc-section { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -4013,13 +4012,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 @media (max-width: 60rem) {
   .cee-docs-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .cee-docs-toc { position: static; max-height: none; }
-  .cee-docs-toc > summary { display: revert; }
+}
+@media (min-width: 60rem) {
+  .cee-docs-toc > summary { display: none; }
 }
 .cee-doc-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-6); }
 .cee-doc-code { margin: 0; padding: var(--space-3); overflow-x: auto; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.5; }
 .cee-docs code { font-family: var(--font-mono); }
 .cee-doc-code code { font-size: var(--text-sm); }
 .cee-doc-table { overflow-x: auto; }
+.cee-doc-table td { vertical-align: top; }
 .cee-doc-quote { margin: 0; padding-inline-start: var(--space-4); border-inline-start: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
 .cee-doc-jump { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .cee-doc-toc { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
@@ -4029,6 +4031,20 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 .cee-doc-toc .cee-text-link { color: var(--color-text-secondary); text-decoration: none; }
 .cee-doc-toc .cee-text-link:hover { color: var(--color-text-primary); }
 .cee-doc-toc .cee-text-link[aria-current] { color: var(--color-accent-primary); text-decoration: underline; }
+.cee-docs-toc > .ui-details-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.cee-docs-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-docs p.cee-docs-group-title { font-size: var(--text-xs); color: var(--color-text-muted); }
+.cee-doc-toc > li > .cee-doc-toc { margin-block: var(--space-1); padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+.cee-docs-article[hidden] { display: none; }
+/* The code scrolls beside the copy button, never below it. */
+.cee-doc-example { display: flex; align-items: flex-start; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); }
+.cee-doc-example > .cee-doc-code { flex: 1; min-width: 0; border: 0; background: none; }
+.cee-doc-copy { flex: none; margin: var(--space-1); }
+.cee-docs-hits { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.cee-docs-hits[hidden] { display: none; }
+.cee-docs-hit { display: flex; flex-direction: column; max-width: 68ch; }
+.cee-docs-hit-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.cee-docs-hit-head .cee-text-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-align: start; }
 
 /* The device area above the drawing: with the switch in the navbar as the connection it is often empty (hidden fields,
    empty notes, an actions row whose buttons are all hidden). Then it takes no room, so the drawing sits where
