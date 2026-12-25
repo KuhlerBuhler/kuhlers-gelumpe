@@ -30,8 +30,7 @@ ul_stop:
 ul_command:                     ; -> r0 1
     push {r3, r5, r6, lr}
     mov r5, r1
-    mov r0, #1
-    bl UL_FW_LOCK
+    bl ul_lock
     mov r0, #0x37
     mov r1, r5
     mov r2, #0

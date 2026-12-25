@@ -24,6 +24,10 @@
   {"from": "0xC0000D80", "to": "0xC0000BA8", "kind": "code", "why": "wai_sem, the DSP's lock is 1: 20 masked words equal, once in the image"},
   {"from": "0xC0000CA8", "to": "0xC0000AD0", "kind": "code", "why": "sig_sem: 20 masked words equal, once in the image"},
   {"from": "0xC001251C", "to": "0xC000E484", "kind": "code", "why": "sends a DSP command of three halfwords: all 51 instructions match after masking branches; the second match of the first 16 words, 0xC000E12C, is another sender"},
-  {"from": "0xC06A2584", "to": "0xC0573940", "kind": "ram", "why": "the control block of the USB task, the sixth of the ten: priority 0 in both descriptors, read after the start in both"}
+  {"from": "0xC06A2584", "to": "0xC0573940", "kind": "ram", "why": "the control block of the USB task, the sixth of the ten: priority 0 in both descriptors, read after the start in both"},
+  {"from": "0xC06A25E4", "to": "0xC05739A0", "kind": "ram", "why": "VoiceTask's control block, the ninth of the ten: 0x12EC44 lower like the others"},
+  {"from": "0xC06A2480", "to": "0xC057383C", "kind": "ram", "why": "the count of semaphore 1, the DSP's lock: the table wai_sem loads in both, +0xC"},
+  {"from": "0xC00018F0", "to": "0xC0001710", "kind": "code", "why": "the kernel puts a task into the ready queue of its priority: 24 masked words equal, once in the image"},
+  {"from": "0xC0001978", "to": "0xC0001798", "kind": "code", "why": "the kernel takes a task out of the ready queue: 20 masked words equal, once in the image"}
  ]
 }

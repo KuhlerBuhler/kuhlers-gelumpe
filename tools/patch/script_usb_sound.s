@@ -47,12 +47,16 @@
 .equ UL_TCB, 0xC06A24E4         ; StartupTask's control block: +8 its description, +0xC its state, 0 at rest, +0xD its priority
 .equ UL_USB_TCB, 0xC06A2584     ; the USB task's
 .equ UL_BUSY, 0x21              ; of its state: ready to run, or in a queue sorted by priority
+.equ UL_VOICE_TCB, 0xC06A25E4   ; VoiceTask's
+.equ UL_LOCK_COUNT, 0xC06A2480  ; of the DSP's lock: 0 while a task has it
+.equ UL_KERNEL_QUEUE, 0xC00018F0        ; (control block), interrupts off: into the ready queue of its priority
+.equ UL_KERNEL_UNQUEUE, 0xC0001978      ; the same out of it
 .equ UL_FW_WRITE_RAW, 0xC00146B4
 .equ UL_FW_GET, 0xC0015C98
 .equ UL_FW_LOCK, 0xC0000D80
 .equ UL_FW_UNLOCK, 0xC0000CA8
 
-; From PeriodicTask, whose priority 1 stays ahead of the new task: no dispatch needed.
+; From PeriodicTask. The new task goes first, from the kernel's next switch on.
 ul_task_start:
     push {r4, lr}
     ldr r0, =UL_TCB
@@ -400,9 +404,7 @@ ul_fetch:
     mov r5, r1
     mov r6, r2
     mov r7, r3
-    mov r0, #1
-    ldr r12, =UL_FW_LOCK
-    blx r12
+    bl ul_lock
     ldr r8, =UL_HOST                 ; what UL_FW_GET returns
     ldr r9, =GPIO_IN67
     mov r12, #0                      ; r12 0: the current wait has no deadline yet, r11 its start tick
@@ -530,14 +532,63 @@ ul_fetch_timeout:
     b ul_fetch_unlock
 .pool
 
+; Takes the DSP's lock. The lock does not know who has it, and VoiceTask (7) can lose the CPU with it: 76 ms behind a file over USB
+; (measured in the emulator). So VoiceTask gets our priority while we wait.
+; least-code: only VoiceTask, the holder of the long waits that were measured (UiTask: 1.4 ms at most). If another one shows up, the lock has to note its holder.
+ul_lock:
+    push {r4-r6, lr}
+    ldr r5, =UL_VOICE_TCB
+    .word 0xE10F4000            ; mrs r4, cpsr
+    orr r0, r4, #0x80
+    .word 0xE121F000            ; msr cpsr_c, r0
+    ldrb r6, [r5, #0xD]
+    ldr r0, =UL_LOCK_COUNT
+    ldr r0, [r0]
+    cmp r0, #0
+    bne ul_lock_wait
+    ldrb r0, [r5, #0xC]
+    cmp r0, #1
+    moveq r1, #UL_PRIORITY
+    bleq ul_requeue
+ul_lock_wait:
+    .word 0xE121F004            ; msr cpsr_c, r4
+    mov r0, #1
+    bl UL_FW_LOCK
+    ldrb r0, [r5, #0xD]
+    cmp r0, r6
+    popeq {r4-r6, pc}
+    orr r0, r4, #0x80
+    .word 0xE121F000            ; msr cpsr_c, r0
+    ldrb r0, [r5, #0xC]
+    mov r1, r6
+    cmp r0, #1
+    beq ul_lock_ready
+    strb r1, [r5, #0xD]
+    b ul_lock_done
+ul_lock_ready:
+    bl ul_requeue
+ul_lock_done:
+    .word 0xE121F004            ; msr cpsr_c, r4
+    pop {r4-r6, pc}
+; r5 = a task that is ready, r1 = its new priority, interrupts off. We run with the highest one: no dispatch needed.
+ul_requeue:
+    push {r1, lr}
+    mov r0, r5
+    bl UL_KERNEL_UNQUEUE
+    pop {r1}
+    strb r1, [r5, #0xD]
+    mov r0, r5
+    bl UL_KERNEL_QUEUE
+    pop {pc}
+.pool
+
 ; UL_TEMP's word to the DSP address r0, under the firmware's DSP lock
 ul_write:
     push {r4-r7, lr}
     sub sp, sp, #4
     mov r5, r0
     add r6, r4, #UL_TEMP
-    mov r0, #1
-    bl UL_FW_LOCK
+    bl ul_lock
     bl UL_FW_GET
     mov r1, r5
     mov r2, r6
