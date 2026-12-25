@@ -4,7 +4,7 @@
 ;
 ; The picture's section follows START and END, so it goes in and out while they are set. The peaks (lowest, highest sample of a cell
 ; of 2^n frames) of the whole sample are read from the DSP once, when a picture opens, and every section is drawn from them: setting
-; a point reads nothing. A section too short for those cells gets cells of its own after it stood still for STAND frames.
+; a point reads nothing. A section too short for those cells gets cells of its own; until they are read the ones before stay in use.
 
 .equ SHORT, 4800                ; a loop that ends this soon after the note's start (0.1 s at 48 kHz) is a tone, its picture that of an oscillator
 
@@ -14,29 +14,43 @@
 sw_pages:
     mov r3, #0
     str r3, [r4, #SEEN]             ; elsewhere the sample itself can change
-    cmp r1, #38
-    cmpeq r2, #0
+    cmp r2, #0
     bne sw_closed
     ldr r7, [r0, #0x20]             ; the screen's object
     mov r8, #0
     ldr r0, =SE_PAGE
     ldr r5, [r0]
+    cmp r1, #45                     ; CATEGORY is a page of the BLECH menu between RENAME and START
+    cmpeq r5, #1
+    ldreq r0, [r4, #VIEW]
+    cmpeq r0, #1
+    beq sw_ahead
+    cmp r1, #38
+    bne sw_closed
     cmp r5, #EDITED                 ; the page while its number is edited, digit by digit
     blo sw_page
     sub r5, r5, #EDITED
     ldr r8, [r7, #DIGIT]
     add r8, r8, #1
 sw_page:
-    sub r0, r5, #2
-    cmp r0, #2
+    cmp r5, #4
+    strhi r3, [r4, #KEY+4]          ; REVERSE and TURN MONO change the sample: it counts as another one
     bhi sw_closed
-    str r0, [r4, #ACTIVE]
     bl MODEL_GET
     ldr r0, [r0, #0x3FC]
     bl SAMPLE_INDEX
     bl sw_load
     cmp r0, #0
     beq sw_closed
+    subs r0, r5, #2
+    str r0, [r4, #ACTIVE]
+    bge sw_page_shown
+    mov r5, #1                      ; the pages in front of START: the sample is read ahead, START has its picture at once
+    str r5, [r4, #VIEW]
+sw_ahead:
+    bl sw_scan
+    b sw_out
+sw_page_shown:
     ldr r0, [r7, #ORIG_BADGE]
     ldrb r0, [r0, #ORIG_SHOWN]
     cmp r0, #0
@@ -337,7 +351,8 @@ sl_none:
     mov r0, #0
     pop {r5-r11, pc}
 
-; r0 = 1 for another sample: the section round START and END, and which cells have to be read
+; r0 = 1 for another sample: the section with START and END, and which cells have to be read. It stays where it is while both points
+; are inside and three quarters of it or more lie between them: only the marker moves then, and the wave stands still.
 sw_section:
     push {r5-r9, lr}
     movs r9, r0
@@ -354,11 +369,21 @@ ss_overview:                        ; also when a picture opens again: the cells
     ldr r7, [r4, #FRAMES]
     mov r8, #CELLS_SHIFT
     bl sw_level
-    mov r0, #0
-    str r0, [r4, #SPAN]
+    add r0, r4, #CELLS
+    str r0, [r5, #L_DATA]
+    add r1, r4, #DETAIL_CELLS
+    ldr r2, =READY
+    add r2, r2, r4
+    str r1, [r2, #L_DATA]
+    add r1, r1, #4 << DETAIL_SHIFT
+    str r1, [r2, #NEXT-READY+L_DATA]
+    mov r1, #0
+    str r1, [r2, #L_SPAN]
+    str r1, [r2, #NEXT-READY+L_SPAN]
+    str r1, [r4, #SPAN]
+    str r9, [r2, #BLANK-READY]
     cmp r9, #0
     beq ss_points
-    add r0, r4, #CELLS
     ldr r1, =NOTHING
     mov r2, #1 << CELLS_SHIFT
 ss_empty:
@@ -370,29 +395,33 @@ ss_points:
     ldr r1, [r4, #POINTS+4]
     subs r2, r1, r0
     movlt r2, #0
-    mov r3, r2, lsr #MARGIN_SHIFT
-    add r3, r3, #2
-    mov r12, #1                     ; its ends move in steps shorter than a column
-ss_step:
-    cmp r12, r2, lsr #8
-    movls r12, r12, lsl #1
-    bls ss_step
-    sub r12, r12, #1
-    sub r5, r0, r3
-    bic r5, r5, r12
-    add r6, r1, r3
-    add r6, r6, r12
-    bic r6, r6, r12
-    ldr r7, [r4, #FRAMES]
-    cmp r5, #0
-    movlt r5, #0
-    cmp r6, r7
-    movgt r6, r7
-    subs r6, r6, r5
-    movle r5, #0
-    movle r6, r7
     ldr r7, [r4, #FIRST]
     ldr r8, [r4, #SPAN]
+    cmp r8, #0
+    beq ss_fit
+    cmp r0, r7
+    blt ss_fit
+    add r3, r7, r8
+    cmp r1, r3
+    bgt ss_fit
+    sub r3, r8, r8, lsr #2
+    cmp r2, r3
+    bge ss_same
+ss_fit:
+    mov r3, r2, lsr #MARGIN_SHIFT
+    add r3, r3, #2
+    rsb r12, r2, #COLUMNS+1         ; no section is shorter than a frame a column
+    cmp r3, r12, asr #1
+    movlt r3, r12, asr #1
+    subs r5, r0, r3
+    movlt r5, #0
+    add r6, r1, r3
+    ldr r12, [r4, #FRAMES]
+    cmp r6, r12
+    movgt r6, r12
+    subs r6, r6, r5
+    movle r5, #0
+    movle r6, r12
     cmp r7, r5
     cmpeq r8, r6
     beq ss_same
@@ -401,18 +430,23 @@ ss_step:
     bl sw_columns
     mov r0, #0
     str r0, [r4, #STILL]
-    str r0, [r4, #DETAIL+L_SPAN]
     mov r0, #1
     str r0, [r4, #DIRTY]
+    ldr r5, =NEXT                   ; what is being read is of no use beside the section
+    add r5, r5, r4
+    bl sw_reach
+    cmp r0, #0
+    movlt r0, #0
+    strlt r0, [r5, #L_SPAN]
     pop {r5-r9, pc}
 ss_same:
+    mov r8, #2                      ; a column needs a cell of its own, and half as much again once the section stands still
     ldr r0, [r4, #STILL]
     cmp r0, #STAND
-    pophs {r5-r9, pc}
-    add r0, r0, #1
-    str r0, [r4, #STILL]
+    addlo r0, r0, #1
+    strlo r0, [r4, #STILL]
     cmp r0, #STAND
-    popne {r5-r9, pc}
+    movhs r8, #3
     ldr r0, [r4, #PER_COL]          ; a column has two of the sample's cells or more: they are good enough
     ldr r1, [r4, #OVERVIEW+L_CELL]
     cmp r1, #0
@@ -420,17 +454,56 @@ ss_same:
     mov r0, r0, lsr r1
     movs r0, r0, lsr #1
     popne {r5-r9, pc}
-    add r5, r4, #DETAIL
-    ldr r6, [r4, #FIRST]
+    ldr r5, =READY
+    add r5, r5, r4
+    bl sw_reach
+    cmp r0, r8
+    popge {r5-r9, pc}
+    add r5, r5, #NEXT-READY
+    bl sw_reach
+    cmp r0, r8
+    popge {r5-r9, pc}
+    ldr r6, [r4, #FIRST]            ; with an eighth on either side, for the next sections
     ldr r7, [r4, #SPAN]
-    and r0, r6, #15                 ; reads start on whole blocks from the sample's start, as the firmware's do
-    sub r6, r6, r0
-    add r7, r7, r0
+    add r7, r7, r6
+    ldr r0, [r4, #SPAN]
+    subs r6, r6, r0, lsr #3
+    movlt r6, #0
+    add r7, r7, r0, lsr #3
+    ldr r0, [r4, #FRAMES]
+    cmp r7, r0
+    movgt r7, r0
+    bic r6, r6, #15                 ; reads start on whole blocks from the sample's start, as the firmware's do
+    sub r7, r7, r6
     mov r8, #DETAIL_SHIFT
     bl sw_level
     pop {r5-r9, pc}
 
-; r5 = OVERVIEW or DETAIL, r6 = its first frame, r7 = its length, r8 = its cells at most as a shift. Clobbers r0 to r3.
+; r5 = READY or NEXT -> r0 how many of its cells a column of the section has, times two; less than 0 when the section lies outside.
+; Clobbers r1 to r3, r12.
+sw_reach:
+    ldmia r5, {r0, r1, r2}
+    cmp r1, #0
+    beq re_none
+    ldr r3, [r4, #FIRST]
+    cmp r3, r0
+    blo re_none
+    ldr r12, [r4, #SPAN]
+    add r3, r3, r12
+    add r0, r0, r1
+    cmp r3, r0
+    bhi re_none
+    ldr r0, [r4, #PER_COL]
+    mov r0, r0, lsl #1
+    movs r2, r2
+    moveq r0, #255                  ; every frame has its cell
+    movne r0, r0, lsr r2
+    bx lr
+re_none:
+    mvn r0, #0
+    bx lr
+
+; r5 = OVERVIEW or NEXT, r6 = its first frame, r7 = its length, r8 = its cells at most as a shift. Clobbers r0 to r3.
 sw_level:
     str r6, [r5, #L_FIRST]
     str r7, [r5, #L_SPAN]
@@ -518,16 +591,20 @@ sk_next:
     pop {r5, pc}
 
 ; the next reads, the section's before the sample's: the first, the one in the middle, the quarters and so on, so the picture is
-; there early and gets finer
+; there early and gets finer. The section's take the place of READY once they are complete.
 sw_scan:
     ldr r0, [r4, #MODE]
     tst r0, #SHAPE
     bxne lr
     push {r5-r11, lr}
     mov r11, #READS
+    ldr r5, =BLANK
+    ldr r0, [r5, r4]!
+    cmp r0, #0
+    bne sw_glance
 sc_next:
-    add r5, r4, #DETAIL
-    add r10, r4, #DETAIL_CELLS
+    ldr r5, =NEXT
+    add r5, r5, r4
     ldr r0, [r5, #L_SPAN]
     cmp r0, #0
     beq sc_sample
@@ -535,19 +612,33 @@ sc_next:
     ldr r0, [r5, #L_ORDER]
     cmp r6, r0
     blo sc_found
+    sub r7, r5, #NEXT-READY
+    ldr r6, [r7, #L_DATA]
+    ldmia r5, {r0-r3, r8-r10}
+    stmia r7, {r0-r3, r8-r10}
+    str r6, [r5, #L_DATA]
+    mov r0, #0
+    str r0, [r5, #L_SPAN]
+    mov r0, #1
+    str r0, [r4, #DIRTY]
 sc_sample:
     add r5, r4, #OVERVIEW
-    add r10, r4, #CELLS
     ldr r6, [r5, #L_NEXT]
     ldr r0, [r5, #L_ORDER]
     cmp r6, r0
     pophs {r5-r11, pc}
 sc_found:
+    cmp r11, #0
+    popeq {r5-r11, pc}
     add r1, r6, #1
     str r1, [r5, #L_NEXT]
+    add r2, r4, #OVERVIEW
+    cmp r5, r2
+    bne sc_order
     tst r1, r6
     moveq r2, #1                    ; drawing costs more than reading: only after 1, 2, 4, 8 reads and so on
     streq r2, [r4, #DIRTY]
+sc_order:
     mov r7, #0                      ; r7 = the number with its bits turned round
     mov r1, r6
 sc_turn:
@@ -577,6 +668,7 @@ sc_turned:
     mov r6, r6, lsr r8
     mov r7, r7, lsr r8
     mov r7, r7, lsr r9
+    ldr r10, [r5, #L_DATA]
     add r10, r10, r7, lsl #2
     mov r8, #1
     mov r8, r8, lsl r9
@@ -590,11 +682,63 @@ sc_cell:
     str r2, [r10], #4
     subs r6, r6, r8
     bgt sc_cell
-    subs r11, r11, #1
-    bne sc_next
+    sub r11, r11, #1
+    b sc_next
+
+; the first thing a picture of another sample shows: GLANCE frames of every column, as high above the middle as below, until the
+; reads have been there. r5 = where BLANK is.
+sw_glance:
+    mov r0, #0
+    str r0, [r5]
+    ldr r0, [r4, #OVERVIEW+L_ORDER]
+    cmp r0, #READS                  ; read whole in this frame
+    bls sc_next
+    mov r0, #1
+    str r0, [r4, #DIRTY]
+    ldr r8, [r4, #SHIFT]
+    mov r5, #0                      ; the column
+gw_column:
+    mov r0, r5
+    bl sw_first
+    mov r7, r0
+    bic r6, r0, #15
+    ldr r1, [r4, #FRAMES]
+    sub r1, r1, r6
+    cmp r1, #GLANCE
+    blt gw_next
+    ldr r1, [r4, #KEY]
+    add r1, r1, r6, lsl r8
+    add r0, r4, #BUFFER
+    mov r2, #GLANCE/2
+    mov r2, r2, lsl r8
+    bl DSP_READ
+    add r0, r4, #BUFFER
+    mov r1, #GLANCE
+    ldr r2, =NOTHING
+    bl sw_peaks
+    mov r0, r2, asr #16
+    mov r1, r2, lsl #16
+    mov r1, r1, asr #16
+    rsb r1, r1, #0
+    cmp r0, r1
+    movlt r0, r1
+    cmp r0, #0x8000
+    subeq r0, r0, #1
+    rsb r1, r0, #0
+    mov r1, r1, lsl #16
+    mov r1, r1, lsr #16
+    orr r1, r1, r0, lsl #16
+    add r0, r4, #CELLS
+    ldr r2, [r4, #OVERVIEW+L_CELL]
+    mov r7, r7, lsr r2
+    str r1, [r0, r7, lsl #2]
+gw_next:
+    add r5, r5, #1
+    cmp r5, #COLUMNS
+    blo gw_column
     pop {r5-r11, pc}
 
-; the columns' peaks into WAVE, from the section's cells once they are all read, else from the sample's
+; the columns' peaks into WAVE, from READY where it reaches over the section, else from the sample's cells
 sw_gather:
     ldr r0, [r4, #MODE]
     tst r0, #SHAPE
@@ -602,19 +746,12 @@ sw_gather:
     tst r0, #TONE
     bne sw_tone
     push {r5-r11, lr}
-    add r5, r4, #DETAIL
-    add r10, r4, #DETAIL_CELLS
-    ldr r0, [r5, #L_SPAN]
+    ldr r5, =READY
+    add r5, r5, r4
+    bl sw_reach
     cmp r0, #0
-    beq sg_sample
-    ldr r0, [r5, #L_NEXT]
-    ldr r1, [r5, #L_ORDER]
-    cmp r0, r1
-    bhs sg_cells
-sg_sample:
-    add r5, r4, #OVERVIEW
-    add r10, r4, #CELLS
-sg_cells:
+    addlt r5, r4, #OVERVIEW
+    ldr r10, [r5, #L_DATA]
     ldr r11, =NOTHING
     mov r8, #0
     ldr r0, [r4, #MODE]
@@ -659,6 +796,31 @@ sg_ranged:
     add r8, r8, #1
     cmp r8, #COLUMNS
     blo sg_column
+    add r0, r4, #WAVE               ; a column reaches to the one before it, so that a steep wave has no gaps
+    ldr r2, [r0], #4
+    mov r8, #COLUMNS-1
+sg_join:
+    ldr r1, [r0]
+    mov r3, r1
+    ldr r12, =NOTHING
+    cmp r2, r12
+    beq sg_joined
+    mov r5, r1, lsl #16             ; its lowest and highest, << 16
+    mov r6, r1, asr #16
+    mov r6, r6, lsl #16
+    mov r7, r2, asr #16             ; and those of the one before
+    mov r7, r7, lsl #16
+    mov r9, r2, lsl #16
+    cmp r5, r7
+    movgt r5, r7
+    cmp r6, r9
+    movlt r6, r9
+    orr r3, r6, r5, lsr #16
+sg_joined:
+    str r3, [r0], #4
+    mov r2, r1
+    subs r8, r8, #1
+    bne sg_join
     pop {r5-r11, pc}
 
 ; r0, r1 = the first and the last frame, r2, r9 = the highest and lowest value so far, r5, r10 = the cells -> r2, r9 with theirs. Clobbers

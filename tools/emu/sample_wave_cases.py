@@ -7,7 +7,8 @@ of SAMPLE EDIT with a mono, a stereo, a very short and a very long sample, right
 the SAMPLE START window of the main screen forwards and backwards. The window of DECAY/RELEASE is compared with the envelope this file
 computes from the firmware's curves, on a one shot and a looped sample and on an oscillator, there on the blue Electribe 2 too; the
 window of OSC EDIT on an oscillator, red and blue, with the wave this file calculates from what the DSP was measured to make; the
-line of a gate stands where the DSP model hears the note end. While a point is turned nothing is read from the DSP, and points
+line of a gate stands where the DSP model hears the note end. The wave stands still while a point is turned, only its line
+moves, and after a far turn the first picture is the one that stays. While a point is turned nothing is read from the DSP, and points
 far outside the sample leave the device running. A sample the swap has not loaded keeps the firmware's page until
 it is in the DSP; without a sample, on every other page and with EXIT held at power-on the patch draws nothing. WRITE saves the
 points as before.
@@ -45,7 +46,7 @@ from splash_cases import SWITCH_SCREEN  # noqa: E402
 IMAGE = 0xC0000000
 COLUMNS, LEFT = 112, 8
 VIEW, FIRST, SPAN, STILL = (spec.STATE + at for at in (0, 20, 52, 56))              # sample_wave.s
-OVERVIEW, DETAIL = spec.STATE + 0x84, spec.STATE + 0x9C                             # six words each: L_FIRST, L_SPAN, L_CELL, L_STRIDE, L_ORDER, L_NEXT
+OVERVIEW, READY, NEXT = spec.STATE + 0x84, spec.STATE + 0xE8C, spec.STATE + 0xEA8     # six words each: L_FIRST, L_SPAN, L_CELL, L_STRIDE, L_ORDER, L_NEXT
 START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF, KNOB_DECAY = 0, 8
 OSC_EDIT, ATTACK, DECAY, AMP_EG, OSC_PITCH = 0x0B, 0x14, 0x15, 0x1A, 0x24      # in a part's record
@@ -57,7 +58,7 @@ RATES = {"hacktribe": 0xC00E89E0, "synth": 0xC00CED48}      # the rate of DECAY'
 PIXELS = 12                     # of a faded picture's 2100 the reference may round to the other side
 ALIKE = 0.97                    # of a wave the patch calculates in 16 bits and the same one in floating point
 READS, CHUNK, STAND = 8, 2048, 5    # sample_wave.s: reads a frame, bytes a read, the frames a section stands still before it is read
-CELLS, DETAIL_CELLS = 2048, 1024    # sample_wave.s: the most cells of the whole sample and of a section
+CELLS = 2048                    # sample_wave.s: the most cells of the whole sample
 SLOTS = {500: "mono", 501: "stereo", 502: "short", 503: "long"}
 
 
@@ -156,8 +157,8 @@ class Edit(sc.Edit):
 
     def read_whole(self):
         """The section stands still and every cell it needs was read."""
-        sample, detail = (struct.unpack("<6I", self.dev.read(at, 24)) for at in (OVERVIEW, DETAIL))
-        return self.view() != 0 and self.dev.u32(STILL) >= STAND and sample[5] >= sample[4] and (detail[1] == 0 or detail[5] >= detail[4])
+        sample, following = (struct.unpack("<6I", self.dev.read(at, 24)) for at in (OVERVIEW, NEXT))
+        return self.view() != 0 and self.dev.u32(STILL) >= STAND and sample[5] >= sample[4] and following[1] == 0
 
     def finish(self, seconds=20.0):
         """Until every peak of the picture was read."""
@@ -168,13 +169,21 @@ class Edit(sc.Edit):
                 return True
         return False
 
+    def cells(self, window):
+        """(first frame, frames a cell) of the cells read for a section, where they reach over it; None: those of the sample."""
+        first, span, shift = struct.unpack("<3I", self.dev.read(READY, 12))
+        return (first, 1 << shift) if span and first <= window[0] and sum(window) <= first + span else None
+
     def frame_points(self):
         start, end, loop = self.points()[:3]
         return start, end, loop
 
     def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=False):
-        """Pixels of the display that are not as the reference has them."""
-        want = picture(self.bodies[slot], marker, points, layout, number, orig, level, turned)
+        """Pixels of the display that are not as the reference has them, all of them for a section that does not suit START and END."""
+        sample, window = self.bodies[slot], (self.dev.u32(FIRST), self.dev.u32(SPAN))
+        if not suits(window, *(points if number is not None else sample.points)[:2], sample.frames):
+            return 128 * 64
+        want = picture(sample, marker, points, layout, number, orig, level, turned, window, self.cells(window))
         return differs(self.dev.m.shown(), want, layout)
 
 
@@ -197,30 +206,29 @@ class Synth:
 
 
 def section(start, end, frames):
-    """The section the picture shows: START to END with a 16th on either side, its ends on steps shorter than a column."""
+    """The section a picture opens with: START to END with a 16th on either side, a frame a column or more."""
     length = max(end - start, 0)
-    margin, step = length // 16 + 2, 1
-    while length >= step * 256:
-        step *= 2
-    first = max((start - margin) // step * step, 0)
-    last = min(-(-(end + margin) // step) * step, frames)
+    margin = max(length // 16 + 2, (COLUMNS + 1 - length) // 2)
+    first, last = max(start - margin, 0), min(end + margin, frames)
     return (first, last - first) if last > first else (0, frames)
 
 
-def picture(sample, marker, points, layout, number, orig, level=None, turned=False):
+def suits(window, start, end, frames):
+    """The section shown is the one these points open with, or one with both points inside and three quarters of it between them."""
+    first, span = window
+    return window == section(start, end, frames) or first <= start and end <= first + span and end - start >= span - span // 4
+
+
+def picture(sample, marker, points, layout, number, orig, level=None, turned=False, window=None, cells=None):
     """The rows of the display's columns as the patch has to draw them: a list of 128 columns, bit 0 the top row;
-    `level`: how loud the note is (0 to 1) that many frames after its start, points[2]; `turned`: the picture of a note that plays
-    backwards, the other way round."""
+    `window`: the section shown; `cells`: what Edit.cells gives for it; `level`: how loud the note is (0 to 1) that many frames after
+    its start, points[2]; `turned`: the picture of a note that plays backwards, the other way round."""
     _, _, _, _, top, half, text = layout
-    first, span = section(points[0], points[1], sample.frames)
-    if number is None:              # the main screen: its section comes from the stored points, not from OSC EDIT
-        first, span = section(sample.points[0], sample.points[1], sample.frames)
+    # the main screen's section comes from the stored points, not from OSC EDIT
+    first, span = window or section(*(points if number is not None else sample.points)[:2], sample.frames)
     at = [first + c * (span // COLUMNS) + c * (span % COLUMNS) // COLUMNS for c in range(COLUMNS + 1)]
-    base, cell = 0, sample.cell(sample.frames, CELLS)
-    if cell > 1 and span // COLUMNS < 2 * cell:
-        base = first // 16 * 16
-        cell = sample.cell(span + first - base, DETAIL_CELLS)
-    peaks = [sample.peaks(at[c], max(at[c + 1], at[c] + 1), base, cell) for c in range(COLUMNS)]
+    base, cell = cells or (0, sample.cell(sample.frames, CELLS))
+    peaks = joined([sample.peaks(at[c], max(at[c + 1], at[c] + 1), base, cell) for c in range(COLUMNS)])
     if level:
         level = [level(abs(a - points[2])) if points[0] <= a < points[1] else 1 for a in at]
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
@@ -233,6 +241,14 @@ def picture(sample, marker, points, layout, number, orig, level=None, turned=Fal
         if orig:
             put(columns, LEFT + 34, text, "ORIG")
     return columns
+
+
+def joined(peaks):
+    """Every column reaches to the values of the one before it."""
+    out = peaks[:1]
+    for (was_low, was_high), (low, high) in zip(peaks, peaks[1:]):
+        out.append((min(low, was_high), max(high, was_low)))
+    return out
 
 
 def drawn(peaks, marks, marker, layout, level=None, loudest=1024):
@@ -399,8 +415,58 @@ def case_long(payload, flash):
     moved = e.compare(503, 0, points, spec.PAGE_LAYOUT, points[0], orig=True)
     return [entry("long_sample", opened and done and wrong == 0 and not e.asserts(), dict(opened=opened, done=done, wrong=wrong, points=points)),
             entry("long_sample_has_every_column_soon", early >= COLUMNS - 3, early),
-            entry("few_reads_a_frame", counts and max(counts) <= READS, counts[:12]),
+            entry("few_reads_a_frame", counts and counts[0] <= COLUMNS and max(counts[1:]) <= READS, counts[:12]),
             entry("moved_end_shows_its_peaks_at_once", points[1] == 150000 and moved == 0, dict(points=points, wrong=moved))]
+
+
+def changed(before, after, first=LEFT):
+    """Pixels of the wave that differ between two pictures, from a column on."""
+    wave = lambda shown, x: int.from_bytes(bytes(shown[p * 128 + x] for p in range(3, 7)), "little") & 0x7FFFFFFF  # noqa: E731
+    return sum(bin(wave(before, x) ^ wave(after, x)).count("1") for x in range(first, LEFT + COLUMNS))
+
+
+def case_steady(payload, flash):
+    """START opens with the whole wave, only the line moves while START and END stay inside the section, and after a far turn the
+    picture is the one that stays."""
+    e = Edit(payload, flash, ("long",))
+    screen, first = lambda: e.dev.read(spec.SCREEN, 1024), []  # noqa: E731
+    hook = e.dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: first or e.view() == START and first.append(screen()), begin=spec.FLUSH, end=spec.FLUSH)
+    opened = e.open(503)
+    e.dev.m.uc.hook_del(hook)
+    e.dev.run(4)
+    whole = screen()
+    out = [entry("start_opens_with_the_whole_wave", opened and first and changed(first[0], whole) <= 10 and not e.asserts(),
+                 dict(changed=first and changed(first[0], whole)))]
+
+    e = Edit(payload, flash, ("mono",))
+    opened = e.open(500)
+    e.finish()
+    e.dev.turn(1)
+    for _ in range(3):
+        e.dev.press("edit_prev", 0.2)
+    before, seen = screen(), []
+    for _ in range(6):                  # 1000 frames a step
+        e.dev.turn(1, 0.12)
+        shown, window = screen(), (e.dev.u32(FIRST), e.dev.u32(SPAN))
+        line = LEFT + (e.frame_points()[0] - window[0]) * COLUMNS // window[1]
+        seen.append((window, changed(before, shown, line + 2)))
+        before = shown
+    out.append(entry("only_the_line_moves", opened and len({w for w, _ in seen}) == 1 and all(n == 0 for _, n in seen) and not e.asserts(), seen))
+    e.key("exit")
+    e.key("edit_next")
+    seen = []
+    e.dev.turn(-1)
+    for _ in range(4):
+        e.dev.press("edit_prev", 0.2)
+    for _, turns in ((4, 5), (3, 1), (2, 6)):       # END next to START, a digit at a time
+        for _ in range(turns):
+            e.dev.turn(-1, 0.12)
+            shown = screen()
+            e.dev.run(0.5)
+            seen.append((e.frame_points()[1], e.dev.u32(SPAN), changed(shown, screen())))
+        e.dev.press("edit_next", 0.2)
+    out.append(entry("a_far_turn_shows_the_picture_that_stays", seen[-1][1] == COLUMNS and max(n for *_, n in seen) <= 60 and not e.asserts(), seen))
+    return out
 
 
 def case_turning(payload, flash):
@@ -623,6 +689,12 @@ class Decay(Edit):
         self.finish()
         ram, record = self.dev.read(PATTERNS, PATTERNS_SIZE), self.dev.read(self.box.record(0), 26)
         self.records = [PATTERNS + at for at in range(0, len(ram), 2) if ram.startswith(record, at)]     # the display's and the sound's
+        # While a frame is worked out, POINTS holds the sample's own points for a moment: only what it ends with is shown.
+        self.points_shown = self.dev.read(POINTS, 12)
+        self.dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, self.frame_done, begin=spec.FLUSH, end=spec.FLUSH)
+
+    def frame_done(self, *_):
+        self.points_shown = self.dev.read(POINTS, 12)
 
     def put(self, one_shot, amp_eg, osc_edit=0, attack=0, pitch=0, tune=0):
         uc, flag = self.dev.m.uc, spec.PLAY + 16 * self.row + 14
@@ -640,7 +712,7 @@ class Decay(Edit):
         self.note = start + (end - start) * (osc_edit - 63 if self.back else osc_edit) // 64
 
     def shown_points(self):
-        return struct.unpack("<3i", self.dev.read(POINTS, 12))
+        return struct.unpack("<3i", self.points_shown)
 
 
 def saw(p):
@@ -849,7 +921,7 @@ def looped_picture(d, envelope):
         cells = {place(t) // cell for t in range(at[c], at[c + 1])}
         found = [d.sample.peaks(n * cell, n * cell + 1, 0, cell) for n in cells]
         peaks.append((min(low for low, _ in found), max(high for _, high in found)))
-    return drawn(peaks, [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, [envelope.level(t) for t in at])
+    return drawn(joined(peaks), [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, [envelope.level(t) for t in at])
 
 
 def case_decay_level(payload, flash):
@@ -899,7 +971,7 @@ def case_kill_switch(payload, flash):
                   dict(screen=e.screen(), page=page, untouched=state == b"\xff" * spec.STATE_SIZE))]
 
 
-GROUPS = [case_pages, case_kinds, case_reversed, case_long, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone, case_osc_wave]
+GROUPS = [case_pages, case_kinds, case_reversed, case_long, case_steady, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone, case_osc_wave]
 SYNTH_GROUPS = [case_decay_tone, case_osc_wave]
 
 

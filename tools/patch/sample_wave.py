@@ -3,7 +3,8 @@
 Korg's own build, and with --build synth for the blue Electribe 2.
 
 SAMPLE EDIT's pages START POINT, END POINT and LOOP START POINT show the open sample from START to END with a 16th of it on either
-side, so the picture goes in and out while the points are set, and shows the whole sample when they stand at its ends. The marker
+side, so the picture goes in and out while the points are set, and shows the whole sample when they stand at its ends. It does so in
+steps: while both points are inside and fill three quarters of it the wave stands still and only the line moves. The marker
 being set is a solid line, the other points are dashed, what lies before START or behind END is drawn in every second pixel. The
 SAMPLE START window of the main screen (OSC EDIT turned on a part with a sample) shows the same section with the place the note
 starts at.
@@ -22,8 +23,9 @@ The code is wave_frame.s (which picture is open), sample_wave.s (the sample's pe
 wave_decay.s (the envelope), wave_osc.s (the wave of an oscillator) and wave_draw.s.
 
 The peaks of the open sample are read from the DSP when a picture opens, through the firmware's own DSP read, and kept in RAM: while
-a point is set nothing is read. Only a section too short for them is read again, once it stands still. No other sample's are kept, so a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a sample that is not in
-the DSP simply keeps the firmware's page.
+a point is set nothing is read. Only a section too short for them is read again. The pages in front of START POINT read ahead. No
+other sample's are kept, so a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a
+sample that is not in the DSP simply keeps the firmware's page.
 
 With EXIT held at power-on, and before the panel object exists, the hook runs only the firmware's instruction (docs/patcher.md,
 "Notschalter"). The state needs no start value: the area is FF in the image, which belongs to no sample.
