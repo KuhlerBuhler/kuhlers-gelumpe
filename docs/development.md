@@ -139,10 +139,14 @@ außen: er landet im gemeinsamen Docker-Netz, erreicht den Dienst dort als
 Veröffentlichung wie `8737:8737` legt den Editor ohne Anmeldung auf alle
 Schnittstellen.
 
-Die Seite braucht einen sicheren Ursprung, also HTTPS oder localhost. Über
-`http://blech.example:8737` verweigert der Browser `crypto.subtle`, und damit
-fallen Patcher und Prüfsummen aus. Das Zertifikat für die Adresse besorgt der
-Proxy.
+Für die Electribe am USB-Kabel braucht die Seite einen sicheren Ursprung, also
+HTTPS oder localhost: über `http://blech.example:8737` bietet der Browser kein
+Web MIDI an. Patcher und Prüfsummen gehen auch dort, `src/firmware.mjs` rechnet
+SHA-256 dann selbst. Das Zertifikat für die Adresse besorgt der Proxy.
+
+Die Seite auf einem Handy im selben WLAN ansehen:
+`GELUMPE_HOST=<Adresse des Rechners> node tools/serve.mjs 8760`, dann am Handy
+`http://<Adresse des Rechners>:8760/` öffnen. Der Emulator läuft so nicht mit.
 
 ## Tests
 
@@ -193,6 +197,9 @@ Die Befehle nacheinander ausführen. `GELUMPE_JOBS` setzt sowohl die Python-Läu
 Testdatei als auch die Worker eines Emulator-Pools. Mit `1` laufen sie jeweils einzeln;
 ohne gültige positive ganze Zahl nutzt der Node-Teststarter die Hälfte der CPU-Kerne,
 mindestens zwei.
+
+Eine geöffnete Seite gleitet erst an ihren Platz. Ein Browsertest, der auf Koordinaten klickt oder zeichnet, schaltet die
+Bewegung vorher ab: `page.emulateMedia({ reducedMotion: "reduce" })`. Zu warten, bis ein Element stillsteht, reicht nicht (gemessen).
 
 `--test-timeout` gilt je Datei: `patcher.e2e.mjs` allein braucht in CI rund 160 s, deshalb 300 s.
 
@@ -604,6 +611,12 @@ als eigenes Programm einfriert. Die C-Helfer tragen
 den SHA-256 ihrer Quelle; passt er nicht, nehmen `native_build.py` und das `native.py` der ESX-1 sie nicht. Ohne diesen Schritt baut die APK
 ohne Emulator.
 
+In einem virtuellen Android lässt sich die Debug-APK über das DevTools-Protokoll des WebViews bedienen: `adb forward` auf
+`localabstract:webview_devtools_remote_<PID>`, dann direkt per WebSocket, Playwright verbindet sich dort nicht. Die Tasten des
+gezeichneten Geräts brauchen `Input.dispatchTouchEvent`, ein `click()` aus dem Skript reicht nicht. Die Frage nach
+Mitteilungen beim ersten Start des Emulators hält die Seite an, bis sie beantwortet ist. Das virtuelle Gerät braucht die GPU des
+Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen).
+
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
 `password`. Der Keystore ist eine PKCS12-Datei mit dem Alias `gelumpe`, Store und Schlüssel haben
@@ -950,6 +963,9 @@ entfernt das Label und bricht den laufenden Check ab; für den neuen Stand brauc
 wird bei einem Label von jemandem ohne Schreibrecht und bei einem PR, der `.github/` ändert (dessen Actions bekämen die
 Downloads): der wird von Hand geprüft. Der Code des Forks läuft dabei neben Korgs Firmware und hat Netz: das Label
 setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs weiter von Hand, "Automerge" nimmt keine.
+Kommt ein Fork-PR als Branch in dieses Repository, braucht der Branch einen anderen Namen und einen eigenen Commit obendrauf:
+"Test" und "Build Android" gruppieren ihre Läufe nach dem Branchnamen und brechen sich sonst gegenseitig ab, und der rote Check
+`patches` des Forks zählt am selben Commit mit.
 
 *English:* a fork pull request gets the firmware check when a maintainer, after reading the whole diff, adds the label
 `safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the firmware downloads

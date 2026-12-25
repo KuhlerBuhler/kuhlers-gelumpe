@@ -939,7 +939,7 @@ führen zum Fehler. Das ist keine Freigabe für Gerätezugriffe.
 
 ### Fälle von Hand starten
 
-Drei Stolpersteine, die wie ein Fehler im Code aussehen:
+Fünf Stolpersteine, die wie ein Fehler im Code aussehen:
 
 - **Die Fälle laufen auf einem leeren Flash.** `check.py` führt die Fälle der Patches auf einem leeren Flash aus
   (wie CI, `--hardware blue` für einen blauen), nicht auf dem eines Nutzers: sie erwarten die Init-Patterns eines leeren
@@ -954,6 +954,11 @@ Drei Stolpersteine, die wie ein Fehler im Code aussehen:
   `cases --patched Datei.VSB` startet, nimmt genau diese Datei. Nach einer Änderung an `tools/patch/script_*.s` und
   `node tools/patch/script_runtime.mjs --build ...` bricht das Laden eines Plugins dann mit Fehlercode 19 ab, oder die Fälle
   stürzen ab. Die Datei neu patchen, dann stimmt es wieder. `tools/verify-patches.mjs` patcht immer frisch.
+- **Ein Block, den ein Fall in die Pattern-Bank im RAM schreibt, ist noch nicht geladen.** Erst auf ein anderes Pattern und
+  zurück wechseln und das laufende Pattern gegen die Bank prüfen (`RBox` in `tools/emu/rec_chain_cases.py`).
+- **Auf der blauen lädt eine Testkarte höchstens 64 Samples.** Bei mehr steht nach dem Start das Fenster der übersprungenen
+  Samples, und MENU öffnet kein Menü, solange es offen ist. Fälle, die Tasten drücken, nehmen darum höchstens 64
+  (`USER_MAX`, Beispiel `tools/emu/loadbar_synth_cases.py`).
 
 ### Tests
 
