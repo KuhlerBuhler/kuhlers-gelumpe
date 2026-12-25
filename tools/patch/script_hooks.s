@@ -382,10 +382,22 @@ idle_input:
     cmp r1, r2
     movge r6, #1                 ; r6 = 1: asleep (signed, a touch noted after the tick was read is no time at all)
 idle_in_kind:
-    ldr r1, =TR_AT               ; TRANSFER's box is up: a new press goes no further, as if it had to wake the device
-    ldr r1, [r1, #TR_SHOWN]
+    ldr r3, =TR_AT               ; TRANSFER's box is up: a new press goes no further, as if it had to wake the device
+    ldr r1, [r3, #TR_SHOWN]
     cmp r1, #1
-    moveq r6, #1
+    bne idle_in_type
+    ldr r1, [r3, #TR_READ]
+    cmp r1, #0
+    beq idle_in_box
+    ldrb r1, [r5, #0x0c]         ; a file read stops nothing: STOP (1) and PLAY (2) go on
+    ldrb r2, [r5, #0x0d]
+    sub r2, r2, #1
+    orr r2, r2, r1, lsl #8
+    cmp r2, #2
+    blo idle_in_type
+idle_in_box:
+    mov r6, #1
+idle_in_type:
     ldrb r1, [r5, #0x0c]
     ldrb r2, [r5, #0x0d]
     cmp r1, #0

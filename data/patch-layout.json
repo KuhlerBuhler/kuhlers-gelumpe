@@ -129,7 +129,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3772,
         "size": 3840
       },
       "sample": {
@@ -149,13 +149,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3088,
-        "size": 3088
+        "length": 3108,
+        "size": 3108
       },
       "state": {
         "at": "0xC0191000",
@@ -184,7 +184,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3684,
+        "length": 3696,
         "size": 3840
       },
       "sample": {
@@ -204,13 +204,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3008,
-        "size": 3008
+        "length": 3028,
+        "size": 3028
       },
       "state": {
         "at": "0xC0191000",
@@ -239,7 +239,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3772,
         "size": 3840
       },
       "sample": {
@@ -259,13 +259,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3088,
-        "size": 3088
+        "length": 3108,
+        "size": 3108
       },
       "state": {
         "at": "0xC0191000",
@@ -1161,12 +1161,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114204,
+        "length": 114568,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14704,
         "size": 14848
       },
       "iq_payload": {
@@ -1376,12 +1376,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105836,
+        "length": 106200,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9812,
+        "length": 9816,
         "size": 14848
       },
       "iq_payload": {
@@ -1596,12 +1596,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114204,
+        "length": 114568,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14704,
         "size": 14848
       },
       "iq_payload": {

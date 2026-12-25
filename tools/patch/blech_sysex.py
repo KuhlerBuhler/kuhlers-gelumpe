@@ -21,7 +21,8 @@ then drain the write buffer before computing the readback CRC. Other destination
     0x6F      EXEC: address, argument                            0x70  status, address, what the code returned in r0
     0x75      FOLDER LIST: index, folder (0 System, 1 Media)     0x7D  status, index, size, attribute, 64 bytes name
     0x76      FX SLOT: kind (1 insert, 2 master), slot           0x7E  status, kind, slot, the menu's length now
-    0x77      TRANSFER: total bytes of the file write (0 ends)   0x7F  status, total
+    0x77      TRANSFER: total bytes of the file write (0 ends),  0x7F  status, total
+              bit 31 set: of the file read
 
 EXEC runs code the editor wrote before (KORG.exec, src/korg.mjs): only at a word in the stub buffer of data/exec.mjs
 (EXEC_START to EXEC_END), and only where the table lets the editor write; the synth's table opens the stub buffer as the
@@ -53,6 +54,11 @@ TRANSFER is for the box the display shows while a file is written (tools/patch/s
 block how many bytes the whole write has, so the box can show percent, and 0 when it gives up. Every BEGIN names the file to the
 runtime, every WRITE DATA, FILE COPY chunk and FILE CRC chunk counts, through the address the runtime leaves behind TR_MAGIC at
 TR_VEC at power-on. A BEGIN and the start of a FILE COPY return only once the runtime stopped the sequencer. A host that never sends TRANSFER gets the box without percent. Bit 17 of the INFO flags says it is there.
+
+With TRANSFER_READ (bit 31) in its word TRANSFER announces a read instead: the size of the file the host is about to read whole with FILE
+READ, FILE READ STREAM or CARD READ. Only then the box comes with a read, from the first block on, with "READING:" and the percent from
+where the block ends in the file; a read without it, the size alone or a few bytes, shows nothing. Bit 21 of the INFO flags says so. A
+firmware without that bit would take the word for a write of 2 GiB, so a host asks for the bit first.
 
 The two FILE commands reach exactly two files of the card, chosen by bit 31 of the offset: the update file
 KORG/<folder>/System/SYSTEM.VSB (bit clear) and beside it ORIGINAL.BIN (bit set), where the editor keeps the unpatched file the
@@ -180,7 +186,7 @@ REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT, REPLY_TRANSFER = 0x79, 0x7A, 0x7B, 0x7D, 0x7E, 0x7F
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0xBFBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
+FLAGS = 0x2BFBFF                # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER, bit 21 TRANSFER of a read (bit 10 is FLAG_DEV_ON)
 FLAG_FX_READ = 0x100            # FILE READ knows bit 29 (FILE_FX); the blue Electribe 2 does not set it, its FLAG_FX_WRITE says the same
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
@@ -191,6 +197,8 @@ FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on reque
 FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
 FLAG_STUB = 0x10000             # WRITE and EXEC reach the stub buffer (EXEC_START): the keys from the computer; set on every build, missing in a synth BLECH from before, whose table opened nothing there
 FLAG_TRANSFER = 0x20000         # TRANSFER (0x77) takes the total of a file write, for the percent of the box on the display (tools/patch/script_transfer.s)
+FLAG_TRANSFER_READ = 0x200000   # TRANSFER with TRANSFER_READ announces a file read, for the same box; bit 20 is left to USB AUDIO
+TRANSFER_READ = 0x80000000      # bit 31 of the word of TRANSFER
 FLAG_CARD = card_files.FLAG_CARD   # CARD (0x78) lists, reads and changes every file of the card (tools/patch/card_files.py)
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
@@ -198,9 +206,11 @@ DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image hold
 DEV_MAGIC = 0x4D564544          # "DEVM"
 FX_SLOT_VEC = STATE + 0xF4      # the runtime puts FX_SLOT_MAGIC and the address of fx_slot_request here at power-on (fx_card.s); FF in the image
 FX_SLOT_MAGIC = 0x544F4C53      # "SLOT"
-TR_AT = STATE + 0xB0            # the state of the TRANSFER box, 28 bytes, kept by the runtime (script_transfer.s)
+TR_AT = STATE + 0xB0            # the state of the TRANSFER box, 56 bytes, kept by the runtime (script_transfer.s)
 TR_VEC = STATE + 0xEC           # the runtime puts TR_MAGIC and the address of transfer_note here at power-on; FF in the image
 TR_MAGIC = 0x52454658           # "XFER"
+TR_READ_FILE = 0x41             # transfer_note: a block of the file with this number (file_path) above it was read
+TR_READ_CARD = TR_READ_FILE + 14   # of the file at the path of a CARD request
 DEV_OPEN = 0x200                # region flag bit 9: with DEV MODE on, a write may go into this region (firmware image only)
 IMAGE_END = 0xC0200000          # a write below this goes into the running code: it is copied with interrupts masked, then the caches are synced
 EXEC_START, EXEC_END = 0xC1000000, 0xC1000400   # the stub buffer of data/exec.mjs (stubAt, stubAt + stubSize)
@@ -220,7 +230,7 @@ KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13)
 DESC = 0xC033E6CC               # where the receive state machine puts the bytes: pointer, bytes left, bytes in, +0x10 and +0x11 the packing state
 FLAG = 0xC033E6C9               # set when a message is complete, so that the F7 after it hands the message on
 CHANNEL = 0xC00F930F            # the global channel, 0 to 15
-PORT_OF = 0xC0026260            # r0 = message, returns 1 (USB), 2 (DIN) or -1 from where the message came in
+PORT_OF = 0xC0026260            # r0 = message, returns 1 (DIN), 2 (USB) or -1 from where the message came in
 TX_BEGIN = 0xC0027D54           # takes the lock that keeps the parser quiet while a reply goes out
 TX_SEND = 0xC0027834            # (r0 unused, r1 = bytes, r2 = length, r3 = port) puts the bytes into the output queue of the port
 TX_END = 0xC0027D6C
@@ -601,7 +611,7 @@ fxs_reply:
     b reply_tail
 
 ; TRANSFER: the bytes the host is about to write in this and the coming file writes and copies, 0 when it is done or gives up. For the
-; box on the display (tools/patch/script_transfer.s), nothing else reads it. Answers status and the number.
+; box on the display (tools/patch/script_transfer.s), nothing else reads it. TRANSFER_READ in it: the bytes it is about to read. Answers status and the number.
 do_transfer:
     ldr r1, [r6, #S_REQ]
     mov r0, #0xFF
@@ -622,7 +632,8 @@ transfer_data:
     bleq transfer_note
     b data_reply
 
-; r0 and r1 for the runtime's transfer_note, which left its address behind TR_MAGIC at TR_VEC at power-on. Touches nothing but the flags.
+; r0 and r1 for the runtime's transfer_note, which left its address behind TR_MAGIC at TR_VEC at power-on; it gets the port in r2. Touches
+; nothing but the flags.
 transfer_note:
     push {{r0, r1, r2, r3, r12, lr}}
     ldr r12, =TR_VEC
@@ -630,6 +641,7 @@ transfer_note:
     ldr r3, =TR_MAGIC
     cmp r2, r3
     ldreq r12, [r12, #4]
+    moveq r2, r7
     blxeq r12
     pop {{r0, r1, r2, r3, r12, pc}}
 .pool
@@ -658,6 +670,7 @@ def source():
 .equ FX_SLOT_MAGIC, {FX_SLOT_MAGIC:#x}
 .equ TR_VEC, {TR_VEC:#x}
 .equ TR_MAGIC, {TR_MAGIC:#x}
+.equ TR_READ_CARD, {TR_READ_CARD:#x}
 .equ KILL, {KILL_SWITCH:#x}
 .equ DESC, {DESC:#x}
 .equ FLAG, {FLAG:#x}
@@ -1395,6 +1408,9 @@ fread_go:
     bne fread_failed
     ldr r9, =FILE_BR
     ldr r9, [r9]
+    add r0, r11, #{TR_READ_FILE:#x}
+    add r1, r8, r9
+    bl transfer_note            ; the box on the display, for a read the host announced
     ldr r3, =BUF_END
     sub r10, r3, r10
     bic r10, r10, #3
