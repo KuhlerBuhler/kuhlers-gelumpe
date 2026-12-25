@@ -97,6 +97,7 @@ impl Folder {
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
         let stamp = now.unwrap_or_default().as_nanos();
         let path = std::env::temp_dir().join(format!("gelumpe-{}-{stamp}", std::process::id()));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
