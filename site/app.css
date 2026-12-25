@@ -5329,7 +5329,7 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 .cee-stems-playhead { position: absolute; inset-block: calc(var(--space-4) * -1); width: 2px; margin-left: -1px; background: var(--color-text-primary); pointer-events: none; }
 .cee-stems-track[data-silent] :is(.cee-stems-name, .cee-stems-wave) { color: var(--color-text-muted); }
 .cee-stems-track[data-silent] :is(canvas, .cee-stems-fader) { opacity: .5; }
-.cee-stems-transport { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border-muted); background: var(--color-bg-page); }
+.cee-stems-transport { position: sticky; bottom: var(--toast-room, 0px); z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border-muted); background: var(--color-bg-page); }
 .cee-stems-play { min-width: calc(var(--space-12) * 2); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
 .cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 .cee-stems-transport .cee-primary { margin-inline-start: auto; }
