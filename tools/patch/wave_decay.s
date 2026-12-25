@@ -20,16 +20,7 @@ sw_decay:
     cmpeq r8, #0                    ; an oscillator without the envelope: DECAY does not change its level
     beq sw_closed
     mov r9, r0
-    cmp r8, #0
-    ldrbne r0, [r7, #24]
-    moveq r0, #2                    ; the firmware's own attack
-    and r0, r0, #0x7F
-    bl sw_stage
-    mov r10, r0, lsr #1             ; an attack takes half the time
-    ldrb r0, [r7, #25]
-    and r0, r0, #0x7F
-    bl sw_stage
-    mov r11, r0
+    bl sw_stages
     cmp r9, #0
     bne sw_decay_sample
 sw_tone_shown:                      ; r10, r11 = the attack and the decay in frames of 48 kHz
@@ -45,6 +36,21 @@ sw_shown:                           ; r0 = MODE, r10, r11 = RISE, FALL: a pictur
     mov r0, #3
     str r0, [r4, #ACTIVE]
     b sw_show
+
+; r7 = the part's record, r8 = AMP EG -> r10, r11 = the attack and the decay in frames of 48 kHz. Clobbers r0 to r3, r12.
+sw_stages:
+    push {lr}
+    cmp r8, #0
+    ldrbne r0, [r7, #24]
+    moveq r0, #2                    ; the firmware's own attack
+    and r0, r0, #0x7F
+    bl sw_stage
+    mov r10, r0, lsr #1             ; an attack takes half the time
+    ldrb r0, [r7, #25]
+    and r0, r0, #0x7F
+    bl sw_stage
+    mov r11, r0
+    pop {pc}
 
 ; r0 = a value of DECAY, 0 to 127 -> r0 how long its stage takes in frames of 48 kHz. Clobbers r1 to r3, r12.
 sw_stage:
@@ -66,7 +72,7 @@ to_column:
     bne to_column
     bx lr
 
-; WAVE with the level the note has at each column
+; WAVE with the level the note has at each column; a sample's own wave goes to WHOLE
 sw_fade:
     push {r5, r7-r11, lr}
     add r7, r4, #WAVE
@@ -84,6 +90,9 @@ fa_column:
     bl sw_stage
     b fa_level
 fa_sample:
+    ldr r0, [r7]
+    str r0, [r7, #WHOLE-WAVE]
+    mov r0, r5
     bl sw_passed
     cmp r0, #0
     blt fa_next                     ; the note does not play it

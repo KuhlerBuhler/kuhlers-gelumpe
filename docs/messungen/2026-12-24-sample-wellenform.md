@@ -16,21 +16,21 @@ in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Sample: im Fenster SAMPLE START derselbe Ausschnitt, die Linie steht, wo
   die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist das ganze Bild samt Linie gespiegelt. Das Bild
   bleibt so lange wie das Fenster der Firmware. Ausgefüllt ist, was zu hören ist; gepunktet, was OSC EDIT überspringt.
+  Mit AMP EG an wird die Welle ab der Linie leiser wie bei DECAY/RELEASE.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Welle (rot und blau): zwei Schwingungen der Welle, wie OSC EDIT sie formt. Bei Audio In
   bleibt das Fenster der Firmware. Formeln: [Wellen der Oszillatoren](../hintergrund/oszillator-wellen.md).
 - **Hauptbildschirm**, DECAY/RELEASE:
 
   | Part | AMP EG | Bild |
   |---|---|---|
-  | Sample mit ONE SHOT | aus ("Gate Time:") | die Welle bis zur Linie; die Linie steht, wo das Gate endet, auch hinter dem Ende des Samples. Bei 127 das ganze Sample ohne Linie |
-  | Sample mit ONE SHOT | an | die Welle, so leise, wie sie an jeder Stelle klingt |
-  | Sample mit Loop | an | dasselbe, die Schleife läuft weiter, solange der Ton zu hören ist |
+  | Sample mit ONE SHOT | aus ("Gate Time:") | die Welle bis zur Linie; die Linie steht, wo das Gate endet. Endet es hinter dem Sample und bei 127: das ganze Sample ohne Linie |
+  | Sample | an | die Welle, so leise, wie sie an jeder Stelle klingt; gepunktet dahinter die Welle in voller Lautstärke |
   | Sample mit Loop | aus | die ganze Welle ohne Linie, DECAY ändert die Lautstärke nicht |
   | Oszillator (rot und blau) oder Loop unter 0,1 s | an | ein Block, der ausklingt; jede Spalte steht für einen Wert von DECAY |
   | Oszillator | aus | das Fenster der Firmware |
 
-  Der Ausschnitt geht mit dem Wert mit: kurz zoomt hinein, ein Gate hinter dem Ende des Samples zoomt heraus, bis zum 16-Fachen dessen,
-  was vom Sample klingt. Er geht in Stufen, dazwischen steht die Welle still.
+  Der Ausschnitt hat drei Stufen: die Hälfte von START bis END, wenn der Ton in einem Viertel davon vorbei ist, 11 Sechzehntel, wenn er
+  in der Hälfte vorbei ist, sonst alles. Dazwischen steht die Welle still.
   Bei einem Sample, das rückwärts spielt, ist das ganze Bild gespiegelt: links beginnt der Ton. ATTACK, OSC PITCH, die Stimmung des
   Samples und OSC EDIT sind eingerechnet, für die Tonhöhe der Pads ohne Tonleiter (Note 60).
 - Auf dem Hauptbildschirm liegt die Welle über dem Titel der Firmware. Er steht klein rechts neben dem Wert: SAMPLE START, GATE TIME,
