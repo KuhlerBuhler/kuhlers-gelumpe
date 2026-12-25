@@ -951,6 +951,7 @@ export default {
   "accessories.adLink": "Voir l'offre (publicité)",
   "accessories.example": "Par exemple : ",
   "accessories.shopLink": "Voir chez Thomann",
+  "accessories.source": "Image : Thomann",
   "accessories.group.computer": "Téléphone et ordinateur",
   "accessories.group.audio": "Audio",
   "accessories.group.sync": "Sync et MIDI",

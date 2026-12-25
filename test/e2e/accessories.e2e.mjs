@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp } from "./harness.mjs";
-import { ACCESSORIES } from "../../data/accessories.mjs";
+import { ACCESSORIES, ACCESSORY_IMAGES } from "../../data/accessories.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -25,6 +25,49 @@ test("Zubehör lists every entry in its group, with what to look out for and a p
   assert.equal(await page.locator("#cee-accessory-reader a").count(), 0);
   assert.equal(await page.locator("#cee-accessories-ad").count(), 0);
   assert.deepEqual(page.errors, []);
+});
+
+test("each product shows its picture with its source, asked for only once the page is open", async () => {
+  const page = await h.page();
+  const asked = [];
+  page.on("request", r => { if (r.url().startsWith(ACCESSORY_IMAGES)) asked.push(r); });
+  await page.goto(h.url);
+  await page.locator("#cee-accessories img").first().waitFor({ state: "attached" });
+  await page.waitForTimeout(500);
+  assert.deepEqual(asked.map(r => r.url()), []);
+  await page.click("#cee-tab-accessories");
+  const pictured = ACCESSORIES.filter(e => e.image);
+  for (const e of pictured) {
+    const card = page.locator(`#cee-accessory-${e.id}`);
+    await card.scrollIntoViewIfNeeded();
+    await card.locator(".cee-accessory-loaded").waitFor();
+    assert.equal(await card.locator("img").getAttribute("alt"), e.product);
+    assert.equal(await card.locator("figcaption").textContent(), "Bild: Thomann");
+  }
+  assert.deepEqual(asked.map(r => r.url()).sort(), pictured.map(e => e.image).sort());
+  assert.equal((await asked[0].allHeaders()).referer, undefined);
+  assert.equal(await page.locator("#cee-accessories img:not([crossorigin=anonymous])").count(), 0);
+  assert.equal(await page.locator("#cee-accessories img").count(), pictured.length);
+  assert.equal(await page.locator("#cee-accessory-reader figure .cee-icon").isVisible(), true);
+  assert.equal(await page.locator("#cee-accessory-reader figcaption").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a picture that does not load leaves the icon in its place, and the card keeps its height", async () => {
+  const page = await h.page();
+  let fail;
+  const held = new Promise(resolve => { fail = resolve; });
+  await page.route(`${ACCESSORY_IMAGES}**`, async route => { await held; await route.abort(); });
+  await page.goto(`${h.url}#accessories`);
+  const card = page.locator("#cee-accessory-sync");
+  await card.scrollIntoViewIfNeeded();
+  const before = await card.boundingBox();
+  fail();
+  await card.locator("img").waitFor({ state: "detached" });
+  assert.equal(await card.locator("figcaption").count(), 0);
+  assert.equal(await card.locator("figure .cee-icon").isVisible(), true);
+  assert.deepEqual(await card.boundingBox(), before);
+  assert.equal(await card.locator("a").getAttribute("href"), ACCESSORIES.find(e => e.id === "sync").link);
 });
 
 test("the page opens by its address and does not scroll sideways on a phone", async () => {
