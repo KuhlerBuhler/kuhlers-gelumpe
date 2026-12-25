@@ -21,8 +21,10 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for folder in ("", "tools/patch", "tools/device", "tools/emu"):
-    sys.path.insert(0, str(ROOT / folder))
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools" / "patch"))
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.append(str(ROOT / "tools" / "device"))   # last, so tools/emu/backlight.py wins
 
 import blech_sysex as spec  # noqa: E402
 import cardstore  # noqa: E402

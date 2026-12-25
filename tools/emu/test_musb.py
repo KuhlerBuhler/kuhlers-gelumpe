@@ -17,13 +17,17 @@ class Firmware:
     def __init__(self):
         self.u = musb.MUSB()
         self.now = 0
-        self.u.write(musb.INDEX, 1, 1, 0)
-        self.u.write(0x410, 0x200, 2, 0)          # TXMAXP
-        self.u.write(0x412, 0xA000, 2, 0)         # TXCSR: AUTOSET, TX mode
-        self.u.write(0x414, 0x200, 2, 0)          # RXMAXP
-        self.u.write(0x416, 0x8000, 2, 0)         # RXCSR: AUTOCLEAR
+        self.endpoints()
         self.u.write(INTMSKSETR, 0x40203, 4, 0)
         self.u.write(POWER, 0x61, 1, 0)           # SOFTCONN, HSEN, ENSUSPM
+
+    def endpoints(self):
+        """At the start, and again after a bus reset, which clears the registers."""
+        self.u.write(musb.INDEX, 1, 1, self.now)
+        self.u.write(0x410, 0x200, 2, self.now)   # TXMAXP
+        self.u.write(0x412, 0xA000, 2, self.now)  # TXCSR: AUTOSET, TX mode
+        self.u.write(0x414, 0x200, 2, self.now)   # RXMAXP
+        self.u.write(0x416, 0x8000, 2, self.now)  # RXCSR: AUTOCLEAR
 
     def run(self, until, answer=None):
         """Let device time pass; take each interrupt as the handler does (read, clear all, EOI) and answer EP0."""
@@ -33,6 +37,8 @@ class Firmware:
                 pending = self.u.read(INTMASKEDR, 4, self.now)
                 self.u.write(musb.INTCLRR, 0xFFFFFFFF, 4, self.now)
                 self.u.write(EOIR, 0, 4, self.now)
+                if pending & SRC_RESET:
+                    self.endpoints()
                 if pending & SRC_EP0:
                     self.ep0(answer)
                 continue
