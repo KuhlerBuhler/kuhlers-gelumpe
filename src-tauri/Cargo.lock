@@ -2696,6 +2696,7 @@ dependencies = [
  "keyring-core",
  "libc",
  "midir",
+ "objc2-core-bluetooth",
  "serde",
  "serde_json",
  "sha2 0.10.9",

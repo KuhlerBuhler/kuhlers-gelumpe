@@ -24,8 +24,11 @@ use super::{card, read_card, Found, OnLink, Trouble, CARD, SERVICE};
 use crate::nearby::inbox::clean_label;
 use crate::nearby::secure::Link;
 
-/// The first use asks the person for the permission; the answer has to fit in here.
+/// How long switched on Bluetooth may take to say so.
 const READY: Duration = Duration::from_secs(20);
+/// How long the system's question for the permission may stay open.
+const ANSWER: Duration = Duration::from_secs(180);
+const ASK_AGAIN: Duration = Duration::from_secs(1);
 const DIAL: Duration = Duration::from_secs(20);
 /// An advertisement has no room for more.
 const NAME_BYTES: usize = 26;
@@ -58,6 +61,52 @@ impl From<BlewError> for Trouble {
     }
 }
 
+/// What the person said to the system's question whether the app may use Bluetooth.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum Consent {
+    Open,
+    No,
+    Yes,
+}
+
+#[cfg(target_os = "macos")]
+fn consent() -> Consent {
+    use objc2_core_bluetooth::{CBManager, CBManagerAuthorization};
+    // SAFETY: a class method without arguments that reads a system setting.
+    match unsafe { CBManager::authorization_class() } {
+        CBManagerAuthorization::NotDetermined => Consent::Open,
+        CBManagerAuthorization::AllowedAlways => Consent::Yes,
+        _ => Consent::No,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn consent() -> Consent {
+    Consent::Yes
+}
+
+/// Waits for the person's answer first and only then for Bluetooth itself.
+async fn until_ready<F>(
+    consent: impl Fn() -> Consent,
+    wait: impl Fn(Duration) -> F,
+) -> Result<(), Trouble>
+where
+    F: Future<Output = Result<(), BlewError>>,
+{
+    for _ in 0..ANSWER.as_secs() / ASK_AGAIN.as_secs() {
+        match consent() {
+            Consent::Yes => return Ok(wait(READY).await?),
+            Consent::No => return Err(Trouble::Off),
+            Consent::Open => match wait(ASK_AGAIN).await {
+                Err(BlewError::Timeout) => {}
+                other => return Ok(other?),
+            },
+        }
+    }
+    Err(Trouble::Off)
+}
+
 /// Looks for other apps as long as it lives.
 pub struct Look {
     central: Arc<Central>,
@@ -69,7 +118,7 @@ impl Look {
     pub fn start() -> Result<Self, Trouble> {
         runtime().block_on(async {
             let central: Arc<Central> = Arc::new(Central::new().await?);
-            central.wait_ready(READY).await?;
+            until_ready(consent, |t| central.wait_ready(t)).await?;
             let mut events = central.events();
             let filter = ScanFilter {
                 services: vec![Uuid::from_u128(SERVICE)],
@@ -165,7 +214,7 @@ impl Door {
     pub fn open(name: &str, on_link: OnLink) -> Result<Self, Trouble> {
         runtime().block_on(async {
             let peripheral: Arc<Peripheral> = Arc::new(Peripheral::new().await?);
-            peripheral.wait_ready(READY).await?;
+            until_ready(consent, |t| peripheral.wait_ready(t)).await?;
             let (psm, channels) = peripheral.l2cap_listener().await?;
             let mut channels = Box::pin(channels);
             peripheral
@@ -294,5 +343,41 @@ where
         close: Arc::new(move || {
             cutter.send_replace(true);
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    fn asked(answers: &[Consent]) -> (Result<(), Trouble>, Vec<Duration>) {
+        let (next, waits) = (Cell::new(0), RefCell::new(vec![]));
+        let consent = || {
+            let i = next.replace(next.get() + 1);
+            answers[i.min(answers.len() - 1)]
+        };
+        let result = runtime().block_on(until_ready(consent, |t| {
+            waits.borrow_mut().push(t);
+            let on = t == READY;
+            async move { on.then_some(()).ok_or(BlewError::Timeout) }
+        }));
+        (result, waits.into_inner())
+    }
+
+    #[test]
+    fn an_open_question_for_bluetooth_is_waited_for() {
+        let late = [vec![Consent::Open; 60], vec![Consent::Yes]].concat();
+        let (result, waits) = asked(&late);
+        assert!(result.is_ok());
+        assert_eq!(waits.len(), 61);
+
+        let (result, waits) = asked(&[Consent::Open, Consent::No]);
+        assert!(matches!(result, Err(Trouble::Off)));
+        assert_eq!(waits, [ASK_AGAIN]);
+
+        let (result, waits) = asked(&[Consent::Open]);
+        assert!(matches!(result, Err(Trouble::Off)));
+        assert_eq!(waits.len(), 180);
     }
 }
