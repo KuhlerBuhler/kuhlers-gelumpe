@@ -1368,7 +1368,10 @@ braucht sie nicht.
   `--unthrottled`, in der Prüfung und in `machine.py` bleibt der Start kurz.
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
-- **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), die Zeit
+- **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen; er gehört wohl zur
+  Familie uPD7721x von NEC, [hergeleitet](messungen/2026-12-02-esx-startphase.md), einen fertigen Emulator dafür haben wir
+  nicht gefunden, ihre Befehle beschreibt [ghidra-upd77016-lang](https://github.com/Pokechu22/ghidra-upd77016-lang) (Apache-2.0),
+  an Korgs DSP-Programm ungeprüft), die Zeit
   der MIDI-Übertragung (31250 Baud), was die Firmware beim Ausschalten tut, der Schreibschutz der Karte. Am MIDI-Eingang sind Start und Clock (mit
   Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche Taste und welche LED was ist,
   ist im Emulator gemessen und nach Handbuch und Besitzer benannt ([Bedienfeld](messungen/2026-12-02-esx-front.md)); der

@@ -126,6 +126,9 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
   `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
   names what is missing.
+- A file field's `accept` names extensions or MIME types, never both (Linux app, `test/file-accept.test.mjs`). The chooser of
+  the Android app hides the app's own file types such as `.blla` next to a known type: build such a field with `fileAccept()` from
+  `site/app/fields.mjs`.
 - Device menu paths are written as `Menü -> BLECH -> CUSTOMIZATION`, app paths by the sidebar group:
   `Gerät -> Studio`.
 - The firmware writes its settings to the SD card (`KORG/blechtribe/`). The one exception are the BLECH
@@ -208,6 +211,9 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Code hooked into a task that runs from power-on (for example CommandTask at `0xC002A628`) already runs in the start phase, even
   when it returns at once. Declare its span in `startPhase` in `tools/patch/script_hooks.py` and add it to
   `test_public_patch_manifest` in `tools/patch/test_script_hooks.py`, else the start check `start_phase` fails.
+  On the path that runs during the start it loads no literal (`ldr rX, =...`): the check counts it as changed data that the start
+  reads. Build the address with `mov` and `orr`, and expect the patch's own RAM to read `0xFF` there (`tools/patch/rec_chain.py`).
+- A new or moved hook of `pattern-switch` goes into `WORDS` in `test/pattern-switch.test.mjs`.
 - After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
   `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
   `data/patch-layout.json`. The unit tests fail otherwise.
@@ -275,7 +281,7 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
   | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
-  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; full check on the release PR |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; the ESX-1's own check (`verify-esx`) when its files change; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
   Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other
