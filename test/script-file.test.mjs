@@ -309,8 +309,8 @@ test("no Image Viewer handler costs more than the warning line of 0.5 ms besides
   p.press("TAP");
   for (let i = 0; i < 70; i++) p.step(48);
   p.press("TAP");
-  // The warning line in units is derived (docs/plugins.md, Snake: 542 units in 0.103 ms). A whole-display korg.display.bitmap
-  // alone is 14 + 3 x 1024 units, above it, as in the GIF Player; the emulator draws it in far less (docs/plugins.md), so
+  // The warning line in units is derived (docs/hintergrund/plugin-technik.md, Snake: 542 units in 0.103 ms). A whole-display korg.display.bitmap
+  // alone is 14 + 3 x 1024 units, above it, as in the GIF Player; the emulator draws it in far less (same page), so
   // everything else a handler does has to stay under the line.
   const warn = Math.floor(542 * BUDGET.handlerWarnMs / 0.103);
   const bitmap = API_BY_NAME.get("korg.display.bitmap");

@@ -23,7 +23,7 @@ test("every name in the coverage is a call, an event or a path of the object tre
   assert.ok(COVERAGE.every(r => r.area in AREAS));
 });
 
-test("the three plugin docs show the current coverage table", () => {
+test("the coverage pages show the current coverage table", () => {
   for (const [lang, path] of Object.entries(DOCS)) {
     const doc = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
     assert.equal(doc, withTable(doc, lang), `${path}: run node tools/plugin-coverage.mjs`);

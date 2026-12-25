@@ -5,6 +5,10 @@
 ; All of it runs in the UI task, once a frame, after the firmware drew its screen and before the display is sent.
 
 .equ COLUMNS, 112
+.equ TITLE_LEFT, 80             ; the title beside the value: its first column, its last letter's, its top row, its words of four columns
+.equ TITLE_LAST, 118
+.equ TITLE_TOP, 32
+.equ TITLE_WORDS, 12
 .equ LEFT, 8                    ; the display column of the picture's first one: the rim of the look (load_bar.py) needs clear pixels beside it
 .equ MARGIN_SHIFT, 4            ; the section shows a 16th of START to END on either side of it
 .equ CHUNK_SHIFT, 11            ; a read has at most 2048 bytes
@@ -27,7 +31,7 @@
 .equ PER_COL, 44                ; SPAN / COLUMNS and the rest of it
 .equ REST, 48
 .equ SPAN, 52
-.equ STILL, 56                  ; frames the section has not changed, up to STAND
+.equ STILL, 56                  ; frames the section, and DECAY's value, have not changed, up to STAND
 .equ DIRTY, 60                  ; 1: the picture has to be drawn again
 .equ DRAWN, 64                  ; what it was drawn for: view, the marker, START, END, LOOP, ORIG, MODE, RISE, FALL
 .equ ACTIVE, 104                ; the marker being set, 0 START, 1 END, 2 LOOP, 3 none
@@ -41,12 +45,13 @@
 .equ FALL, 0x27C
 .equ CANVAS, 0x280              ; the picture, laid out as the display's memory
 .equ BUFFER, 0x680
-.equ LOOPED_COL, 0xE80          ; as PER_COL and REST, for a picture that goes on through the loop
-.equ LOOPED_REST, 0xE84
+.equ WHOLE, BUFFER              ; while a FADED sample is drawn: its peaks before they got quieter
 .equ SEEN, 0xE88                ; not 0: only the main screen was shown since the whole sample was last read
 .equ READY, 0xE8C               ; the cells of the section, a length of 0: none
 .equ NEXT, 0xEA8                ; and those being read to take their place
 .equ BLANK, 0xEC4               ; not 0: nothing of the sample was read
+.equ CHANGED, 0xEC8             ; not 0: another sample since the section was last worked out
+.equ TURNED, 0xECC              ; the length of the decay the section was worked out for
 .equ CELLS, 0x1000
 .equ DETAIL_CELLS, 0x3000
 
@@ -62,7 +67,6 @@
 ; MODE
 .equ BACKWARDS, 1               ; the note plays from END to START
 .equ FADED, 2                   ; the wave gets quieter as the note does
-.equ LOOPED, 4                  ; the columns go on from END at LOOP
 .equ TONE, 8                    ; no wave, a full column a value of DECAY: the column of a value stands for the time that value takes
 .equ SHAPE, 16                  ; the wave of an oscillator (wave_osc.s): RISE its number, FALL its two values
 .equ OUTSIDE, -8                ; a marker that is not in the picture
@@ -158,6 +162,16 @@ sw_show:
     blne sw_draw
     mov r0, #0
     str r0, [r4, #DIRTY]
+    ldrb r9, [r6, #2]
+    ldrb r10, [r6, #3]
+    mov r0, #32
+    bl sw_blit
+    ldrb r0, [r6, #6]
+    cmp r0, #0
+    bne sw_out
+    mov r9, #TITLE_TOP
+    mov r10, #TITLE_TOP+15
+    mov r0, #TITLE_WORDS
     bl sw_blit
     b sw_out
 sw_closed:

@@ -129,7 +129,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3772,
         "size": 3840
       },
       "sample": {
@@ -139,7 +139,7 @@
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1584,
+        "length": 1428,
         "size": 1680
       },
       "code3": {
@@ -149,13 +149,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3088,
-        "size": 3088
+        "length": 3108,
+        "size": 3108
       },
       "state": {
         "at": "0xC0191000",
@@ -184,7 +184,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3684,
+        "length": 3696,
         "size": 3840
       },
       "sample": {
@@ -204,13 +204,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3008,
-        "size": 3008
+        "length": 3028,
+        "size": 3028
       },
       "state": {
         "at": "0xC0191000",
@@ -239,7 +239,7 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3772,
         "size": 3840
       },
       "sample": {
@@ -249,7 +249,7 @@
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1576,
+        "length": 1420,
         "size": 1584
       },
       "code3": {
@@ -259,13 +259,13 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1016,
         "size": 1024
       },
       "code2": {
         "at": "0xC01F3000",
-        "length": 3088,
-        "size": 3088
+        "length": 3108,
+        "size": 3108
       },
       "state": {
         "at": "0xC0191000",
@@ -1130,7 +1130,7 @@
       ],
       "code": {
         "at": "0xC01D9000",
-        "length": 4532,
+        "length": 4852,
         "size": 8192
       },
       "state": {
@@ -1146,7 +1146,7 @@
       ],
       "code": {
         "at": "0xC01D9000",
-        "length": 7676,
+        "length": 7908,
         "size": 8192
       },
       "state": {
@@ -1161,12 +1161,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116164,
+        "length": 116988,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14704,
         "size": 14848
       },
       "iq_payload": {
@@ -1269,45 +1269,50 @@
         "length": 28,
         "size": 28
       },
-      "state_more11": {
-        "at": "0xC018FD94",
-        "length": 192,
-        "size": 192
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
       },
-      "state_more12": {
+      "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
         "size": 4
       },
-      "state_more13": {
+      "state_more12": {
         "at": "0xC018E9D0",
         "length": 3104,
         "size": 3104
       },
-      "state_more14": {
+      "state_more13": {
         "at": "0xC018F5F0",
         "length": 64,
         "size": 64
       },
-      "state_more15": {
+      "state_more14": {
         "at": "0xC018F630",
         "length": 256,
         "size": 256
       },
-      "state_more16": {
+      "state_more15": {
         "at": "0xC018F730",
         "length": 1428,
         "size": 1428
       },
-      "state_more17": {
+      "state_more16": {
         "at": "0xC018FCC4",
-        "length": 208,
-        "size": 208
+        "length": 136,
+        "size": 136
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
+      },
+      "state_more17": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1381,12 +1386,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107796,
+        "length": 108620,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9812,
+        "length": 9816,
         "size": 14848
       },
       "iq_payload": {
@@ -1489,40 +1494,45 @@
         "length": 28,
         "size": 28
       },
-      "state_more11": {
-        "at": "0xC018FD94",
-        "length": 192,
-        "size": 192
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
       },
-      "state_more12": {
+      "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
         "size": 4
       },
-      "state_more13": {
+      "state_more12": {
         "at": "0xC018E9D0",
         "length": 3104,
         "size": 3104
       },
-      "state_more14": {
+      "state_more13": {
         "at": "0xC018F5F0",
         "length": 64,
         "size": 64
       },
-      "state_more15": {
+      "state_more14": {
         "at": "0xC018F630",
         "length": 256,
         "size": 256
       },
-      "state_more16": {
+      "state_more15": {
         "at": "0xC018F730",
-        "length": 1636,
-        "size": 1636
+        "length": 1564,
+        "size": 1564
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
+      },
+      "state_more16": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1606,12 +1616,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116164,
+        "length": 116988,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14704,
         "size": 14848
       },
       "iq_payload": {
@@ -1714,45 +1724,50 @@
         "length": 28,
         "size": 28
       },
-      "state_more11": {
-        "at": "0xC018FD94",
-        "length": 192,
-        "size": 192
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
       },
-      "state_more12": {
+      "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
         "size": 4
       },
-      "state_more13": {
+      "state_more12": {
         "at": "0xC018E9D0",
         "length": 3104,
         "size": 3104
       },
-      "state_more14": {
+      "state_more13": {
         "at": "0xC018F5F0",
         "length": 64,
         "size": 64
       },
-      "state_more15": {
+      "state_more14": {
         "at": "0xC018F630",
         "length": 256,
         "size": 256
       },
-      "state_more16": {
+      "state_more15": {
         "at": "0xC018F730",
         "length": 1428,
         "size": 1428
       },
-      "state_more17": {
+      "state_more16": {
         "at": "0xC018FCC4",
-        "length": 208,
-        "size": 208
+        "length": 136,
+        "size": 136
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
+      },
+      "state_more17": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
       },
       "state_card_lock": {
         "at": "0xC018FEF8",

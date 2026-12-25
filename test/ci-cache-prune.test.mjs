@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { family, stale } from "../tools/ci/cache-prune.mjs";
 
-test("cache families: Rust and sidecar keys group without their hashes, other keys stay out", () => {
+test("cache families: Rust, sidecar and Android keys group without their hashes, other keys stay out", () => {
   assert.equal(family("v0-rust-tauri-Linux-x64-0c0b627b-052a9f60"), "v0-rust-tauri-Linux-x64");
   assert.equal(family("v0-rust-android-release-apk-Linux-x64-0c0b627b-a58a0c47"), "v0-rust-android-release-apk-Linux-x64");
   assert.equal(family(`sidecar-Windows-X64-py3.12.10-${"e".repeat(64)}`), "sidecar-Windows-X64");
+  assert.equal(family(`gradle-android-${"a".repeat(64)}`), "gradle-android");
+  assert.equal(family(`android-emulator-${"b".repeat(64)}`), "android-emulator");
   for (const key of ["verify-tasks-v3-red-1.develop.50409146521-1", "verify-passed-6b572e57", `node-cache-Linux-x64-npm-${"d".repeat(64)}`,
     `dsp-worker-v1-Linux-X64-${"5".repeat(64)}`]) {
     assert.equal(family(key), null, key);
@@ -34,6 +36,15 @@ test("check and native-midi share one Rust cache, and only develop and main save
   }
   const apps = read("build-apps.yml");
   assert.ok(!/uses: actions\/cache@/.test(apps), "build-apps.yml: restore and save the sidecar separately");
+  for (const name of ["build-android.yml", "android-beta.yml"]) {
+    const workflow = read(name);
+    assert.ok(!/uses: actions\/cache@/.test(workflow), `${name}: restore and save the caches separately`);
+    const saves = workflow.split("uses: actions/cache/save@").slice(1);
+    assert.equal(saves.length, 2, name);
+    for (const step of saves) {
+      assert.match(step.split("\n")[1], /if: .*&& \(github\.ref == 'refs\/heads\/develop' \|\| github\.ref == 'refs\/heads\/main'\)$/, name);
+    }
+  }
   assert.match(read("test.yml"), /shared-key: tauri/);
   assert.match(apps, /shared-key: tauri/);
 });

@@ -9,15 +9,18 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+#[cfg(desktop)]
 use tauri::{AppHandle, WebviewWindow};
+#[cfg(desktop)]
 use tauri_plugin_dialog::DialogExt;
 
 use crate::card::child;
+#[cfg(desktop)]
 use crate::midi::trusted_origin;
 
 /// The folders below KORG/ a firmware reads SYSTEM.VSB from (FOLDER and BLECH_FOLDER in src/patcher.mjs).
 const FOLDERS: [&str; 4] = ["electribe sampler", "electribe", "hacktribe", "blechtribe"];
-const FILE: &str = "SYSTEM.VSB";
+pub(crate) const FILE: &str = "SYSTEM.VSB";
 /// A SYSTEM.VSB has 2,097,408 bytes; nothing far larger is written.
 const LIMIT: usize = 4 << 20;
 
@@ -159,6 +162,7 @@ pub fn write(roots: &[PathBuf], root: &str, folder: &str, bytes: &[u8]) -> Resul
     Ok(file.display().to_string())
 }
 
+#[cfg(desktop)]
 fn allow(window: &WebviewWindow) -> Result<(), String> {
     let address = window.url().map_err(|e| e.to_string())?;
     if !trusted_origin(window.label(), address.as_str()) {
@@ -167,7 +171,7 @@ fn allow(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-fn sized(bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn sized(bytes: &[u8]) -> Result<(), String> {
     if bytes.is_empty() || bytes.len() > LIMIT {
         return Err("Das ist keine SYSTEM.VSB.".into());
     }
@@ -175,6 +179,7 @@ fn sized(bytes: &[u8]) -> Result<(), String> {
 }
 
 /// The mounted cards with the KORG folder of `target` ("KORG/<folder>/System/"). Reads only.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn save_cards(window: WebviewWindow, target: String) -> Result<Vec<Candidate>, String> {
     allow(&window)?;
@@ -185,6 +190,7 @@ pub async fn save_cards(window: WebviewWindow, target: String) -> Result<Vec<Can
 }
 
 /// Writes the file onto the card `root` (one save_cards named) into `target`; the full path written.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn save_card(
     window: WebviewWindow,
@@ -202,6 +208,7 @@ pub async fn save_card(
 
 /// Opens the save dialog with `name` filled in and writes the file where the person points; the full path, or None
 /// when the person cancels.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn save_pick(
     window: WebviewWindow,

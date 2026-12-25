@@ -126,6 +126,9 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
   `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
   names what is missing.
+- A file field's `accept` names extensions or MIME types, never both (Linux app, `test/file-accept.test.mjs`). The chooser of
+  the Android app hides the app's own file types such as `.blla` next to a known type: build such a field with `fileAccept()` from
+  `site/app/fields.mjs`.
 - Device menu paths are written as `Menü -> BLECH -> CUSTOMIZATION`, app paths by the sidebar group:
   `Gerät -> Studio`.
 - The firmware writes its settings to the SD card (`KORG/blechtribe/`). The one exception are the BLECH
@@ -153,8 +156,8 @@ Where things live: [docs/README.md](docs/README.md) is the index, [docs/glossary
 terms. Both have English twins, [docs/README.en.md](docs/README.en.md) and [docs/glossary.en.md](docs/glossary.en.md). The knowledge itself stays in `docs/`, do not copy it into this file.
 
 The docs are written in the author's own voice, in German. README, `docs/README.md`, `docs/glossary.md`, `docs/plugins.md`,
-`docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both. `docs/plugins.fr.md` is a
-French twin of the plugins page that no test pins; keep it in line when you change the plugins page.
+every page in `docs/plugins/`, `docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both.
+`docs/plugins.fr.md` is only a French start page that leads to the English pages.
 Link a technical term to the glossary on its first use in a page (`[VSB](glossary.md#vsb)`; an English page links
 `glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
 languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
@@ -163,7 +166,7 @@ The privacy and provider-notice drafts may contain the explicitly approved publi
 Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
-`korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
+`korg.*` call that a German plugin page names but its English twin does not.
 Mark facts as measured, derived or open, and keep measurement files at their paths, because
 `data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README, under its topic.
 Docs state what holds now; before and after belong in commits and release notes. Ideas that are not built go to
@@ -208,6 +211,9 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Code hooked into a task that runs from power-on (for example CommandTask at `0xC002A628`) already runs in the start phase, even
   when it returns at once. Declare its span in `startPhase` in `tools/patch/script_hooks.py` and add it to
   `test_public_patch_manifest` in `tools/patch/test_script_hooks.py`, else the start check `start_phase` fails.
+  On the path that runs during the start it loads no literal (`ldr rX, =...`): the check counts it as changed data that the start
+  reads. Build the address with `mov` and `orr`, and expect the patch's own RAM to read `0xFF` there (`tools/patch/rec_chain.py`).
+- A new or moved hook of `pattern-switch` goes into `WORDS` in `test/pattern-switch.test.mjs`.
 - After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
   `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
   `data/patch-layout.json`. The unit tests fail otherwise.
@@ -234,8 +240,14 @@ Docs state what holds now; before and after belong in commits and release notes.
   for `sample`, `modType`, `ifxType` and `filterType`, and the part panel message for the filter LEDs, as the
   control does. A twin probe compares these calls, not only pattern RAM, screen, LEDs and MIDI
   ([docs/messungen/2026-11-09-plugin-part-dsp.md](docs/messungen/2026-11-09-plugin-part-dsp.md)).
-- Document every new call in [docs/plugins.md](docs/plugins.md) and
-  [docs/plugins.en.md](docs/plugins.en.md); their examples are compiled by `test/script-app.test.mjs`.
+- Document every new call, property, event and setting in `data/plugin-docs/reference.mjs`: one entry with a short example in
+  the recommended way of writing (state is a property, `korg.tempo = 1200`; actions are calls), on the page it belongs to
+  (`data/plugin-docs/pages.mjs`). Sentence and ranges come from the contract and its texts. Then run
+  `node tools/plugin-reference.mjs` and `node tools/plugin-coverage.mjs`; they write the parts between
+  `<!-- reference -->` and similar marks in [docs/plugins/](docs/plugins/), the text around them is written by hand.
+  `test/plugin-reference.test.mjs` fails on a missing entry, an example that does not run, or a page that is out of date.
+- An older way of writing stands only on [docs/plugins/old-calls.md](docs/plugins/old-calls.md) (`OLD_CALLS`). How the runtime
+  works inside is in [docs/hintergrund/plugin-technik.md](docs/hintergrund/plugin-technik.md).
 
 ## Branches, pull requests and releases
 
@@ -275,7 +287,7 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
   | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
-  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; full check on the release PR |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; the ESX-1's own check (`verify-esx`) when its files change; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
   Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other

@@ -35,15 +35,15 @@ Quelle sind die Konstanten des SysEx-Patches und drei Spuren aus dem Emulator, e
 
 | Spur | Datei | Ergebnis |
 |---|---|---|
-| SysEx-Weg: zwei Sitzungen INFO, READ, WRITE, FLASH READ, ohne Leerlauf | `data/traces/sysex-path-ht.json`, `-red.json` | 54 (ht) / 56 (rot) Bereiche |
-| Flash-Weg: SOFTWARE UPDATE von der Karte bis zum Ende (512 Löschungen, 8192 Programmierungen) | `data/traces/flash-path-ht.json`, `-red.json` | 278 / 294 Bereiche |
+| SysEx-Weg: zwei Sitzungen INFO, READ, WRITE, FLASH READ, ohne Leerlauf | `data/traces/sysex-path-ht.json`, `-red.json` | 129 (ht) / 127 (rot) Bereiche |
+| Flash-Weg: SOFTWARE UPDATE von der Karte bis zum Ende (512 Löschungen, 8192 Programmierungen) | `data/traces/flash-path-ht.json`, `-red.json` | 337 / 335 Bereiche |
 | Schreibzugriffe ins Abbild nach dem Start (nur Info, nicht gesperrt) | `data/traces/image-writes-ht.json`, `-red.json` | 29 Bereiche, 2956 Byte |
 
 | Befund | Marker |
 |---|---|
 | Konstanten: SysEx-Code `0xC0172100..0xC0173000`, Sample-Code, Tabelle, `STATE..BUF_END` (`0xC0191000..0xC019A400`, mit `DEV_FLAG`), Dateibereich `0xC019F000..`, die zwei Hook-Wörter | gebaut |
-| Die Spuren werden mit wachsendem Abstand (ab `0x40`, verdoppelt) zusammengefasst, bis alles in 100 Tabellenplätze passt; erreicht bei `0x400` | gemessen (`sysex_trace.py closed`) |
-| Danach sind es je 95 Bereiche, ht 160780 Byte, rot 165052 Byte; liegt eine Konstante in einem Spurbereich, werden beide ein Eintrag | gemessen |
+| Die Spuren werden mit wachsendem Abstand (ab `0x40`, verdoppelt) zusammengefasst, bis alles in 100 Tabellenplätze passt; erreicht bei `0x800` | gemessen (`sysex_trace.py closed`) |
+| Danach sind es 84 Bereiche mit 245160 Byte (ht) und 83 mit 239160 Byte (rot); liegt eine Konstante in einem Spurbereich, werden beide ein Eintrag | gemessen |
 | Keiner der gesperrten Bereiche überdeckt ein Schreibziel, das der Editor erklärt (`src/plan.mjs allowedRegions`); die werden vorher herausgeschnitten | gemessen (`test/dev-mode.test.mjs`) |
 | USB-MIDI wird nicht emuliert; der USB-Treiber steckt nicht in der Spur. Der Teil des SysEx-Wegs, der über BLECH läuft, ist über die Konstanten und die Spur gesperrt, Korgs USB-Code selbst nicht | offen, hergeleitet |
 | `data/dev-closed.mjs` ist generiert; `sysex_trace.py closed --check` prüft, dass die Datei zu Konstanten und Spuren passt | gemessen (Test) |

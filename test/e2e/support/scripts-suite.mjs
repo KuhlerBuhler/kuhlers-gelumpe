@@ -248,6 +248,7 @@ export function scriptsSuite(index, parts) {
     await setSource(page, KLICKER);
     await page.locator("#cee-script-status", { hasText: "Block" }).waitFor();
     assert.equal(await page.locator("#cee-script-export").isDisabled(), true, "no probe yet");
+    assert.match(await page.locator("#cee-script-export").getAttribute("title"), /Probe bestehen/, "the button says what is missing");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /nicht geprobt/);
     await onRun(page);
     await page.click("#cee-script-probe");
@@ -256,6 +257,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(await page.locator("#cee-script-editor .cee-script-gutter [data-state=missing]").count() > 0, "the key handler never ran");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /Zeilen offen/);
     assert.equal(await page.locator("#cee-script-export").isDisabled(), false);
+    assert.equal(await page.locator("#cee-script-export").getAttribute("title"), "");
 
     await page.click("#cee-script-export");
     const dialog = page.locator("dialog.ui-dialog[open]");
@@ -454,6 +456,7 @@ export function scriptsSuite(index, parts) {
     await setSource(page, "const K = ");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await go(page, "plugin-docs");
+    await page.locator("#cee-docs-toc button", { hasText: "Alle Namen" }).click();
     await page.locator("#cee-names-body").waitFor();
     await page.fill("#cee-names-filter", "pad 3");
     assert.deepEqual(await page.locator("#cee-names-body td:nth-child(2)").allTextContents(), ["48", "49"]);
@@ -564,7 +567,7 @@ export function scriptsSuite(index, parts) {
       await newPlugin(page);
       const prompt = page.locator("dialog.ui-dialog[open]");
       await prompt.locator("input[name=value]").fill(name);
-      await prompt.getByRole("button", { name: "Übernehmen" }).click();
+      await prompt.getByRole("button", { name: "Weiter" }).click();
       const kind = page.locator("#cee-script-kind[open]");
       await kind.waitFor();
       assert.deepEqual(await kind.locator(".ui-segmented-option").allTextContents(), ["App in GAMES", "App in TOOLS", "Hintergrund"]);
@@ -605,7 +608,7 @@ export function scriptsSuite(index, parts) {
     await newPlugin(page);
     const prompt = page.locator("dialog.ui-dialog[open]");
     await prompt.locator("input[name=value]").fill("abbruch");
-    await prompt.getByRole("button", { name: "Übernehmen" }).click();
+    await prompt.getByRole("button", { name: "Weiter" }).click();
     const kind = page.locator("#cee-script-kind[open]");
     await kind.waitFor();
     await page.keyboard.press("Escape");
@@ -732,7 +735,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(box.y + box.height > view.height - 200, `the editor reaches down the page: bottom ${box.y + box.height} of ${view.height}`);
     const area = await page.locator("#cee-area-scripts").boundingBox();
     assert.ok(Math.abs(box.width - area.width) < 2, `nothing beside the editor: ${box.width} of ${area.width}`);
-    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), ["Speichern"], "only what belongs to the open plugin sits in the navbar");
+    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), [], "the editor has its actions below the text, none in the navbar");
     assert.deepEqual(page.errors, []);
   });
 

@@ -62,7 +62,8 @@ export default [
     size: 1024,
     firmware: FIRMWARE,
     label: l("Displaybild", "Display image"),
-    meta: { ram: 0xc031b310 },
+    // ram: where the firmware draws; sent: its copy of the last picture that went to the display, always a finished one
+    meta: { ram: 0xc031b310, sent: 0xc031b710 },
     fields: [
       f("display.image", l("Bild", "Image"), 0, { type: "bytes:1024", note: "8 Seiten zu 128 Spalten, Bit 0 oben; am Gerät ungeprüft" }),
     ],

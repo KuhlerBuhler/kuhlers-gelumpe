@@ -9,11 +9,14 @@ being set is a solid line, the other points are dashed, what lies before START o
 SAMPLE START window of the main screen (OSC EDIT turned on a part with a sample) shows the same section with the place the note
 starts at.
 
-DECAY/RELEASE turned on the main screen shows what it does to the loudness (docs/hintergrund/huellkurve.md). With AMP EG on the wave gets
-quieter as the note does; a looped sample goes on through its loop as long as it is heard. With AMP EG off (the firmware's "Gate
-Time:") a one shot sample has the line where its sound ends; a looped one sounds as long as the key is held and has none. An
-oscillator, whose wave the CPU does not know, shows the envelope as a block, each column a value of DECAY; with AMP EG off DECAY
-does not change its loudness, and the firmware's window stays.
+On the main screen the picture covers the window's title; its first and last word stand small beside the value.
+
+DECAY/RELEASE turned on the main screen shows what it does to the loudness (docs/hintergrund/huellkurve.md). With AMP EG on the wave
+gets quieter as the note does, in the SAMPLE START window too, and every second pixel of the wave at full level stays. With AMP EG off
+(the firmware's "Gate Time:") a one shot sample has the line where its gate ends; a gate that ends behind the sample has none, and
+neither has a looped one, which sounds as long as the key is held. The section stays in the sample and shows half of it or more. An
+oscillator, whose wave the CPU does not know, shows the envelope as a block, each column a value of DECAY; with AMP EG off DECAY does
+not change its loudness, and the firmware's window stays.
 
 OSC EDIT turned on an oscillator shows two periods of its wave (docs/hintergrund/oszillator-wellen.md), calculated from the
 oscillator's entry and the value; nothing is read from the DSP. Audio In has no wave, the firmware's window stays. The blue plays
@@ -73,6 +76,7 @@ ORIG_BADGE = 0x2C               # in the screen's object: pointer to the widget 
 ORIG_SHOWN = 0x48               # in that widget: not 0 while the page shows the badge
 KNOB_WINDOW = 0xC00E3538        # the first word of the value window of the knobs and encoders (its method table)
 KNOB_VALUE = 0xC06BD828         # the value that window shows: 1 OSC EDIT, 8 DECAY/RELEASE
+TITLE = 0xC0078744              # (the knob window's object) -> the title of that window
 PATTERN = 0xC033E6A4            # pointer to the pattern: a part's record at 0x800 + 0x330 * part, +12 the slot, +15 OSC EDIT, +24 ATTACK, +25 DECAY/RELEASE, +30 AMP EG, +40 OSC PITCH
 PART = 0xC06B2428               # the selected part
 DRAWN_WAVE = 498                # the slot of DRAW WAVE (script_paint_osc.s)
@@ -89,10 +93,11 @@ OSC_SLOTS = 1000
 SYNTH_OSC_SLOTS = 409
 
 # What the blue has too, at its own addresses (data/synth-map/).
-SHARED_PLACES = ["HOOK", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS"]
+SHARED_PLACES = ["HOOK", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "TITLE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS"]
 
 # The firmware code the patch calls or sits in, the same bytes on both Sampler builds.
 SPANS = (
+    (0xC0078744, 0x98, "7496364b972d12d83202fca5a471dd6c5496cfec9662e3f5d6f6e69f45a994df"),
     (0xC0083700, 0xC, "151ae2c2e248c7bfb0a20f1cf17c7161b745aba9b544b769b589d6ac60bfa781"),
     (0xC004EDDC, 0x14, "426f600b1d005b62cf80b254add060252e6bb5c4096d5256043fa52e0cbb30af"),
     (0xC004E2F0, 0x34, "675b2a102036631fc0d01634272bfb9fbf536b8f9ece00d30423b6d1a3a0fcd1"),
@@ -106,6 +111,7 @@ SPANS = (
     (0xC004E3B4, 4, "2eafeeff7ff3edb8bc4a43af0261029dedd33101e9bf278eba35c7ea23221115"),
 )
 SYNTH_SPANS = (
+    (0xC006B404, 0x10, "1fdb3f82e8bf2a3335a863f049223b9ff61c4b8826c7494641290d17dc3da54d"),
     (0xC0073D04, 0xC, "151ae2c2e248c7bfb0a20f1cf17c7161b745aba9b544b769b589d6ac60bfa781"),
     (0xC0001EC8, 0x20, "0604b08f441e437dc2725f2b4b1cbe388ee1b91f75a3e2be5457f8159870020c"),
     (0xC0083FAC, 0x30, "3bd3a1e82c666d9936b36001eeb004d5e69671fa71f2561cbaa21cc76e628a8f"),
@@ -115,17 +121,19 @@ SYNTH_SPANS = (
     (0xC0086DA4, 4, "32e7cafda149990716fe971706ea50dc877846d2333b52b17df4b6f4292df898"),
 )
 
-GLYPHS = {
+GLYPHS = {                     # A to Z without a gap: wave_draw.s counts from A
     "0": "3E5149453E", "1": "00427F4000", "2": "4261514946", "3": "2141454B31", "4": "1814127F10", "5": "2745454539",
-    "6": "3C4A494930", "7": "0171090503", "8": "3649494936", "9": "064949291E", "A": "7E1111117E", "D": "7F4141221C",
-    "E": "7F49494941", "G": "3E4149497A", "I": "00417F4100", "L": "7F40404040", "N": "7F0408107F", "O": "3E4141413E",
-    "P": "7F09090906", "R": "7F09192946", "S": "4649494931", "T": "01017F0101",
+    "6": "3C4A494930", "7": "0171090503", "8": "3649494936", "9": "064949291E", "A": "7E1111117E", "B": "7F49494936",
+    "C": "3E41414122", "D": "7F4141221C", "E": "7F49494941", "F": "7F09090901", "G": "3E4149497A", "H": "7F0808087F",
+    "I": "00417F4100", "J": "2040413F01", "K": "7F08142241", "L": "7F40404040", "M": "7F020C027F", "N": "7F0408107F",
+    "O": "3E4141413E", "P": "7F09090906", "Q": "3E4151215E", "R": "7F09192946", "S": "4649494931", "T": "01017F0101",
+    "U": "3F4040403F", "V": "1F2040201F", "W": "3F4038403F", "X": "6314081463", "Y": "0708700807", "Z": "6151494543",
 }
 ORDER = "".join(GLYPHS)
 
 # first column, columns, first row, the row behind the last, top of the wave, half its height, top of the text line (0 none)
 PAGE_LAYOUT = (3, 123, 10, 63, 24, 15, 11)
-MAIN_LAYOUT = (3, 123, 15, 33, 15, 8, 0)
+MAIN_LAYOUT = (3, 123, 15, 31, 15, 7, 0)
 FIRST_LANES = 0xFFFFFFFF << 8 * PAGE_LAYOUT[0] & 0xFFFFFFFF                     # those columns in the display's first and last word
 LAST_LANES = 0xFFFFFFFF >> 8 * (128 - PAGE_LAYOUT[0] - PAGE_LAYOUT[1])
 
@@ -157,11 +165,12 @@ def tables():
 
 
 def source():
-    names = ["STATE", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS",
+    names = ["STATE", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "TITLE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS",
              "FIRST_LANES", "LAST_LANES"]
     if BUILD != "synth":
         names += ["SE_PAGE", "EDITED", "DIGIT", "MODEL_GET", "SAMPLE_INDEX", "PHYSICAL", "META", "PLAY", "ORIG_BADGE", "ORIG_SHOWN", "DRAWN_WAVE", "DSP_READ", "PERIOD"]
     head = "\n".join(f".equ {name}, {globals()[name]:#x}" for name in names) + f"\n.equ KILL, {KILL_SWITCH:#x}"
+    head += f"\n.equ KNOB_OBJECT, {KNOB_VALUE - 0x318:#x}\n.equ LETTERS, {ORDER.index('A')}"
     table, slots = (SYNTH_OSC_TABLE, SYNTH_OSC_SLOTS) if BUILD == "synth" else (OSC_TABLE, OSC_SLOTS)
     head += f"\n.equ OSC_TABLE, {table:#x}\n.equ OSC_SLOTS, {slots}"
     files = ("wave_frame.s", "wave_synth.s" if BUILD == "synth" else "sample_wave.s", "wave_decay.s", "wave_osc.s", "wave_draw.s")

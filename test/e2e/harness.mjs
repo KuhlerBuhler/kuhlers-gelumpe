@@ -9,9 +9,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser } from "./support/browser.mjs";
 import { startServer } from "../../tools/serve.mjs";
+import { ACCESSORY_IMAGES } from "../../data/accessories.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 
 const SUPPORT = fileURLToPath(new URL("./support/", import.meta.url));
+
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==", "base64");
 
 // A page left open keeps its timers running (the device page reads the LEDs four times a second), so the pages of
 // earlier tests slow the later ones down. No test hands a page on to the next one.
@@ -79,6 +82,8 @@ export async function setUp(routes = () => [], { realDevices = false, emu = null
       context.setDefaultTimeout(20_000);
       // The changelog page asks GitHub for the releases; tests never reach the network and see none.
       await context.route("https://api.github.com/**", route => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+      // The page Zubehör shows the shop's product pictures; tests get one grey pixel for each.
+      await context.route(`${ACCESSORY_IMAGES}**`, route => route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PIXEL }));
       const page = await context.newPage();
       if (device) await page.addInitScript(() => { window.__ceeStubReady = import("/test-support/install.mjs"); });
       const errors = [];

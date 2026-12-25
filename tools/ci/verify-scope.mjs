@@ -50,7 +50,7 @@ export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch
 const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
   "last_pattern_cases", "init_pattern_cases", "power_off_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
   "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "sample_wave_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases", "card_file_cases"];
-const PSWITCH_USERS = ["pswitch_cases", "rec_chain_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases",
+const PSWITCH_USERS = ["pswitch_cases", "rec_chain_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases", "transfer_cases",
   "synth_filter_cases", "beat_eighth_cases", "menu_cases", "remote_cases", "value_popup_cases", "cut_groups_cases", "paint_osc_cases"];
 const MFX_USERS = [...new Set(["mfx_cases", "preset_cases", "stereo_pad_cases", "tube_cases", "touch_scale_zero_cases", "ht_osc_cases", "grooves_scales_cases", "sample_category_cases",
   ...PSWITCH_USERS, ...MENU_USERS])];
@@ -152,6 +152,7 @@ export const TABLE = [
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
   [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases"]],
   [/^tools\/patch\/script_transfer\.s$/, ["transfer_cases", "blue_resampling_cases"]],
+  [/^tools\/patch\/script_usb_reply\.s$/, ["transfer_cases", "sysex_cases", "card_file_cases"]],
   [/^tools\/patch\/script_boot(menu|blue(_none)?)\.s$/, ["boot_menu_cases"]],
   [/^tools\/patch\/script_pcm_export(_none)?\.s$/, ["menu_cases"]],
   [/^tools\/patch\/script_cut\.s$|^data\/synth-map\/cut-groups\.json$/, ["cut_groups_cases", "menu_cases"]],

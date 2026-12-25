@@ -29,7 +29,7 @@ Hintergrund: [`../hintergrund/skript-laufzeit.md`](../hintergrund/skript-laufzei
   (Befehle): `clear` 782, `pixel` 27, `rect` 8x8 166 und Vollbild 11941, `text` 5
   Zeichen 2209 und 31 Zeichen 13203, `number` 6194. Eine Kosteneinheit entspricht
   etwa 10 Befehlen (hergeleitet aus 9 bis 10 Befehlen je VM Operation, siehe
-  [`plugins.md`](../plugins.md)). Die Einträge gelten für kurze Aufrufe; ein Vollbild oder ein
+  [`plugin-technik.md`](../hintergrund/plugin-technik.md)). Die Einträge gelten für kurze Aufrufe; ein Vollbild oder ein
   langer Text kostet in Echtzeit mehr, begrenzt wird das vom 5 ms Rahmenbudget.
 
 ## Prüfungen (gemessen)

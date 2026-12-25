@@ -1,13 +1,19 @@
 pub mod account;
 pub mod blech_card;
 pub mod card;
+pub mod card_folder;
+#[cfg(any(target_os = "android", test))]
+mod card_tree;
 pub mod korg;
 pub mod links;
 pub mod midi;
+pub mod nearby;
 pub mod open_file;
 pub mod save;
 pub mod update;
 
+#[cfg(target_os = "android")]
+mod card_android;
 #[cfg(target_os = "android")]
 mod emulator;
 #[cfg(mobile)]

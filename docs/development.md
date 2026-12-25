@@ -139,10 +139,14 @@ außen: er landet im gemeinsamen Docker-Netz, erreicht den Dienst dort als
 Veröffentlichung wie `8737:8737` legt den Editor ohne Anmeldung auf alle
 Schnittstellen.
 
-Die Seite braucht einen sicheren Ursprung, also HTTPS oder localhost. Über
-`http://blech.example:8737` verweigert der Browser `crypto.subtle`, und damit
-fallen Patcher und Prüfsummen aus. Das Zertifikat für die Adresse besorgt der
-Proxy.
+Für die Electribe am USB-Kabel braucht die Seite einen sicheren Ursprung, also
+HTTPS oder localhost: über `http://blech.example:8737` bietet der Browser kein
+Web MIDI an. Patcher und Prüfsummen gehen auch dort, `src/firmware.mjs` rechnet
+SHA-256 dann selbst. Das Zertifikat für die Adresse besorgt der Proxy.
+
+Die Seite auf einem Handy im selben WLAN ansehen:
+`GELUMPE_HOST=<Adresse des Rechners> node tools/serve.mjs 8760`, dann am Handy
+`http://<Adresse des Rechners>:8760/` öffnen. Der Emulator läuft so nicht mit.
 
 ## Tests
 
@@ -193,6 +197,9 @@ Die Befehle nacheinander ausführen. `GELUMPE_JOBS` setzt sowohl die Python-Läu
 Testdatei als auch die Worker eines Emulator-Pools. Mit `1` laufen sie jeweils einzeln;
 ohne gültige positive ganze Zahl nutzt der Node-Teststarter die Hälfte der CPU-Kerne,
 mindestens zwei.
+
+Eine geöffnete Seite gleitet erst an ihren Platz. Ein Browsertest, der auf Koordinaten klickt oder zeichnet, schaltet die
+Bewegung vorher ab: `page.emulateMedia({ reducedMotion: "reduce" })`. Zu warten, bis ein Element stillsteht, reicht nicht (gemessen).
 
 `--test-timeout` gilt je Datei: `patcher.e2e.mjs` allein braucht in CI rund 160 s, deshalb 300 s.
 
@@ -276,6 +283,14 @@ Unit-CI rot. `data/patches/sample-swap.json` ist aus `tools/patch/sample_swap.py
 eingecheckt: nach jeder Änderung dort neu bauen
 (`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
 `test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
+
+Verschiebt eine Änderung den Code der Laufzeit, können in `tools/emu/dev_mode_cases.py` die Fälle
+`hot_text_on` und `hot_text_off_refused` rot werden, oft nur auf Korg rot: ein Menütext liegt dann in einem
+Bereich, den `data/dev-closed.mjs` sperrt. Die Liste kommt aus aufgezeichneten Spuren eines älteren Baus, und
+`sysex_trace.py closed --check` vergleicht sie nur mit diesen Spuren, nicht mit dem neuen Bau. Vor dem Push
+`dev_mode_cases.py cases --patched <VSB> --only 2` auf Korg rot und Hacktribe laufen lassen. Ist es rot, mit
+`tools/emu/sysex_trace.py` die Spuren `sysex` und `flash` für beide neu aufnehmen, dann `sysex_trace.py closed`,
+die `blech-sysex`-Patches neu bauen und `node tools/patch-layout.mjs --write`.
 
 ### Prozesse und Ordner eines Testlaufs
 
@@ -500,7 +515,7 @@ System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder
 letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und die eingefrorenen
 Sidecars kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
-Gespeichert werden der Rust- und der Sidecar-Cache nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
+Gespeichert werden die Caches für Rust, Sidecars und Android nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
 speichert aber keinen eigenen. Der Job `check` von "Build apps" und `native-midi` in "Test" teilen sich den Rust-Cache
 (`shared-key: tauri`). Ein neues `Cargo.lock` oder eine neue Toolchain legt einen neuen Cache an; der Job `prune-caches`
 in "Test" (`tools/ci/cache-prune.mjs`) löscht nach jedem Push auf `develop` und `main` die ersetzten, damit GitHubs Grenze
@@ -584,7 +599,11 @@ erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die Sma
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
-über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
+über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
+keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
+findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
+`card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
+ändert `src-tauri/src/card_folder.rs`, am Rechner und am Handy. Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,
@@ -595,7 +614,9 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt. Er läuft auch
+nach einem Push auf `develop`, der `src-tauri/` oder `tools/emu/build-android.mjs` ändert, und füllt dabei die Caches, die die
+Pull Requests lesen: Rust, die Teile des Emulators und die Downloads von Gradle (`~/.gradle/caches/modules-2`).
 
 Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
 Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
@@ -603,6 +624,12 @@ Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-f
 als eigenes Programm einfriert. Die C-Helfer tragen
 den SHA-256 ihrer Quelle; passt er nicht, nehmen `native_build.py` und das `native.py` der ESX-1 sie nicht. Ohne diesen Schritt baut die APK
 ohne Emulator.
+
+In einem virtuellen Android lässt sich die Debug-APK über das DevTools-Protokoll des WebViews bedienen: `adb forward` auf
+`localabstract:webview_devtools_remote_<PID>`, dann direkt per WebSocket, Playwright verbindet sich dort nicht. Die Tasten des
+gezeichneten Geräts brauchen `Input.dispatchTouchEvent`, ein `click()` aus dem Skript reicht nicht. Die Frage nach
+Mitteilungen beim ersten Start des Emulators hält die Seite an, bis sie beantwortet ist. Das virtuelle Gerät braucht die GPU des
+Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen).
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
@@ -694,7 +721,7 @@ ein Test schlägt fehl, wenn es fehlt.
 | Neuigkeiten nach dem Update (`data/news.mjs`, Schlüssel `news.vXYZ.*` in allen Sprachen) | von Hand, nur bei Versionen mit Neuem für Nutzer | nein |
 | Funktionslisten in `README.md` und `README.en.md` (Plugins, Fallstricke, Rettung) | von Hand | nein |
 | [Fahrplan](fahrplan.md): zuletzt erschienene Version und "In Arbeit" nachziehen | von Hand | nein |
-| Plugin-API-Version und neue Funktionen in [plugins.md](plugins.md) und `plugins.en.md` | mit dem Feature-PR | nein |
+| Neue Plugin-Funktionen in `data/plugin-docs/reference.mjs`, dann `node tools/plugin-reference.mjs` | mit dem Feature-PR | nein, ein Test hält es fest |
 
 **Format der Notizen** (`release-notes/X.Y.Z.md`): eine Datei, erst Deutsch, dann eine Zeile `## English` und darunter
 dieselben Notizen auf Englisch. Die Datei enthält nur die Notizen, keinen Download-Abschnitt und keine "Ohne App
@@ -950,6 +977,9 @@ entfernt das Label und bricht den laufenden Check ab; für den neuen Stand brauc
 wird bei einem Label von jemandem ohne Schreibrecht und bei einem PR, der `.github/` ändert (dessen Actions bekämen die
 Downloads): der wird von Hand geprüft. Der Code des Forks läuft dabei neben Korgs Firmware und hat Netz: das Label
 setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs weiter von Hand, "Automerge" nimmt keine.
+Kommt ein Fork-PR als Branch in dieses Repository, braucht der Branch einen anderen Namen und einen eigenen Commit obendrauf:
+"Test" und "Build Android" gruppieren ihre Läufe nach dem Branchnamen und brechen sich sonst gegenseitig ab, und der rote Check
+`patches` des Forks zählt am selben Commit mit.
 
 *English:* a fork pull request gets the firmware check when a maintainer, after reading the whole diff, adds the label
 `safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the firmware downloads

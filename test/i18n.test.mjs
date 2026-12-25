@@ -41,6 +41,7 @@ const KEYED = [
   "src/usb-sample-file.mjs",
   "src/usb-update.mjs",
   "src/card-files.mjs",
+  "src/backup.mjs",
   "src/firmware.mjs",
   "data/script/presets.mjs",
   "data/script/describe.mjs",
@@ -148,8 +149,6 @@ const ALLOWED = {
   "card-files.mjs": ["Files"],
   // Names: the BLECHTRIBE mascot, and the gallery's pictures and their makers from the Discord channel #splash-screens.
   "splash.mjs": ["Blechy", "Kuhler Buhler", "Psytrance", "Psychosis", "Watch Dogs", "Rules for Terror", "Crank", "Acey", "Josie"],
-  // A heading of docs/plugins.md, found by its text.
-  "scripts.mjs": ["Namen für Tasten und LEDs", "Names for keys and LEDs", "Noms des boutons et des LED"],
   // The file name of a saved profile picture.
   "support.mjs": ["Blechy{}"],
   // The node types of the plugin language's syntax tree.

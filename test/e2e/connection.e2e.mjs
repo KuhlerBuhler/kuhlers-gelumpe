@@ -347,8 +347,8 @@ test("console with a real device: a command that fails is a line in the console,
   assert.deepEqual(await toasts(), known, "no toast for a console command");
 });
 
-/** The display's RAM address and a hash of what the drawing shows. */
-const displayAt = page => page.evaluate(async () => (await import("/src/map/index.mjs")).BLOCKS.get("display").meta.ram);
+/** Where the app reads the display and a hash of what the drawing shows. */
+const displayAt = page => page.evaluate(async () => (await import("/src/map/index.mjs")).BLOCKS.get("display").meta.sent);
 const hash = () => {
   const c = document.querySelector("#cee-emu-lcd");
   const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;

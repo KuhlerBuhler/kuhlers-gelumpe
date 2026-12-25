@@ -215,15 +215,13 @@ test("take is refused for an app and while another script owns the display", () 
   assert.ok(ink(device.shown) > 0, "the taker still owns the display");
 });
 
-test("the examples in the German, English and French plugin guides and the device test compile", async () => {
+test("the examples in the device test compile", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const file of ["../docs/plugins.md", "../docs/plugins.en.md", "../docs/plugins.fr.md", "../docs/geraetetests/blech-datei.md"]) {
-    const text = readFileSync(new URL(file, import.meta.url), "utf8");
-    const examples = [...text.matchAll(/```js\n([\s\S]*?)```/g)].map(m => m[1]).filter(code => !code.includes("..."));
-    assert.ok(examples.length > 0, file);
-    for (const code of examples) {
-      const result = compile(code, { name: "beispiel" });
-      assert.ok(result.ok, `${file}: ${result.errors?.map(formatError).join(" ")}\n${code}`);
-    }
+  const text = readFileSync(new URL("../docs/geraetetests/blech-datei.md", import.meta.url), "utf8");
+  const examples = [...text.matchAll(/```js\n([\s\S]*?)```/g)].map(m => m[1]).filter(code => !code.includes("..."));
+  assert.ok(examples.length > 0);
+  for (const code of examples) {
+    const result = compile(code, { name: "beispiel" });
+    assert.ok(result.ok, `${result.errors?.map(formatError).join(" ")}\n${code}`);
   }
 });

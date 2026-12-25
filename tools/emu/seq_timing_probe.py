@@ -69,12 +69,12 @@ def u32(box, a):
     return box.u32(a)
 
 
-def write_pattern(box, gate, swing, beat, note=60, part=4):
+def write_pattern(box, gate, swing, beat, note=60, part=4, live=LIVE):
     """Part 5 (0-based 4, the one part the flash dump's live pattern leaves unmuted) plays every step of a one-bar
     pattern; all other parts have no step on. Clearing a part's mute byte in the live pattern does not reach the
-    engine, so for more load use --bank with a busy pattern."""
+    engine, so for more load use --bank with a busy pattern. `live`: the live pattern block, on the blue at its own address."""
     uc = box.m.uc
-    base = LIVE
+    base = live
     uc.mem_write(base + 36, struct.pack("<b", swing))
     uc.mem_write(base + 37, bytes([0]))       # length: one bar
     uc.mem_write(base + 38, bytes([beat]))

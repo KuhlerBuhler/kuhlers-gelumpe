@@ -44,6 +44,7 @@ from machine import load_flash  # noqa: E402
 from splash_cases import SWITCH_SCREEN  # noqa: E402
 
 IMAGE = 0xC0000000
+TITLE = (80, 32)                # first column and top row of the title in the windows of the main screen
 COLUMNS, LEFT = 112, 8
 VIEW, FIRST, SPAN, STILL = (spec.STATE + at for at in (0, 20, 52, 56))              # sample_wave.s
 OVERVIEW, READY, NEXT = spec.STATE + 0x84, spec.STATE + 0xE8C, spec.STATE + 0xEA8     # six words each: L_FIRST, L_SPAN, L_CELL, L_STRIDE, L_ORDER, L_NEXT
@@ -178,10 +179,11 @@ class Edit(sc.Edit):
         start, end, loop = self.points()[:3]
         return start, end, loop
 
-    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=False):
-        """Pixels of the display that are not as the reference has them, all of them for a section that does not suit START and END."""
-        sample, window = self.bodies[slot], (self.dev.u32(FIRST), self.dev.u32(SPAN))
-        if not suits(window, *(points if number is not None else sample.points)[:2], sample.frames):
+    def compare(self, slot, marker, points, layout, number=None, orig=False, level=None, turned=False, heard=None):
+        """Pixels of the display that are not as the reference has them, all of them for a section that does not suit START and END, or
+        the first and last frame `heard`."""
+        sample, window = self.bodies[slot], struct.unpack("<2i", self.dev.read(FIRST, 4) + self.dev.read(SPAN, 4))
+        if not suits(window, *(heard or points if number is not None or heard else sample.points)[:2], sample.frames):
             return 128 * 64
         want = picture(sample, marker, points, layout, number, orig, level, turned, window, self.cells(window))
         return differs(self.dev.m.shown(), want, layout)
@@ -209,7 +211,7 @@ def section(start, end, frames):
     """The section a picture opens with: START to END with a 16th on either side, a frame a column or more."""
     length = max(end - start, 0)
     margin = max(length // 16 + 2, (COLUMNS + 1 - length) // 2)
-    first, last = max(start - margin, 0), min(end + margin, frames)
+    first, last = max(start - margin, min(start, 0)), min(end + margin, max(end, frames))
     return (first, last - first) if last > first else (0, frames)
 
 
@@ -228,11 +230,11 @@ def picture(sample, marker, points, layout, number, orig, level=None, turned=Fal
     first, span = window or section(*(points if number is not None else sample.points)[:2], sample.frames)
     at = [first + c * (span // COLUMNS) + c * (span % COLUMNS) // COLUMNS for c in range(COLUMNS + 1)]
     base, cell = cells or (0, sample.cell(sample.frames, CELLS))
-    peaks = joined([sample.peaks(at[c], max(at[c + 1], at[c] + 1), base, cell) for c in range(COLUMNS)])
+    peaks = joined([sample.peaks(at[c], max(at[c + 1], at[c] + 1), base, cell) if 0 <= at[c] < sample.frames else (0, 0) for c in range(COLUMNS)])
     if level:
         level = [level(abs(a - points[2])) if points[0] <= a < points[1] else 1 for a in at]
     marks = [min((p - first) * COLUMNS // span, COLUMNS - 1) for p in points]
-    columns = drawn(peaks, marks, marker, layout, level)
+    columns = drawn(peaks, marks, marker, layout, level, whole=True)
     if turned:
         columns[LEFT:LEFT + COLUMNS] = columns[LEFT:LEFT + COLUMNS][::-1]
     if number is not None:
@@ -251,20 +253,25 @@ def joined(peaks):
     return out
 
 
-def drawn(peaks, marks, marker, layout, level=None, loudest=1024):
-    """The columns of a wave: its loudest value (at least `loudest`) fills the height, `level` (0 to 1 a column) then makes it quieter."""
+def drawn(peaks, marks, marker, layout, level=None, loudest=1024, whole=False):
+    """The columns of a wave: its loudest value (at least `loudest`) fills the height, `level` (0 to 1 a column) then makes it quieter,
+    and with `whole` every second pixel of the wave without it stays."""
     top, half = layout[4:6]
     gain = (half << 20) // max(loudest, *(max(high, -low) for low, high in peaks))
     full = (2 << 2 * half) - 1
     columns = [0] * 128
-    for c, (low, high) in enumerate(peaks):
-        if level:
-            low, high = math.floor(low * level[c]), math.floor(high * level[c])
+
+    def pixels(low, high):
         upper = max(half - (high * gain >> 20), 0)
         lower = min(half - (low * gain >> 20), 2 * half)
-        bits = (2 << lower) - (1 << upper)
+        return (2 << lower) - (1 << upper)
+    for c, (low, high) in enumerate(peaks):
+        grey = 0xAAAAAAAA if c & 1 else 0x55555555
+        bits = pixels(low, high)
+        if level:
+            bits = pixels(math.floor(low * level[c]), math.floor(high * level[c])) | (bits & grey if whole else 0)
         if not marks[0] <= c <= marks[1]:
-            bits &= 0xAAAAAAAA if c & 1 else 0x55555555
+            bits &= grey
         if c in marks:
             bits = 0x33333333
         if marker is not None and c == marks[marker]:
@@ -288,6 +295,18 @@ def differs(shown, want, layout):
     ref = [[want[x] >> y & 1 for y in rows] for x in range(5, 123)]
     wrong = sum(a != b for g, r in zip(got, ref) for a, b in zip(g, r))
     return min(wrong, len(rows) * len(got) - wrong)
+
+
+def title(shown):
+    """The two words beside the value, read from the display; the columns in front of them have to be clear of the value."""
+    lit = lambda x, y: shown[(y >> 3) * 128 + x] >> (y & 7) & 1  # noqa: E731
+    paper = lit(TITLE[0] - 1, TITLE[1])
+    glyphs = {bytes.fromhex(glyph): letter for letter, glyph in spec.GLYPHS.items()} | {bytes(5): " "}
+    words = []
+    for top in (TITLE[1], TITLE[1] + 8):
+        columns = bytes(sum((lit(x, top + i) != paper) << i for i in range(7)) for x in range(TITLE[0] - 4, TITLE[0] + 42))
+        words.append("".join(glyphs.get(columns[4 + 6 * n:9 + 6 * n], "?") for n in range(7)).rstrip() + ("!" if any(columns[:4]) else ""))
+    return tuple(words)
 
 
 def case_pages(payload, flash):
@@ -586,7 +605,7 @@ def case_main(payload, flash):
     start, end, _ = e.bodies[500].points
     e.dev.m.send([2, hc.OSC_KNOB, 0, 20, 0])
     e.finish()                              # the peaks of the section, for the windows below
-    seen = []
+    seen, titles = [], set()
     for knob in (100, 180):                 # forwards, backwards
         e.dev.m.send([2, hc.OSC_KNOB, 0, knob, 0])
         e.dev.run(0.5)
@@ -603,6 +622,9 @@ def case_main(payload, flash):
                 e.dev.run(0.1)
         done = e.read_whole()
         seen.append((value, view, done, e.compare(500, int(back), points, spec.MAIN_LAYOUT, turned=back)))
+    for value in (0, 63, 64, 127):          # the widest texts of the value
+        turn_osc_edit(e.dev, value)
+        titles.add(title(e.dev.m.shown()))
     e.dev.run(3)
     closed = e.view()
     e.dev.m.send([2, KNOB_CUTOFF, 0, 90, 0])
@@ -610,6 +632,7 @@ def case_main(payload, flash):
     other = e.view()
     ok = [v[1:] for v in seen] == [(5, True, 0), (5, True, 0)] and seen[0][0] < 64 <= seen[1][0]
     return [entry("sample_start_window", ok and not e.asserts(), seen),
+            entry("sample_start_keeps_its_title", titles == {("SAMPLE", "START")}, sorted(titles)),
             entry("closed_and_other_windows", closed == 0 and other == 0 and not e.asserts(), dict(closed=closed, other=other)),
             entry("a_frame_without_a_picture", idle[0] == 0 and 0 < idle[1] < 80, dict(view=idle[0], instructions=idle[1]))]
 
@@ -658,18 +681,20 @@ def case_decay_tone(payload, flash):
         e = Edit(payload, flash, ("mono",))
         record = e.box.record(0)
         e.dev.m.uc.mem_write(record + 8, struct.pack("<H", 1))
-    seen = []
+    seen, titles = [], set()
     for attack, value in ((0, 20), (0, 64), (70, 64), (0, 110), (0, 127)):
         e.dev.m.uc.mem_write(record + ATTACK, bytes([attack]))
         e.dev.m.uc.mem_write(record + AMP_EG, b"\1")
         turn_decay(e.dev, value)
         shown, view = e.dev.m.shown(), e.view()
+        titles.add(title(shown))
         seen.append((value, e.dev.read(record + DECAY, 1)[0], view, differs(shown, tone_picture(e.dev, attack, value), spec.MAIN_LAYOUT)))
     e.dev.m.uc.mem_write(record + AMP_EG, b"\0")
     turn_decay(e.dev, 64)
     off = e.view()
     ok = all(value == read and view == 6 and wrong <= PIXELS for value, read, view, wrong in seen)
     return [entry("decay_of_an_oscillator", ok and not e.asserts(), seen),
+            entry("decay_keeps_its_title", titles == {("DECAY", "RELEASE")}, sorted(titles)),
             entry("decay_of_an_oscillator_without_amp_eg_keeps_the_window", off == 0 and not e.asserts(), off)]
 
 
@@ -713,6 +738,21 @@ class Decay(Edit):
 
     def shown_points(self):
         return struct.unpack("<3i", self.points_shown)
+
+    def heard(self, frames):
+        """The first and the last frame of the picture of a note that goes on for `frames`: half of the sample, 11 sixteenths or all of
+        it, from the note's start on where that much is left. suits() tells the three apart."""
+        start, end, _ = self.sample.points
+        whole = end - start
+        room = whole if frames > whole // 2 else whole // 2 + (whole // 8 + whole // 16 if frames > whole // 4 else 0)
+        if self.back:
+            first = max(self.note - room, start)
+            return first, first + room
+        last = min(self.note + room, end)
+        return last - room, last
+
+    def left(self):
+        return self.note - self.sample.points[0] if self.back else self.sample.points[1] - self.note
 
 
 def saw(p):
@@ -819,13 +859,12 @@ def case_osc_wave(payload, flash):
         if 0 < wave < 50 and entries[32 * slot]:
             first.setdefault(wave, slot)
     semitones = struct.unpack("<128h", dev.read(spec.PITCH - 128, 256))
-    calls = dict(shape=0, reads=0)
-    count = lambda _uc, _at, _size, name: calls.__setitem__(name, calls[name] + 1)  # noqa: E731
+    shapes, reads = [], []                  # (ns, the oscillator's slot and OSC EDIT) of every calculation
     shape_at = spec.build_code()[2]["sw_shape"]
-    uc.hook_add(unicorn.UC_HOOK_CODE, count, "shape", shape_at, shape_at)
+    uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: shapes.append((dev.m.time_ns, dev.read(record + 8, OSC_EDIT - 7).hex())), None, shape_at, shape_at)
     if spec.BUILD != "synth":
-        uc.hook_add(unicorn.UC_HOOK_CODE, count, "reads", spec.DSP_READ, spec.DSP_READ)
-    seen, noises, audio = [], {}, []
+        uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: reads.append(dev.m.time_ns), None, spec.DSP_READ, spec.DSP_READ)
+    seen, noises, audio, titles = [], {}, [], set()
     for wave, slot in sorted(first.items()):
         uc.mem_write(record + 8, struct.pack("<H", slot))
         low, high, value, turned = struct.unpack_from("<bbbB", entries, 32 * slot + 0x16)
@@ -835,6 +874,7 @@ def case_osc_wave(payload, flash):
             if wave > 0x24:
                 audio.append(e.view())
                 continue
+            titles.add(title(dev.m.shown()))
             scaled = low + ((2 * edit + 1) * (high - low + 1) >> 8)
             shape = osc_shape(wave, scaled if turned else value, scaled if second_turned else second, semitones)
             if not shape:
@@ -845,15 +885,20 @@ def case_osc_wave(payload, flash):
             pixels = differs(dev.m.shown(), drawn(peaks, [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, loudest=full), spec.MAIN_LAYOUT)
             seen.append((hex(wave), slot, edit, e.view(), pixels, round(alike(peaks, osc_peaks(shape, wave)), 3) if shape else 1))
     wrong = [v for v in seen if v[3] != 5 or v[4] or v[5] < ALIKE]
+    # The case swaps the oscillator under the open window, which may show the new one with the old value first. Within 20 us it is unicorn's
+    # second sight of the same call.
+    again = [b for a, b in zip(shapes, shapes[1:], strict=False) if a[1] == b[1] and b[0] - a[0] > 20000]
     return [entry("osc_edit_shows_the_wave", len(first) > 30 and not wrong and not e.asserts(), wrong or seen),
+            entry("osc_edit_keeps_its_title", titles == {("OSC", "EDIT")}, sorted(titles)),
             entry("osc_edit_of_a_noise", len(noises) == 5 and all(len(v) == 3 for v in noises.values()), {hex(k): len(v) for k, v in noises.items()}),
-            entry("osc_edit_calculates_a_value_once", 0 < calls["shape"] <= 2 * len(seen) and calls["reads"] == 0, dict(calls, values=2 * len(seen))),
+            entry("osc_edit_calculates_a_value_once", len(shapes) >= len(seen) and not again and not reads,
+                  dict(shapes=len(shapes), again=again[:5], reads=len(reads), values=2 * len(seen))),
             entry("osc_edit_of_audio_in_keeps_the_window", audio and not any(audio), audio)]
 
 
 def case_decay_gate(payload, flash):
     """DECAY with AMP EG off, "Gate Time:": the line stands where a one shot's sound ends, forwards and backwards, at another pitch
-    and in the DSP model; a gate longer than the sample and a looped sample have none."""
+    and in the DSP model, and the section stays in the sample; a gate that ends behind the sample, one without an end and a looped sample have none."""
     d = Decay(payload, flash, "mono")
     start, end, _ = d.sample.points
     seen = []
@@ -865,12 +910,26 @@ def case_decay_gate(payload, flash):
         gate = d.note - frames if d.back else d.note + frames
         points = d.shown_points()
         line = points[0 if d.back else 1]
-        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT, turned=d.back)
+        d.finish()
+        wrong = d.compare(d.slot, 0 if d.back else 1, points, spec.MAIN_LAYOUT, turned=d.back, heard=d.heard(abs(line - d.note)))
         seen.append((value, put, d.view(), round(gate), line, points[2] == d.note, wrong))
     ok = all(view == 6 and abs(gate - line) < 60 and start < line < end and note and wrong == 0 for _, _, view, gate, line, note, wrong in seen)
-    out = [entry("gate_line", ok and not d.asserts(), seen)]
+    out = [entry("gate_line", ok and not d.asserts(), seen),
+           entry("gate_time_keeps_its_title", title(d.dev.m.shown()) == ("GATE", "TIME"), title(d.dev.m.shown()))]
     seen = []
-    for value, one_shot in ((127, 1), (100, 1), (40, 0)):
+    for value, put in ((75, {}), (90, {}), (75, dict(osc_edit=110)), (90, dict(osc_edit=110)), (126, {}), (126, dict(osc_edit=127))):
+        d.put(1, 0, **put)
+        turn_decay(d.dev, value)
+        envelope = Envelope(d.dev, 2, value, d.speed)
+        frames = envelope.rise + envelope.fall
+        d.finish()
+        points = (start, d.note, d.note) if d.back else (d.note, end, d.note)
+        wrong = d.compare(d.slot, None, points, spec.MAIN_LAYOUT, turned=d.back, heard=d.heard(frames))
+        seen.append((value, put, d.view(), round(frames), d.left(), wrong))
+    out.append(entry("no_gate_line_behind_the_sample", all(view == 6 and frames > left and wrong == 0 for _, _, view, frames, left, wrong in seen)
+                     and not d.asserts(), seen))
+    seen = []
+    for value, one_shot in ((127, 1), (40, 0)):
         d.put(one_shot, 0)
         turn_decay(d.dev, value)
         seen.append((value, one_shot, d.view(), d.compare(d.slot, None, (start, end, start), spec.MAIN_LAYOUT)))
@@ -908,46 +967,49 @@ def case_decay_gate(payload, flash):
     return out
 
 
-def looped_picture(d, envelope):
-    """A looped sample with AMP EG on: as long as the sample from the note's start or as the note is heard, END going on at LOOP."""
-    _, end, loop = d.sample.points
-    once = end - d.note
-    total = max(once, int(envelope.rise + envelope.fall * 5 / 16))
-    cell = d.sample.cell(d.sample.frames, CELLS)
-    place = lambda t: d.note + t if t < once else loop + (t - once) % (end - loop)  # noqa: E731
-    at = [c * total // COLUMNS for c in range(COLUMNS + 1)]
-    peaks = []
-    for c in range(COLUMNS):
-        cells = {place(t) // cell for t in range(at[c], at[c + 1])}
-        found = [d.sample.peaks(n * cell, n * cell + 1, 0, cell) for n in cells]
-        peaks.append((min(low for low, _ in found), max(high for _, high in found)))
-    return drawn(joined(peaks), [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, [envelope.level(t) for t in at])
-
-
 def case_decay_level(payload, flash):
-    """DECAY with AMP EG on: the wave of a one shot and of a looped sample at the level the envelope has there; turned without a stop
-    it reads nothing from the DSP."""
+    """DECAY with AMP EG on: the wave of a one shot and of a looped sample at the level the envelope has there, in SAMPLE START's window
+    too; turned without a stop it reads nothing from the DSP."""
     d = Decay(payload, flash, "mono")
     start, end, _ = d.sample.points
     seen = []
-    for value, put in ((90, {}), (110, {}), (100, dict(osc_edit=20)), (110, dict(osc_edit=110)), (100, dict(attack=90)), (110, dict(pitch=-40))):
+    for value, put in ((90, {}), (110, {}), (100, dict(osc_edit=20)), (110, dict(osc_edit=110)), (100, dict(attack=90)), (110, dict(pitch=-40)),
+                       (30, {}), (12, {}), (30, dict(osc_edit=110))):
         d.put(1, 1, **put)
         turn_decay(d.dev, value)
-        wave = d.dev.m.shown(), d.view()
+        d.finish()
         envelope = Envelope(d.dev, put.get("attack", 0), value, d.speed)
         points = (start, d.note, d.note) if d.back else (d.note, end, d.note)
-        want = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False, envelope.level, "all" if d.back else None)
-        plain = picture(d.sample, None, points, spec.MAIN_LAYOUT, None, False, None, "all" if d.back else None)
-        seen.append((value, put, wave[1], differs(wave[0], want, spec.MAIN_LAYOUT), differs(wave[0], plain, spec.MAIN_LAYOUT)))
-    ok = all(view == 6 and wrong <= PIXELS < plain for _, _, view, wrong, plain in seen)
+        heard = d.heard(int(envelope.rise + envelope.fall * 5 / 16))
+        wrong, plain = (d.compare(d.slot, None, points, spec.MAIN_LAYOUT, level=level, turned=d.back, heard=heard) for level in (envelope.level, None))
+        seen.append((value, put, d.view(), wrong, plain, heard))
+    ok = all(view == 6 and wrong <= PIXELS < plain for _, _, view, wrong, plain, _ in seen)
     out = [entry("decay_of_a_one_shot", ok and not d.asserts(), seen)]
     seen = []
-    for value, put in ((90, {}), (120, {}), (127, dict(osc_edit=30))):
+    for value, put in ((20, {}), (90, {}), (127, dict(osc_edit=30))):
         d.put(0, 1, **put)
         turn_decay(d.dev, value)
-        shown, view = d.dev.m.shown(), d.view()
-        seen.append((value, put, view, differs(shown, looped_picture(d, Envelope(d.dev, 0, value, d.speed)), spec.MAIN_LAYOUT)))
+        d.finish()
+        envelope = Envelope(d.dev, 0, value, d.speed)
+        heard = d.heard(int(envelope.rise + envelope.fall * 5 / 16))
+        seen.append((value, put, d.view(), d.compare(d.slot, None, (d.note, end, d.note), spec.MAIN_LAYOUT, level=envelope.level, heard=heard)))
     out.append(entry("decay_of_a_loop", all(view == 6 and wrong <= PIXELS for _, _, view, wrong in seen) and not d.asserts(), seen))
+    seen = []
+    for value, osc_edit in ((13, 13), (61, 0), (61, 30), (90, 114), (61, 127)):
+        d.put(1, 1, osc_edit=osc_edit)
+        for record in d.records:
+            d.dev.m.uc.mem_write(record + DECAY, bytes([value]))
+        turn_osc_edit(d.dev, osc_edit)
+        d.finish(2)
+        envelope = Envelope(d.dev, 0, value, d.speed)
+        points = (start, d.note, d.note) if d.back else (d.note, end, d.note)
+        wrong, plain = (d.compare(d.slot, int(d.back), points, spec.MAIN_LAYOUT, level=level, turned=d.back, heard=(start, end))
+                        for level in (envelope.level, None))
+        seen.append((value, osc_edit, d.view(), wrong, plain))
+    out.append(entry("sample_start_with_amp_eg", all(view == 5 and wrong <= PIXELS < plain for _, _, view, wrong, plain in seen) and not d.asserts(), seen))
+    d.put(1, 1)
+    turn_decay(d.dev, 30)
+    d.finish()
     pictures = set()
     count = Counter(d)
     for n in range(40):

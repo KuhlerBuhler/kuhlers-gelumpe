@@ -42,6 +42,7 @@ import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
+import { backupsPage } from "./backups.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -399,6 +400,7 @@ const MODES = { emu: true, device: true };
 function navbar({ onMode }) {
   let page = "start";
   let emuAction = null;
+  let resetAction = null;
   let emulated = "e2";
   let cardButton = null;
   let cardStatus = null;
@@ -454,8 +456,8 @@ function navbar({ onMode }) {
     }
     renderUsb();
     $("#cee-emu-model-row").hidden = page !== "emu";
-    // Under them the card's switch, its folder and the emulator's own window.
-    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
+    // Under them the card's switch, its folder, the emulator's own window and its reset.
+    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
     const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
@@ -465,6 +467,8 @@ function navbar({ onMode }) {
     page(id) { page = id; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
+    /** The emulator's reset, last in the menu. */
+    reset(node) { resetAction = node; render(); },
     /** The choice of the emulated device: Electribe 2 or ESX-1. */
     model(node) { $("#cee-emu-model-row").replaceChildren(node); },
     /** Which device the emulator shows, "e2" or "esx". */
@@ -727,6 +731,7 @@ function boot() {
   let sampleset = null;
   let loops = null;
   let card = null;
+  let backups = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -740,7 +745,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); backups?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -805,6 +810,7 @@ function boot() {
       if (id === "account") void account.opened();
       if (id === "start") start?.opened();
       card?.select(id === "card");
+      backups?.select(id === "backups");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -905,6 +911,7 @@ function boot() {
   restrict();
   nav.model(emulator.modelSwitch);
   nav.emulates(emulator.model);
+  nav.reset(emulator.resetButton);
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");
@@ -942,8 +949,11 @@ function boot() {
     web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
     go: id => areas?.select(id),
     openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
+    emulatorCard: () => sd.card(),
   });
   card.select(areas?.current === "card");
+  backups = backupsPage($("#cee-backups"), { session: cabled });
+  backups.select(areas?.current === "backups");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

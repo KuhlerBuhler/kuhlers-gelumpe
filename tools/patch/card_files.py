@@ -422,6 +422,11 @@ card_read_ok:
     ldr r5, [r0, #FIL_SIZE]
     bl FS_CLOSE
     bl card_unlock
+    ldr r1, =FILE_BR
+    ldr r1, [r1]
+    add r1, r1, r8
+    mov r0, #TR_READ_CARD
+    bl transfer_note            ; the box on the display, for a read the host announced
     mov r0, r4
     ldr r1, =FILE_BR
     ldr r1, [r1]

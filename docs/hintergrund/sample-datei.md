@@ -28,7 +28,7 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 - **Anhören** spielt das Sample mit seinem Tune. Über USB lädt die Seite den Ton eines Samples erst dann, die Wellenform erscheint danach.
 - **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den freien Platz, dessen Plus man drückt oder auf den man sie zieht. Mehrere
   Dateien füllen die freien Plätze dahinter.
-  Hat die WAV einen eigenen `esli`-Satz, bleibt er und bekommt nur Platz und Name. Sonst baut die Seite den Satz, den
+  Hat die WAV einen eigenen `esli`-Satz, bleibt er und bekommt nur Platz, Importnummer (Platz + 50) und Name. Sonst baut die Seite den Satz, den
   `tools/emu/sampleset.py` baut. Aus 24 Bit wird 16 Bit (die oberen 16, `to16Bit`): mehr behält auch der Lader der roten nicht, und die blaue
   überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
 - **Entfernen** lässt keine Lücke: die Einträge dahinter rücken auf, der Kopf bekommt die neuen Offsets, die Datei endet beim
@@ -41,6 +41,8 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 - **Als WAV speichern** gibt den Eintrag mit seinem `esli`-Satz heraus, die Einstellungen kommen beim Hinzufügen also zurück. Mehrere Samples kommen als eine Zip-Datei.
 - **Speicher halbieren** rechnet ein Sample auf die halbe Länge um und stellt Tune um 12 tiefer (`src/sample-optimize.mjs`).
 - Änderungen sind erst vorgemerkt, Rückgängig und Wiederholen gehen Schritt für Schritt. **Speichern** schreibt alles auf einmal.
+  Über USB vergleicht die App vorher Größe und Kopf der Datei mit dem eingelesenen Stand: hat die Electribe sie inzwischen geändert (Aufnahme,
+  TURN MONO, SAMPLE EDIT), schreibt sie nichts und bittet, neu einzulesen.
 - Die Electribe liest `e2sSample.all` nur beim Start. Die Seite sagt es, solange keine Datei offen ist, und im Hinweis nach dem Speichern.
 - **Als Datei speichern** holt die ganze Datei der Karte über USB auf den Rechner, mit Audio, als Sicherung oder zum Bearbeiten
   ohne Gerät. Jeder Block kommt mit seinem CRC-32, die Größe wird am Ende nochmal gefragt, und die Bytes müssen sich als Sample-Datei
@@ -127,6 +129,9 @@ Emulator (`tools/emu/sample_category_cases.py` `case_one_shot`).
 - Wie bei Korgs eigenen Seiten ist das erst eine Vorschau. WRITE gibt Kommando `0x25` aus (nicht, solange `0xC0345EC4` belegt
   ist), die dritte Zeile zeigt `saved`. EXIT ohne WRITE holt die alten Werte aus der Sicherung `0xC0345A2C` zurück. Für 1 bis 3 s
   nach WRITE nimmt die Firmware keine Tasten.
+- START POINT und LOOP START kommen nie über END POINT. Stehen alle drei auf 0, geht zuerst nur END POINT wieder hoch. Das
+  automatische Speichern des Sample-Swaps lässt die PCM auch dann ganz: nach WRITE und einem Neustart reicht END POINT wieder bis
+  zum Sampleende (gemessen im Emulator, Hacktribe, 2026-12-25; ein Sample mit 76800 Frames).
 - Das Gate (Note hält, solange das Pad gedrückt ist) folgt der Änderung erst, wenn SAMPLE EDIT verlassen ist. Innerhalb von SAMPLE
   EDIT verhält sich Korgs eigener LOOP START genauso.
 - Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit WRITE (gemeinsamer Schreibweg des Sample-Swaps).

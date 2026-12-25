@@ -26,6 +26,35 @@ test("a browser in English gets the English app, and the choice in the settings 
   await context.close();
 });
 
+test("the cancel button of a question speaks the chosen language", async () => {
+  const context = await h.browser.newContext({ locale: "en-US" });
+  const page = await context.newPage();
+  await page.goto(h.url);
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  const shown = await page.evaluate(async ids => {
+    const { loadLanguage } = await import(new URL("app/i18n.mjs", document.baseURI));
+    const cancel = ask => {
+      ask({ title: "?" });
+      const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+      const text = dialog.querySelector("button[value=cancel]").textContent;
+      dialog.close();
+      return text;
+    };
+    const out = { start: cancel(window.ui.confirm) };
+    for (const id of ids) {
+      await loadLanguage(id);
+      out[id] = [cancel(window.ui.confirm), cancel(window.ui.prompt)];
+    }
+    return out;
+  }, LANGUAGES.map(([id]) => id));
+  assert.equal(shown.start, en["common.cancel"]);
+  for (const [id] of LANGUAGES) {
+    const word = (await import(`../../site/app/i18n-${id}.mjs`)).default["common.cancel"];
+    assert.deepEqual(shown[id], [word, word], id);
+  }
+  await context.close();
+});
+
 test("the settings button in the sidebar opens the settings, whose language list names every language in its own words", async () => {
   const context = await h.browser.newContext({ locale: "de-DE", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -93,15 +122,10 @@ test("French renders device fields, effect metadata, accessible values and the p
   await page.click("#cee-tab-scripts");
   await go(page, "plugin-docs");
   await page.locator("#cee-docs-article h2", { hasText: "Plugins pour l’Electribe" }).waitFor();
-  assert.equal(await page.locator("#cee-names-body table").count(), 3);
-  await page.fill("#cee-docs-search", "sauvegarde");
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").count() > 0);
+  await page.locator("#cee-docs-article button", { hasText: "Événements" }).click();
+  await page.locator("#cee-docs-article h2", { hasText: "Events" }).waitFor();
   await page.fill("#cee-docs-search", "korg.keyDown");
-  const reference = page.locator("#cee-docs-article .cee-doc-section:not([hidden])");
-  assert.match(await reference.first().innerText(), /korg\.keyDown/);
-  assert.ok(await reference.count() >= 1);
-  await page.fill("#cee-docs-search", "Valeurs persistantes");
-  assert.match(await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").first().innerText(), /store\.a\.bin/);
+  assert.match(await page.locator("#cee-docs-hits").innerText(), /korg\.keyDown/);
   await go(page, "console");
   await page.fill("#cee-term-input", "help");
   await page.press("#cee-term-input", "Enter");

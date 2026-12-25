@@ -9,12 +9,12 @@ import { icon } from "./icons.mjs";
 import { simPanel } from "./sim-panel.mjs";
 import { drawDisplay } from "./emulator.mjs";
 import { PADS } from "../../data/panel.mjs";
-import { parseMarkdown } from "./markdown.mjs";
+import { pluginCode } from "./markdown.mjs";
+import { pluginDocs } from "./plugin-docs.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
 import { createScriptEditor } from "./script-editor.mjs";
-import { highlightLines } from "../../src/script/highlight.mjs";
 import { compile, formatError } from "../../src/script/compiler.mjs";
 import { decodeBlob, markProbed } from "../../src/script/blob.mjs";
 import { LIMITS, BUDGET, ARCHIVE, SCRIPT_APPS } from "../../data/script/contract.mjs";
@@ -115,6 +115,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     button.disabled = true;
     try {
       const target = await chooseTarget({ session: linked() });
+      if (target.kind === "cancelled") return;
       if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
       const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
       toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
@@ -199,8 +200,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   exportAll.title = t("plugins.saveAll.title", { file: ARCHIVE.file });
   const open = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-script-open", accept: ".blech" });
   const openLabel = el("label", { className: "btn sm", htmlFor: "cee-script-open" }, [t("common.open")]);
-  // Speichern in the navbar: the plugin in the editor.
-  const saveNav = button("cee-script-save", t("common.save"), () => exportOne(), "sm cee-primary");
   const inputsInfo = el("p", { className: "muted", id: "cee-script-inputs" });
   const probeInfo = el("p", { id: "cee-script-probe-info", role: "status" });
 
@@ -318,10 +317,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     probeInfo.replaceChildren(...(gate ? [gate.ok ? stateText(gate.confirm ? "warn" : "ok", gate.confirm ? t("plugins.linesOpen") : t("console.passed")) : stateText("neutral", t("plugins.notProbedTag")), ` ${gate.reason ?? t("plugins.allRan")}`] : []));
     exportButton.disabled = !ok || !gate?.ok;
     usbButton.disabled = exportButton.disabled;
-    // Speichern in the navbar is the same export: a plugin of the catalog is read only, an own one needs its probe first
-    saveNav.hidden = !current;
-    saveNav.disabled = !isOwn || exportButton.disabled;
-    saveNav.title = !isOwn ? t("plugins.readOnlyHint") : exportButton.disabled ? t("plugins.probeFirst") : "";
+    exportButton.title = exportButton.disabled ? t("plugins.probeFirst") : "";
   }
 
   function select(kind, id) {
@@ -390,7 +386,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   async function newScript() {
     const suggestion = workspace.freeName("plugin");
-    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion }, suggestion);
+    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion, confirmLabel: t("patcher.next") }, suggestion);
     if (chosen === null || chosen === undefined) return;
     if (!validName(chosen)) { say(t("plugins.badName", { name: chosen, max: LIMITS.nameLength }), "error"); return; }
     if (workspace.get(chosen)) { say(t("plugins.exists", { name: chosen }), "error"); return; }
@@ -722,93 +718,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   const thumbs = new Map();
 
-  // The documentation: docs/plugins.md read as a page, with the live table of names as one of its sections.
-  const docsSearch = el("input", { className: "input", id: "cee-docs-search", type: "search", placeholder: t("plugins.docs.search"), spellcheck: false, autocomplete: "off" });
-  docsSearch.setAttribute("aria-label", t("plugins.docs.search"));
-  // The contents stand beside the text and scroll along; on a narrow window they fold above it.
-  const docsToc = el("details", { className: "ui-details cee-docs-toc", id: "cee-docs-toc" }, [el("summary", { textContent: t("plugins.docs.toc") }), el("div", { className: "ui-details-body" })]);
-  const wide = window.matchMedia?.("(min-width: 60rem)");
-  const unfold = () => { docsToc.open = !!wide?.matches; };
-  wide?.addEventListener?.("change", unfold);
-  unfold();
-  const docsArticle = el("article", { className: "cee-docs-article", id: "cee-docs-article" }, [el("p", { className: "muted", textContent: t("plugins.docs.loading") })]);
-  const docsEmpty = el("p", { className: "muted", id: "cee-docs-empty", hidden: true, textContent: t("plugins.docs.none") });
-  const docsPage = el("div", { className: "cee-plug-page cee-docs" }, [
-    el("div", { className: "cee-docs-head" }, [docsSearch]),
-    el("div", { className: "cee-docs-body" }, [docsToc, el("div", { className: "cee-docs-text" }, [docsArticle, docsEmpty])]),
-  ]);
-  /** The heading the reader is at: the last one above the top of the page, for the breadcrumb. */
-  let reading = null;
-  docsPage.addEventListener("scroll", () => {
-    const top = docsPage.getBoundingClientRect().top + 8;
-    let at = null;
-    for (const h of docsArticle.querySelectorAll(".cee-doc-heading")) {
-      if (h.closest("[hidden]")) continue;
-      if (h.getBoundingClientRect().top <= top) at = h; else break;
-    }
-    const text = at?.textContent ?? null;
-    // The section you read stands out in the table of contents.
-    for (const b of docsToc.querySelectorAll("button[data-target]")) b.toggleAttribute("aria-current", !!at && b.dataset.target === at.id);
-    if (text !== reading) { reading = text; trail([{ text: t("plugins.page.docs"), go: () => { docsPage.scrollTo({ top: 0 }); } }, ...(text ? [text] : [])]); }
-  }, { passive: true });
-  let docSections = [];
-  let docsLoaded = false;
-  const jumpTo = id => {
-    docsSearch.value = "";
-    filterDocs();
-    document.getElementById(id)?.scrollIntoView({ block: "start" });
-  };
-  function filterDocs() {
-    const q = docsSearch.value.trim().toLowerCase();
-    let any = false;
-    for (const s of docSections) {
-      const hit = !q || s.node.textContent.toLowerCase().includes(q);
-      s.node.hidden = !hit;
-      any ||= hit;
-    }
-    docsEmpty.hidden = any;
-  }
-  docsSearch.addEventListener("input", filterDocs);
-  const DOCS = { de: ["../../docs/plugins.md", "Namen für Tasten und LEDs"], en: ["../../docs/plugins.en.md", "Names for keys and LEDs"], fr: ["../../docs/plugins.fr.md", "Noms des boutons et des LED"] };
-  const [docsFile, NAMES_TITLE] = DOCS[language()] ?? DOCS.en;
-  async function loadDocs() {
-    if (docsLoaded) return;
-    docsLoaded = true;
-    let text;
-    try {
-      const res = await fetch(new URL(docsFile, import.meta.url));
-      if (!res.ok) throw new Error(String(res.status));
-      text = await res.text();
-    } catch {
-      docsArticle.replaceChildren(el("p", { className: "cee-error", textContent: t("plugins.docs.failed") }));
-      docsLoaded = false;
-      return;
-    }
-    const { blocks } = parseMarkdown(text, { onJump: id => jumpTo(`doc-${id}`) });
-    docSections = [];
-    let section = null;
-    const links = [];
-    for (const { node, heading } of blocks) {
-      if (heading && heading.level <= 3 || !section) {
-        section = { title: heading?.text ?? "", node: el("section", { className: "cee-doc-section" }) };
-        docSections.push(section);
-      }
-      if (heading && heading.level >= 2) links.push(heading);
-      // The tables of the names are the live ones below; the static copies in the doc stay out of the page.
-      if (section.title === NAMES_TITLE && (node.classList.contains("cee-doc-table") || /^(Tasten|Buttons|Boutons|LEDs|LED) \(/.test(node.textContent))) continue;
-      if (/^(Deutsche Version|German version|Version française)/.test(node.textContent)) continue;
-      section.node.append(node);
-    }
-    const names = docSections.find(s => s.title === NAMES_TITLE);
-    if (names) names.node.append(el("div", { className: "cee-names-head" }, [namesFilter, el("p", { className: "muted", textContent: t("plugins.names.hint") })]), namesBody);
-    docsArticle.replaceChildren(...docSections.map(s => s.node));
-    const tocLink = h => {
-      const b = el("button", { type: "button", className: "cee-text-link", textContent: h.text, onclick: () => jumpTo(h.id) });
-      b.dataset.target = h.id;
-      return b;
-    };
-    docsToc.querySelector(".ui-details-body").replaceChildren(el("ul", { className: "cee-doc-toc" }, links.map(h => el("li", { className: `cee-doc-toc-${h.level}` }, tocLink(h)))));
-  }
+  const docs = pluginDocs({
+    names: el("div", { className: "cee-doc-section" }, [el("div", { className: "cee-names-head" }, [namesFilter, el("p", { className: "muted", textContent: t("plugins.names.hint") })]), namesBody]),
+    trail: parts => { if (shown === "docs") trail(parts); },
+    copy: async code => {
+      try { await navigator.clipboard.writeText(code); toast(t("plugins.docs.copied"), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+    },
+  });
 
   // The catalog: the plugins of the app as cards, each with a picture of its display after a few frames of the browser VM.
   // Beside it, under its own button, the plugins of this browser.
@@ -902,11 +818,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       ]),
     );
     renderThumb(canvas, preset);
-    // Coloured like the editor: the same tokenizer, the same token classes.
-    detailCode.replaceChildren(...highlightLines(preset.source).flatMap((pieces, i) => [
-      ...(i ? ["\n"] : []),
-      ...pieces.map(([text, type]) => type ? el("span", { className: type.split(".").map(t => `tok-${t}`).join(" "), textContent: text }) : text),
-    ]));
+    detailCode.replaceChildren(...pluginCode(preset.source));
     page("detail");
     trail([{ text: t("plugins.page.catalog"), go: () => { page("catalog"); shelf("catalog"); } }, preset.title]);
     detailView("preview");
@@ -923,7 +835,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf, hidden: true },
     { id: "editor", title: t("plugins.page.editor"), node: split },
-    { id: "docs", title: t("plugins.page.docs"), node: docsPage },
+    { id: "docs", title: t("plugins.page.docs"), node: docs.node },
     { id: "detail", title: t("plugins.fault.plugin"), node: detailPage, hidden: true },
   ];
   for (const p of PAGES) { p.node.id ||= `cee-plugin-${p.id}`; p.node.hidden = true; p.node.dataset.page = p.id; }
@@ -940,13 +852,12 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     shown = id;
     for (const p of PAGES) p.node.hidden = p.id !== id;
     subPages?.select(id === "detail" ? "catalog" : id);
-    reading = null;
     trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [PAGES.find(p => p.id === id).title]);
-    // Meine Plugins and the editor keep their file actions in the navbar; the file input goes along, so Öffnen works on both.
+    // Meine Plugins keeps its file actions in the navbar; the file input goes along in the editor too, so Öffnen works on both.
     // In the editor a button of the empty page clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
-    navbar(id === "editor" ? [saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
-    if (id === "docs") loadDocs();
+    navbar(id === "editor" ? [open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
+    if (id === "docs") docs.show();
   }
 
   /** Herunterladen and Aufs Gerät for a plugin of the catalog; `text` gives them words besides the icon. */

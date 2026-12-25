@@ -854,6 +854,9 @@
   "str_pcm_none": {
    "text": "kein blauer Klang"
   },
+  "str_reading": {
+   "text": "LESEN:"
+  },
   "str_ue_none": {
    "text": "kein User-Sample"
   },
