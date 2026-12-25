@@ -10,6 +10,7 @@ import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { saveFile } from "./save-file.mjs";
 import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target.mjs";
+import { addPhoneCard, onPhone } from "./phone-card.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { track } from "./analytics.mjs";
 import { applyPatches } from "../../src/patch.mjs";
@@ -328,8 +329,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const cardSystem = el("p", { className: "muted", id: "cee-patch-sd-system", textContent: t("patcher.card.system"), hidden: true });
   const cardBox = el("div", { className: "cee-patch-sd", id: "cee-patch-sd", hidden: true }, [cardLead, cardPick, cardPath, cardOver, cardSystem]);
   const cardSave = el("button", { type: "button", className: "btn lg cee-primary cee-patch-download", id: "cee-patch-sd-save", textContent: t("patcher.card.save"), hidden: true });
+  // a phone finds a card only after its folder was opened once
+  const cardAdd = el("button", { type: "button", className: "btn lg", id: "cee-patch-sd-add", textContent: t("card.phone.pick"), hidden: true });
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
-  const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
+  const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, cardAdd, download, usbPut, afraid]);
   const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-done", hidden: true });
   // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
   // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
@@ -832,7 +835,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     bootPut.disabled = !can.download || !htReady() || bootBusy;
     download.disabled = !can.download || !htReady() || saving;
     // in the app the card it finds comes first; it looks for one only while this step is on screen
-    const cardWay = saveWay() === "app" && !!can.download;
+    const cardWay = (saveWay() === "app" || onPhone()) && !!can.download;
     cardBox.hidden = !cardWay;
     renderCards(cardWay);
     watchCards(cardWay && !inWiz && view === 3);
@@ -1323,13 +1326,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   function renderCards(on) {
     const card = on ? cardOf() : null;
-    cardLead.textContent = t(!cards.length ? "patcher.card.none" : cards.length > 1 ? "patcher.card.several" : "patcher.card.found");
+    cardLead.textContent = t(!cards.length ? (onPhone() ? "patcher.card.phone" : "patcher.card.none") : cards.length > 1 ? "patcher.card.several" : "patcher.card.found");
     cardPick.hidden = cards.length < 2;
     cardPath.hidden = !card;
     cardPath.textContent = card?.path ?? "";
     cardOver.hidden = !card?.vsbExists;
     cardSystem.hidden = !card || card.systemExists;
     cardSave.hidden = !card;
+    cardAdd.hidden = !on || !onPhone() || !!cards.length;
     cardSave.disabled = !card || saving || !allowed(flow).download || !htReady();
     // with a card found the dialog is the second way; without, the save button stays the main action
     download.textContent = t(card ? "patcher.save.elsewhere" : saveWay() === "download" ? "patcher.download" : "patcher.save");
@@ -1350,6 +1354,17 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     drawPick();
     renderCards(!cardBox.hidden);
   }
+
+  cardAdd.addEventListener("click", async () => {
+    const folder = targetFolder();
+    try {
+      if (!await addPhoneCard()) return;
+      if ((await findCards(folder)).length) await scanCards();
+      else toast(t("patcher.card.noFolder", { folder }), "error");
+    } catch (e) {
+      toast(e?.message ?? String(e), "error");
+    }
+  });
 
   /** Looks for the card about every 2 s while the save step is up, so a card put in later shows by itself. */
   function watchCards(on) {

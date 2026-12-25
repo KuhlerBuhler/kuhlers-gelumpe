@@ -1479,6 +1479,33 @@ test("patcher in the app: no card, then a card put in later shows by itself with
   assert.deepEqual(page.errors, []);
 });
 
+test("patcher on a phone: the card is chosen once, a card without the folder says so, then Speichern writes there", async () => {
+  const page = await pageWith(`(${appSave})(); window.__GELUMPE_MOBILE = { version: "0.0.0", platform: "android" };
+    { const { invoke } = window.__TAURI__.core; window.__TAURI__.core.invoke = async (command, args) => {
+      if (command !== "card_add") return invoke(command, args);
+      window.__cards = window.__next;
+      return { card: { root: "content://card", volume: "SD card" }, korg: true };
+    }; }`);
+  const vsb = await makeFirmware();
+  await patched(page, vsb);
+  await closeToasts(page);
+  const add = async cards => {
+    await page.evaluate(next => { window.__next = next; }, cards);
+    await page.click("#cee-patch-sd-add");
+    await page.getByRole("dialog").getByRole("button", { name: "SD-Karte wählen" }).click();
+  };
+  await page.locator("#cee-patch-sd-lead", { hasText: "Steck die SD-Karte der Electribe ins Handy" }).waitFor();
+  await add([]);
+  await page.locator("#app-toasts .cee-toast", { hasText: "fehlt der Ordner KORG/hacktribe/System/" }).waitFor();
+  await add([{ ...sdCard("content://card"), path: "SD card/KORG/hacktribe/System/SYSTEM.VSB" }]);
+  await page.locator("#cee-patch-sd-path", { hasText: "SD card/KORG/hacktribe/System/SYSTEM.VSB" }).waitFor();
+  assert.equal(await page.isVisible("#cee-patch-sd-add"), false);
+  await page.click("#cee-patch-sd-save");
+  await page.locator("#cee-patch-done").waitFor();
+  assert.deepEqual(await asked(page, "save_card"), [{ root: "content://card", target: "KORG/hacktribe/System/", bytes: vsb.length }]);
+  assert.deepEqual(page.errors, []);
+});
+
 test("patcher in the app: several cards are picked from, a missing System folder is named, leaving the step stops looking", async () => {
   const page = await pageWith(appSave);
   await page.evaluate(cards => { window.__cards = cards; }, [sdCard("/Volumes/A"), sdCard("/media/me/B", { systemExists: false })]);

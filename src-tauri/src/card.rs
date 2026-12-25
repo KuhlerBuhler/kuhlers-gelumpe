@@ -7,25 +7,28 @@
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+#[cfg(desktop)]
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
-use tauri::{ipc::Response, AppHandle, State, WebviewWindow};
+use tauri::WebviewWindow;
+#[cfg(desktop)]
+use tauri::{ipc::Response, AppHandle, State};
 #[cfg(desktop)]
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_dialog::FilePath;
 
 use crate::midi::trusted_origin;
 
 /// The card folder the person picked last, if any.
+#[cfg(desktop)]
 #[derive(Default)]
 pub struct CardRoot(Mutex<Option<PathBuf>>);
 
 /// How deep below the card the look goes (DEPTH in src/card-check.mjs).
-const DEPTH: usize = 6;
+pub(crate) const DEPTH: usize = 6;
 /// A SYSTEM.VSB has 2,097,408 bytes; nothing far larger is read.
-const LIMIT: u64 = 4 << 20;
+pub(crate) const LIMIT: u64 = 4 << 20;
 
 /// One .VSB file: its path below the card with "/", its size, its last change in milliseconds.
 #[derive(Serialize, Debug, PartialEq)]
@@ -35,16 +38,16 @@ pub struct Entry {
     pub modified: u64,
 }
 
-fn is_vsb(name: &str) -> bool {
+pub(crate) fn is_vsb(name: &str) -> bool {
     name.to_lowercase().ends_with(".vsb") && !name.starts_with("._")
 }
 
-fn skip_dir(name: &str) -> bool {
+pub(crate) fn skip_dir(name: &str) -> bool {
     name.starts_with('.') || name.eq_ignore_ascii_case("System Volume Information")
 }
 
 /// The names of a path below the card; an error for anything but plain names.
-fn names(rel: &str) -> Result<Vec<&str>, String> {
+pub(crate) fn names(rel: &str) -> Result<Vec<&str>, String> {
     let parts: Vec<&str> = rel.split('/').collect();
     let plain = |p: &&str| {
         !p.is_empty()
@@ -184,8 +187,8 @@ const MEDIA: &str = "KORG/blechtribe/Media";
 /// The media files are small (a BMP has 1,086 bytes, an animation at most 16 KiB).
 const MEDIA_LIMIT: usize = 64 << 10;
 
-/// Writes `bytes` to `rel`, a file directly in KORG/blechtribe/Media (any letters), making the folders on the way.
-pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+/// Whether `write` takes `bytes` for `rel`: a small file directly in KORG/blechtribe/Media (any letters).
+pub(crate) fn media_file(rel: &str, bytes: &[u8]) -> Result<(), String> {
     let parts = names(rel)?;
     let media: Vec<&str> = MEDIA.split('/').collect();
     if parts.len() != media.len() + 1
@@ -199,6 +202,12 @@ pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MEDIA_LIMIT {
         return Err(format!("{rel} ist zu groß."));
     }
+    Ok(())
+}
+
+/// Writes `bytes` to `rel` (one media_file takes), making the folders on the way.
+pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+    media_file(rel, bytes)?;
     let target = resolve(root, rel, true)?.ok_or(format!("{rel} liegt nicht auf der Karte."))?;
     if taken(&target) && !is_file(&target) {
         return Err(format!("{rel} ist keine Datei, ich schreib nicht drüber."));
@@ -206,7 +215,7 @@ pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
     fs::write(&target, bytes).map_err(|e| format!("{rel} ließ sich nicht schreiben: {e}"))
 }
 
-fn allow(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn allow(window: &WebviewWindow) -> Result<(), String> {
     let address = window.url().map_err(|e| e.to_string())?;
     if !trusted_origin(window.label(), address.as_str()) {
         return Err("Nur das lokale Hauptfenster darf auf die Karte.".into());
@@ -214,6 +223,7 @@ fn allow(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(desktop)]
 fn root(state: &State<'_, CardRoot>) -> Result<PathBuf, String> {
     state
         .0
@@ -223,18 +233,9 @@ fn root(state: &State<'_, CardRoot>) -> Result<PathBuf, String> {
         .ok_or("Es ist keine Karte gewählt.".into())
 }
 
+/// Opens the folder dialog; the name of the picked folder, or None when the person cancels. On Android
+/// card_android.rs has these commands: the picker there hands out a document tree, not a path.
 #[cfg(desktop)]
-fn pick_folder(app: AppHandle) -> Result<Option<FilePath>, String> {
-    Ok(app.dialog().file().blocking_pick_folder())
-}
-
-/// Android's folder picker hands out a document tree, not a path these commands could walk.
-#[cfg(mobile)]
-fn pick_folder(_app: AppHandle) -> Result<Option<FilePath>, String> {
-    Err("Die Android-App kann noch keinen Kartenordner öffnen.".into())
-}
-
-/// Opens the folder dialog; the name of the picked folder, or None when the person cancels.
 #[tauri::command]
 pub async fn card_pick(
     window: WebviewWindow,
@@ -242,9 +243,10 @@ pub async fn card_pick(
     state: State<'_, CardRoot>,
 ) -> Result<Option<String>, String> {
     allow(&window)?;
-    let picked = tauri::async_runtime::spawn_blocking(move || pick_folder(app))
-        .await
-        .map_err(|e| e.to_string())??;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
     let Some(picked) = picked else {
         return Ok(None);
     };
@@ -257,6 +259,7 @@ pub async fn card_pick(
     Ok(Some(name))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn card_list(
     window: WebviewWindow,
@@ -269,6 +272,7 @@ pub async fn card_list(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn card_read(
     window: WebviewWindow,
@@ -283,6 +287,7 @@ pub async fn card_read(
     Ok(Response::new(bytes))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn card_exists(
     window: WebviewWindow,
@@ -293,6 +298,7 @@ pub fn card_exists(
     exists(&root(&state)?, &path)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn card_move(
     window: WebviewWindow,
@@ -304,6 +310,7 @@ pub fn card_move(
     move_file(&root(&state)?, &from, &to)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn card_write(
     window: WebviewWindow,
