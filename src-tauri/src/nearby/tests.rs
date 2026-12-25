@@ -2,13 +2,15 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::inbox::{clean_label, clean_name, sweep, Incoming};
+use super::lan::{self, Bond, End as Way, Lan, LAN};
 use super::secure::{self, Identity, Link};
 use super::session::*;
 
@@ -99,6 +101,7 @@ fn names(dir: &Path) -> Vec<String> {
 const QUICK: Patience = Patience {
     step: Duration::from_millis(1500),
     person: Duration::from_millis(1500),
+    lane: Duration::from_millis(600),
     farewell: Duration::from_millis(200),
 };
 
@@ -117,6 +120,8 @@ struct Screen {
     remote: Remote,
     act: Do,
     seen: Arc<Mutex<Vec<String>>>,
+    /// What the receiver has written, for both screens.
+    written: Arc<AtomicU64>,
 }
 
 impl Screen {
@@ -151,6 +156,8 @@ impl SenderScreen for Screen {
     }
 
     fn progress(&self, done: u64, _: u64) {
+        let written = self.written.load(Ordering::SeqCst);
+        assert!(done <= written, "the bar is ahead of the file");
         self.moved(done);
     }
 }
@@ -166,6 +173,7 @@ impl ReceiverScreen for Screen {
     }
 
     fn progress(&self, done: u64, _: u64) {
+        self.written.store(done, Ordering::SeqCst);
         self.moved(done);
     }
 }
@@ -174,6 +182,8 @@ struct App {
     identity: Identity,
     book: Book,
     name: &'static str,
+    platform: &'static str,
+    lan: Option<Lan>,
 }
 
 impl App {
@@ -182,6 +192,16 @@ impl App {
             identity: Identity::new().unwrap(),
             book: Book::load(None),
             name,
+            platform: "test",
+            lan: None,
+        }
+    }
+
+    fn on(platform: &'static str, lan: Lan) -> Self {
+        Self {
+            platform,
+            lan: Some(lan),
+            ..Self::new(platform)
         }
     }
 
@@ -189,8 +209,9 @@ impl App {
         Me {
             identity: &self.identity,
             name: self.name,
-            platform: "test",
+            platform: self.platform,
             book: &self.book,
+            lan: self.lan,
             patience: QUICK,
         }
     }
@@ -230,15 +251,18 @@ impl<'a> Run<'a> {
         let (line_a, remote_a) = Line::new(self.links.0, &QUICK);
         let (line_b, remote_b) = Line::new(self.links.1, &QUICK);
         let (seen_a, seen_b) = (Arc::default(), Arc::default());
+        let written = Arc::new(AtomicU64::new(0));
         let left = Screen {
             remote: remote_a,
             act: self.acts.0,
             seen: Arc::clone(&seen_a),
+            written: written.clone(),
         };
         let right = Screen {
             remote: remote_b,
             act: self.acts.1,
             seen: Arc::clone(&seen_b),
+            written,
         };
         let (first, dir) = (self.sender_opens, self.dir);
         let (sent, got) = thread::scope(|scope| {
@@ -404,6 +428,7 @@ fn a_stranger_who_says_nothing_is_dropped() {
         remote,
         act: Do::Yes,
         seen: Arc::default(),
+        written: Arc::default(),
     };
     let end = receive(line, &App::new("a").me(), false, &folder(), &screen);
     assert_eq!(end.err(), Some(Error::Silent));
@@ -469,6 +494,114 @@ fn the_line_shows_nothing_of_the_file() {
     assert!(heard.len() > secret.len());
     for part in [&b"nobody else"[..], b"geheim", b"Mac"] {
         assert!(!heard.windows(part.len()).any(|w| w == part));
+    }
+}
+
+const LOOPBACK: Lan = Lan {
+    mine: || vec![Ipv4Addr::LOCALHOST],
+    allowed: Ipv4Addr::is_loopback,
+};
+
+/// Like two networks: the other side's address leads nowhere.
+const APART: Lan = Lan {
+    mine: || vec![Ipv4Addr::LOCALHOST],
+    allowed: |_| false,
+};
+
+/// Counts what a side writes to the line.
+struct Count(Box<dyn Write + Send>, Arc<AtomicU64>);
+
+impl Write for Count {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.1.fetch_add(buf.len() as u64, Ordering::SeqCst);
+        self.0.write_all(buf)?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn in_one_network_the_bytes_take_the_lane_and_otherwise_the_line() {
+    let data = bytes(3_000_000);
+    for (from, to) in [
+        ("macos", "android"),
+        ("android", "macos"),
+        ("macos", "macos"),
+    ] {
+        for (lan, small) in [(LOOPBACK, true), (APART, false)] {
+            let (a, b, dir) = (App::on(from, lan), App::on(to, lan), folder());
+            let mut run = Run::new(("x.bin", &data), (Do::Yes, Do::Yes), &dir);
+            let line = Arc::new(AtomicU64::new(0));
+            run.links.0.writer = Box::new(Count(run.links.0.writer, line.clone()));
+            let end = run.go(&a, &b);
+            assert_eq!(end.sent.err(), None, "{from} to {to}");
+            assert_eq!(fs::read(end.got.unwrap().path).unwrap(), data);
+            let line = line.load(Ordering::SeqCst);
+            assert_eq!(line < 10_000, small, "{from} to {to}: {line} on the line");
+        }
+    }
+}
+
+#[test]
+fn a_cancel_on_the_lane_leaves_no_file() {
+    let data = bytes(30_000_000);
+    let half = Do::CancelAt(3_000_000);
+    for (acts, sent, got) in [
+        ((half, Do::Yes), Error::Cancelled, Error::PeerCancelled),
+        ((Do::Yes, half), Error::PeerCancelled, Error::Cancelled),
+    ] {
+        let (a, b) = (App::on("macos", LOOPBACK), App::on("android", LOOPBACK));
+        let dir = folder();
+        let end = Run::new(("x.bin", &data), acts, &dir).go(&a, &b);
+        assert_eq!((end.sent.err(), end.got.err()), (Some(sent), Some(got)));
+        assert_eq!(names(&dir), NONE);
+    }
+}
+
+#[test]
+fn a_stranger_in_the_network_does_not_get_the_lane() {
+    let (mac, phone, other) = (App::new("Mac"), App::new("Handy"), App::new("x"));
+    let key = |app: &App| {
+        let (a, b) = pair();
+        thread::scope(|s| {
+            s.spawn(|| secure::handshake(a.reader, a.writer, &app.identity, &[], true));
+            let seen = secure::handshake(b.reader, b.writer, &mac.identity, &[], false);
+            seen.unwrap().peer
+        })
+    };
+    let bond = |me: &App, peer, hash: &[u8], sends| Bond {
+        identity: me.identity.clone(),
+        peer,
+        hash: hash.to_vec(),
+        sends,
+    };
+    let (phone_key, mac_key) = (key(&phone), key(&mac));
+    let (listener, at) = LOOPBACK.listen().unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let go = AtomicBool::new(false);
+    thread::scope(|s| {
+        let mine = bond(&phone, mac_key, b"session", false);
+        let lane = s
+            .spawn(move || lan::join(Way::Listen(listener), &mine, until, &AtomicBool::new(false)));
+        let dial = |bond: Bond| lan::join(LOOPBACK.dial(&at).unwrap(), &bond, until, &go);
+        assert!(dial(bond(&other, phone_key, b"session", true)).is_none());
+        assert!(dial(bond(&mac, phone_key, b"another session", true)).is_none());
+        assert!(dial(bond(&mac, phone_key, b"session", true)).is_some());
+        assert!(lane.join().unwrap().is_some());
+    });
+}
+
+#[test]
+fn only_addresses_of_a_local_network_are_dialled() {
+    let at = |ip: [u8; 4]| [SocketAddrV4::new(ip.into(), 80)];
+    for ip in [[8, 8, 8, 8], [127, 0, 0, 1], [0, 0, 0, 0], [224, 0, 0, 1]] {
+        assert!(LAN.dial(&at(ip)).is_none(), "{ip:?}");
+    }
+    for ip in [[192, 168, 1, 2], [10, 0, 0, 7], [172, 20, 0, 1]] {
+        assert!(LAN.dial(&at(ip)).is_some(), "{ip:?}");
     }
 }
 

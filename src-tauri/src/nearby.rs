@@ -2,6 +2,7 @@
 //! session.rs works on any two-way line, so its tests need no hardware.
 
 pub mod inbox;
+pub mod lan;
 pub mod secure;
 pub mod session;
 
