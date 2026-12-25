@@ -1,0 +1,65 @@
+# Sample-Editor
+
+Deutsche Version | [English version](sample-editor.en.md)
+
+Die Seite Editor im Bereich Sample Manager schneidet und bearbeitet Sounds und bringt sie auf die Electribe. Du findest sie auch im
+Studio.
+
+## Einen Sound öffnen
+
+- Zieh eine Datei auf die Seite oder wähl eine aus: WAV, MP3 und andere Audiodateien, bis zu 10 Minuten lang.
+- Auf der Seite Dateien hat jedes Sample den Punkt "Im Editor öffnen".
+- Im Stem Extractor und in Sample AI führt die Schere hierher, im Katalog der Knopf "Bearbeiten".
+
+## Schneiden
+
+Zieh mit der Maus oder dem Finger über die Wellenform. Was du auswählst, lässt sich an den zwei Griffen verschieben.
+
+| Knopf | Was passiert |
+|---|---|
+| Herausschneiden | das Stück verschwindet, der Rest rückt zusammen, auch mitten im Sound |
+| Nur das behalten | alles außer der Auswahl verschwindet |
+| Kopieren, Einfügen | das Stück kommt an die Stelle, auf die du tippst |
+| Ohne Auswahl anhören | spielt die Stelle so, wie sie nach dem Herausschneiden klingt |
+| Drei Punkte | stumm schalten, lauter, leiser, Lautstärke angleichen, ein- und ausblenden, umdrehen |
+
+Ohne Auswahl wirken die Werkzeuge hinter den drei Punkten auf den ganzen Sound. Jeder Schritt lässt sich zurücknehmen und
+wiederholen.
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste | abspielen, stoppen |
+| Entf | herausschneiden |
+| Strg oder Cmd + Z, mit Shift | rückgängig, wiederholen |
+| Strg oder Cmd + X, C, V | ausschneiden, kopieren, einfügen |
+| Strg oder Cmd + A | alles auswählen |
+| Esc | Auswahl aufheben |
+
+## BPM & Loops
+
+Die Seite findet Tempo und Tonart. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
+einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
+
+## Speichern
+
+"Speichern" fragt nach Namen, Stück und Kanälen und zeigt, wohin der Sound gehen kann:
+
+| Ziel | Wann es da ist |
+|---|---|
+| Electribe | sie ist über USB verbunden |
+| Karte | eine SD-Karte steckt im Computer |
+| Emulator | der Emulator der App läuft |
+| Katalog | immer |
+| Zu den Samples | immer, der Sound kommt in die Liste auf der Seite Dateien |
+| Als WAV speichern | immer |
+
+Bei Electribe, Karte und Emulator wählst du den Platz, vorgeschlagen ist der nächste freie. Du kannst auch ein vorhandenes Sample
+ersetzen. Die anderen Samples bleiben, wie sie sind. Die Electribe lädt Samples nur beim Start: Schalte sie danach aus und wieder an.
+
+Ein Sample darf bis zu 25 MB groß sein, das sind gut 4 Minuten in Mono oder 2 Minuten in Stereo. Die blaue Electribe lädt höchstens 64
+eigene Samples. Passt eins nicht mehr dazu, sagt das Fenster es vor dem Schreiben.
+
+## Katalog
+
+Der Katalog sammelt deine eigenen Sounds auf diesem Gerät, sie werden nirgends hochgeladen. Dort hörst du sie an, benennst sie um,
+bearbeitest sie weiter oder bringst sie auf die Electribe.
