@@ -170,13 +170,18 @@ export async function planReplace(header, parsed, catalog, crcOf) {
   return planChange(header, parsed, { remove, add, anySlot: true });
 }
 
+/** The number a part of the blue Electribe has for the sample of the first user slot: they follow Korg's own oscillators (OSC_COUNT in tools/patch/user_samples.py). */
+const BLUE_FIRST_USER = 409;
+
 /** The user slots the patterns play, each with the numbers of its patterns, from 1. A pattern keeps only the number of a sample. */
-export function usedSlots(patterns) {
+export function usedSlots(patterns, { blue = false } = {}) {
+  const offset = blue ? FIRST_USER - BLUE_FIRST_USER : 0;
   const used = new Map();
   patterns.forEach((pattern, i) => {
     for (let part = 0; part < PARTS; part++) {
-      const slot = pattern.raw("part.sample", [part]);
-      if (slot === NO_SAMPLE || slot < FIRST_USER || slot > LAST_USER) continue;
+      const number = pattern.raw("part.sample", [part]);
+      const slot = number + offset;
+      if (number === NO_SAMPLE || slot < FIRST_USER || slot > LAST_USER) continue;
       const list = used.get(slot) ?? [];
       if (list.at(-1) !== i + 1) used.set(slot, [...list, i + 1]);
     }

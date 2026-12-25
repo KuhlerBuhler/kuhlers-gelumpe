@@ -3632,6 +3632,8 @@ export default {
   "catalogs.write.keeping": "Současný stav se ukládá",
   "catalogs.write.patterns": "Zapisuje se soubor s patterny",
   "catalogs.write.import": "{name} je na kartě. Načti patterny v zařízení přes IMPORT ALL PATTERN, nahradí tam všechny patterny.",
+  "catalogs.write.otherPatterns": "{name} zůstane v katalogu, patterny jsou pro druhou Electribe.",
+  "catalogs.write.noCard": "{name} zůstane v katalogu. Pro patterny vlož kartu do počítače.",
   "sounds.add": "Přidat",
   "sounds.add.files": "Soubory se samply (.all, .esx) nebo WAV",
   "sounds.add.all": "Soubor se samply (.all)",

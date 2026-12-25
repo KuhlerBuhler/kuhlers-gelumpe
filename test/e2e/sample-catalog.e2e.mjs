@@ -252,6 +252,28 @@ test("a catalogue is written to the emulator with its patterns; what was there b
   assert.deepEqual(page.errors, []);
 });
 
+test("patterns of a blue Electribe show the samples they play and are not written to a red one", async t => {
+  const fake = await fakeService(new URL(h.url).origin);
+  t.after(() => fake.server.close());
+  const page = await h.page();
+  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+  fake.broadcast("status", { state: "running", booted: true, device_ms: 5000, speed: 1 });
+  await page.click("#cee-tab-sample-catalog");
+  const patterns = patternsWith([410]);
+  patterns.set(Buffer.from(PATTERN_FILE.blueDevice), 0x10);
+  await create(page, ["Live.all", fileOf([[500, "Kick", 100], [501, "Snare", 120]])], ["Live.e2allpat", patterns]);
+  await page.selectOption("#cee-sf-used", { label: "In Patterns benutzt" });
+  assert.deepEqual(await names(page), ["Snare"]);
+  await page.click("#cee-sf-write");
+  await page.click('#cee-write [data-way="emulator"]');
+  await page.locator("#cee-write", { hasText: "Live.e2allpat bleibt im Katalog, die Patterns sind für die andere Electribe." }).waitFor();
+  await page.click("#cee-write-go");
+  await page.getByRole("dialog", { name: "Emulator neu starten?" }).getByRole("button", { name: "Abbrechen" }).click();
+  assert.deepEqual(samples(fake.card.own["KORG/blechtribe/Sample/e2sSample.all"]), [[500, "Kick"], [501, "Snare"]]);
+  assert.ok(!Object.keys(fake.card.own).some(path => path.endsWith("allpat")));
+  assert.deepEqual(page.errors, []);
+});
+
 test("several loops get one tempo; the new ones keep the category and stand beside the old ones", async () => {
   const page = await start();
   const loops = [["Break 125", 125], ["Beat", 100]].map(([name, bpm], i) => ({ slot: 500 + i, bytes: editEntry(entryFromWav(toWav16(drumTrack(bpm, 8, 1), RATE), 500 + i, name), { category: 15, oneShot: false }) }));

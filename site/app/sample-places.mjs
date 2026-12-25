@@ -48,9 +48,9 @@ export const writeDeviceSamples = (session, parsed, plan, step) => writeDeviceCh
  * One sample file to write to.
  * `open(step)` reads what is in it, as `{ header, parsed }`; `write(state, plan, step)` changes it, checks the result and gives the new state;
  * `slow(state, plan)` says whether the Electribe has to build the file anew for it. `whole(state, { step, signal, audio })` is the file with its audio, of which
- * `audio` (knownAudio of the catalogs) knows some; `crc(state, sample)` is the checksum of one entry. `patterns(name, bytes, step)` puts a pattern file into the
+ * `blue` is null for a card in the reader, which does not say whose it is. `audio` (knownAudio of the catalogs) knows some; `crc(state, sample)` is the checksum of one entry. `patterns(name, bytes, step)` puts a pattern file into the
  * folder the Electribe imports from, null where that is not possible.
- * @typedef {{ kind: "device"|"card"|"emulator", name: string, root: string|null, blue: boolean, open: Function, write: Function, slow: Function, whole: Function, crc: Function, patterns: Function|null, reserve: () => () => void }} SamplePlace
+ * @typedef {{ kind: "device"|"card"|"emulator", name: string, root: string|null, blue: boolean|null, open: Function, write: Function, slow: Function, whole: Function, crc: Function, patterns: Function|null, reserve: () => () => void }} SamplePlace
  */
 
 /** The sample file of the Electribe. Audio that is on this computer already is not sent over the cable again, its checksum says that it is the same. */
@@ -112,7 +112,7 @@ async function putPatterns(card, name, bytes, step) {
 }
 
 /** @returns {SamplePlace} */
-const cardPlace = (card, blue = false) => ({
+const cardPlace = (card, blue = null) => ({
   kind: card instanceof EmulatorCard ? "emulator" : "card",
   name: card instanceof EmulatorCard ? t("editor.to.emulator") : t("editor.to.card", { name: card.volume }),
   root: card.root,

@@ -59,6 +59,7 @@ test("a 24-bit WAV and its 16-bit copy on a card are the same audio, another rat
 
 test("the used slots of the patterns: user samples only, each pattern once", () => {
   assert.deepEqual([...usedSlots([pattern(500, 500, 17), pattern(), pattern(998, 500, 999)])], [[500, [1, 3]], [998, [3]]]);
+  assert.deepEqual([...usedSlots([pattern(408, 409, 500), pattern(907, 908)], { blue: true })], [[500, [1]], [591, [1]], [998, [2]]], "the blue counts them behind its 409 oscillators");
 });
 
 test("a sound keeps its slot while that is free, the others follow on the free ones; more than 499 do not fit", () => {

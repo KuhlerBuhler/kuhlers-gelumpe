@@ -15,7 +15,7 @@ const PEAKS = 120;
  * @typedef {{ id: string, key: string, seconds: number, channels: number, rate: number, bpm: number|null, tone: { key: string, mode: string }|null, peaks: Float32Array }} AudioFacts
  * `patterns.used` are the slots its patterns play, each with the numbers of the patterns.
  * @typedef {{ id: number, name: string, created: number, changed: number, bytes: number, samples: import("../../src/sample-catalog.mjs").CatalogSample[],
- *   pieces: import("../../src/sample-catalog.mjs").Piece[], patterns: { name: string, used: Map<number, number[]> }|null }} Catalog
+ *   pieces: import("../../src/sample-catalog.mjs").Piece[], patterns: { name: string, blue: boolean, used: Map<number, number[]> }|null }} Catalog
  */
 
 const done = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -95,7 +95,7 @@ export function catalogStore({ loose }) {
 
   /**
    * Keeps a sample file as a catalog, a new one or in place of the one with `id`.
-   * @param {{ id?: number, name?: string, patterns?: { name: string, used: Map<number, number[]>, bytes: Uint8Array }|null }} what a name or patterns that are not given stay
+   * @param {{ id?: number, name?: string, patterns?: { name: string, blue: boolean, used: Map<number, number[]>, bytes: Uint8Array }|null }} what a name or patterns that are not given stay
    * @param {Uint8Array} bytes
    * @param {{ step?: (name: string, done: number, total: number) => void, signal?: AbortSignal, bpm?: Map<number, number> }} [options] bpm: tempos that are known already, by slot
    * @returns {Promise<number>} its id

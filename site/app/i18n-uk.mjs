@@ -3632,6 +3632,8 @@ export default {
   "catalogs.write.keeping": "Поточний вміст зберігається",
   "catalogs.write.patterns": "Файл патернів записується",
   "catalogs.write.import": "{name} на картці. Завантаж патерни на пристрої через IMPORT ALL PATTERN, вони замінять там усі патерни.",
+  "catalogs.write.otherPatterns": "{name} залишається в каталозі, ці патерни для іншої Electribe.",
+  "catalogs.write.noCard": "{name} залишається в каталозі. Для патернів встав картку в комп'ютер.",
   "sounds.add": "Додати",
   "sounds.add.files": "Файли семплів (.all, .esx) або WAV",
   "sounds.add.all": "Файл семплів (.all)",

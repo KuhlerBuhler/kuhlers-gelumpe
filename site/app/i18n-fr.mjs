@@ -3632,6 +3632,8 @@ export default {
   "catalogs.write.keeping": "Sauvegarde de l'état actuel",
   "catalogs.write.patterns": "Écriture du fichier de patterns",
   "catalogs.write.import": "{name} est sur la carte. Charge les patterns sur l'appareil avec IMPORT ALL PATTERN, ils y remplacent tous les patterns.",
+  "catalogs.write.otherPatterns": "{name} reste dans le catalogue, ses patterns sont pour l'autre Electribe.",
+  "catalogs.write.noCard": "{name} reste dans le catalogue. Pour les patterns, mets la carte dans l'ordinateur.",
   "sounds.add": "Ajouter",
   "sounds.add.files": "Fichiers de samples (.all, .esx) ou WAV",
   "sounds.add.all": "Fichier de samples (.all)",

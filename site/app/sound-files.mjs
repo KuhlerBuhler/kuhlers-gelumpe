@@ -44,7 +44,7 @@ async function loadWav(file) {
 export async function readPatterns(file) {
   const bytes = await bytesOf(file);
   const parsed = PatternFile.parse(bytes, { blue: true });
-  return { name: file.name, used: usedSlots(Array.from({ length: parsed.count }, (_, i) => parsed.pattern(i + 1))), bytes };
+  return { name: file.name, blue: parsed.blue, used: usedSlots(Array.from({ length: parsed.count }, (_, i) => parsed.pattern(i + 1)), { blue: parsed.blue }), bytes };
 }
 
 /**

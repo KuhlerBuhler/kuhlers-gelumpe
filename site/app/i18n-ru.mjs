@@ -3632,6 +3632,8 @@ export default {
   "catalogs.write.keeping": "Текущее содержимое сохраняется",
   "catalogs.write.patterns": "Файл паттернов записывается",
   "catalogs.write.import": "{name} на карте. Загрузи паттерны на устройстве через IMPORT ALL PATTERN, они заменят там все паттерны.",
+  "catalogs.write.otherPatterns": "{name} остаётся в каталоге, эти паттерны для другой Electribe.",
+  "catalogs.write.noCard": "{name} остаётся в каталоге. Для паттернов вставь карту в компьютер.",
   "sounds.add": "Добавить",
   "sounds.add.files": "Файлы сэмплов (.all, .esx) или WAV",
   "sounds.add.all": "Файл сэмплов (.all)",

@@ -34,10 +34,12 @@ export function catalogWriter({ catalogs, places, samples, restart }) {
       const bytes = await catalogs.read(id);
       const { samples: mine } = parseSampleFile(bytes);
       const load = place.blue ? blueLoad(mine) : null;
+      const stays = !patterns ? null : place.blue !== null && patterns.blue !== place.blue ? "catalogs.write.otherPatterns" : place.patterns ? null : "catalogs.write.noCard";
       const keep = el("input", { type: "checkbox", id: "cee-write-keep", checked: true });
       job.page([
         text(state.parsed.samples.length ? t("catalogs.write.text", { count: state.parsed.samples.length }) : t("catalogs.write.first")),
         load?.skip.size ? text(t("sounds.blue", { loaded: load.loaded, count: mine.length, max: BLUE_MAX })) : null,
+        stays && text(t(stays, { name: patterns.name })),
         state.parsed.samples.length ? el("label", { className: "cee-check" }, [keep, el("span", { textContent: t("catalogs.write.keep") })]) : null,
       ], [button(t("patcher.back"), back), button(t("sampleset.device.confirm.label"), () => void go(), { id: "cee-write-go", className: "btn cee-primary" })]);
 
@@ -53,7 +55,7 @@ export function catalogWriter({ catalogs, places, samples, restart }) {
         }
         const plan = await job.run(t("sounds.building"), () => planReplace(state.header, state.parsed, bytes, sample => place.crc(state, sample)));
         if (!plan || !await writePlan({ place, state, plan, run: job.run, samples })) { back(); return; }
-        const wrote = patterns && place.patterns && await job.run(t("catalogs.write.patterns"), async step => { await place.patterns(patterns.name, await catalogs.patternsOf(id), step); return true; });
+        const wrote = patterns && !stays && await job.run(t("catalogs.write.patterns"), async step => { await place.patterns(patterns.name, await catalogs.patternsOf(id), step); return true; });
         after = () => sayWritten({ place, restart, done: t("sounds.written", { count: mine.length, place: place.name, restart: t("sampleset.restart") }), ask: t("sounds.restart.text", { name }) });
         if (!wrote) { job.dialog.close(); return; }
         job.page([text(t("catalogs.write.import", { name: patterns.name }))], [button(t("common.close"), () => job.dialog.close(), { className: "btn cee-primary" })]);

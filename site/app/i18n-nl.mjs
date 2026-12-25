@@ -3632,6 +3632,8 @@ export default {
   "catalogs.write.keeping": "De huidige inhoud wordt bewaard",
   "catalogs.write.patterns": "Patternbestand wordt geschreven",
   "catalogs.write.import": "{name} staat op de kaart. Laad de patterns op het apparaat met IMPORT ALL PATTERN, ze vervangen daar alle patterns.",
+  "catalogs.write.otherPatterns": "{name} blijft in de catalogus, de patterns zijn voor de andere Electribe.",
+  "catalogs.write.noCard": "{name} blijft in de catalogus. Steek voor de patterns de kaart in de computer.",
   "sounds.add": "Toevoegen",
   "sounds.add.files": "Samplebestanden (.all, .esx) of WAV's",
   "sounds.add.all": "Samplebestand (.all)",
