@@ -1,4 +1,4 @@
-"""The parts of the Stem Extractor's worker that need no model: the checkpoint reader, the ONNX writer and the frames.
+"""The parts of the worker that need no model: the checkpoint reader, the ONNX writer, the frames and the silence.
 test/ai-worker.test.mjs runs them.
 """
 import struct
@@ -6,6 +6,7 @@ import unittest
 
 import numpy as np
 
+import generator
 import onnx_file
 import splitter
 import tf_checkpoint
@@ -97,6 +98,18 @@ class Frames(unittest.TestCase):
         _, stems = self.split(30000, lambda stem, mix: np.full_like(mix, 20.0 if stem == 3 else 0.0), 5, True)
         self.assertLess(np.abs(stems[0]).max(), 1e-3)
         self.assertGreater(np.abs(stems[3]).max(), 0.3)
+
+
+class Silence(unittest.TestCase):
+    def test_a_sound_loses_the_silence_around_it(self):
+        audio = np.zeros((2, 1000), np.float32)
+        audio[1, 0] = 0.0008  # the trace the decoder leaves at the start, 62 dB below the sound
+        audio[0, 300:600] = 1
+        audio[1, 600:700] = 0.0015  # the end of a tail
+        np.testing.assert_array_equal(generator.without_silence(audio), audio[:, 300:700])
+
+    def test_a_silent_sound_stays_as_it_is(self):
+        self.assertEqual(generator.without_silence(np.zeros((2, 100), np.float32)).shape, (2, 100))
 
 
 if __name__ == "__main__":

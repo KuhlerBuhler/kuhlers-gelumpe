@@ -46,8 +46,9 @@ Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
 
 ## Sample AI
 
-Describe the sound, best in English, and choose its length. Every sound stays in the history: listen, save as WAV, edit, or add it to
-your samples, from where it gets onto the Electribe.
+Describe the sound, best in English, and choose its length. Silence at the start and the end is cut off, so a sound can be shorter
+than the length you chose. Every sound stays in the history: listen, save as WAV, edit, or add it to your samples, from where it gets
+onto the Electribe.
 
 Measured on a Mac with M5 and 32 GB:
 
