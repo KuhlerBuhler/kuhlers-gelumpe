@@ -32,7 +32,7 @@ const SAMPLE_TABLES = ["sampleName", "samplePlayback", "sampleMeta"].map(name =>
 
 /** RAM outside the image that the map declares (the display buffer, the LED table, the sample tables) or the editor uses (the stub buffer), modelled as plain memory. */
 const WORK_RAM = [
-  ...[BLOCKS.get("display")].map(b => ({ start: b.meta.ram, size: b.size })),
+  ...[BLOCKS.get("display")].flatMap(b => [b.meta.ram, b.meta.sent].map(start => ({ start, size: b.size }))),
   ...SAMPLE_TABLES.map(t => ({ start: t.ram, size: t.count * t.stride })),
   { start: EXEC.stubAt, size: EXEC.stubSize },
   { start: LED.meta.pointer.at, size: 4 },
@@ -141,6 +141,8 @@ export class SimDevice {
     this.faults = [];
     this.pendingWrite = null;
     this.work = WORK_RAM.map(w => ({ ...w, bytes: new Uint8Array(w.size) }));
+    const { ram: drawn, sent } = BLOCKS.get("display").meta;       // the stand-in shows at once what is drawn
+    this.work.find(w => w.start === sent).bytes = this.work.find(w => w.start === drawn).bytes;
     // The blue Electribe 2 reaches the same LED table through its own pointer (data/map/screen.mjs).
     const ledPointer = model === 0x23 ? LED.meta.synth.pointer.at : LED.meta.pointer.at;
     this.work.find(w => w.start === ledPointer).bytes.set(u32le(LED_TABLE - LED.meta.offset));

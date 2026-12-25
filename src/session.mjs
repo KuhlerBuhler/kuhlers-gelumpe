@@ -533,11 +533,11 @@ export class DeviceSession {
     return { ok: true };
   }
 
-  /** The display image from RAM, 1024 bytes as the LCD takes them (plan 5.3). */
+  /** The picture the display shows, 1024 bytes as the LCD takes them: the firmware's copy of what it sent, never one it is still drawing. */
   readDisplay() {
     const display = BLOCKS.get("display");
     return this.exclusive(async () => {
-      const run = await this.sender.run(plan({ kind: "readRam", addr: display.meta.ram, length: display.size }, { channel: this.device.channel }));
+      const run = await this.sender.run(plan({ kind: "readRam", addr: display.meta.sent, length: display.size }, { channel: this.device.channel }));
       if (!run.ok) throw run.error;
       return run.results[0].value;
     });
