@@ -36,7 +36,8 @@ Without a selection the tools behind the three dots change the whole sound. Ever
 ## BPM & loops
 
 The page finds tempo and key. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
-the handles on the nearest beat. The metronome lets you hear whether the tempo is right.
+the handles on the nearest beat. The metronome lets you hear whether the tempo is right. "Change the tempo" makes the
+sound faster or slower, the pitch stays the same or follows.
 
 ## Save
 
@@ -59,5 +60,4 @@ most. When one no longer fits, the window says so before it writes.
 
 ## Catalogue
 
-The catalogue collects your own sounds on this device, they are not uploaded anywhere. There you listen to them, rename them, edit them
-further or put them on the Electribe.
+The [catalogue](sample-catalog.en.md) collects your own sounds. There you search and change them and build a new sample file from them.

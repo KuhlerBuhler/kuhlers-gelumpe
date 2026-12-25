@@ -38,7 +38,8 @@ wiederholen.
 ## BPM & Loops
 
 Die Seite findet Tempo und Tonart. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
-einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
+einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt. "Tempo ändern" macht den Sound
+schneller oder langsamer, die Tonhöhe bleibt gleich oder geht mit.
 
 ## Speichern
 
@@ -61,5 +62,4 @@ eigene Samples. Passt eins nicht mehr dazu, sagt das Fenster es vor dem Schreibe
 
 ## Katalog
 
-Der Katalog sammelt deine eigenen Sounds auf diesem Gerät, sie werden nirgends hochgeladen. Dort hörst du sie an, benennst sie um,
-bearbeitest sie weiter oder bringst sie auf die Electribe.
+Der [Katalog](sample-catalog.md) sammelt deine eigenen Sounds. Du suchst und änderst sie dort und baust daraus eine neue Sample-Datei.

@@ -1,6 +1,6 @@
 /**
  * The samples of an ESX-1 or EMX-1 file (`.esx`), big-endian throughout. Their patterns and slices stay out: an Electribe 2 has no
- * place for them. Layout in `docs/sample-catalog.md`. No DOM.
+ * place for them. Layout in `docs/hintergrund/esx-datei.md`. No DOM.
  */
 import { toWav16 } from "./loop-cut.mjs";
 import { FIRST_USER, SampleFileError, editEntry, entryFromWav, wavChunks } from "./sample-file.mjs";
