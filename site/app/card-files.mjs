@@ -9,7 +9,7 @@ import { saveFile } from "./save-file.mjs";
 import { canOpen, openedState, openFile, readOpened } from "./open-file.mjs";
 import { DOWNLOAD } from "./emulator.mjs";
 import { locale, t } from "./i18n.mjs";
-import { number } from "../../src/text.mjs";
+import { showJob, size } from "./job.mjs";
 import { SendError } from "../../src/sender.mjs";
 import { CardPath, cardRole, cardUsable, deleteCard, makeCardFolder, MAX_FILE, nameProblem, readCardFile, readFolder, readSpace, renameCard, writeCardFile } from "../../src/card-files.mjs";
 
@@ -41,9 +41,6 @@ const KINDS = [
   [/\.(e2s?pat|e2s?allpat)$/i, "grid"],
   [/\.(vsb|bin)$/i, "chip"],
 ];
-
-const round = (value, unit) => `${number(value, { maximumFractionDigits: 1 })} ${unit}`;
-const size = bytes => (bytes >= 1 << 30 ? round(bytes / (1 << 30), "GB") : bytes >= 1 << 20 ? round(bytes / (1 << 20), "MB") : bytes >= 1024 ? round(bytes / 1024, "KB") : `${bytes} B`);
 
 /** `device`: devicePanel. `web()`: resolves to true on the website, where no app stands behind the page. `go(tab)` opens another page, `openSamples(copy)` a sample file on its page. */
 export function cardFilesPage(root, { device, web, go, openSamples }) {
@@ -94,24 +91,6 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
   const view = el("div", { className: "cee-card-view" }, [bar, job, list, pick]);
   root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, oldNote, hint, view);
 
-  function progress(name, cancel) {
-    job.hidden = false;
-    const bar = el("div", { className: "ui-progress", role: "progressbar" }, [el("span", { className: "ui-progress-bar" })]);
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", "100");
-    const meta = el("span", { className: "ui-job-meta" });
-    const stop = el("div", { className: "ui-job-actions" }, el("button", { type: "button", className: "btn", id: "cee-card-cancel", textContent: t("common.cancel"), onclick: cancel }));
-    job.replaceChildren(el("div", { className: "ui-job-head" }, [el("span", { className: "ui-job-name", textContent: name }), stop]), bar, meta);
-    const begun = performance.now();
-    return (done, total) => {
-      window.ui?.setProgress(bar, total ? Math.round((done / total) * 100) : 0, name);
-      const passed = (performance.now() - begun) / 1000;
-      const left = passed > 3 && done ? Math.ceil((passed / done) * (total - done)) : 0;
-      const vars = { done: size(done), total: size(total) };
-      meta.textContent = left > 90 ? t("card.stepMinutes", { ...vars, minutes: Math.ceil(left / 60) }) : left > 0 ? t("card.stepSeconds", { ...vars, seconds: left }) : t("card.step", vars);
-    };
-  }
-
   /**
    * Runs `work(session, step, signal)` with the page held; with a `name` it shows its progress and can be stopped. The session is
    * reserved meanwhile, as on the Samples page, so the sidebar's reads keep away. Resolves to undefined after an error, which became a toast.
@@ -122,7 +101,7 @@ export function cardFilesPage(root, { device, web, go, openSamples }) {
     busy = true;
     const stop = new AbortController();
     const release = s.reserve({ wait: true }) ?? (() => {});
-    const step = name ? progress(name, () => stop.abort()) : null;
+    const step = name ? showJob(job, name, { id: "cee-card-cancel", cancel: () => stop.abort() }) : null;
     render();
     try { return await work(s, step, stop.signal); }
     catch (e) {
