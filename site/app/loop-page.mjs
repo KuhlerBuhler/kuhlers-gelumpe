@@ -45,7 +45,7 @@ async function decode(file) {
 /**
  * @param {HTMLElement} root
  * @param {{ toSamples: (file: { wav: Uint8Array, name: string }) => void }} options toSamples: hands the loop to the Samples page and opens it
- * @returns {{ stop: () => void }} stop: ends the playback, for when the page is left
+ * @returns {{ stop: () => void, open: (file: File) => Promise<void> }} stop: ends the playback, for when the page is left; open: takes a track of another page
  */
 export function loopPage(root, { toSamples }) {
   let mono = null;
@@ -357,5 +357,5 @@ export function loopPage(root, { toSamples }) {
     if (file) void open(file);
   });
 
-  return { stop };
+  return { stop, open };
 }
