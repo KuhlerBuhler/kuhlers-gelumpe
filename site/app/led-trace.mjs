@@ -43,6 +43,14 @@ export class LedPlayer {
     }
   }
 
+  /** The changes still waiting count at once. Returns the whole table, for a drawing that shows this device again. */
+  settle() {
+    for (const { led, v } of this.queue) this.value.set(led, v);
+    this.queue = [];
+    this.shown = new Map(this.value);
+    return Object.fromEntries(this.value);
+  }
+
   /** Whether a frame may still change something. */
   get busy() {
     return this.queue.length > 0 || [...this.value].some(([led, v]) => (this.shown.get(led) ?? 0) !== v);

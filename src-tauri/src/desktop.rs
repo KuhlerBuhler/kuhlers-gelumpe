@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use kuhlers_gelumpe::links::outside;
 use kuhlers_gelumpe::midi::{self, Config as MidiConfig, MidiService, NativeDriver};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
@@ -463,18 +464,6 @@ fn open_in_browser(url: &str) {
     } else {
         Command::new("xdg-open").arg(url).spawn()
     };
-}
-
-/// Pages that open in the browser instead of a window of this app: releases, donations, Korg's firmware downloads, Instagram for help.
-fn outside(url: &Url) -> bool {
-    url.scheme() == "https"
-        && matches!(
-            url.host_str(),
-            Some("github.com")
-                | Some("www.paypal.me")
-                | Some("www.korg.com")
-                | Some("www.instagram.com")
-        )
 }
 
 /// The page closes the emulator window by navigating here (site/app/emu-window.mjs); WebKit has no window.close() for it.

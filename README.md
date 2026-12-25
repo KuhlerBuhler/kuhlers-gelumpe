@@ -28,10 +28,11 @@
 - [Der Emulator](#der-emulator)
 - [Sicherheit](#sicherheit-bevor-du-etwas-aufs-gerät-spielst)
 - [Mitmachen](#mitmachen)
+- [Entwickler unterstützen](#entwickler-unterstützen)
 
 ## Häufige Fragen
 
-- **Kostet das was?** Nein. Wenn du magst, freu ich mich über eine [Spende](https://www.paypal.me/kuhlerbuhler).
+- **Kostet das was?** Nein.
 - **Ist das sicher?** Die App prüft die neue Firmware zuerst im Emulator. Das fängt viele Fehler ab, garantiert aber nicht das Verhalten jedes echten Geräts. Sichere vorher deine Original-Firmware und deine Daten.
   Der [Notschalter](docs/glossary.md#notschalter): **EXIT beim Einschalten halten**, dann startet die Electribe ohne BLECHTRIBE, und du spielst dein Original wieder auf.
 - **Brauch ich einen PC?** Ja, einmal zum Umbauen der Datei. Danach nicht mehr.
@@ -212,8 +213,6 @@ ein paar Monate in einer Entwicklungspsychose, und das hier ist dabei rausgekomm
 Warum das Ganze? Mich nervt, was Korg aus der Electribe 2 gemacht hat, nämlich nix. Da ist so viel mehr
 drin, als Korg jemals rausgeholt hat. Mit BLECHTRIBE hab ich mir praktisch die Electribe 3 gebaut, die es
 nie gab.
-
-Wenn dir das was bringt, freu ich mich über eine [Spende per PayPal](https://www.paypal.me/kuhlerbuhler).
 
 ## Was du damit machen kannst
 
@@ -417,6 +416,10 @@ An diesem Projekt arbeiten auch KI-Agenten mit. Die Regeln für sie stehen in [A
 Pull Requests gehen gegen `develop`, nicht gegen `main`. Die Regeln stehen in [CONTRIBUTING.md](CONTRIBUTING.md); die
 wichtigste: keine Korg-Daten ins Repository, nie. Ein Check schließt einen Pull Request, der welche enthält. Wer etwas
 findet, das ein Gerät beschädigen kann, meldet es privat ([SECURITY.md](SECURITY.md)).
+
+## Entwickler unterstützen
+
+Wenn du meine Arbeit unterstützen willst, geht das [per PayPal](https://www.paypal.me/kuhlerbuhler).
 
 ## Lizenz
 

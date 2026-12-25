@@ -29,6 +29,18 @@
    "to": "0xC008372C",
    "kind": "code",
    "why": "envelope curve (place, which curve): 20 equal words, its eight curves at 0xC00E7D50 / 0xC00CE0B8 hold the same values for 1 and 5"
+  },
+  {
+   "from": "0xC00E901A",
+   "to": "0xC00CD55C",
+   "kind": "data",
+   "why": "OSC PITCH in 256ths of a semitone, the middle of a table of 128: its 256 bytes from 0xC00E8F9A / 0xC00CD4DC are the same"
+  },
+  {
+   "from": "0xC00E7604",
+   "to": "0xC00CD214",
+   "kind": "data",
+   "why": "how long CHIP-NOISE holds a pulse, 128 words for OSC EDIT 0 to 127: the same 512 bytes"
   }
  ]
 }

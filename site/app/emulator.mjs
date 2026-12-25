@@ -398,6 +398,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // Knob and touch moves only send their latest value.
   let queue = Promise.resolve();
   const latest = new Map();
+  let emulatorKnobs = null;   // where the drawing's knobs stood for the emulator, while it shows a real device
   let external = false;       // the drawing shows a real device; the emulator neither draws nor takes input
   let mirrored = true;        // the real device's display is drawn (it has RAM access); without, the drawing stays blank
   /** A real device holds the Electribe 2's front only; the ESX-1's stays the emulator's. */
@@ -719,9 +720,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     // follows a switched pixel; once levels come, they are what is drawn.
     let shaded = false;
     if (model === "e2") events.addEventListener("display", e => {
-      if (shaded || external) return;
+      if (shaded) return;
       lastDisplay = Uint8Array.from(atob(JSON.parse(e.data)), c => c.charCodeAt(0));
-      drawDisplay(canvas, lastDisplay, light);
+      if (!external) drawDisplay(canvas, lastDisplay, light);
     });
     events.addEventListener("shade", e => {
       shaded = true;
@@ -736,16 +737,17 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       else if (lastDisplay) drawDisplay(canvas, lastDisplay, light);
     });
     events.addEventListener("leds", e => {
-      if (real() || !(lastState === "running" || lastState === "hung")) return;
+      if (!(lastState === "running" || lastState === "hung")) return;
       const leds = JSON.parse(e.data);
       if (model === "esx") { esxFront.showLeds(leds, true); return; }
       ledPlayer.table(leds);
-      device.showLeds(leds, true);
+      if (!external) device.showLeds(leds, true);
     });
     // Every LED change with its device time: played at the device's pace, so a short flicker shows as on the device.
     events.addEventListener("ledtrace", e => {
-      if (external || !(lastState === "running" || lastState === "hung")) return;
+      if (!(lastState === "running" || lastState === "hung")) return;
       ledPlayer.trace(JSON.parse(e.data), performance.now());
+      if (external) { ledPlayer.settle(); return; }
       if (!ledFrame) ledFrame = requestAnimationFrame(drawLedFrame);
     });
     events.addEventListener("midi", e => {
@@ -860,7 +862,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     return true;
   }
 
-  // What starts a device that has no firmware; the emulator's own window in the app may not load Korg's (korg.rs).
+  // What starts a device that has no firmware; the emulator's own window in the app opens no outside page (desktop.rs).
   const firmwareAsk = firmwareDialog({
     take: takeFiles, start: () => boot(), pick: () => vsbInput.click(),
     korg: document.documentElement.dataset.ceeView !== "emulator" || !window.__GELUMPE_APP,
@@ -1133,8 +1135,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       renderOffer();
       renderWeb();
       if (!fake) device.setPower(on || lastState === "running" || lastState === "hung");
-      if (on || was) { ledPlayer.table({}); device.showLeds({}, true); }
-      if (!on && lastShade) drawShade(canvas, lastShade, light);
+      if (on || was) device.showLeds(on ? {} : ledPlayer.settle(), true);
+      if (on && !was) emulatorKnobs = device.knobs();
+      if (on || !was) return;
+      device.putKnobs(emulatorKnobs);
+      if (lastShade) drawShade(canvas, lastShade, light);
+      else if (lastDisplay) drawDisplay(canvas, lastDisplay, light);
     },
     drawBytes: bytes => drawDisplay(canvas, bytes),
     /** The lit LEDs of a real device, number to brightness; the ones not listed go dark. */

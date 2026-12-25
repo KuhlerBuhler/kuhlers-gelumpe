@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The waveform on SAMPLE EDIT's pages START POINT, END POINT and LOOP START POINT and in the windows of OSC EDIT and DECAY on a part
+; The waveform on SAMPLE EDIT's pages START POINT, END POINT and LOOP START POINT and in the windows of SAMPLE START and DECAY on a part
 ; that plays a sample (tools/patch/sample_wave.py). The frame of it is wave_frame.s, the drawing wave_draw.s.
 ;
 ; The picture's section follows START and END, so it goes in and out while they are set. The peaks (lowest, highest sample of a cell
@@ -46,7 +46,7 @@ sw_page:
     ldr r6, =page_layout
     b sw_show
 
-; OSC EDIT on a part that plays a sample from the DSP
+; OSC EDIT on a part that plays a sample from the DSP; anything else goes to wave_osc.s
 sw_osc_edit:
     ldrh r0, [r7, #12]
     ldr r1, =DRAWN_WAVE
@@ -56,7 +56,7 @@ sw_osc_edit:
     mov r5, #5
     bl sw_load
     cmp r0, #0
-    beq sw_closed
+    beq sw_osc_wave
     bl sw_start
     cmp r3, #0
     blt sw_closed
@@ -520,6 +520,9 @@ sk_next:
 ; the next reads, the section's before the sample's: the first, the one in the middle, the quarters and so on, so the picture is
 ; there early and gets finer
 sw_scan:
+    ldr r0, [r4, #MODE]
+    tst r0, #SHAPE
+    bxne lr
     push {r5-r11, lr}
     mov r11, #READS
 sc_next:
@@ -594,6 +597,8 @@ sc_cell:
 ; the columns' peaks into WAVE, from the section's cells once they are all read, else from the sample's
 sw_gather:
     ldr r0, [r4, #MODE]
+    tst r0, #SHAPE
+    bne sw_shape
     tst r0, #TONE
     bne sw_tone
     push {r5-r11, lr}

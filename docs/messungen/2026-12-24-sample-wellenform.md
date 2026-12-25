@@ -1,8 +1,8 @@
-# Wellenform: SAMPLE EDIT, SAMPLE START und DECAY/RELEASE zeigen den Klang
+# Wellenform: SAMPLE EDIT, SAMPLE START, OSC EDIT und DECAY/RELEASE zeigen den Klang
 
 Stand 2026-12-24. Aus der Firmware gelesen und im Emulator gemessen, nicht am Gerät. Gilt für die roten Builds
-([Hacktribe](../glossary.md#hacktribe) und Korg 2.02) und die blaue, dort nur DECAY/RELEASE an einem Oszillator. Patch:
-`tools/patch/sample_wave.py` mit `sample_wave.s`, `wave_frame.s`, `wave_decay.s`, `wave_draw.s` und für die blaue `wave_synth.s`,
+([Hacktribe](../glossary.md#hacktribe) und Korg 2.02) und die blaue, dort nur OSC EDIT und DECAY/RELEASE an einem Oszillator. Patch:
+`tools/patch/sample_wave.py` mit `sample_wave.s`, `wave_frame.s`, `wave_decay.s`, `wave_osc.s`, `wave_draw.s` und für die blaue `wave_synth.s`,
 in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.py`.
 
 ## Was zu sehen ist
@@ -12,8 +12,10 @@ in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.
   Der Punkt, der gerade gestellt wird, ist eine durchgezogene Linie, die anderen sind gestrichelt. Was vor START oder hinter
   END liegt, ist nur in jedem zweiten Pixel gezeichnet.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Sample: im Fenster SAMPLE START derselbe Ausschnitt, die Linie steht, wo
-  die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist die Welle gespiegelt. Das Bild bleibt so lange wie das
-  Fenster der Firmware.
+  die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist das ganze Bild samt Linie gespiegelt. Das Bild
+  bleibt so lange wie das Fenster der Firmware.
+- **Hauptbildschirm**, OSC EDIT an einem Part mit Welle (rot und blau): zwei Schwingungen der Welle, wie OSC EDIT sie formt. Bei Audio In
+  bleibt das Fenster der Firmware. Formeln: [Wellen der Oszillatoren](../hintergrund/oszillator-wellen.md).
 - **Hauptbildschirm**, DECAY/RELEASE:
 
   | Part | AMP EG | Bild |
@@ -66,6 +68,8 @@ der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Fir
 - Neu gezeichnet wird beim Drehen und nach der 1., 2., 4., 8. Lesung und so weiter, nicht nach jeder.
 - Punkte weit außerhalb des Samples (über 2^30 Frames auseinander) lassen das Bild beim ganzen Sample stehen.
 - DECAY/RELEASE rechnet mit denselben Zellen und den Tabellen der Firmware und liest beim Drehen nichts aus dem DSP.
+- Die Welle eines Oszillators rechnet der Patch aus dem Eintrag des Platzes und OSC EDIT, 896 Werte je Bild, nur wenn sich der Wert
+  ändert. Ein Bild braucht je nach Welle 35 000 bis 114 000 Befehle (Quelle: Messung im Emulator).
 - Die Linie bei "Gate Time:" steht im Emulator 10 Frames (0,2 ms) neben der Stelle, an der der Pegel des Parts abfällt; danach blendet die
   Firmware noch 8 ms aus. Quelle: Messung (`tools/emu/sample_wave_cases.py`, `case_decay_gate`).
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.

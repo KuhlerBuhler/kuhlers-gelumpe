@@ -357,7 +357,8 @@ abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. 
 5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
 6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
 7. Hauptbildschirm, ein Part mit diesem Sample, OSC EDIT drehen: das Fenster SAMPLE START zeigt die Wellenform, die Linie
-   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und die Welle ist gespiegelt.
+   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und das ganze Bild ist gespiegelt: der Ton läuft im Bild von
+   der Linie nach rechts.
 8. Dasselbe, während ein volles Pattern spielt: kein Aussetzer, kein Knacken.
 9. Mit EXIT einschalten: SAMPLE EDIT sieht aus wie bei Korg.
 
@@ -380,6 +381,20 @@ Rot, ein Part mit einem Sample von etwa einer Sekunde:
 Blau: Schritt 5 und 6.
 
 Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
+
+### 3.8 Bild beim Drehen von OSC EDIT an einer Welle
+
+Rot (BLECHTRIBE auf Hacktribe-Basis) und blau (über das Boot-Menü der roten, Abschnitt 6), am Gerät nicht gelaufen. Schreibt nichts.
+
+1. Ein Part mit SAW, OSC EDIT langsam drehen: das Fenster zeigt zwei Schwingungen, die zweite Zacke wandert, ganz rechts sind es doppelt
+   so viele Zacken. Das Bild folgt ohne Verzögerung.
+2. PULSE: der Ausschlag nach unten wird schmaler. SINE: der Sinus verbiegt sich. SYNC-SAW: immer mehr Zacken.
+3. Auf der roten eine Welle von Hacktribe (CHIP, RING, X, VPM), auf der blauen dieselben Namen: das Bild ändert sich mit dem Wert.
+4. Ein Rauschen (LPF NOISE): links eine ruhige Linie, rechts dicht.
+5. Audio In: das Fenster der Firmware ohne Bild.
+6. Ein volles Pattern spielt, OSC EDIT an UNI-SINE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
+
+Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`, `case_osc_wave`)
 
 ## 4. Gerätename über USB
 
