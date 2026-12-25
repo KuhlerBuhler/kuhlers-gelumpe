@@ -165,9 +165,10 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
 /**
  * One sample entry out of a WAV: fmt, data and the "korg" chunk with its 1172-byte "esli" record. An esli the WAV
  * brings is kept and only gets the slot and the name; without one the record is the one tools/emu/sampleset.py builds.
+ * `record` is used in place of either.
  * 24 bit becomes 16 bit: the red's loader keeps only 16 (docs/messungen/2026-10-15-sample-fehler.md), the blue's skips 24.
  */
-export function entryFromWav(wav, slot, name, { tune } = {}) {
+export function entryFromWav(wav, slot, name, { tune, record: given = null } = {}) {
   const c = wavChunks(wav);
   if (!c.fmt || c.fmt.size < 16 || !c.data) throw new SampleFileError("samplefile.chunks");
   const d = describe(wav, 0, wav.length);
@@ -180,7 +181,8 @@ export function entryFromWav(wav, slot, name, { tune } = {}) {
   if (pcm.length > SAMPLE_MAX) throw new SampleFileError("samplefile.tooBig", { size: Math.round(pcm.length / 1048576), max: 25 });
   const record = new Uint8Array(ESLI);
   const kept = d.esli !== null && c.korg.size >= 8 + ESLI;
-  if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
+  if (given) record.set(given);
+  else if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
   else {
     const frameBytes = d.channels * 2;
     const bytesOf16 = d.frames * frameBytes;

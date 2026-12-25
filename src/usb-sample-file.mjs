@@ -87,6 +87,16 @@ export function readDeviceEntry(session, { offset, length }, onProgress = () => 
   });
 }
 
+/** The CRC-32 of a stretch of the sample file, read by the device itself: the bytes do not travel. */
+export function deviceSampleCrc(session, { offset, length }) {
+  return session.exclusive(async () => {
+    const { model, sender } = await prepareSamples(session);
+    const crcs = [];
+    for (const piece of pieces(offset, length)) crcs.push({ crc: await sender.sampleFileCrc(piece.at, piece.length, model), length: piece.length });
+    return crc32Join(crcs);
+  });
+}
+
 /** A run of kept bytes cut where `patches` (ascending) replace some of them: pieces to copy, and pieces with `bytes` to send. */
 function cutAtPatches(run, patches) {
   const out = [];
