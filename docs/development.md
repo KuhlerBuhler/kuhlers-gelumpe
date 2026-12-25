@@ -284,6 +284,14 @@ eingecheckt: nach jeder Änderung dort neu bauen
 (`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
 `test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
+Verschiebt eine Änderung den Code der Laufzeit, können in `tools/emu/dev_mode_cases.py` die Fälle
+`hot_text_on` und `hot_text_off_refused` rot werden, oft nur auf Korg rot: ein Menütext liegt dann in einem
+Bereich, den `data/dev-closed.mjs` sperrt. Die Liste kommt aus aufgezeichneten Spuren eines älteren Baus, und
+`sysex_trace.py closed --check` vergleicht sie nur mit diesen Spuren, nicht mit dem neuen Bau. Vor dem Push
+`dev_mode_cases.py cases --patched <VSB> --only 2` auf Korg rot und Hacktribe laufen lassen. Ist es rot, mit
+`tools/emu/sysex_trace.py` die Spuren `sysex` und `flash` für beide neu aufnehmen, dann `sysex_trace.py closed`,
+die `blech-sysex`-Patches neu bauen und `node tools/patch-layout.mjs --write`.
+
 ### Prozesse und Ordner eines Testlaufs
 
 Nach einem Testlauf bleibt nichts zurück, auch wenn er abgebrochen wird. Die Tests tragen
@@ -723,7 +731,7 @@ ein Test schlägt fehl, wenn es fehlt.
 | Neuigkeiten nach dem Update (`data/news.mjs`, Schlüssel `news.vXYZ.*` in allen Sprachen) | von Hand, nur bei Versionen mit Neuem für Nutzer | nein |
 | Funktionslisten in `README.md` und `README.en.md` (Plugins, Fallstricke, Rettung) | von Hand | nein |
 | [Fahrplan](fahrplan.md): zuletzt erschienene Version und "In Arbeit" nachziehen | von Hand | nein |
-| Plugin-API-Version und neue Funktionen in [plugins.md](plugins.md) und `plugins.en.md` | mit dem Feature-PR | nein |
+| Neue Plugin-Funktionen in `data/plugin-docs/reference.mjs`, dann `node tools/plugin-reference.mjs` | mit dem Feature-PR | nein, ein Test hält es fest |
 
 **Format der Notizen** (`release-notes/X.Y.Z.md`): eine Datei, erst Deutsch, dann eine Zeile `## English` und darunter
 dieselben Notizen auf Englisch. Die Datei enthält nur die Notizen, keinen Download-Abschnitt und keine "Ohne App

@@ -45,8 +45,7 @@
 .equ FALL, 0x27C
 .equ CANVAS, 0x280              ; the picture, laid out as the display's memory
 .equ BUFFER, 0x680
-.equ LOOPED_COL, 0xE80          ; as PER_COL and REST, for a picture that goes on through the loop
-.equ LOOPED_REST, 0xE84
+.equ WHOLE, BUFFER              ; while a FADED sample is drawn: its peaks before they got quieter
 .equ SEEN, 0xE88                ; not 0: only the main screen was shown since the whole sample was last read
 .equ READY, 0xE8C               ; the cells of the section, a length of 0: none
 .equ NEXT, 0xEA8                ; and those being read to take their place
@@ -68,7 +67,6 @@
 ; MODE
 .equ BACKWARDS, 1               ; the note plays from END to START
 .equ FADED, 2                   ; the wave gets quieter as the note does
-.equ LOOPED, 4                  ; the columns go on from END at LOOP
 .equ TONE, 8                    ; no wave, a full column a value of DECAY: the column of a value stands for the time that value takes
 .equ SHAPE, 16                  ; the wave of an oscillator (wave_osc.s): RISE its number, FALL its two values
 .equ OUTSIDE, -8                ; a marker that is not in the picture

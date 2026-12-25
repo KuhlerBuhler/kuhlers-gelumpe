@@ -2,7 +2,7 @@
 
 Im Emulator gemessen, nicht am Gerät. Firmwares: Hacktribe, Korgs rote und Korgs blaue 2.02, jeweils mit BLECHTRIBE.
 Idee aus [#858](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/858): eine geschlossene Hi-Hat soll die
-offene abschneiden, auch wenn beide auf verschiedenen Parts liegen. Die Bedienung steht in [plugins.md](../plugins.md).
+offene abschneiden, auch wenn beide auf verschiedenen Parts liegen. Die Bedienung steht in [Das Menü BLECH](../plugins/blech-menu.md).
 
 ## Wo eine Note einer Part anfängt
 

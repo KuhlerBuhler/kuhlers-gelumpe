@@ -214,6 +214,8 @@ jobs:
               - 'DESIGN.md'
               - 'docs/plugins.md'
               - 'docs/plugins.en.md'
+              - 'docs/plugins.fr.md'
+              - 'docs/plugins/**'
               - 'third_party/**'
               - '.github/workflows/test.yml'
               - '.github/workflows/firmware-check.yml'

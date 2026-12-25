@@ -158,7 +158,7 @@ const OP_LIST = [
  * name), `push` a count. `cost` is in fuel units, an estimate until the VM
  * runs on the device (plan, phase 1.4); CALLAPI adds the API entry's cost.
  * The unit costs below are unchanged by the 16-bit variable operands; what
- * they cost the ARM interpreter is in docs/plugins.md ("Kosten von Format 2").
+ * they cost the ARM interpreter is in docs/hintergrund/plugin-technik.md ("Format 2 und die Kosten").
  * `flow`: next, jump, branch (jump or fall through), call (returns to the
  * next instruction), end (no successor). An operand's `as` says what it
  * indexes: byte (a plain unsigned value), const, string, var, arrayBase and

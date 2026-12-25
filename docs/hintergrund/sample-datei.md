@@ -127,6 +127,9 @@ Emulator (`tools/emu/sample_category_cases.py` `case_one_shot`).
 - Wie bei Korgs eigenen Seiten ist das erst eine Vorschau. WRITE gibt Kommando `0x25` aus (nicht, solange `0xC0345EC4` belegt
   ist), die dritte Zeile zeigt `saved`. EXIT ohne WRITE holt die alten Werte aus der Sicherung `0xC0345A2C` zurück. Für 1 bis 3 s
   nach WRITE nimmt die Firmware keine Tasten.
+- START POINT und LOOP START kommen nie über END POINT. Stehen alle drei auf 0, geht zuerst nur END POINT wieder hoch. Das
+  automatische Speichern des Sample-Swaps lässt die PCM auch dann ganz: nach WRITE und einem Neustart reicht END POINT wieder bis
+  zum Sampleende (gemessen im Emulator, Hacktribe, 2026-12-25; ein Sample mit 76800 Frames).
 - Das Gate (Note hält, solange das Pad gedrückt ist) folgt der Änderung erst, wenn SAMPLE EDIT verlassen ist. Innerhalb von SAMPLE
   EDIT verhält sich Korgs eigener LOOP START genauso.
 - Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit WRITE (gemeinsamer Schreibweg des Sample-Swaps).
