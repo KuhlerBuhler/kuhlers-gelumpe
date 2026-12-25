@@ -14,20 +14,21 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
+  private var page: WebView? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // The page is dark in either system theme: light signs on the bars, and --color-bg-page of the design behind them.
     val bar = SystemBarStyle.dark(Color.TRANSPARENT)
     enableEdgeToEdge(bar, bar)
     super.onCreate(savedInstanceState)
     findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor("#0a0a0b"))
-    // Upright, the content view is padded by the bars. Sideways the page fills the screen and keeps clear of the camera itself (safe-area-inset in app.css).
+    // Upright, the content view is padded by the bars. Sideways the page fills the screen and keeps clear of the camera itself (app.css).
     ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
       if (sideways(resources.configuration)) {
-        // The WebView passes the camera on to the page only while it fills the window, so it is told again once it does.
-        if (view.paddingTop + view.paddingLeft + view.paddingRight > 0) view.post { ViewCompat.requestApplyInsets(view) }
         view.setPadding(0, 0, 0, ime.bottom)
+        tellCamera(insets.getInsets(WindowInsetsCompat.Type.displayCutout()))
         WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
       } else {
         view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
@@ -54,7 +55,18 @@ class MainActivity : TauriActivity() {
     ViewCompat.requestApplyInsets(findViewById<View>(android.R.id.content))
   }
 
+  /** A WebView started upright leaves the page's safe-area-inset at 0 after a turn (measured with WebView 124), so app.css gets the widths from here too. */
+  private fun tellCamera(camera: Insets) {
+    val density = resources.displayMetrics.density
+    page?.evaluateJavascript(
+      "document.documentElement.style.setProperty('--cee-cutout-left', '${camera.left / density}px');" +
+        "document.documentElement.style.setProperty('--cee-cutout-right', '${camera.right / density}px')",
+      null,
+    )
+  }
+
   override fun onWebViewCreate(webView: WebView) {
+    page = webView
     // Android draws no text below 8 px by default; on the small drawn Electribe the labels would then run into each other.
     webView.settings.minimumFontSize = 1
     webView.settings.minimumLogicalFontSize = 1
