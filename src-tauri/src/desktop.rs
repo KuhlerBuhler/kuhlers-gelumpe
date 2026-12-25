@@ -789,6 +789,7 @@ pub fn main() {
         ))
         .manage(kuhlers_gelumpe::card::CardRoot::default())
         .manage(kuhlers_gelumpe::open_file::Opened::default())
+        .manage(kuhlers_gelumpe::nearby::commands::Nearby::default())
         .invoke_handler(tauri::generate_handler![
             kuhlers_gelumpe::account::account_session_read,
             kuhlers_gelumpe::account::account_session_write,
@@ -816,7 +817,14 @@ pub fn main() {
             kuhlers_gelumpe::blech_card::blech_card_read,
             kuhlers_gelumpe::open_file::file_open,
             kuhlers_gelumpe::open_file::file_open_state,
-            kuhlers_gelumpe::open_file::file_open_read
+            kuhlers_gelumpe::open_file::file_open_read,
+            kuhlers_gelumpe::nearby::commands::nearby_state,
+            kuhlers_gelumpe::nearby::commands::nearby_look,
+            kuhlers_gelumpe::nearby::commands::nearby_receive,
+            kuhlers_gelumpe::nearby::commands::nearby_send,
+            kuhlers_gelumpe::nearby::commands::nearby_answer,
+            kuhlers_gelumpe::nearby::commands::nearby_close,
+            kuhlers_gelumpe::nearby::commands::nearby_show
         ])
         // A second launch focuses the window of the first and leaves.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

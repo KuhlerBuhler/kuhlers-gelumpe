@@ -58,6 +58,7 @@ pub fn run() {
             MidiConfig::default(),
         ))
         .manage(crate::card::CardRoot::default())
+        .manage(crate::nearby::commands::Nearby::default())
         .invoke_handler(tauri::generate_handler![
             crate::account::account_session_read,
             crate::account::account_session_write,
@@ -80,11 +81,18 @@ pub fn run() {
             crate::emulator::emulator_stop,
             crate::emulator::emulator_ended,
             crate::emulator::emulator_card,
-            crate::emulator::emulator_log
+            crate::emulator::emulator_log,
+            crate::nearby::commands::nearby_state,
+            crate::nearby::commands::nearby_look,
+            crate::nearby::commands::nearby_receive,
+            crate::nearby::commands::nearby_send,
+            crate::nearby::commands::nearby_answer,
+            crate::nearby::commands::nearby_close
         ])
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(crate::emulator::init())
+        .plugin(crate::nearby::radio::android::init())
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let handle = app.handle().clone();

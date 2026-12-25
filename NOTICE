@@ -71,6 +71,19 @@ Everything in `src/`, `bin/`, `test/`, `tools/` (except the GPL files listed bel
 measured on a Korg Electribe 2 Sampler, firmware 2.02, unless a comment says
 otherwise.
 
+## Sending files between apps
+
+The app (`src-tauri/src/nearby`) links these libraries, fetched by Cargo and
+not copied into this repository:
+
+- blew (AGPL-3.0-or-later), https://github.com/mcginty/blew: Bluetooth on
+  macOS and Linux.
+- snow (Apache-2.0 OR MIT), https://github.com/mcginty/snow: the Noise
+  protocol.
+- bluer (BSD-2-Clause), https://github.com/bluez/bluer: used by blew on Linux.
+- if-addrs (MIT OR BSD-3-Clause), https://github.com/messense/if-addrs: the
+  addresses of the computer in the local network.
+
 ## Optional Unicorn emulator
 
 The Python program in `tools/emu/` is an independent program under GPL-2.0-only,
