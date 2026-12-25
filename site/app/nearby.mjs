@@ -275,6 +275,23 @@ function nearby(invoke, desktop, Channel) {
   };
 }
 
+/** The switch of one of the two wishes; it follows what the app side really does. */
+function nearbySwitch(api, what, id, text, className = "") {
+  const toggle = el("input", { type: "checkbox", role: "switch", id });
+  toggle.addEventListener("change", async () => {
+    toggle.disabled = true;
+    toggle.checked = await api.let(what, toggle.checked);
+    toggle.disabled = false;
+  });
+  api.watch(state => { if (!toggle.disabled) toggle.checked = what === "host" ? state.hosting : state.receiving; });
+  return el("label", { className: `ui-switch ${className}`.trim() }, [toggle, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]);
+}
+
+/** The row for the emulator page's settings: a phone picks the computer to steer, a computer lets a phone steer. */
+export const steerControl = (api, { phone }) => (phone
+  ? el("button", { type: "button", className: "cee-mode-item", id: "cee-nearby-steer", onclick: () => api.steer() }, [icon("bluetooth"), t("nearby.steer")])
+  : nearbySwitch(api, "host", "cee-nearby-host", el("span", { textContent: t("nearby.steer.host") }), "cee-emu-row cee-mode-switch"));
+
 /** The button that sends what `file()` gives, `{ bytes, name }`, for the row next to saving it; it stays hidden where the app cannot. */
 export function sendButton(id, file) {
   const button = el("button", { type: "button", className: "btn", id, hidden: true }, [icon("bluetooth"), el("span", { textContent: t("nearby.button") })]);
@@ -286,18 +303,7 @@ export function sendButton(id, file) {
   return button;
 }
 
-export function nearbyPage(root, api, { phone = false } = {}) {
-  const switches = new Map();
-  const lets = (what, id, text, hint) => {
-    const toggle = el("input", { type: "checkbox", role: "switch", id });
-    toggle.addEventListener("change", async () => {
-      toggle.disabled = true;
-      toggle.checked = await api.let(what, toggle.checked);
-      toggle.disabled = false;
-    });
-    switches.set(what, toggle);
-    return el("label", { className: "ui-switch" }, [toggle, el("span", { className: "ui-switch-track", ariaHidden: "true" }), el("span", { className: "ui-switch-text" }, [text, el("span", { className: "ui-switch-hint", textContent: hint })])]);
-  };
+export function nearbyPage(root, api) {
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-nearby-pick" });
   const zone = el("label", { className: "ui-dropzone", id: "cee-nearby-zone" }, [
     pick,
@@ -314,12 +320,6 @@ export function nearbyPage(root, api, { phone = false } = {}) {
   root.replaceChildren(
     el("p", { textContent: t("nearby.intro") }),
     zone,
-    lets("receive", "cee-nearby-receive", t("nearby.receive.switch"), t("nearby.receive.hint")),
-    ...(phone
-      ? [el("div", { className: "actions" }, el("button", { type: "button", className: "btn", id: "cee-nearby-steer", textContent: t("nearby.steer"), onclick: () => api.steer() }))]
-      : [lets("host", "cee-nearby-host", t("nearby.steer.host"), t("nearby.steer.host.hint"))]),
+    nearbySwitch(api, "receive", "cee-nearby-receive", el("span", { className: "ui-switch-text" }, [t("nearby.receive.switch"), el("span", { className: "ui-switch-hint", textContent: t("nearby.receive.hint") })])),
   );
-  api.watch(state => {
-    for (const [what, toggle] of switches) if (!toggle.disabled) toggle.checked = what === "host" ? state.hosting : state.receiving;
-  });
 }

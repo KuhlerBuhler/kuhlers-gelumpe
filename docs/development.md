@@ -579,9 +579,8 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Von App zu App
 
-Die Seite "Geräte in der Nähe" (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App und lässt ein Handy die Electribe
-am Computer steuern. Der Rust-Teil liegt in
-`src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
+Die Seite "Dateien senden" (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Im Menü "Einstellungen" der Seite Emulator
+steht dazu das Steuern vom Handy: am Computer der Schalter, am Handy der Knopf. Der Rust-Teil liegt in `src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
 
 | Datei | Aufgabe |
 |---|---|

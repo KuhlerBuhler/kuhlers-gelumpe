@@ -43,7 +43,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
-import { nearbyPage, openNearby } from "./nearby.mjs";
+import { nearbyPage, openNearby, steerControl } from "./nearby.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -418,11 +418,12 @@ function navbar({ onMode }) {
     menu.close(true);
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
   });
-  /** The ESX-1 has no USB port: while it is shown, neither the switch to the real device nor the USB state is for it. */
+  /** The ESX-1 has no USB port and is not steered from a phone: while it is shown, none of these controls is for it. */
   function renderUsb() {
     const esx = page === "emu" && emulated === "esx";
     $("#cee-mode-switch-row").hidden = esx;
     $("#cee-usb").hidden = esx;
+    $("#cee-steer-row").hidden = esx;
   }
   function render() {
     const mode = page in MODES;
@@ -958,7 +959,9 @@ function boot() {
   backups.select(areas?.current === "backups");
   openNearby().then(nearby => {
     if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
-    nearbyPage($("#cee-nearby"), nearby, { phone: !!window.__GELUMPE_MOBILE });
+    nearbyPage($("#cee-nearby"), nearby);
+    const control = steerControl(nearby, { phone: !!window.__GELUMPE_MOBILE });
+    $("#cee-steer-row").replaceChildren(control);
     $("#cee-tab-nearby").hidden = false;
     // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
     const where = el("span", { className: "ui-break", role: "status" });
@@ -967,6 +970,7 @@ function boot() {
     endSteering = () => nearby.leave();
     nearby.start(emulator, async now => {
       bar.hidden = !now;
+      control.hidden = !!now;
       if (!now) return null;
       await device.leaveReal();
       areas?.select("emu", { focus: false });

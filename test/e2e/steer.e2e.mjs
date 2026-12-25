@@ -48,9 +48,15 @@ const says = (page, text) => page.locator("#cee-nearby-dialog[open]", { hasText:
 const toasts = (page, text) => page.locator("#app-toasts .cee-toast", { hasText: text }).first().waitFor();
 const pixel = (page, x, y) => page.evaluate(([px, py]) => Array.from(document.querySelector("#cee-emu-lcd").getContext("2d").getImageData(px, py, 1, 1).data.slice(0, 3)), [x, y]);
 
+/** Opens the settings of the emulator page. */
+async function settings(page) {
+  await page.evaluate(() => document.querySelector("#cee-tab-emu").click());
+  await page.click("#cee-sd-menu-button");
+}
+
 /** The phone's page after the choice of the computer, before anything is asked. */
 async function chosen(page) {
-  await page.evaluate(() => document.querySelector("#cee-tab-nearby").click());
+  await settings(page);
   await page.click("#cee-nearby-steer");
   await says(page, "Suche Computer in der Nähe");
   await page.evaluate(found => { window.__app.state.found = [found]; }, MAC);
@@ -64,7 +70,7 @@ test("a phone shows the emulator of a computer and plays it", async () => {
   await mac.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "erkannt" }).waitFor();
   await mac.click("#cee-e2-power");
   await mac.waitForFunction(() => document.querySelector("#cee-e2").dataset.power === "on");
-  await mac.evaluate(() => document.querySelector("#cee-tab-nearby").click());
+  await settings(mac);
   await mac.click(".ui-switch:has(#cee-nearby-host)");
   const phone = await open({ mobile: true });
   await chosen(phone);
@@ -111,7 +117,7 @@ test("the phone ends it with one tap, and a computer that says no is told apart"
 
 test("the computer asks before a phone steers, and the switch outlives a restart and ends it", async () => {
   const mac = await open();
-  await mac.evaluate(() => document.querySelector("#cee-tab-nearby").click());
+  await settings(mac);
   assert.equal(await mac.locator("#cee-nearby-steer").count(), 0);
   await mac.click(".ui-switch:has(#cee-nearby-host)");
   await mac.waitForFunction(() => window.__app.state.hosting);
@@ -127,7 +133,7 @@ test("the computer asks before a phone steers, and the switch outlives a restart
   assert.deepEqual(await calls(mac, "nearby_answer"), ['nearby_answer {"yes":true}']);
   await step(mac, { step: "steering" });
   await toasts(mac, "Handy steuert jetzt");
-  await mac.evaluate(() => document.querySelector("#cee-tab-nearby").click());
+  await settings(mac);
   await mac.click(".ui-switch:has(#cee-nearby-host)");
   await toasts(mac, "Handy steuert nicht mehr");
   assert.equal(await mac.evaluate(() => window.__app.state.hosting), false);
