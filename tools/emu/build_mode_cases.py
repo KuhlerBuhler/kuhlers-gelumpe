@@ -28,7 +28,8 @@ from tools.patch import script_hooks, script_vm
 
 SAMPLES = {500: ("first", 2001), 501: ("second", 4001)}
 PLUGINS = {
-    "Spettro": (Path(__file__).resolve().parents[2] / "test/fixtures/scripts/numbers/spettro.js").read_text(encoding="utf-8"),
+    "Spettro": node_json.run("import {PRESETS} from './data/script/presets.mjs';"
+                             "console.log(JSON.stringify(PRESETS.find(p => p.id === 'spettro').source))"),
     # lets MENU and WRITE through to the firmware, as an app may
     "Keys": """korg.app("Keys", "TOOLS");
 let opens = 0; let closes = 0; let clicks = 0; let writes = 0; let menus = 0; let arrows = 0;

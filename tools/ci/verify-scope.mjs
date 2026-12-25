@@ -132,7 +132,7 @@ export const TABLE = [
   [/^tools\/emu\/catalog_app_cases\.py$/, ["remote_cases"]],  // runs as a group of remote_cases
   [/^tools\/emu\/plugin_catalog15_cases\.py$/, ["remote_cases"]],   // runs as a group of remote_cases
   // what the case modules get from Node (node_json.py): groups of remote_cases, the modules that import them, and sysex_trace
-  [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
+  [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases", "build_mode_cases"]],
   [/^tools\/emu\/node_results\.py$/, []],
   // the DSP model (dsp_model.py): the case modules that ask it
   [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "sample_wave_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "build_mode_cases"])]],
