@@ -429,7 +429,18 @@ Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/transfer_cases.py`).
    bis nach dem Kasten ein neuer START kommt.
 10. Zeit von `usbfile.py put` eines SYSTEM.VSB mit und ohne Kasten vergleichen.
 
-Quelle: Emulator 2026-12-23
+Lesen, rot und blau, jeweils:
+
+11. In der App auf der Seite SD-Karte eine Datei von 1 bis 5 MB herunterladen: Der Kasten zeigt `READING:` und ihren Namen, die
+    Prozent laufen bis 100, danach ist der vorige Bildschirm wieder da.
+12. Ordner öffnen und eine kleine Datei (unter 32 KB) herunterladen: Es kommt kein Kasten.
+13. PLAY, dann dieselbe große Datei herunterladen: Das Pattern spielt weiter. Hören, wie stark es stockt, einmal mit und einmal
+    ohne den Kasten (ältere Firmware). STOP und PLAY während des Lesens gehen, MENU, Pads und Regler tun nichts.
+14. Noch einmal herunterladen und in der App abbrechen: Der Kasten geht sofort zu.
+15. Noch einmal herunterladen und das USB-Kabel ziehen: Der Kasten geht nach etwa 6 s zu, die Tasten gehen wieder.
+16. Zeit von `usbfile.py get` eines SYSTEM.VSB mit und ohne Kasten vergleichen.
+
+Quelle: Emulator 2026-12-23 und 2026-12-25
 
 ## 6. Blaue Firmware aus dem Boot-Menü der roten
 

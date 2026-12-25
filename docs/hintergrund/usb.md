@@ -142,6 +142,34 @@ ein rechteckiger Balken und die Prozent (`tools/patch/script_transfer.s`, rot, H
 
 Quelle: Messung 2026-12-23 (`tools/emu/transfer_cases.py`, mit `--speed` für die Zeit)
 
+## Anzeige READING beim Lesen
+
+Liest der Rechner eine ganze Datei von der Karte, zeigt derselbe Kasten `READING:` (mit deutscher Gerätesprache `LESEN:`), den Namen,
+den Balken und die Prozent. **im Emulator gemessen**, rot, Hacktribe und blau:
+
+- **Ankündigung:** der Kasten kommt nur, wenn der Rechner das Lesen ankündigt: TRANSFER (`0x77`) mit der Dateigröße und gesetztem
+  Bit 31. INFO meldet das mit Bit 21, ohne dieses Bit schickt der Rechner nichts. Die Ankündigung allein zeigt nichts, der Kasten
+  kommt mit dem ersten gelesenen Block. TRANSFER 0 beendet Lesen und Schreiben gleich.
+- **Wer kündigt an:** die App und `usbfile.py` bei ganzen Dateien, die größer als ein Block (32 KiB) sind: SYSTEM.VSB, `e2sFx.all`,
+  die ganze Sample-Datei und jede Datei der Seite SD-Karte, auch das Zurücklesen nach dem Schreiben. Größenabfragen, Ordnerlisten,
+  INFO und einzelne Blöcke zeigen keinen Kasten.
+- **Name:** bei FILE READ und FILE READ STREAM aus den Merkbits, bei CARD der letzte Teil des Pfads, höchstens 23 Zeichen. Liest der
+  Rechner eine hochgeladene Datei zur Prüfung zurück, bleibt ihr Name stehen, nicht `upload.tmp`.
+- **Prozent:** das Ende des gelesenen Blocks in der Datei. Ein Block, der noch einmal gelesen wird, zählt nur einmal.
+- **Ende:** 0,5 s nach dem letzten Byte, sofort bei TRANSFER 0 (Abbruch), sonst nach 6 s ohne ein Byte, über DIN nach 20 s, weil ein
+  Block dort bis zu 12 s dauert (hergeleitet aus 31250 Baud).
+- **Bedienung:** ein laufendes Pattern spielt weiter, PLAY und STOP gehen. Alle anderen Tasten, Pads, Regler und Berührungen sind
+  gesperrt, POWER schaltet aus. Beginnt dabei ein Schreiben, stoppt das Pattern wie oben.
+- **Pattern beim Lesen:** es stockt, mit und ohne Kasten gleich. Ein Block von 32 KiB hält den Sequencer bis zu 105 ms an, einzelne
+  Noten fallen aus, und die MIDI-Clock am DIN-Ausgang kommt mit 22 statt 48 Schlägen je Sekunde (120 BPM, Hacktribe; die MIDI-Clock auch blau). Mit
+  Blöcken von 8 KiB sind es bis zu 23 ms, und das Lesen dauert 7 % länger.
+- **Zeit:** 32 KiB über USB brauchen gestoppt 174 statt 172 ms auf Hacktribe und 186 statt 185 ms auf der blauen, mit laufendem
+  Pattern 200 statt 198 ms und 196,3 statt 195,5 ms, also höchstens 1,3 % mehr.
+
+![Der Kasten READING: ein Viertel, daneben TRANSFER zum Vergleich, langer Name, Ende](../images/transfer-box-read.png)
+
+Quelle: Messung 2026-12-25 (`tools/emu/transfer_cases.py`, mit `--read-speed` für die Zeit und die Abstände des Sequencers)
+
 ## <a id="ganze-karte"></a>Die ganze Karte: CARD
 
 Die Seite `Gerät -> SD-Karte` der App zeigt alle Ordner und Dateien der Karte und kann sie herunterladen, hochladen,
