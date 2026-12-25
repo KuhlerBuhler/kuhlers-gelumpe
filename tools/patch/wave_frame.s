@@ -11,13 +11,14 @@
 .equ CHUNK, 1 << CHUNK_SHIFT
 .equ READS, 8                   ; reads a frame at most
 .equ CELLS_SHIFT, 11            ; at most 2048 cells for the whole sample, and as many reads
-.equ DETAIL_SHIFT, 10           ; at most 1024 for the section
+.equ DETAIL_SHIFT, 9            ; at most 512 for a section and what lies beside it
 .equ STAND, 5
+.equ GLANCE, 64                 ; frames a column gets at first, when a picture opens
 .equ FLOOR, 1024                ; a sample quieter than this (of 32768) is not drawn at full height
 .equ NOTHING, 0x80007FFF        ; a column without a value: lowest 0x7FFF, highest 0x8000
 
 ; STATE
-.equ VIEW, 0                    ; what the last frame showed: 0 nothing, 2 START, 3 END, 4 LOOP (SAMPLE EDIT's page), 5 OSC EDIT, 6 DECAY (main screen)
+.equ VIEW, 0                    ; what the last frame showed: 0 nothing, 1 a page in front of START, 2 START, 3 END, 4 LOOP (SAMPLE EDIT's page), 5 OSC EDIT, 6 DECAY (main screen)
 .equ KEY, 4                     ; the sample the peaks belong to: DSP offset, bytes, physical index, SHIFT and the REVERSE bit
 .equ FIRST, 20                  ; the section: its first frame (SPAN its length)
 .equ FRAMES, 24
@@ -34,7 +35,6 @@
 .equ MARKS, 112                 ; START, END, LOOP in columns, and one that is never in the picture
 .equ ORIG, 128                  ; bit 0: the firmware's page has its ORIG badge; from bit 1 on the digit the dial turns, 1 the last, 0 none
 .equ OVERVIEW, 0x84             ; the cells of the whole sample
-.equ DETAIL, 0x9C               ; and of the section, a length of 0: none
 .equ WAVE, 0xB4                 ; the peaks, one a column
 .equ MODE, 0x274                ; the envelope of DECAY: FADED and how the columns stand in time, 0 none
 .equ RISE, 0x278                ; the length of its attack and of its decay, in frames of the sample (TONE: of the output)
@@ -44,22 +44,27 @@
 .equ LOOPED_COL, 0xE80          ; as PER_COL and REST, for a picture that goes on through the loop
 .equ LOOPED_REST, 0xE84
 .equ SEEN, 0xE88                ; not 0: only the main screen was shown since the whole sample was last read
+.equ READY, 0xE8C               ; the cells of the section, a length of 0: none
+.equ NEXT, 0xEA8                ; and those being read to take their place
+.equ BLANK, 0xEC4               ; not 0: nothing of the sample was read
 .equ CELLS, 0x1000
 .equ DETAIL_CELLS, 0x3000
 
-; OVERVIEW and DETAIL
+; OVERVIEW, READY and NEXT
 .equ L_FIRST, 0                 ; the first frame and the length
 .equ L_SPAN, 4
 .equ L_CELL, 8                  ; frames of a cell as a shift
 .equ L_STRIDE, 12               ; bytes from one read to the next as a shift
 .equ L_ORDER, 16                ; the reads, up to the next power of two
 .equ L_NEXT, 20                 ; the next one; L_ORDER: all done
+.equ L_DATA, 24                 ; where its cells are
 
 ; MODE
 .equ BACKWARDS, 1               ; the note plays from END to START
 .equ FADED, 2                   ; the wave gets quieter as the note does
 .equ LOOPED, 4                  ; the columns go on from END at LOOP
 .equ TONE, 8                    ; no wave, a full column a value of DECAY: the column of a value stands for the time that value takes
+.equ SHAPE, 16                  ; the wave of an oscillator (wave_osc.s): RISE its number, FALL its two values
 .equ OUTSIDE, -8                ; a marker that is not in the picture
 
 ; takes the place of the frame function's `pop {r4, lr}`; r0 to r2 hold the arguments of the display's send

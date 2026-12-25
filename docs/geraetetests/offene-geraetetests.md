@@ -345,19 +345,22 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_reverse`)
 ### 3.6 Wellenform beim Schneiden auf der roten
 
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät offen: am 24.12.2026 ist die rote beim Drehen von START POINT
-abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. Vorher Patterns und Karte sichern (Abschnitt 3).
+abgestürzt (Firmware ead3cb43), im Emulator nicht nachgestellt, Ursache offen. Am 25.12.2026 gehen START POINT, END POINT und
+LOOP START am Gerät, mit Bildfehlern (Stand vor dem stillstehenden Bild). Vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample mit mehreren Schlägen, SAMPLE EDIT, mit EDIT rechts bis START POINT: die Wellenform steht sofort da,
-   START ist die durchgezogene Linie.
-2. START POINT eine Minute lang drehen, auch schnell und mit ENTER und EDIT an einzelnen Stellen, erst in Ruhe, dann mit laufendem
-   Pattern: Linie und Zahl laufen mit, nichts flackert, das Gerät bleibt bedienbar und der Ton läuft weiter. Bleibt es stehen:
-   aufschreiben, ob das Display noch reagiert, ob noch Ton kommt und welches Sample offen war.
-3. END POINT weit nach vorn drehen: das Bild zoomt auf den Teil zwischen START und END. Wieder ans Ende: das ganze Sample.
+1. Ein eigenes Sample mit mehreren Schlägen, SAMPLE EDIT, mit EDIT rechts bis START POINT: die ganze Wellenform steht sofort da,
+   ohne grobe Blöcke, START ist die durchgezogene Linie.
+2. START POINT eine Minute lang drehen, auch schnell und mit ENTER und EDIT an einzelnen Stellen: die Welle steht still, nur Linie
+   und Zahl laufen mit, ab und zu zoomt das Bild eine Stufe. Nichts flackert, das Gerät bleibt bedienbar. Bleibt es stehen:
+   aufschreiben, ob das Display noch reagiert und welches Sample offen war.
+3. END POINT weit nach vorn drehen, bis kurz vor START: das Bild zoomt auf den Teil zwischen START und END, die Welle ist immer eine
+   durchgehende Linie und springt nach dem Loslassen nicht um. Wieder ans Ende: das ganze Sample.
 4. LOOP START POINT: die Linie steht dort, wo die Schleife hörbar beginnt.
 5. Ein sehr kurzes, ein sehr langes und ein Stereo-Sample: jedes Bild passt zum Klang.
 6. WRITE: "Working..." ist ganz zu lesen, danach stehen die Punkte wie eingestellt, auch nach dem Neustart.
 7. Hauptbildschirm, ein Part mit diesem Sample, OSC EDIT drehen: das Fenster SAMPLE START zeigt die Wellenform, die Linie
-   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und die Welle ist gespiegelt.
+   steht, wo das Sample einsetzt. Rechts der Mitte spielt es rückwärts und das ganze Bild ist gespiegelt: der Ton läuft im Bild von
+   der Linie nach rechts.
 8. Dasselbe, während ein volles Pattern spielt: kein Aussetzer, kein Knacken.
 9. Mit EXIT einschalten: SAMPLE EDIT sieht aus wie bei Korg.
 
@@ -380,6 +383,20 @@ Rot, ein Part mit einem Sample von etwa einer Sekunde:
 Blau: Schritt 5 und 6.
 
 Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
+
+### 3.8 Bild beim Drehen von OSC EDIT an einer Welle
+
+Rot (BLECHTRIBE auf Hacktribe-Basis) und blau (über das Boot-Menü der roten, Abschnitt 6), am Gerät nicht gelaufen. Schreibt nichts.
+
+1. Ein Part mit SAW, OSC EDIT langsam drehen: das Fenster zeigt zwei Schwingungen, die zweite Zacke wandert, ganz rechts sind es doppelt
+   so viele Zacken. Das Bild folgt ohne Verzögerung.
+2. PULSE: der Ausschlag nach unten wird schmaler. SINE: der Sinus verbiegt sich. SYNC-SAW: immer mehr Zacken.
+3. Auf der roten eine Welle von Hacktribe (CHIP, RING, X, VPM), auf der blauen dieselben Namen: das Bild ändert sich mit dem Wert.
+4. Ein Rauschen (LPF NOISE): links eine ruhige Linie, rechts dicht.
+5. Audio In: das Fenster der Firmware ohne Bild.
+6. Ein volles Pattern spielt, OSC EDIT an UNI-SINE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
+
+Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`, `case_osc_wave`)
 
 ## 4. Gerätename über USB
 

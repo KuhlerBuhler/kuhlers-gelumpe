@@ -3,7 +3,8 @@
 Korg's own build, and with --build synth for the blue Electribe 2.
 
 SAMPLE EDIT's pages START POINT, END POINT and LOOP START POINT show the open sample from START to END with a 16th of it on either
-side, so the picture goes in and out while the points are set, and shows the whole sample when they stand at its ends. The marker
+side, so the picture goes in and out while the points are set, and shows the whole sample when they stand at its ends. It does so in
+steps: while both points are inside and fill three quarters of it the wave stands still and only the line moves. The marker
 being set is a solid line, the other points are dashed, what lies before START or behind END is drawn in every second pixel. The
 SAMPLE START window of the main screen (OSC EDIT turned on a part with a sample) shows the same section with the place the note
 starts at.
@@ -12,14 +13,19 @@ DECAY/RELEASE turned on the main screen shows what it does to the loudness (docs
 quieter as the note does; a looped sample goes on through its loop as long as it is heard. With AMP EG off (the firmware's "Gate
 Time:") a one shot sample has the line where its sound ends; a looped one sounds as long as the key is held and has none. An
 oscillator, whose wave the CPU does not know, shows the envelope as a block, each column a value of DECAY; with AMP EG off DECAY
-does not change its loudness, and the firmware's window stays. The blue plays oscillators only, so it has that last picture.
+does not change its loudness, and the firmware's window stays.
+
+OSC EDIT turned on an oscillator shows two periods of its wave (docs/hintergrund/oszillator-wellen.md), calculated from the
+oscillator's entry and the value; nothing is read from the DSP. Audio In has no wave, the firmware's window stays. The blue plays
+oscillators only, so it has the pictures of OSC EDIT and DECAY/RELEASE on them.
 
 The code is wave_frame.s (which picture is open), sample_wave.s (the sample's peaks, on the blue wave_synth.s in its place),
-wave_decay.s (the envelope) and wave_draw.s.
+wave_decay.s (the envelope), wave_osc.s (the wave of an oscillator) and wave_draw.s.
 
 The peaks of the open sample are read from the DSP when a picture opens, through the firmware's own DSP read, and kept in RAM: while
-a point is set nothing is read. Only a section too short for them is read again, once it stands still. No other sample's are kept, so a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a sample that is not in
-the DSP simply keeps the firmware's page.
+a point is set nothing is read. Only a section too short for them is read again. The pages in front of START POINT read ahead. No
+other sample's are kept, so a load, an import, REVERSE, TURN MONO, a recording and the sample swap need no part of this patch, and a
+sample that is not in the DSP simply keeps the firmware's page.
 
 With EXIT held at power-on, and before the panel object exists, the hook runs only the firmware's instruction (docs/patcher.md,
 "Notschalter"). The state needs no start value: the area is FF in the image, which belongs to no sample.
@@ -43,7 +49,7 @@ HEADER = 0x100
 RAM = 0xC0000000
 
 CODE_AT = 0xC01D9000            # FF in the image on every build, in the 128 KiB kept for code (docs/patcher.md)
-CODE_END = 0xC01DA800
+CODE_END = 0xC01DB000
 STATE = 0xC01E4000              # the state, the peaks, the picture and the buffer of the DSP reads (wave_frame.s)
 STATE_SIZE = 0x4000
 SYNTH_STATE_SIZE = 0x680        # up to the buffer: the blue reads no sample
@@ -75,10 +81,15 @@ DIVIDE = 0xC00021FC             # r0 / r1, signed
 RATE = 0xC0096704               # a value of DECAY -> the rate of its stage
 CURVE = 0xC0095E74              # (how far a stage is, 16 bits, which curve) -> 16 bits
 PERIOD = 0xC0350648             # 8 a row: the key the sample plays one frame a frame at, in 256ths of a semitone
-PITCH = 0xC00E901A              # OSC PITCH, -64 to 63 -> 256ths of a semitone, s16
+PITCH = 0xC00E901A              # OSC PITCH, -64 to 63 -> 256ths of a semitone, s16; the oscillators with two pitches use the same numbers
+CHIP_HOLDS = 0xC00E7604         # OSC EDIT of CHIP-NOISE, 0 to 127 -> how long a pulse is, 128ths of a frame
+OSC_TABLE = 0xC004E3B4          # pointer to the entries of the slots, 32 bytes each (wave_osc.s)
+SYNTH_OSC_TABLE = 0xC0086DA4
+OSC_SLOTS = 1000
+SYNTH_OSC_SLOTS = 409
 
 # What the blue has too, at its own addresses (data/synth-map/).
-SHARED_PLACES = ["HOOK", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE"]
+SHARED_PLACES = ["HOOK", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS"]
 
 # The firmware code the patch calls or sits in, the same bytes on both Sampler builds.
 SPANS = (
@@ -91,12 +102,17 @@ SPANS = (
     (0xC0096704, 0x3C, "b4521ae644e410fa63ff1abb4002b8d8631b596afa4c32628ee413c55e020d0f"),
     (0xC0095E74, 0x54, "7c65ffc32f639950542f016db5d15c903e60d07def40b9333ee379c557c0b508"),
     (0xC00E8F9A, 0x100, "e09a3ba473abacf0f5d64b52e336bd914142929d1edaf19dfc8933b7cb8e3014"),
+    (0xC00E7604, 0x200, "453af0008cb60a3262a95966af00be95cacaccea8e3d41a7f58dc7b99d273741"),
+    (0xC004E3B4, 4, "2eafeeff7ff3edb8bc4a43af0261029dedd33101e9bf278eba35c7ea23221115"),
 )
 SYNTH_SPANS = (
     (0xC0073D04, 0xC, "151ae2c2e248c7bfb0a20f1cf17c7161b745aba9b544b769b589d6ac60bfa781"),
     (0xC0001EC8, 0x20, "0604b08f441e437dc2725f2b4b1cbe388ee1b91f75a3e2be5457f8159870020c"),
     (0xC0083FAC, 0x30, "3bd3a1e82c666d9936b36001eeb004d5e69671fa71f2561cbaa21cc76e628a8f"),
     (0xC008372C, 0x54, "1493d07fcb18007bf33ac671c4e0ef62ea315d9da50b0dbbab4cc08f7805af10"),
+    (0xC00CD4DC, 0x100, "e09a3ba473abacf0f5d64b52e336bd914142929d1edaf19dfc8933b7cb8e3014"),
+    (0xC00CD214, 0x200, "453af0008cb60a3262a95966af00be95cacaccea8e3d41a7f58dc7b99d273741"),
+    (0xC0086DA4, 4, "32e7cafda149990716fe971706ea50dc877846d2333b52b17df4b6f4292df898"),
 )
 
 GLYPHS = {
@@ -141,11 +157,14 @@ def tables():
 
 
 def source():
-    names = ["STATE", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "FIRST_LANES", "LAST_LANES"]
+    names = ["STATE", "FLUSH", "SCREEN", "PANEL", "MANAGER", "KNOB_WINDOW", "KNOB_VALUE", "PATTERN", "PART", "DIVIDE", "RATE", "CURVE", "PITCH", "CHIP_HOLDS",
+             "FIRST_LANES", "LAST_LANES"]
     if BUILD != "synth":
-        names += ["SE_PAGE", "EDITED", "DIGIT", "MODEL_GET", "SAMPLE_INDEX", "PHYSICAL", "META", "PLAY", "ORIG_BADGE", "ORIG_SHOWN", "DRAWN_WAVE", "DSP_READ", "PERIOD", "PITCH"]
+        names += ["SE_PAGE", "EDITED", "DIGIT", "MODEL_GET", "SAMPLE_INDEX", "PHYSICAL", "META", "PLAY", "ORIG_BADGE", "ORIG_SHOWN", "DRAWN_WAVE", "DSP_READ", "PERIOD"]
     head = "\n".join(f".equ {name}, {globals()[name]:#x}" for name in names) + f"\n.equ KILL, {KILL_SWITCH:#x}"
-    files = ("wave_frame.s", "wave_synth.s" if BUILD == "synth" else "sample_wave.s", "wave_decay.s", "wave_draw.s")
+    table, slots = (SYNTH_OSC_TABLE, SYNTH_OSC_SLOTS) if BUILD == "synth" else (OSC_TABLE, OSC_SLOTS)
+    head += f"\n.equ OSC_TABLE, {table:#x}\n.equ OSC_SLOTS, {slots}"
+    files = ("wave_frame.s", "wave_synth.s" if BUILD == "synth" else "sample_wave.s", "wave_decay.s", "wave_osc.s", "wave_draw.s")
     code = "\n".join((Path(__file__).parent / name).read_text() for name in files)
     return f"{head}\n.org {CODE_AT:#x}\n{code}\n{tables()}"
 
@@ -187,13 +206,13 @@ def build_patch(vsb, build="hacktribe"):
 
     return {
         "format": "gelumpe-patch", "version": 1, "id": "sample-wave",
-        "name": "Lautstärke beim Drehen: DECAY/RELEASE zeigt, wie der Ton ausklingt" if synth else
-                "Wellenform beim Schneiden: START POINT, END POINT, LOOP START POINT, SAMPLE START und DECAY/RELEASE zeigen das Sample",
+        "name": "Bild beim Drehen: OSC EDIT zeigt die Welle, DECAY/RELEASE, wie der Ton ausklingt" if synth else
+                "Wellenform beim Schneiden: START POINT, END POINT, LOOP START POINT, SAMPLE START und DECAY/RELEASE zeigen das Sample, OSC EDIT die Welle",
         "builds": ["synth"] if synth else ["hacktribe", "stock"],
         "changes": [
             {"file": file_offset(CODE_AT), "bytes": code.hex(), "expect": sha(was(CODE_AT, len(code))),
-             "note": "sample wave: the envelope of DECAY, its picture" if synth else
-                     "sample wave: the peaks read from the DSP while a picture is open, the envelope of DECAY, the picture, its text line and font"},
+             "note": "sample wave: the wave of OSC EDIT, the envelope of DECAY, the picture" if synth else
+                     "sample wave: the peaks read from the DSP while a picture is open, the wave of OSC EDIT, the envelope of DECAY, the picture, its text line and font"},
             {"file": file_offset(HOOK), "bytes": struct.pack("<I", branch_word(HOOK, symbols["sw_hook"])).hex(), "expect": sha(was(HOOK, 4)),
              "note": "the frame function's last step jumps to sw_hook, which draws the picture and runs `pop {r4, lr}` before the display is sent"},
         ],
