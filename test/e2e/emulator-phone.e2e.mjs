@@ -131,6 +131,39 @@ test("phone: held sideways the whole device is on the screen, larger with the to
   assert.equal(await page.locator("#cee-nav-fold").isVisible(), false);
 });
 
+test("phone: held sideways the background reaches the edges and every control keeps clear of the camera", async () => {
+  const { page } = await phonePage();
+  await page.setViewportSize({ width: 780, height: 360 });
+  const cdp = await page.context().newCDPSession(page);
+  const camera = 40;
+  const places = async insets => {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const box = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return [r.left, r.right]; };
+      return { ground: box(".cee-bg"), bar: box("#cee-navbar"), menu: box(".cee-menu"), fold: box("#cee-nav-fold"), device: box("#cee-e2 .cee-e2-body"), over: document.documentElement.scrollWidth - innerWidth };
+    });
+  };
+  for (const [side, insets] of [["left", { left: camera }], ["right", { right: camera }]]) {
+    const at = await places(insets);
+    const text = `${side}: ${JSON.stringify(at)}`;
+    for (const edge of [at.ground, at.bar]) assert.ok(edge[0] <= 0 && edge[1] >= 780, text);
+    for (const control of [at.menu, at.fold, at.device]) {
+      if (side === "left") assert.ok(control[0] >= camera, text);
+      else assert.ok(control[1] <= 780 - camera, text);
+    }
+    assert.ok(at.over <= 0, text);
+  }
+  await page.evaluate(() => document.querySelector("#app-toasts").replaceChildren());
+  await page.click("#cee-nav-fold");
+  for (const insets of [{}, { left: camera }, { right: camera }]) {
+    const at = await places(insets);
+    const text = `folded, ${JSON.stringify({ insets, ...at })}`;
+    assert.ok(at.device[0] >= (insets.left ?? 0) && at.device[1] <= at.fold[0], text);
+    assert.ok(at.device[1] - at.device[0] > 600 && at.over <= 0, text);
+  }
+});
+
 test("phone: a crashed service is started again on its new port with the same firmware, once", async () => {
   const { page, app, starts, running } = await phonePage();
   await page.click("#cee-e2-power");
