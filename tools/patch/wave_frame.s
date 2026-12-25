@@ -64,6 +64,7 @@
 .equ FADED, 2                   ; the wave gets quieter as the note does
 .equ LOOPED, 4                  ; the columns go on from END at LOOP
 .equ TONE, 8                    ; no wave, a full column a value of DECAY: the column of a value stands for the time that value takes
+.equ SHAPE, 16                  ; the wave of an oscillator (wave_osc.s): RISE its number, FALL its two values
 .equ OUTSIDE, -8                ; a marker that is not in the picture
 
 ; takes the place of the frame function's `pop {r4, lr}`; r0 to r2 hold the arguments of the display's send

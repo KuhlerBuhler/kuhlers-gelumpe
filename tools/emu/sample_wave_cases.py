@@ -6,6 +6,7 @@ display shows is compared, pixel by pixel, with a picture this file computes fro
 of SAMPLE EDIT with a mono, a stereo, a very short and a very long sample, right after a point moved and once every peak was read;
 the SAMPLE START window of the main screen forwards and backwards. The window of DECAY/RELEASE is compared with the envelope this file
 computes from the firmware's curves, on a one shot and a looped sample and on an oscillator, there on the blue Electribe 2 too; the
+window of OSC EDIT on an oscillator, red and blue, with the wave this file calculates from what the DSP was measured to make; the
 line of a gate stands where the DSP model hears the note end. The wave stands still while a point is turned, only its line
 moves, and after a far turn the first picture is the one that stays. While a point is turned nothing is read from the DSP, and points
 far outside the sample leave the device running. A sample the swap has not loaded keeps the firmware's page until
@@ -49,12 +50,13 @@ OVERVIEW, READY, NEXT = spec.STATE + 0x84, spec.STATE + 0xE8C, spec.STATE + 0xEA
 START, END, LOOP = 2, 3, 4      # SE_PAGE
 KNOB_CUTOFF, KNOB_DECAY = 0, 8
 OSC_EDIT, ATTACK, DECAY, AMP_EG, OSC_PITCH = 0x0B, 0x14, 0x15, 0x1A, 0x24      # in a part's record
-POINTS, MODE = spec.STATE + 32, spec.STATE + 0x274
+POINTS, WAVE, MODE = spec.STATE + 32, spec.STATE + 0xB4, spec.STATE + 0x274
 NOTE = 60                       # what a pad plays REVERSE_PAGES = 9               # from START POINT on to REVERSE
 REVERSE_PAGES = 8               # from START POINT on to REVERSE
 PATTERNS, PATTERNS_SIZE = 0xC06B0000, 0x10000       # RAM with the pattern the display shows and the one that sounds
 RATES = {"hacktribe": 0xC00E89E0, "synth": 0xC00CED48}      # the rate of DECAY's 128 values
 PIXELS = 12                     # of a faded picture's 2100 the reference may round to the other side
+ALIKE = 0.97                    # of a wave the patch calculates in 16 bits and the same one in floating point
 READS, CHUNK, STAND = 8, 2048, 5    # sample_wave.s: reads a frame, bytes a read, the frames a section stands still before it is read
 CELLS = 2048                    # sample_wave.s: the most cells of the whole sample
 SLOTS = {500: "mono", 501: "stereo", 502: "short", 503: "long"}
@@ -249,10 +251,10 @@ def joined(peaks):
     return out
 
 
-def drawn(peaks, marks, marker, layout, level=None):
-    """The columns of a wave: its loudest value fills the height, `level` (0 to 1 a column) then makes it quieter."""
+def drawn(peaks, marks, marker, layout, level=None, loudest=1024):
+    """The columns of a wave: its loudest value (at least `loudest`) fills the height, `level` (0 to 1 a column) then makes it quieter."""
     top, half = layout[4:6]
-    gain = (half << 20) // max(1024, *(max(high, -low) for low, high in peaks))
+    gain = (half << 20) // max(loudest, *(max(high, -low) for low, high in peaks))
     full = (2 << 2 * half) - 1
     columns = [0] * 128
     for c, (low, high) in enumerate(peaks):
@@ -713,6 +715,142 @@ class Decay(Edit):
         return struct.unpack("<3i", self.points_shown)
 
 
+def saw(p):
+    return 2 * ((p + 0.5) % 1) - 1
+
+
+def square(p):
+    return 1 if p % 1 < 0.5 else -1
+
+
+def triangle(p):
+    return 1 - 4 * abs((p + 0.25) % 1 - 0.5)
+
+
+def sine(p):
+    return math.sin(2 * math.pi * p)
+
+
+def osc_shape(wave, value, second, semitones):
+    """What the DSP makes of an oscillator, as a function of the phase in turns (docs/hintergrund/oszillator-wellen.md), or None for
+    the noises. `value` and `second` are the two numbers of its entry, `semitones` the firmware's table of pitches."""
+    e = max(value, 0) / 127
+    base = (saw, square, triangle, sine)[(wave - 9) & 3]
+    ratio = lambda v: 2 ** (semitones[64 + max(-63, min(63, v))] / 3072)  # noqa: E731
+    bent = lambda f, amount, r: lambda p: f(p + amount * sine(r * p))  # noqa: E731
+    late = (lambda p: saw(p + 0.5)) if base is saw else base            # the DSP starts these saws at their lowest value
+    if wave == 1:
+        return lambda p: (saw(p) + saw(p + e / 2)) / 2
+    if wave == 2:
+        return lambda p: 1 if p % 1 < min(0.5 + e / 2, 255 / 256) else -1
+    if wave == 3:
+        return lambda p: triangle((1 + 2 * e) * triangle(p) / 4)
+    if wave == 4:
+        return lambda p: sine(p + e * e * sine(p + 0.5))
+    if 9 <= wave <= 0xC:
+        return lambda p: (base(p) + base(ratio(value) * p)) / 2
+    if 0xD <= wave <= 0x10:
+        return lambda p: sum(base(p + (n - 2) * value / 1024) for n in range(5)) / 5
+    if 0x11 <= wave <= 0x14:
+        return lambda p: late(2 ** (value / 32) * (p % 1))
+    if 0x15 <= wave <= 0x18:
+        octave = 1 if base is saw else 2
+        return lambda p: -base(p / octave) * base(ratio(value) * p / octave + 0.25)
+    if 0x19 <= wave <= 0x1C:
+        return bent(late, 30 * e * e / ratio(second), ratio(second))
+    if 0x1D <= wave <= 0x20:
+        r = min(second, 32) if second > 0 else 0.5
+        return bent(late, 30 * e * e / r, r)
+    if wave == 0x22:
+        return lambda p: 1 if p % 1 < (0.75 if value > 7 else (value + 1) / 16) else -1
+    if wave == 0x23:                        # OSC EDIT clears bits of a triangle with few steps
+        return lambda p: math.copysign((-int(abs(triangle(p)) * 32767) & ~(value * 258 | 0x7FF)) / 32767, triangle(p))
+    if wave == 0x24:
+        return lambda p: (triangle(p) + triangle(value * p) / value) / 2
+    return None
+
+
+def osc_peaks(shape, wave):
+    """Two turns of it over the picture, the lowest and the highest value of every column."""
+    values = [shape(2 * i / (8 * COLUMNS)) for i in range(-4 * COLUMNS, 8 * COLUMNS)]
+    if wave in (0x22, 0x23):                # through a high pass, which has a turn to settle
+        out, before = 0, 0
+        for i, v in enumerate(values):
+            out, before = 0.98385 * (out + (v - before) / 2), v
+            values[i] = out
+    peaks = []
+    for c in range(COLUMNS):
+        at = 4 * COLUMNS + 8 * c
+        part = [math.floor(32767 * v) for v in values[at - (c > 0):at + 8]]
+        peaks.append((min(part), max(part)))
+    return peaks
+
+
+def alike(a, b):
+    """The correlation of two lists of peaks, 1 for the same wave at any height."""
+    a, b = ([v for pair in peaks for v in pair] for peaks in (a, b))
+    mean_a, mean_b = sum(a) / len(a), sum(b) / len(b)
+    a, b = [v - mean_a for v in a], [v - mean_b for v in b]
+    return sum(x * y for x, y in zip(a, b)) / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
+
+
+def turn_osc_edit(dev, value):
+    """The knob to `value` with the window open: only a changed value opens it."""
+    for raw in (2 * ((value + 10) % 128), 2 * value):
+        dev.m.send([2, hc.OSC_KNOB, 0, raw, 0])
+        dev.run(0.1)
+    dev.run(0.1)
+
+
+def case_osc_wave(payload, flash):
+    """OSC EDIT on every wave of the build, red and blue: the window shows it as the DSP makes it, a noise's picture changes with the
+    value too. It is calculated once a value, without a read from the DSP. Audio In keeps the firmware's window."""
+    if spec.BUILD == "synth":
+        e = Synth(payload, flash)
+        record, table, slots = e.record, spec.SYNTH_OSC_TABLE, spec.SYNTH_OSC_SLOTS
+    else:
+        e = Edit(payload, flash, ("mono",))
+        record, table, slots = e.box.record(0), spec.OSC_TABLE, spec.OSC_SLOTS
+    dev, uc = e.dev, e.dev.m.uc
+    entries = dev.read(dev.u32(table), 32 * slots)
+    first = {}                              # a slot of every wave
+    for slot in range(slots):
+        wave, = struct.unpack_from("<H", entries, 32 * slot + 0x12)
+        if 0 < wave < 50 and entries[32 * slot]:
+            first.setdefault(wave, slot)
+    semitones = struct.unpack("<128h", dev.read(spec.PITCH - 128, 256))
+    calls = dict(shape=0, reads=0)
+    count = lambda _uc, _at, _size, name: calls.__setitem__(name, calls[name] + 1)  # noqa: E731
+    shape_at = spec.build_code()[2]["sw_shape"]
+    uc.hook_add(unicorn.UC_HOOK_CODE, count, "shape", shape_at, shape_at)
+    if spec.BUILD != "synth":
+        uc.hook_add(unicorn.UC_HOOK_CODE, count, "reads", spec.DSP_READ, spec.DSP_READ)
+    seen, noises, audio = [], {}, []
+    for wave, slot in sorted(first.items()):
+        uc.mem_write(record + 8, struct.pack("<H", slot))
+        low, high, value, turned = struct.unpack_from("<bbbB", entries, 32 * slot + 0x16)
+        second, second_turned = struct.unpack_from("<bB", entries, 32 * slot + 0x1C)
+        for edit in (0, 50, 127):
+            turn_osc_edit(dev, edit)
+            if wave > 0x24:
+                audio.append(e.view())
+                continue
+            scaled = low + ((2 * edit + 1) * (high - low + 1) >> 8)
+            shape = osc_shape(wave, scaled if turned else value, scaled if second_turned else second, semitones)
+            if not shape:
+                noises.setdefault(wave, set()).add(bytes(dev.m.shown()[3 * 128:4 * 128]))       # rows of the wave without the number
+            words = struct.unpack(f"<{2 * COLUMNS}h", dev.read(WAVE, 4 * COLUMNS))
+            peaks = list(zip(words[::2], words[1::2]))
+            full = 32767 if 0xD <= wave <= 0x10 else 1024       # a unison is drawn with the height it has left
+            pixels = differs(dev.m.shown(), drawn(peaks, [-1, COLUMNS, -1], None, spec.MAIN_LAYOUT, loudest=full), spec.MAIN_LAYOUT)
+            seen.append((hex(wave), slot, edit, e.view(), pixels, round(alike(peaks, osc_peaks(shape, wave)), 3) if shape else 1))
+    wrong = [v for v in seen if v[3] != 5 or v[4] or v[5] < ALIKE]
+    return [entry("osc_edit_shows_the_wave", len(first) > 30 and not wrong and not e.asserts(), wrong or seen),
+            entry("osc_edit_of_a_noise", len(noises) == 5 and all(len(v) == 3 for v in noises.values()), {hex(k): len(v) for k, v in noises.items()}),
+            entry("osc_edit_calculates_a_value_once", 0 < calls["shape"] <= 2 * len(seen) and calls["reads"] == 0, dict(calls, values=2 * len(seen))),
+            entry("osc_edit_of_audio_in_keeps_the_window", audio and not any(audio), audio)]
+
+
 def case_decay_gate(payload, flash):
     """DECAY with AMP EG off, "Gate Time:": the line stands where a one shot's sound ends, forwards and backwards, at another pitch
     and in the DSP model; a gate longer than the sample and a looped sample have none."""
@@ -833,8 +971,8 @@ def case_kill_switch(payload, flash):
                   dict(screen=e.screen(), page=page, untouched=state == b"\xff" * spec.STATE_SIZE))]
 
 
-GROUPS = [case_pages, case_kinds, case_reversed, case_long, case_steady, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone]
-SYNTH_GROUPS = [case_decay_tone]
+GROUPS = [case_pages, case_kinds, case_reversed, case_long, case_steady, case_turning, case_far_points, case_absent, case_main, case_kill_switch, case_decay_gate, case_decay_level, case_decay_tone, case_osc_wave]
+SYNTH_GROUPS = [case_decay_tone, case_osc_wave]
 
 
 def group_entries(payload, flash, i):
