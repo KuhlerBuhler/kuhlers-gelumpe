@@ -433,7 +433,7 @@ export class Sender {
 
   /** The whole file, in blocks of the device's largest size, each checked against its CRC. `onProgress(done, total)`. */
   async fileRead(size, model, onProgress, other = false) {
-    return this.readBlocks(at => (other ? P.BLECH.FILE_OTHER : 0) | at, 0, size, model, onProgress);
+    return this.transferRead(size, model, () => this.readBlocks(at => (other ? P.BLECH.FILE_OTHER : 0) | at, 0, size, model, onProgress));
   }
 
   /**
@@ -454,14 +454,27 @@ export class Sender {
    * it, so no answer or a wrong one stops nothing; a line that went quiet is left alone, the display gives up on its own.
    */
   async transfer(total, model, write) {
-    if (!this.blech?.transfer || this.announced) return write();
-    const announce = n => this.blechExchange(P.blechTransfer(this.channel, n, model), "blech-transfer").catch(() => {});
+    return this.blech?.transfer ? this.announce(total, model, write) : write();
+  }
+
+  /**
+   * The same for `read`, which reads a whole file of `total` bytes: the display shows it where INFO has FLAG_TRANSFER_READ. A file of
+   * one block is not announced, its box would only flash.
+   */
+  async transferRead(total, model, read) {
+    return this.blech?.transferRead && total > this.blech.maxBlock ? this.announce((total | P.BLECH.TRANSFER_READ) >>> 0, model, read) : read();
+  }
+
+  /** `run` between the announcement of `total` and, when it stops early, that of the end. */
+  async announce(total, model, run) {
+    if (this.announced) return run();
+    const tell = n => this.blechExchange(P.blechTransfer(this.channel, n, model), "blech-transfer").catch(() => {});
     this.announced = true;
     try {
-      await announce(total);
-      return await write();
+      await tell(total);
+      return await run();
     } catch (e) {
-      if (e.kind !== "timeout") await announce(0);
+      if (e.kind !== "timeout") await tell(0);
       throw e;
     } finally { this.announced = false; }
   }
@@ -573,7 +586,7 @@ export class Sender {
     const { size } = await this.blechAttempts("read", async () => file.parse(await this.blechExchange(file.one(this.channel, 0, 0, model), file.kind), this.channel, 0, model));
     if (size > P.BLECH.SAMPLE_LIMIT) throw new SendError("protected", text("card.tooLarge"));
     onProgress?.(0, size);
-    return this.readBlocks(at => at, 0, size, model, onProgress, false, { file, signal });
+    return this.transferRead(size, model, () => this.readBlocks(at => at, 0, size, model, onProgress, false, { file, signal }));
   }
 
   /** The bytes into the upload file, `name` on the device's display. It has no other name until CARD's COMMIT gives it one. */
@@ -613,6 +626,11 @@ export class Sender {
   /** `length` bytes of e2sFx.all from `at`, in blocks of the device's largest size, each checked against its CRC. */
   async fxFileRead(at, length, model) {
     return this.readBlocks(offset => (P.BLECH.FILE_FX | offset) >>> 0, at, length, model);
+  }
+
+  /** The whole e2sFx.all of `size` bytes. */
+  async fxFileReadWhole(size, model) {
+    return this.transferRead(size, model, () => this.fxFileRead(0, size, model));
   }
 
   /** A FILE offset of the sample file (`temp`: its temp file) at `at`. */

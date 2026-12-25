@@ -110,16 +110,18 @@ export class SimDevice {
    * @param {boolean} [opts.mediaFiles] start images and loading animations (FLAG_MEDIA_FILES): PLUGIN BEGIN with bit 30 writes "Media/<name>.bmp" (bit 29: .blla) of the card map, FOLDER LIST with LIST_MEDIA lists them; off, a BLECHTRIBE from before them
    * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.transfer] TRANSFER takes the total of a file write for the display (FLAG_TRANSFER), kept in `transfers`; off, a BLECHTRIBE from before it
+   * @param {boolean} [opts.transferRead] TRANSFER also announces a file read (FLAG_TRANSFER_READ); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
    * @param {import("./card-sim.mjs").SimCard} [opts.cardFiles] the whole card for CARD (FLAG_CARD); without it, a BLECHTRIBE from before the command
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, cardFiles = null, model = 0x24 } = {}) {
+  constructor({ transfer = true, transferRead = transfer, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, cardFiles = null, model = 0x24 } = {}) {
     this.cardFiles = cardFiles;
     this.model = model;
     this.stub = stub || model !== 0x23;
     this.fxSlot = fxSlot;
     this.transfer = transfer;
+    this.transferRead = transferRead;
     this.transfers = [];
     this.bootFiles = bootFiles && model !== 0x23;
     this.mediaFiles = mediaFiles;
@@ -272,7 +274,7 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0) | (this.cardFiles ? BLECH.FLAG_CARD : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.transferRead ? BLECH.FLAG_TRANSFER_READ : 0) | (this.stub ? BLECH.FLAG_STUB : 0) | (this.cardFiles ? BLECH.FLAG_CARD : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.CARD) {

@@ -56,13 +56,15 @@ export function downloadDeviceSamples(session, onProgress = () => {}, signal) {
     if (!size) return null;
     const bytes = new Uint8Array(size);
     onProgress(0, size);
-    for (const piece of pieces(0, size)) {
-      signal?.throwIfAborted();
-      const got = await sender.sampleFileRead(piece.at, piece.length, model);
-      if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size })));
-      bytes.set(got, piece.at);
-      onProgress(piece.at + piece.length, size);
-    }
+    await sender.transferRead(size, model, async () => {
+      for (const piece of pieces(0, size)) {
+        signal?.throwIfAborted();
+        const got = await sender.sampleFileRead(piece.at, piece.length, model);
+        if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size })));
+        bytes.set(got, piece.at);
+        onProgress(piece.at + piece.length, size);
+      }
+    });
     const after = await sender.sampleFileSize(model);
     if (after !== size) throw new SampleFileError(render(text("usbsamples.download.changed", { size, after })));
     return { bytes, parsed: parseSampleFile(bytes) };
