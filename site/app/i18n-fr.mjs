@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "Le fichier n'est pas arrivé entier sur la carte et a été supprimé. Réessaie.",
   "usbsamples.download.short": "Le fichier de samples sur la carte s'arrête à l'octet {at} au lieu de {size}.",
   "usbsamples.download.changed": "Le fichier de samples sur la carte est passé de {size} à {after} octets pendant la lecture.",
+  "usbsamples.changed": "Les samples de l'Electribe ont changé depuis leur lecture. Rien n'a été écrit. Note tes modifications, clique sur « Lire depuis l'Electribe », puis refais-les.",
   "usbsamples.phase.send": "Envoi des nouveaux samples",
   "usbsamples.phase.header": "Écriture de l'en-tête",
   "usbsamples.phase.build": "Construction du nouveau fichier sur la carte",

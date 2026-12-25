@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "Файл дійшов до карти не повністю і знову видалений. Спробуй ще раз.",
   "usbsamples.download.short": "Файл семплів на картці закінчується на байті {at}, а не {size}.",
   "usbsamples.download.changed": "Файл семплів на картці змінився під час читання: було {size} байт, стало {after}.",
+  "usbsamples.changed": "Семпли на Electribe змінилися після зчитування. Нічого не записано. Запам'ятай свої зміни, натисни «Прочитати з Electribe» і внеси їх ще раз.",
   "usbsamples.phase.send": "Надсилаю нові семпли",
   "usbsamples.phase.header": "Пишу заголовок",
   "usbsamples.phase.build": "Збираю новий файл на картці",

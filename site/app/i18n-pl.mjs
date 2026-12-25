@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "Plik nie dotarł w całości na kartę i został usunięty. Spróbuj jeszcze raz.",
   "usbsamples.download.short": "Plik sampli na karcie kończy się na bajcie {at} zamiast {size}.",
   "usbsamples.download.changed": "Plik sampli na karcie zmienił się podczas odczytu z {size} na {after} bajtów.",
+  "usbsamples.changed": "Sample na Electribe zmieniły się od czasu odczytu. Nic nie zapisano. Zanotuj swoje zmiany, kliknij „Odczytaj z Electribe” i wprowadź je ponownie.",
   "usbsamples.phase.send": "Wysyłanie nowych sampli",
   "usbsamples.phase.header": "Zapisywanie nagłówka",
   "usbsamples.phase.build": "Budowanie nowego pliku na karcie",

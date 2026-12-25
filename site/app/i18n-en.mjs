@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "The file did not arrive on the card in full and has been deleted again. Please try once more.",
   "usbsamples.download.short": "The sample file on the card ends at byte {at} instead of {size}.",
   "usbsamples.download.changed": "The sample file on the card changed from {size} to {after} bytes while it was being read.",
+  "usbsamples.changed": "The samples on the Electribe have changed since they were read. Nothing was written. Note your changes, click “Read from the Electribe” and then make them again.",
   "usbsamples.phase.send": "Sending new samples",
   "usbsamples.phase.header": "Writing the header",
   "usbsamples.phase.build": "Building the new file on the card",

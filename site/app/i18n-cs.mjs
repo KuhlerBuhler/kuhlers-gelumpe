@@ -2601,6 +2601,7 @@ export default {
   "usbmedia.verify": "Soubor nedorazil na kartu celý a je zase smazaný. Zkus to ještě jednou.",
   "usbsamples.download.short": "Soubor samplů na kartě končí na bajtu {at} místo {size}.",
   "usbsamples.download.changed": "Soubor samplů na kartě se během čtení změnil z {size} na {after} bajtů.",
+  "usbsamples.changed": "Samply na Electribe se od načtení změnily. Nic se nezapsalo. Poznamenej si své změny, klikni na „Přečíst z Electribe“ a pak je proveď znovu.",
   "usbsamples.phase.send": "Odesílání nových samplů",
   "usbsamples.phase.header": "Zapisování hlavičky",
   "usbsamples.phase.build": "Stavba nového souboru na kartě",

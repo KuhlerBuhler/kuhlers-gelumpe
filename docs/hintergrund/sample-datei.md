@@ -41,6 +41,8 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 - **Als WAV speichern** gibt den Eintrag mit seinem `esli`-Satz heraus, die Einstellungen kommen beim Hinzufügen also zurück. Mehrere Samples kommen als eine Zip-Datei.
 - **Speicher halbieren** rechnet ein Sample auf die halbe Länge um und stellt Tune um 12 tiefer (`src/sample-optimize.mjs`).
 - Änderungen sind erst vorgemerkt, Rückgängig und Wiederholen gehen Schritt für Schritt. **Speichern** schreibt alles auf einmal.
+  Über USB vergleicht die App vorher Größe und Kopf der Datei mit dem eingelesenen Stand: hat die Electribe sie inzwischen geändert (Aufnahme,
+  TURN MONO, SAMPLE EDIT), schreibt sie nichts und bittet, neu einzulesen.
 - Die Electribe liest `e2sSample.all` nur beim Start. Die Seite sagt es, solange keine Datei offen ist, und im Hinweis nach dem Speichern.
 - **Als Datei speichern** holt die ganze Datei der Karte über USB auf den Rechner, mit Audio, als Sicherung oder zum Bearbeiten
   ohne Gerät. Jeder Block kommt mit seinem CRC-32, die Größe wird am Ende nochmal gefragt, und die Bytes müssen sich als Sample-Datei

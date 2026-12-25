@@ -2600,6 +2600,7 @@ export default {
   "usbmedia.verify": "Il file non è arrivato intero sulla scheda ed è stato eliminato. Riprova.",
   "usbsamples.download.short": "Il file dei sample sulla scheda finisce al byte {at} invece che a {size}.",
   "usbsamples.download.changed": "Il file dei sample sulla scheda è cambiato da {size} a {after} byte durante la lettura.",
+  "usbsamples.changed": "I sample sulla Electribe sono cambiati da quando sono stati letti. Non è stato scritto nulla. Annota le tue modifiche, fai clic su «Leggi dall'Electribe» e poi ripetile.",
   "usbsamples.phase.send": "Invio dei nuovi sample",
   "usbsamples.phase.header": "Scrittura dell'intestazione",
   "usbsamples.phase.build": "Creazione del nuovo file sulla scheda",
