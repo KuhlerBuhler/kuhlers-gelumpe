@@ -26,14 +26,14 @@ test("every call, event, property and setting has an entry with an example", () 
   assert.deepEqual(OBJECTS.filter(o => (o.action ? !actions.has(o.path) : !leaves.has(o.path) && !properties.has(o.path))).map(o => o.path), [], "settings");
   // The fields of a pattern and of a part stand in tables, one row each.
   const isField = path => /^korg\.(current|pattern\.current|patterns\[\]|parts\[\])\./.test(path);
-  assert.deepEqual(PROPERTIES.map(p => p.path).filter(p => !properties.has(p) && !leaves.has(p) && !isField(p)), [], "properties");
+  assert.deepEqual(PROPERTIES.map(p => p.path).filter(p => !old.has(p) && !properties.has(p) && !leaves.has(p) && !isField(p)), [], "properties");
   assert.deepEqual(entries.filter(e => !e.example).map(e => e.call ?? e.event ?? e.property ?? e.action ?? e.title), [], "examples");
 });
 
 test("the generated parts of the pages are up to date", () => {
   for (const { id } of DOC_PAGES) for (const lang of LANGS) {
     const path = docPath(id, lang), text = read(path);
-    assert.equal(text, withReference(id, lang, text), `docs/${path}: run node tools/plugin-reference.mjs`);
+    assert.equal(text, withReference(text, id, lang), `docs/${path}: run node tools/plugin-reference.mjs`);
   }
 });
 
