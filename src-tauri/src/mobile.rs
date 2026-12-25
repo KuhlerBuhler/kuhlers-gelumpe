@@ -97,6 +97,10 @@ pub fn run() {
             crate::nearby::commands::nearby_state,
             crate::nearby::commands::nearby_look,
             crate::nearby::commands::nearby_receive,
+            crate::nearby::commands::nearby_host,
+            crate::nearby::commands::nearby_steer,
+            crate::nearby::commands::nearby_listen,
+            crate::nearby::commands::nearby_pass,
             crate::nearby::commands::nearby_send,
             crate::nearby::commands::nearby_answer,
             crate::nearby::commands::nearby_close

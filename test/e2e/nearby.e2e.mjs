@@ -17,7 +17,7 @@ async function open({ mobile = false, supported = true, off = false } = {}) {
     const app = window.__app = { calls: [], sent: null, off, state: { supported, found: null, receiving: false, transfer: null } };
     app.step = change => { app.state.transfer = { sends: true, step: "connecting", peer: "", platform: "", code: null, name: "", size: 0, done: 0, why: null, ...app.state.transfer, ...change }; };
     const running = () => app.state.transfer && !["done", "failed"].includes(app.state.transfer.step);
-    window.__TAURI__ = { core: { invoke: async (command, args, options) => {
+    window.__TAURI__ = { core: { Channel: class {}, invoke: async (command, args, options) => {
       if (command === "nearby_state") return structuredClone(app.state);
       if (!command.startsWith("nearby_")) throw new Error(command);
       app.calls.push(args instanceof Uint8Array ? command : `${command} ${JSON.stringify(args ?? null)}`);
@@ -34,16 +34,16 @@ async function open({ mobile = false, supported = true, off = false } = {}) {
 const step = (page, change) => page.evaluate(c => window.__app.step(c), change);
 const calls = (page, command) => page.evaluate(c => window.__app.calls.filter(line => line.startsWith(c)), command);
 const says = (page, text) => page.locator("#cee-nearby-dialog[open]", { hasText: text }).waitFor();
-const onPage = async options => { const page = await open(options); await page.click("#cee-tab-nearby"); return page; };
+const onPage = async options => { const page = await open(options); await page.evaluate(() => document.querySelector("#cee-tab-settings").click()); return page; };
 
 test("without the app, or where it has no radio, nothing of it shows", async () => {
   const web = await h.page();
   await web.goto(h.url);
   await web.waitForFunction(() => document.documentElement.dataset.ceeReady === "1");
-  assert.equal(await web.locator("#cee-tab-nearby").isVisible(), false);
+  assert.equal(await web.locator("#cee-nearby").count(), 0);
   assert.equal(await web.locator("#cee-patch-send").evaluate(b => b.hidden), true);
   const windows = await open({ supported: false });
-  assert.equal(await windows.locator("#cee-tab-nearby").isVisible(), false);
+  assert.equal(await windows.locator("#cee-nearby").count(), 0);
 });
 
 test("a picked file goes to the tapped device after the digits were compared", async () => {
@@ -94,7 +94,7 @@ test("a file for this device opens the question over any page, and nothing is ta
   await page.waitForFunction(() => window.__app.state.receiving);
   await page.click("#cee-tab-start");
   await step(page, { sends: false, step: "code", code: "012345", peer: "Pascals Handy" });
-  await says(page, "Pascals Handy möchte dir etwas schicken");
+  await says(page, "Pascals Handy möchte sich verbinden");
   assert.equal(await page.locator("#cee-nearby-yes").count(), 0);
   await step(page, { step: "offer", name: "SYSTEM.VSB", size: 2_097_152 });
   await says(page, "SYSTEM.VSB, 2 MB");

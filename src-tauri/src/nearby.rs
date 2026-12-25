@@ -7,6 +7,9 @@ pub mod lan;
 pub mod radio;
 pub mod secure;
 pub mod session;
+pub mod steer;
+#[cfg(desktop)]
+pub mod terminal;
 
 #[cfg(test)]
 mod tests;
