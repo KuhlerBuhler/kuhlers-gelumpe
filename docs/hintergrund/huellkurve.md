@@ -39,6 +39,8 @@ die Taste AMP EG (Part-Byte 26) in ihr Feld `+0x8A` (`0xC0096EB8`). Quelle: Firm
   aus. DECAY stellt also die Länge des Tons ein (`0xC00968A4`, `0xC0096664`; ob One-Shot, steht in `+0x38`, gesetzt beim
   Notenanfang in `0xC0099E40`). Im Emulator gemessen: das Ende liegt höchstens 1 ms neben Attack plus Decay-Stufe
   ([Wellenform](../messungen/2026-12-24-sample-wellenform.md)).
+  Die Zeit hängt nur vom Wert ab, nicht von der Länge des Samples: bei DECAY 32 endet der Ton mit Samples von 0,5, 1 und 2 s
+  jedes Mal nach 0,42 s, bei 64 wird nur das von 2 s gekürzt, nach 1,6 s (gemessen im Emulator mit Korgs DSP-Programm, Note 60).
 
 ## Zeiten
 

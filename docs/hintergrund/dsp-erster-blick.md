@@ -142,7 +142,7 @@ in einen Puffer ab, nicht dekodiert). Dekodiert (hergeleitet aus dem Code):
 | 0x16 | `FFA05084` | Wortpaare setzen |
 | 0x1F, 0x21 | `FFA050B0`, `FFA050EE` | Parameter über Wandler `FFA06670`, Tabellen füllen (16 oder 24 Einträge) |
 | 0x2B, 0x2C | `FFA051C0`, `FFA05210` | Wert plus Delta mit Begrenzung 0 bis `0x7FFF`, dann Wandler `FFA06970` |
-| 0x2D, 0x2E | `FFA05268`, `FFA05290` | Setzer nach Typ (Tabellen `1F02ED8`) |
+| 0x2D, 0x2E | `FFA05268`, `FFA05290` | Setzer nach Typ (Tabellen `1F02ED8`); die Rechenfunktion je Typ steht in `1F02474`, der DSP kopiert die Tabelle beim Start nach `FFB00010` |
 | **0x2F** | `FFA052B8` | Objekt setzen: nur Typ-Setter, optional zweites Objekt bei Handle+`0x1B8` |
 | **0x30** | `FFA05308` | Objekt setzen und übernehmen: Setter `FFA05CB2` (Tabelle `1F02E84`, 21 Einträge), dann Übernahme `FFA05BF0` (Tabelle `1F02E30`) |
 | **0x31** | `FFA05382` | Block von Wörtern an Handle schreiben ("Vorlage"), das erste Wort ist der Objekttyp |
