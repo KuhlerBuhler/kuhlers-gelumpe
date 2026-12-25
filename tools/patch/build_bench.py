@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Runs script_build.s and script_build_take.s alone in Unicorn, over synthetic RAM and with the firmware's functions as Python
+"""Runs script_build.s, script_build_take.s and script_build_preset.s alone in Unicorn, over synthetic RAM and with the firmware's functions as Python
 stand-ins. For the arithmetic and the bookkeeping of Build Mode; the emulator cases run the whole firmware."""
 import re
 import struct
@@ -19,7 +19,7 @@ RETURN = 0xC0001000             # where a call comes back to
 STACK = 0xC1F00000
 PATTERN_OBJECT = 0xC1000000     # stands in for the live pattern's object; the block is at +4
 SCREENS = 0xC1010000
-SOURCES = [Path(__file__).with_name(name) for name in ("script_build.s", "script_build_take.s")]
+SOURCES = [Path(__file__).with_name(name) for name in ("script_build.s", "script_build_take.s", "script_build_preset.s")]
 
 
 # What the two files take from the rest of the runtime. The words and the firmware's functions are where they really are; the
@@ -31,9 +31,11 @@ SYMBOLS = {
     "HOOK_RUNTIME": 0xC01AE000, "MG_MARK": 0xC001531C, "MENU_STATE": 0xC01D6E00, "DISPLAY_FB": 0xC01D6704,
     "SCRIPT_FONT": 0xC01521E1, "SD_INPUT": 0x1E26070, "PK_MARK": 0xB7, "RT_FRAMES": 0x98, "UI_REDRAW_AT": 0x5C,
     "SC_EXIT": 0xFFFFFFFC, "SC_SAVE": 0xFFFFFFFD, "SC_RESET": 0xFFFFFFFE, "SC_LED_VALUE": 0x4E, "SC_WRITE_LED": 0x0B,
+    "FS_OPEN": 0xC009DB60, "FS_READ": 0xC009DD74, "FS_WRITE": 0xC009DFB8, "FS_CLOSE": 0xC009E3DC, "FS_OPENDIR": 0xC009E660,
+    "FS_READDIR": 0xC009E740, "FS_CLOSEDIR": 0xC009E728,
     **{name: 0xC1100000 + 16 * i for i, name in enumerate((
         "display_clear", "display_draw_number", "display_draw_text", "display_set_pixel", "remap_input", "sc_push_values",
-        "script_led_hold_glue", "script_press_key_glue"))},
+        "script_led_hold_glue", "script_press_key_glue", "script_part_copy_glue", "card_call", "card_create", "mg_suffix"))},
 }
 
 

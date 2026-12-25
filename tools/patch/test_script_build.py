@@ -1006,11 +1006,11 @@ class BuildWords(unittest.TestCase):
         contract = subprocess.check_output(["node", "--input-type=module", "-e",
                                             "import {asmInclude} from './src/script/arm-tables.mjs'; console.log(asmInclude())"],
                                            cwd=root.parents[1], text=True)
-        ours = {file: names(file.read_text()) for file in (root / "script_build.s", root / "script_build_take.s")}
+        ours = {file: names(file.read_text()) for file in build_bench.SOURCES}
         others = names(contract).union(*(names(file.read_text()) for file in root.glob("script_*.s") if not file.name.startswith("script_build")))
         for file, mine in ours.items():
             self.assertEqual(mine & others, set(), file.name)
-        self.assertEqual(set.intersection(*ours.values()), set())
+        self.assertEqual(sum(map(len, ours.values())), len(set.union(*ours.values())), "a name in two of our files")
 
 
 if __name__ == "__main__":

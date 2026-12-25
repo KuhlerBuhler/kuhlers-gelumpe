@@ -77,6 +77,9 @@ bld_present_end:
 .equ PR_CONTINUE, 2
 .equ PR_NAME, 3
 .equ PR_CLEAR, 4
+.equ PR_PRESET, 5               ; the name of a preset; from here on script_build_preset.s
+.equ PR_REPLACE, 6
+.equ PR_PRELOAD, 7
 
 ; -> r0 the screen's number, r1 the window over it (0 none); r0 = 0 before there is a manager. Changes r0 and r1 only.
 bld_screen:
@@ -228,6 +231,8 @@ bru_menu_other:
 bru_modal:
     cmp r8, #PR_LEAVE
     cmpne r8, #PR_CLEAR
+    cmpne r8, #PR_REPLACE
+    cmpne r8, #PR_PRELOAD
     beq bru_take
     cmp r8, #0                  ; behind STEP EDIT and PART UTILITY the arrows turn the firmware's own pages
     bne bru_arrows
@@ -596,6 +601,8 @@ bot_done:
 .equ ST_SAVE_UNDONE, 38
 .equ ST_SAVE_BACK, 39
 .equ ST_SAMPLES, 40
+.equ ST_PRESAVE, 41              ; script_build_preset.s
+.equ ST_PRELOAD, 42
 .align 4
 bld_step_table:
     .word bld_st_check, bld_st_quiet, bld_st_lease, bld_st_empty
@@ -609,8 +616,8 @@ bld_step_table:
     .word bld_st_chain_placed, bld_st_chain_end, bld_st_chain_done, bld_st_name
     .word bld_st_name_slot, bld_st_save, bld_st_save_room, bld_st_save_installed
     .word bld_st_save_written, bld_st_save_undone, bld_st_save_back
-    .word bld_st_samples
-.equ ST_COUNT, 41
+    .word bld_st_samples, bld_st_presave, bld_st_preload
+.equ ST_COUNT, 43
 
 ; r0 = the next step; its wait counter starts at 0. Clobbers r1.
 bld_go:
@@ -791,8 +798,7 @@ bsl_seen:
     ldr r1, =BLD_ROWS-BLD_PATTERN_BYTES
     bl bld_open_step
     ldr r0, =BLD_ROWS-BLD_PATTERN_BYTES
-    ldr r1, =BLD_TEMPLATE
-    bl bld_copy_pattern
+    bl bld_blank_pattern
     ldr r0, =BLD_ROWS-BLD_PATTERN_BYTES
     bl bld_load_live
     ldr r0, =SC_PATPTR
@@ -802,6 +808,7 @@ bsl_seen:
     ldr r12, =BLD_SET_LENGTH
     blx r12
     bl bld_keep_live            ; the length is no edit of the step
+    bl bld_preset_reset
     mov r0, #0
     bl bld_page_go
     mov r0, #0
@@ -1162,7 +1169,10 @@ bld_ring:
     .byte 7, 0, 7, 1, 7, 2, 7, 3, 7, 4, 7, 5, 7, 6, 7, 7
     .byte 19, 0, 21, 0          ; STEP EDIT and PART UTILITY; ENTER opens the screens behind them, 20 and 22
 bld_ring_end:
-.equ PG_COUNT, 30
+.equ PG_COPY, 30                ; behind them the tools, on the main screen again (script_build_preset.s)
+.equ PG_PRESAVE, 31
+.equ PG_PRELOAD, 32
+.equ PG_COUNT, 33
 .align 4
 
 ; r0 the page of Build Mode to show. Clobbers r0 to r3 and r12.
@@ -1171,6 +1181,8 @@ bld_page_go:
     strb r0, [r10, #BLD_PAGE]
     mov r1, #6                  ; the firmware changes the screen in a later frame (bld_page_sync)
     strb r1, [r10, #BLD_SWITCHING]
+    cmp r0, #PG_COPY
+    movhs r0, #0
     subs r1, r0, #PG_KORG
     movlo r0, #1
     movlo r1, #0
@@ -1179,6 +1191,9 @@ bld_page_go:
     ldrbhs r0, [r2]
     ldrbhs r1, [r2, #1]
     bl bld_switch_screen
+    ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_PRELOAD
+    bleq bld_preset_list
     pop {r4, pc}
 
 ; r0 screen, r1 page. SWITCH_SCREEN does nothing when the screen is already the one asked for, and so does the receiver of its
@@ -1247,6 +1262,8 @@ bld_page_sync:
     ldrb r2, [r10, #BLD_PAGE]
     cmp r0, #1
     bne bps_menu
+    cmp r2, #PG_COPY
+    pophs {r4, pc}
     cmp r2, #PG_KORG
     movhs r2, #0
     strbhs r2, [r10, #BLD_PAGE]
@@ -1275,7 +1292,7 @@ bps_find:
     strbeq r2, [r10, #BLD_PAGE]
     popeq {r4, pc}
     add r2, r2, #1
-    cmp r2, #PG_COUNT
+    cmp r2, #PG_COPY
     blo bps_find
     pop {r4, pc}
 .pool
@@ -1411,10 +1428,16 @@ bld_on_menu:
     cmp r5, #PR_LEAVE
     beq bom_leave
     cmp r5, #PR_CLEAR
+    cmpne r5, #PR_REPLACE
+    cmpne r5, #PR_PRELOAD
     beq bom_answer
     cmp r5, #0
-    bleq bld_load_shown_step
-    pop {pc}
+    popne {pc}
+    ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_COPY
+    pop {lr}
+    bhs bld_tool_menu
+    b bld_load_shown_step
 bom_answer:
     bl bld_answer_write
     pop {pc}
@@ -1446,6 +1469,7 @@ bld_on_right:
 ; r0 = -1 or 1: the page before or behind, round the ring; on the name page the cursor.
 bld_arrow:
     cmp r5, #PR_NAME
+    cmpne r5, #PR_PRESET
     beq bld_name_cursor
     cmp r5, #0
     bxne lr
@@ -1474,6 +1498,7 @@ bld_on_play:
 bld_on_wheel:
     ldrb r5, [r10, #BLD_PROMPT]
     cmp r5, #PR_NAME
+    cmpne r5, #PR_PRESET
     beq bld_name_wheel
     cmp r5, #PR_CONTINUE
     beq bow_choice
@@ -1482,6 +1507,8 @@ bld_on_wheel:
     ldrb r1, [r10, #BLD_PAGE]
     cmp r1, #0
     beq bld_browse
+    cmp r1, #PG_COPY
+    bhs bld_tool_wheel
     cmp r1, #PG_KORG
     bxhs lr
     ldr r2, =bld_wheel_table-4
@@ -1852,6 +1879,7 @@ bsh_no_note:
     bne bsh_own
     ldrb r0, [r10, #BLD_PROMPT]
     cmp r0, #PR_NAME
+    cmpne r0, #PR_PRESET
     moveq r11, #SHOW_NAME
     beq bsh_own
     cmp r0, #0
@@ -1863,6 +1891,9 @@ bsh_no_note:
     cmp r0, #1
     bne bsh_firmware
     ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_COPY
+    movhs r11, #SHOW_OPTION
+    bhs bsh_own
     sub r0, r0, #1
     cmp r0, #PG_FADE-1
     movls r11, #SHOW_OPTION
@@ -2091,8 +2122,10 @@ bld_draw_hint:
 
 ; An option: its name, its value large. r8 = 24 bytes for the value's text.
 bld_draw_option:
-    push {lr}
     ldrb r9, [r10, #BLD_PAGE]
+    cmp r9, #PG_COPY
+    bhs bld_draw_tool
+    push {lr}
     ldr r0, =bld_page_titles
     sub r0, r0, #4
     ldr r4, [r0, r9, lsl #2]
@@ -2198,7 +2231,11 @@ bld_value_fade:
 .equ NT_SLOT, 10
 .equ NT_SAVED, 11
 .equ NT_NOSAMPLES, 12
-.equ NT_LAST, 12
+.equ NT_COPIED, 13
+.equ NT_PRESAVED, 14
+.equ NT_PRELOADED, 15
+.equ NT_NOPRESET, 16
+.equ NT_LAST, 16
 .equ WHY_LOCKED, 9             ; behind RECORDING FAILED: 1 to 8 the order without an answer, 9 the DSP transport is locked
 bld_draw_note:
     push {lr}
@@ -2237,7 +2274,8 @@ bld_note_table:
     .word str_bn_long, str_bn_long2, str_bn_steplong, str_bn_none, str_bn_full, str_bn_none, str_bn_locked, str_bn_locked2
     .word str_bn_failed, str_bn_failed2, str_bn_notloaded, str_bn_notloaded2, str_bn_savefailed, str_bn_savefailed2
     .word str_bn_restart, str_bn_none, str_bn_card, str_bn_none, str_bn_slot, str_bn_none
-    .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2
+    .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2, str_bn_copied, str_bn_none
+    .word str_bn_preset, str_bn_saved, str_bn_preset, str_bn_loaded, str_bn_nopreset, str_bn_none
 
 ; LEAVE BUILD and CLEAR HISTORY in the words of the firmware's own question; CONTINUE? with the dial's choice.
 bld_draw_question:
@@ -2248,6 +2286,9 @@ bld_draw_question:
     cmp r9, #PR_LEAVE
     ldreq r4, =str_build_leave
     ldrne r4, =str_build_clear
+    cmp r9, #PR_REPLACE
+    ldreq r4, =str_build_replace
+    ldrhi r4, =str_build_preload
     mov r6, #16
     bl bld_draw_line
     ldr r4, =str_build_sure
@@ -2509,6 +2550,8 @@ bld_key_lights:
     cmp r0, #1
     bne bkt_known
     ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_COPY
+    movhs r4, #BL_MENU
     cmp r0, #PG_FINE
     bhi bkt_known
     cmp r0, #0
@@ -2730,6 +2773,30 @@ str_build_number:
     .asciz "NUMBER "
 str_build_working:
     .asciz "WORKING..."
+str_build_copy:
+    .asciz "COPY PART"
+str_build_onto:
+    .asciz " > "
+str_build_free:
+    .asciz "TARGET IS EMPTY"
+str_build_used:
+    .asciz "REPLACES TARGET"
+str_build_presave:
+    .asciz "SAVE PRESET"
+str_build_preload:
+    .asciz "LOAD PRESET"
+str_build_replace:
+    .asciz "REPLACE PRESET"
+str_build_nopresets:
+    .asciz "NO PRESETS"
+str_bn_copied:
+    .asciz "PART COPIED"
+str_bn_preset:
+    .asciz "PRESET"
+str_bn_loaded:
+    .asciz "LOADED"
+str_bn_nopreset:
+    .asciz "NOT A PRESET"
 str_bn_none:
     .asciz ""
 str_bn_long:

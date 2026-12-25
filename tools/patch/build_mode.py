@@ -36,6 +36,8 @@ TABLE = 0xC3FF8000              # ROW_BYTES per step, up to 17 rows; row 0 is th
 PATTERN_BYTES = 0x4000
 ROW_BYTES = 64
 FOLLOW = TABLE + 0x800          # script_build_take.s: FO_*, how the running take follows an external clock
+PRESET = TABLE + 0x440          # script_build_preset.s: PS_*, its state, a path and a file object
+PRESETS = TABLE + 0x900         # the names of up to 48 presets, 36 bytes each
 MAX_STEPS = 16
 
 SWAP_MARK = 0xC019E000          # sample_swap.py:CODE1, the first word of the swap's code
@@ -107,7 +109,8 @@ def constants():
     lines = [f".equ BLD, {BLOCK:#x}", f".equ BLD_MAGIC_AT, {MAGIC_AT:#x}", f".equ BLD_MAGIC, {MAGIC:#x}",
              f".equ BLD_SWAP_MARK, {SWAP_MARK:#x}", f".equ BLD_SWITCH_MARK, {SWITCH_MARK:#x}",
              f".equ BLD_LEASE, {LEASE:#x}", f".equ BLD_LEASE_END, {LEASE_END:#x}", f".equ BLD_HEAD, {HEAD_PATTERN:#x}",
-             f".equ BLD_ROWS, {TABLE:#x}", f".equ BLD_FOLLOW, {FOLLOW:#x}", f".equ BLD_ROW_BYTES, {ROW_BYTES}", f".equ BLD_MAX_STEPS, {MAX_STEPS}",
+             f".equ BLD_ROWS, {TABLE:#x}", f".equ BLD_FOLLOW, {FOLLOW:#x}", f".equ BLD_PRESET, {PRESET:#x}", f".equ BLD_PRESETS, {PRESETS:#x}",
+             f".equ BLD_ROW_BYTES, {ROW_BYTES}", f".equ BLD_MAX_STEPS, {MAX_STEPS}",
              f".equ BLD_PATTERN_BYTES, {PATTERN_BYTES:#x}"]
     lines += [f".equ BLD_SWAP, {SWAP_STATE:#x}"] + [f".equ SW_{name}, {offset:#x}" for name, offset in SWAP_WORDS.items()]
     lines += [f".equ BLD_{name}, {address:#x}" for name, address in FIRMWARE.items()]

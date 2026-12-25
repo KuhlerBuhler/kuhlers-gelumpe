@@ -1082,6 +1082,8 @@ bld_put_verdict:
 
 ; EXIT on a question, r5 which one.
 bld_answer_exit:
+    cmp r5, #PR_PRESET
+    bhs bld_preset_no
     push {lr}
     cmp r5, #PR_NAME
     beq bld_ask_continue
@@ -1118,6 +1120,8 @@ bld_st_dropped:
 
 ; WRITE on a question, MENU too on CLEAR HISTORY. r5 which one.
 bld_answer_write:
+    cmp r5, #PR_PRESET
+    bhs bld_preset_yes
     push {lr}
     cmp r5, #PR_NAME
     beq baw_save
@@ -1288,8 +1292,7 @@ bld_new_pattern:
     bl bld_row
     ldr r4, [r0, #ROW_PATTERN]
     mov r0, r4
-    ldr r1, =BLD_TEMPLATE
-    bl bld_copy_pattern
+    bl bld_blank_pattern
     strh r5, [r4, #34]
     strb r6, [r4, #38]
     ldr r1, =W_PART_MUTE
@@ -1315,6 +1318,9 @@ bld_new_pattern:
     ldr r12, =BLD_SET_LENGTH
     blx r12
     bl bld_keep_live
+    bl bld_live_sum
+    ldr r1, =BLD_PRESET
+    str r0, [r1, #PS_SUM]
     mov r0, #0
     strb r0, [r10, #BLD_PROMPT]
     mov r0, #1
@@ -1873,10 +1879,13 @@ bns_none:                       ; on the dial: the last one stays; at first: the
 
 ; r0 = -1 or 1: the place in the name, behind its 16 letters the number.
 bld_name_cursor:
+    cmp r5, #PR_PRESET          ; a preset has no number behind its name
+    movne r2, #16
+    moveq r2, #15
     ldrb r1, [r10, #BLD_CURSOR]
     adds r0, r0, r1
-    movmi r0, #16
-    cmp r0, #16
+    movmi r0, r2
+    cmp r0, r2
     movhi r0, #0
     strb r0, [r10, #BLD_CURSOR]
     bx lr
@@ -1941,7 +1950,10 @@ bld_name_letters:
 
 bld_draw_name:
     push {lr}
-    ldr r4, =str_build_save
+    ldrb r0, [r10, #BLD_PROMPT]
+    cmp r0, #PR_PRESET
+    ldreq r4, =str_build_presave
+    ldrne r4, =str_build_save
     mov r6, #16
     bl bld_draw_line
     mov r1, #0
@@ -1959,6 +1971,9 @@ bdn_letter:
     mov r4, r8
     mov r6, #31
     bl bld_draw_line
+    ldrb r0, [r10, #BLD_PROMPT]
+    cmp r0, #PR_PRESET
+    beq bdn_cursor
     mov r7, r8
     ldr r1, =str_build_number
     bl bld_put_text
@@ -1970,6 +1985,7 @@ bdn_letter:
     mov r4, r8
     mov r6, #47
     bl bld_draw_line
+bdn_cursor:
     ldrb r4, [r10, #BLD_CURSOR] ; a line below what the dial changes
     cmp r4, #16
     addne r4, r4, r4, lsl #1

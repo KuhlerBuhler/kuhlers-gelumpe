@@ -834,7 +834,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
-        source += '\n'+spectrum.source()+f'\n.org {build_mode.CODE:#x}\n'+read(['script_build.s','script_build_take.s'])
+        source += '\n'+spectrum.source()+f'\n.org {build_mode.CODE:#x}\n'+read(['script_build.s','script_build_take.s','script_build_preset.s'])
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)

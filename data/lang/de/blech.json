@@ -914,6 +914,48 @@
   "transfer_vsb": {
    "keep": "Dateiendung"
   },
+  "str_build_copy": {
+   "text": "PART KOPIEREN"
+  },
+  "str_build_free": {
+   "text": "ZIEL IST LEER"
+  },
+  "str_build_used": {
+   "text": "ERSETZT DAS ZIEL"
+  },
+  "str_build_presave": {
+   "text": "PRESET SPEICHERN"
+  },
+  "str_build_preload": {
+   "text": "PRESET LADEN"
+  },
+  "str_build_replace": {
+   "text": "PRESET ERSETZEN"
+  },
+  "str_build_nopresets": {
+   "text": "KEINE PRESETS"
+  },
+  "str_bn_copied": {
+   "text": "PART KOPIERT"
+  },
+  "str_bn_nopreset": {
+   "text": "KEIN PRESET"
+  },
+  "str_build_onto": {
+   "keep": "Zeichen"
+  },
+  "str_bn_preset": {
+   "keep": "PRESET ist auf Deutsch dasselbe Wort"
+  },
+  "bpl_ending": {
+   "keep": "Dateiendung"
+  },
+  "bpl_folder": {
+   "keep": "Pfad"
+  },
+  "str_bn_loaded": {
+   "text": "GELADEN"
+  },
   "str_bn_card": {
    "text": "KARTE FEHLT"
   },
