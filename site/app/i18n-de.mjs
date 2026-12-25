@@ -1404,7 +1404,6 @@ export default {
   "plugins.linesOpen": "Zeilen offen",
   "plugins.notProbedTag": "nicht geprobt",
   "plugins.allRan": "Alle Zeilen mit Code sind gelaufen.",
-  "plugins.readOnlyHint": "Ein Plugin aus dem Katalog ist schreibgeschützt. Erst „Als eigenes Plugin öffnen“.",
   "plugins.probeFirst": "Erst mit Vorschau und Proben die Probe bestehen.",
   "plugins.target": "Plugin: {name}",
   "plugins.page.editor": "Editor",

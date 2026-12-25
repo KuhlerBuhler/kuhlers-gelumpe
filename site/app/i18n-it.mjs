@@ -1364,7 +1364,6 @@ export default {
   "plugins.linesOpen": "Righe aperte",
   "plugins.notProbedTag": "non provato",
   "plugins.allRan": "Tutte le righe con codice sono state eseguite.",
-  "plugins.readOnlyHint": "Un plugin del catalogo è protetto da scrittura. Prima “Apri come plugin tuo”.",
   "plugins.probeFirst": "Prima supera la prova con Anteprima e Prova.",
   "plugins.target": "Plugin: {name}",
   "plugins.page.editor": "Editor",

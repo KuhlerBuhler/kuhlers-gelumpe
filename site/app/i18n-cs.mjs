@@ -1365,7 +1365,6 @@ export default {
   "plugins.linesOpen": "Řádky otevřené",
   "plugins.notProbedTag": "bez zkoušky",
   "plugins.allRan": "Všechny řádky s kódem proběhly.",
-  "plugins.readOnlyHint": "Plugin z katalogu je jen pro čtení. Nejdřív „Otevřít jako vlastní plugin“.",
   "plugins.probeFirst": "Nejdřív zkoušku splň přes Náhled a Zkoušku.",
   "plugins.target": "Plugin: {name}",
   "plugins.page.editor": "Editor",
