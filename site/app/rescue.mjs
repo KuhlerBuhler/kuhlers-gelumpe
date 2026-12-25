@@ -14,6 +14,7 @@ import { toast } from "./toast.mjs";
 import { e2Outline, e2Keys } from "./e2-art.mjs";
 import { t, tNodes, locale, language } from "./i18n.mjs";
 import { pickCard } from "./card-access.mjs";
+import { onPhone } from "./phone-card.mjs";
 import { identify, planCard, applyPlan } from "../../src/card-check.mjs";
 import { VSB_SIZE } from "../../src/patcher.mjs";
 
@@ -73,13 +74,17 @@ const shotFigure = src => el("figure", { className: "cee-rescue-figure cee-rescu
   el("figcaption", { textContent: t("rescue.shot.caption") }),
 ]);
 
+/** What the card step says instead in the app on a phone, where the person opens the folder KORG and not the card itself. */
+const PHONE = { "rescue.say.sd.1": "rescue.say.sd.phone", "rescue.answer.pickCard.hint": "rescue.answer.pickCard.phone" };
+const here = key => (onPhone() && PHONE[key]) || key;
+
 /** `quote` is the error the app reported, for a { quote: true } line; without one that line is left out. */
 const lines = (list, issue, quote) => list.map(line => (line.path ? pathCode(line.path)
   : line.tree ? folderTree(line.tree)
   : line.keys ? keysFigure(line.keys)
   : line.shot ? shotFigure(line.shot)
   : line.quote ? (quote ? el("blockquote", { className: "cee-rescue-quote", id: "cee-rescue-quote", textContent: quote }) : null)
-    : el("p", {}, words(line, issue))));
+    : el("p", {}, words(here(line), issue))));
 
 /** What Blechy says in one node: the lines, a path on the card, what the app knows, and the official guide if there is one. */
 const say = (node, issue, known, quote) => [
@@ -427,12 +432,12 @@ export function rescuePage(root, context = {}) {
     const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
   }
-  /** The card step as a box of its own, so it does not read like one more answer; on a phone there is no card to pick. */
+  /** The card step as a box of its own, so it does not read like one more answer; in a phone's browser there is no card to pick. */
   function pickBox(c) {
-    if (globalThis.matchMedia?.("(pointer: coarse)").matches) return el("p", { className: "cee-rescue-hint" }, t("rescue.card.phone"));
+    if (!onPhone() && globalThis.matchMedia?.("(pointer: coarse)").matches) return el("p", { className: "cee-rescue-hint" }, t("rescue.card.phone"));
     const b = el("button", { type: "button", className: "ui-card ui-card--dashed cee-rescue-pickbox", onclick: () => choose(c) }, [
       el("span", { className: "ui-dropzone-title", textContent: t(c.label) }),
-      c.hint ? el("span", { className: "ui-dropzone-hint", textContent: t(c.hint) }) : null,
+      c.hint ? el("span", { className: "ui-dropzone-hint", textContent: t(here(c.hint)) }) : null,
     ]);
     if (c.id) b.id = `cee-rescue-case-${c.id}`;
     return b;

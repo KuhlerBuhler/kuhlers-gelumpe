@@ -144,12 +144,10 @@ impl Phone {
         }
     }
 
+    /// The card `card_pick` took, an error once it is out of the phone.
     fn picked(&self) -> Result<Card, String> {
-        self.picked
-            .lock()
-            .map_err(|e| e.to_string())?
-            .clone()
-            .ok_or("Es ist keine Karte gewählt.".into())
+        let picked = self.picked.lock().map_err(|e| e.to_string())?.clone();
+        self.card(&picked.ok_or("Es ist keine Karte gewählt.")?.root)
     }
 }
 
