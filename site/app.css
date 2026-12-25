@@ -5334,8 +5334,7 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 .cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 
 .cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
-.cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
-.cee-sample-ai-new { grid-template-columns: minmax(0, 1fr); }
+.cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 .cee-sample-ai-card .cee-sample-ai-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
 
 @media (max-width: 720px) {
