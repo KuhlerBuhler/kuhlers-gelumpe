@@ -582,6 +582,12 @@ test("a copy without changes goes without a question", async t => {
 
 test("a card that changed meanwhile or is gone is not written over unasked", async t => {
   const { page, fake } = await withEmulator(t, [KORG()]);
+  // A busy browser reports a closed dialog late; the next question still comes only once the last one is gone.
+  await page.evaluate(() => window.addEventListener("close", e => {
+    if (!e.isTrusted) return;
+    e.stopImmediatePropagation();
+    setTimeout(() => e.target.dispatchEvent(new Event("close")), 500);
+  }, true));
   await insertMine(page);
   fake.card.copy["KORG/blechtribe/settings.bin"] = [5, 6];
   await page.evaluate(() => { window.__away = window.__cards; window.__cards = []; });

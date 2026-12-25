@@ -28,8 +28,12 @@ export function choose(id, title, meta, entries) {
   return dialog;
 }
 
-/** The same as a question: `entries` without `run`; resolves to the name of the button pressed, null when the dialog is closed. */
+/**
+ * The same as a question: `entries` without `run`; resolves to the name of the button pressed, null when the dialog is closed. The
+ * answer comes once the dialog is out of the page, so a question that follows never stands beside the last one.
+ */
 export const askWhich = (id, title, meta, entries) => new Promise(done => {
-  choose(id, title, meta, entries.filter(Boolean).map(([name, symbol, label, danger]) => [name, symbol, label, () => done(name), danger]))
-    .addEventListener("close", () => done(null), { once: true });
+  let which = null;
+  choose(id, title, meta, entries.filter(Boolean).map(([name, symbol, label, danger]) => [name, symbol, label, () => { which = name; }, danger]))
+    .addEventListener("close", () => done(which), { once: true });
 });
