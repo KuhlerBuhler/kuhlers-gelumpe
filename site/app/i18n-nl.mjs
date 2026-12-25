@@ -1365,7 +1365,6 @@ export default {
   "plugins.linesOpen": "Regels open",
   "plugins.notProbedTag": "niet geprobeerd",
   "plugins.allRan": "Alle regels met code zijn uitgevoerd.",
-  "plugins.readOnlyHint": "Een plugin uit de catalogus is schrijfbeveiligd. Eerst “Als eigen plugin openen”.",
   "plugins.probeFirst": "Slaag eerst voor de proef met Voorbeeld en Proberen.",
   "plugins.target": "Plugin: {name}",
   "plugins.page.editor": "Editor",

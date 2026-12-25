@@ -1365,7 +1365,6 @@ export default {
   "plugins.linesOpen": "Lignes ouvertes",
   "plugins.notProbedTag": "pas essayé",
   "plugins.allRan": "Toutes les lignes avec du code ont tourné.",
-  "plugins.readOnlyHint": "Un plugin du catalogue est en lecture seule. D'abord « Ouvrir comme plugin perso ».",
   "plugins.probeFirst": "Réussis d'abord l'essai avec Aperçu et Essai.",
   "plugins.target": "Plugin : {name}",
   "plugins.page.editor": "Éditeur",

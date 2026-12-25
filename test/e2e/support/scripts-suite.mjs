@@ -248,6 +248,7 @@ export function scriptsSuite(index, parts) {
     await setSource(page, KLICKER);
     await page.locator("#cee-script-status", { hasText: "Block" }).waitFor();
     assert.equal(await page.locator("#cee-script-export").isDisabled(), true, "no probe yet");
+    assert.match(await page.locator("#cee-script-export").getAttribute("title"), /Probe bestehen/, "the button says what is missing");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /nicht geprobt/);
     await onRun(page);
     await page.click("#cee-script-probe");
@@ -256,6 +257,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(await page.locator("#cee-script-editor .cee-script-gutter [data-state=missing]").count() > 0, "the key handler never ran");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /Zeilen offen/);
     assert.equal(await page.locator("#cee-script-export").isDisabled(), false);
+    assert.equal(await page.locator("#cee-script-export").getAttribute("title"), "");
 
     await page.click("#cee-script-export");
     const dialog = page.locator("dialog.ui-dialog[open]");

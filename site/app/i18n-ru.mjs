@@ -1365,7 +1365,6 @@ export default {
   "plugins.linesOpen": "Строк не выполнено",
   "plugins.notProbedTag": "без пробы",
   "plugins.allRan": "Все строки с кодом выполнились.",
-  "plugins.readOnlyHint": "Плагин из каталога доступен только для чтения. Сначала «Открыть как свой плагин».",
   "plugins.probeFirst": "Сначала пройди пробу через предпросмотр и пробу.",
   "plugins.target": "Плагин: {name}",
   "plugins.page.editor": "Редактор",
