@@ -10,7 +10,8 @@ export const TOKEN = "e2e-token";
 /** @param {string} origin the page origin allowed by CORS; @param {{sdDir: string}} opts the folder reported for the card */
 export function fakeService(origin, { sdDir = "" } = {}) {
   const seen = { firmware: 0, flash: 0, start: null, inputs: [], midi: [], exec: [], sd: 0, sdCalls: [] };
-  const card = { inserted: false };
+  // The files by their path, folders null: the emulator's own card, and the copy of a real one with what it was at the start.
+  const card = { inserted: false, own: { "KORG/hacktribe/Pattern": null, "KORG/hacktribe/own.txt": [1] }, copy: null, note: null, coming: null };
   const hooks = { hangOnExec: false, restartOnExec: false, midiDelayMs: 0, checkOk: true, checkDelayMs: 0, checkProgress: { state: "idle" }, korg: null };
   const sim = new SimDevice({ channel: 9 });       // no image: answers the search, RAM reads come from `ram`
   const ram = new Map();                           // sparse device RAM for the screen state
@@ -62,7 +63,12 @@ export function fakeService(origin, { sdDir = "" } = {}) {
         if (url.pathname === "/sd/system") { seen.system = body; card.inserted = true; }
         if (url.pathname === "/sd/insert") card.inserted = true;
         if (url.pathname === "/sd/eject") card.inserted = false;
-        status = { available: true, inserted: card.inserted, folder: join(sdDir, "card"), korg: hooks.korg ?? "hacktribe", busy: false, running: false };
+        status = { available: true, inserted: card.inserted, folder: join(sdDir, "card"), korg: hooks.korg ?? "hacktribe", busy: false, running: false,
+          size: hooks.cardSize ?? 1 << 30, cluster: 16384, copy: card.copy && { root: card.note.root, volume: card.note.volume } };
+        const answer = cardFiles(url.pathname.slice(4), url.searchParams, body);
+        if (Buffer.isBuffer(answer)) { res.writeHead(200, { ...cors, "Content-Type": "application/octet-stream" }); res.end(answer); return; }
+        if (answer?.code) { res.writeHead(answer.code, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(answer)); return; }
+        status = answer ?? status;
       }
       if (url.pathname === "/input") {
         seen.inputs.push(JSON.parse(body.toString()));
@@ -91,6 +97,32 @@ export function fakeService(origin, { sdDir = "" } = {}) {
       else finish();
     });
   });
+  /** The routes for the files on the card and for the copy; undefined for the others. */
+  function cardFiles(route, query, body) {
+    const path = query.get("path") ?? "";
+    const files = card.copy ?? card.own;
+    const changing = ["file", "folder", "rename", "delete"].includes(route) && !(route === "file" && !body.length && !query.has("replace"));
+    if (changing && hooks.cardBusy) return { code: 409, error: "Die Electribe schreibt gerade auf die Karte." };
+    if (route === "files") return { entries: listFiles(files, path), free: 900 << 20, total: 1 << 30 };
+    if (route === "file" && !changing) return files[path] ? Buffer.from(files[path]) : { code: 400, error: `${path} gibt es nicht.` };
+    if (route === "file") files[path] = [...body];
+    if (route === "folder") files[path] = null;
+    if (route === "delete") delete files[path];
+    if (route === "rename") { files[[...path.split("/").slice(0, -1), query.get("name")].join("/")] = files[path]; delete files[path]; }
+    if (route === "copy/begin") card.coming = {};
+    if (route === "copy/folder") card.coming[path] = null;
+    if (route === "copy/file") card.coming[path] = [...body];
+    if (route === "copy/use") { card.copy = card.coming; card.coming = null; card.note = { ...JSON.parse(body.toString()), was: { ...card.copy } }; }
+    if (route === "copy/drop") card.copy = card.coming = card.note = null;
+    if (route !== "copy") return changing || route.startsWith("copy/") ? {} : undefined;
+    if (!card.copy) return {};
+    const { was, ...note } = card.note;
+    const entries = (from, keep) => Object.keys(from).filter(keep).sort().map(p => ({ path: p, folder: from[p] === null }));
+    return {
+      ...note, added: entries(card.copy, p => !(p in was)), deleted: entries(was, p => !(p in card.copy)),
+      changed: entries(card.copy, p => p in was && String(was[p]) !== String(card.copy[p])),
+    };
+  }
   let endCheck = null;                  // answers the delayed check as a cancelled one
   function readRam(body) {
     const q = syxDec(Array.from(body.subarray(7, -1)));
@@ -119,7 +151,18 @@ export function fakeService(origin, { sdDir = "" } = {}) {
   }
   const poke = (addr, bytes) => bytes.forEach((b, i) => ram.set(addr + i, b));
   const word = (addr, v) => poke(addr, u32le(v));
-  return new Promise(ok => server.listen(0, "127.0.0.1", () => ok({ server, seen, hooks, word, poke, ram, port: server.address().port, broadcast: (kind, data) => { for (const s of streams) send(s, kind, data); } })));
+  return new Promise(ok => server.listen(0, "127.0.0.1", () => ok({ server, seen, hooks, card, word, poke, ram, port: server.address().port, broadcast: (kind, data) => { for (const s of streams) send(s, kind, data); } })));
+}
+
+/** What lies directly in the folder `path` of `files`, as the service and the app list it. */
+function listFiles(files, path) {
+  const rows = new Map();
+  for (const [at, bytes] of Object.entries(files)) {
+    if (path && !at.startsWith(`${path}/`)) continue;
+    const [name, ...more] = at.slice(path ? path.length + 1 : 0).split("/");
+    rows.set(name, { name, folder: more.length > 0 || bytes === null, size: more.length || !bytes ? 0 : bytes.length, modified: 1766620800000 });
+  }
+  return [...rows.values()];
 }
 
 // A stand-in for tools/esx/emu/server.py, the ESX-1's service: its routes and events (status, display, leds, sd), no

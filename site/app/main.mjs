@@ -949,6 +949,7 @@ function boot() {
     web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
     go: id => areas?.select(id),
     openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
+    emulatorCard: () => sd.card(),
   });
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
