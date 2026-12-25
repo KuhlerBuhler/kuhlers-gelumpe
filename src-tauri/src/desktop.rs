@@ -835,6 +835,8 @@ pub fn main() {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             kuhlers_gelumpe::sound::recordings_list,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_read,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             kuhlers_gelumpe::sound::recordings_open,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             kuhlers_gelumpe::sound::recordings_delete

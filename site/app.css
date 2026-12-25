@@ -5101,6 +5101,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-push { flex: 1; }
 .cee-sf-undo { display: inline-flex; gap: var(--space-2); }
 
+/* Recordings page: the player of an opened take takes a line of its own under the row. */
+.cee-rec-row { flex-wrap: wrap; }
+.cee-rec-player { flex: 1 0 100%; width: 100%; color-scheme: dark; }
+
 .cee-sf-table, .cee-sf-table :is(thead, tbody) { display: block; }
 .cee-sf-table { font-size: var(--text-sm); }
 .cee-sf-table tr {

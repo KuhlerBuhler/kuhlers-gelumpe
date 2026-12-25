@@ -2,7 +2,16 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp } from "./harness.mjs";
 
-// The page Recordings (site/app/recordings.mjs) in Chrome, with the desktop app's sound (src-tauri/src/sound.rs) played by the test.
+/** `seconds` of silence as the app writes a recording: 48 kHz, 16 bit, stereo. */
+function wav(seconds) {
+  const data = seconds * 192_000, out = Buffer.alloc(44 + data);
+  out.write("RIFF"); out.writeUInt32LE(36 + data, 4); out.write("WAVEfmt ", 8); out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22); out.writeUInt32LE(48_000, 24); out.writeUInt32LE(192_000, 28);
+  out.writeUInt16LE(4, 32); out.writeUInt16LE(16, 34); out.write("data", 36); out.writeUInt32LE(data, 40);
+  return out;
+}
+
+// The page Recordings (site/app/recordings.mjs, usb-sound.mjs) in Chrome, with the desktop app's sound (src-tauri/src/sound.rs) played by the test.
 let h;
 before(async () => { h = await setUp(); });
 after(async () => { await h.tearDown(); });
@@ -25,6 +34,7 @@ async function open({ device = "ready", files = [], fail = null } = {}) {
       }
       if (command === "recordings_list") return { folder: "/music/GELUMPE", files: structuredClone(window.__files) };
       if (!/^(sound|recordings)_/.test(command)) return [];
+      if (command === "recordings_read") return Uint8Array.from(atob(window.__wav), c => c.charCodeAt(0)).buffer;
       window.__calls.push([command, args]);
       if (fail && command.startsWith("sound_")) throw fail;
       if (command === "sound_listen") s.listening = args.on;
@@ -51,8 +61,8 @@ test("Recordings: listen, record, and the file stands in the list with what it l
   const page = await open();
   assert.equal(await page.locator("#cee-soon-recordings").count(), 0, "the entry to come is a page here");
   await says(page, "#cee-recordings-source", "bereit");
-  assert.equal(await page.locator("#cee-recordings-empty").isVisible(), true);
-  assert.equal(await page.locator("#cee-recordings-folder").isVisible(), false);
+  await says(page, "#cee-rec-summary", "Hier stehen deine Aufnahmen");
+  assert.equal(await page.locator("#cee-rec-folder").isVisible(), false);
   assert.equal(await page.locator("#cee-recordings-level").isVisible(), false);
   await page.click("#cee-recordings-listen");
   await says(page, "#cee-recordings-listen", "Ton aus");
@@ -67,9 +77,9 @@ test("Recordings: listen, record, and the file stands in the list with what it l
   await says(page, "#cee-recordings-time", "Aufnahme: 1:05. Aussetzer: 2, zusammen 10 ms. Pause durch das Gerät: 0:03.");
   await page.click("#cee-recordings-record");
   await toast(page, `${name} ist gespeichert. Aussetzer: 2`);
-  const row = page.locator("#cee-recordings-list .ui-row");
-  assert.equal(await row.locator(".ui-row-title").textContent(), name.replace(".wav", ""));
-  assert.deepEqual((await row.locator(".ui-row-meta").allTextContents()).slice(1), ["Aussetzer: 2, zusammen 10 ms.", "Pause durch das Gerät: 0:03."]);
+  const row = page.locator(".cee-rec-row");
+  assert.equal(await row.locator(".ui-row-title").textContent(), name);
+  assert.deepEqual((await row.locator(".ui-row-meta").allTextContents()), ["1:05 min, 11,9 MB", "Aussetzer: 2, zusammen 10 ms.", "Pause durch das Gerät: 0:03."]);
   assert.equal(await page.locator("#cee-recordings-time").isVisible(), false);
   await page.click("#cee-recordings-listen");
   await says(page, "#cee-recordings-listen", "Hören");
@@ -77,17 +87,31 @@ test("Recordings: listen, record, and the file stands in the list with what it l
   assert.deepEqual(page.errors, []);
 });
 
-test("Recordings: play opens the file, the trash deletes at the second press", async () => {
-  const page = await open({ files: [{ name: "Electribe 2026-12-26 15-04-05.wav", bytes: 192_044, length: 1000, changed: 1 }] });
-  const button = n => page.locator("#cee-recordings-list button").nth(n);
-  await button(0).click();
+test("Recordings: a take plays in its row and goes only after the question, a long one opens in the computer's program", async () => {
+  const [short, long] = ["Electribe 2026-12-26 15-04-05.wav", "Electribe 2026-12-26 14-00-00.wav"];
+  const page = await open({ files: [{ name: short, bytes: 384_044, length: 2000, changed: 2 }, { name: long, bytes: 691_200_044, length: 3_600_000, changed: 1 }] });
+  await page.evaluate(b64 => { window.__wav = b64; }, wav(2).toString("base64"));
+  await says(page, "#cee-rec-summary", "Aufnahmen auf diesem Rechner: 2");
+  await page.click(`[data-take="${long}"] [data-action="play"]`);
   await page.waitForFunction(() => window.__calls.length === 1);
-  await button(1).click();
-  assert.equal(await button(1).textContent(), "Wirklich löschen?");
-  assert.deepEqual(await calls(page), [["recordings_open", { name: "Electribe 2026-12-26 15-04-05.wav" }]]);
-  await button(1).click();
-  await page.locator("#cee-recordings-empty").waitFor();
-  assert.deepEqual((await calls(page)).at(-1), ["recordings_delete", { name: "Electribe 2026-12-26 15-04-05.wav" }]);
+  assert.equal(await page.locator("audio").count(), 0);
+  await page.click(`[data-take="${short}"] [data-action="play"]`);
+  await page.waitForFunction(() => document.querySelector(".cee-rec-row audio")?.readyState > 0);
+  assert.equal(Math.round(await page.locator(`[data-take="${short}"] audio`).evaluate(a => a.duration)), 2);
+  await page.evaluate(() => { const player = document.querySelector("audio"); player.loop = true; return player.play(); });
+  await page.click(`[data-take="${long}"] [data-action="play"]`);
+  await page.waitForFunction(() => window.__calls.length === 2);
+  assert.equal(await page.locator("audio").evaluate(a => a.paused), false, "drawing the list anew leaves the player running");
+  await page.click(`[data-take="${short}"] [data-action="trash"]`);
+  await page.locator("dialog[open]").getByRole("button", { name: "Abbrechen" }).click();
+  assert.equal(await page.locator(".cee-rec-row").count(), 2);
+  await page.click(`[data-take="${short}"] [data-action="trash"]`);
+  await page.locator("dialog[open]").getByRole("button", { name: "Löschen" }).click();
+  await page.locator(`[data-take="${short}"]`).waitFor({ state: "detached" });
+  await page.click("#cee-rec-folder");
+  await page.waitForFunction(() => window.__calls.length === 4);
+  assert.deepEqual(await calls(page), [["recordings_open", { name: long }], ["recordings_open", { name: long }], ["recordings_delete", { name: short }], ["recordings_open", { name: null }]]);
+  assert.deepEqual(page.errors, []);
 });
 
 test("Recordings: says what is missing without an Electribe, with USB AUDIO off and after a pulled cable", async () => {
@@ -106,12 +130,12 @@ test("Recordings: says what is missing without an Electribe, with USB AUDIO off 
   await toast(page, "nicht mehr da");
   await toast(page, "ist gespeichert");
   await page.click("#cee-tab-recordings");
-  await page.locator("#cee-recordings-list .ui-row").waitFor();
+  await page.locator(".cee-rec-row").waitFor();
   await says(page, "#cee-recordings-source", "USB-Kabel");
 });
 
 test("Recordings: Linux without the right shows the command", async () => {
-  const page = await open({ fail: "usb.permission" });
+  const page = await open({ fail: "usb-permission" });
   assert.equal(await page.locator("#cee-recordings-udev").isVisible(), false);
   await page.click("#cee-recordings-listen");
   await toast(page, "Terminal");

@@ -64,7 +64,9 @@ impl Queue {
         let value = |a, b| f32::from(i16::from_le_bytes([a, b])) / 32768.0;
         self.frames.extend(
             bytes
-                .chunks_exact(FRAME)
+                .as_chunks::<FRAME>()
+                .0
+                .iter()
                 .map(|f| [value(f[0], f[1]), value(f[2], f[3])]),
         );
         if self.frames.len() > MOST {
@@ -132,7 +134,7 @@ enum Say {
 fn stream(queue: &Arc<Mutex<Queue>>, say: &mpsc::Sender<Say>) -> Result<cpal::Stream, String> {
     let output = cpal::default_host()
         .default_output_device()
-        .ok_or("usb.output")?;
+        .ok_or("usb-output")?;
     let usual = output.default_output_config().map_err(|e| e.to_string())?;
     let config: StreamConfig = usual.config();
     let (channels, rate) = (usize::from(config.channels), config.sample_rate);

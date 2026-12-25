@@ -120,7 +120,7 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 
 ### <a id="usb-audio-app"></a>In der App
 
-Die Seite Recordings (`site/app/recordings.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS und Linux:
+Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS und Linux:
 
 - **Lesen:** `nusb` öffnet nur Schnittstelle 1, MIDI bleibt beim System. 16 Transfers zu 2048 Byte liegen immer bereit, zusammen 170 ms. Das Gerät
   lässt aus, was niemand abholt, deshalb liest ein eigener Thread und reicht die Daten ohne Warten weiter.

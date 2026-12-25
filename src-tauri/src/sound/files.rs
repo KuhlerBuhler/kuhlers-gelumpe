@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
-use tauri::WebviewWindow;
+use tauri::{ipc::Response, WebviewWindow};
 
 use super::{allow, FRAME, RATE};
 use crate::open_file::launch;
@@ -179,6 +179,17 @@ pub async fn recordings_list(window: WebviewWindow) -> Result<Recordings, String
             folder: folder.display().to_string(),
             files,
         })
+    })
+    .await
+}
+
+/// The whole file, for the player of the page.
+#[tauri::command]
+pub async fn recordings_read(window: WebviewWindow, name: String) -> Result<Response, String> {
+    work(window, move || {
+        fs::read(folder()?.join(checked(&name)?))
+            .map(Response::new)
+            .map_err(|e| format!("{name}: {e}"))
     })
     .await
 }

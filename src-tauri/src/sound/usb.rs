@@ -70,9 +70,9 @@ pub fn device() -> &'static str {
 /// `usb.…` is a text of the page (site/app/recordings.mjs).
 fn refused(e: &nusb::Error) -> String {
     match e.kind() {
-        ErrorKind::PermissionDenied => "usb.permission".into(),
-        ErrorKind::Busy => "usb.busy".into(),
-        ErrorKind::Disconnected | ErrorKind::NotFound => "usb.none".into(),
+        ErrorKind::PermissionDenied => "usb-permission".into(),
+        ErrorKind::Busy => "usb-busy".into(),
+        ErrorKind::Disconnected | ErrorKind::NotFound => "usb-none".into(),
         _ => e.to_string(),
     }
 }
@@ -84,9 +84,9 @@ pub struct Question(Interface);
 
 impl Source {
     pub fn open() -> Result<Self, String> {
-        let device = electribe().ok_or("usb.none")?;
+        let device = electribe().ok_or("usb-none")?;
         if !has_sound(&device) {
-            return Err("usb.off".into());
+            return Err("usb-off".into());
         }
         let opened = device.open().wait().map_err(|e| refused(&e))?;
         let interface = opened

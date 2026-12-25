@@ -361,7 +361,9 @@ fn start() -> Result<Running, String> {
 
 fn peak(bytes: &[u8]) -> u32 {
     bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| u32::from(i16::from_le_bytes([b[0], b[1]]).unsigned_abs()))
         .max()
         .unwrap_or(0)
