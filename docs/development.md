@@ -594,7 +594,8 @@ WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch n
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
 keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
 findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
-`card_android.rs` heißen wie die der Desktop-App. Das Android-Projekt
+`card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
+ändert `src-tauri/src/card_folder.rs`, am Rechner und am Handy. Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,

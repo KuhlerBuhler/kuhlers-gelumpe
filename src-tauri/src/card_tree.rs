@@ -2,43 +2,12 @@
 //! places and the same checks as card.rs, save.rs and blech_card.rs on a computer. A path starts at the card's top
 //! folder ("KORG/blechtribe/System/SYSTEM.VSB"); the tree finds its names in any letters.
 
-use serde::Deserialize;
-
 use crate::blech_card::{is_backup, is_export, takes};
 use crate::card::{is_vsb, media_file, names, skip_dir, Entry, DEPTH, LIMIT};
+use crate::card_folder::{item, Item, Tree};
 use crate::save::{Candidate, FILE};
 
 const NO_KORG: &str = "Auf der Karte fehlt der Ordner KORG.";
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Item {
-    pub name: String,
-    pub dir: bool,
-    pub size: u64,
-    pub modified: u64,
-}
-
-pub trait Tree {
-    /// What lies in the folder `dir`, "" for the top; None when there is no such folder.
-    fn entries(&self, dir: &str) -> Result<Option<Vec<Item>>, String>;
-    fn read(&self, path: &str) -> Result<Vec<u8>, String>;
-    /// Writes over the file at `path` or makes it, with the folders on the way.
-    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String>;
-    fn remove(&self, path: &str) -> Result<(), String>;
-}
-
-/// What `path` names, None when it is not there.
-fn item(tree: &impl Tree, path: &str) -> Result<Option<Item>, String> {
-    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let items = tree.entries(dir)?.unwrap_or_default();
-    let exact = items.iter().position(|i| i.name == name);
-    let near = || {
-        items
-            .iter()
-            .position(|i| i.name.to_lowercase() == name.to_lowercase())
-    };
-    Ok(exact.or_else(near).map(|at| items[at].clone()))
-}
 
 fn is_folder(tree: &impl Tree, path: &str) -> Result<bool, String> {
     Ok(item(tree, path)?.is_some_and(|i| i.dir))
