@@ -88,6 +88,9 @@ export const BLECH = {
    * file's name alone.
    */
   FLAG_TRANSFER: 0x20000,
+  /** INFO flag: TRANSFER with TRANSFER_READ in the total announces a file read, which the display then shows like a write. */
+  FLAG_TRANSFER_READ: 0x200000,
+  TRANSFER_READ: 0x80000000,
   /**
    * INFO flag: CARD, one command for every folder and file of the card (tools/patch/card_files.py). A request is always CARD_REQUEST bytes:
    * the operation (CARD_OP), three words and the path from the card's root. A file is written through one upload file and gets its name in
@@ -357,7 +360,7 @@ export function blechFxSlot(channel, kind, slot, model = DEVICE_ID) {
   if (!FX_SLOT_KIND[kind]) throw new RangeError(`effect kind ${kind}`);
   return blechFrame(channel, BLECH.FX_SLOT, words(FX_SLOT_KIND[kind], slot), model);
 }
-/** The number of bytes the coming file writes put onto the card (FLAG_TRANSFER), 0 when they end early. */
+/** The number of bytes the coming file writes put onto the card (FLAG_TRANSFER), with TRANSFER_READ those of the coming file read (FLAG_TRANSFER_READ), 0 when they end early. */
 export const blechTransfer = (channel, total, model = DEVICE_ID) => blechFrame(channel, BLECH.TRANSFER, words(total), model);
 
 /** A CARD request (FLAG_CARD): `op` of CARD_OP, `path` the bytes of the path from the card's root, `more` the new name of RENAME. */

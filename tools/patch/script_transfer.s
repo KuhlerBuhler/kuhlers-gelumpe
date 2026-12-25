@@ -8,6 +8,9 @@
 ; (TR_OLD_MS without a total, where no end is announced). A DATA message on its way in counts as a sign of life.
 ; While it shows, keys, pads, encoder, knobs and touchpad stay away from the firmware (idle_input in script_hooks.s, which also takes
 ; care of releases); the power key goes through, and the Power Off window is not covered.
+; A file read (FILE READ, FILE READ STREAM, CARD READ) shows the same box with "READING:", and only when the host announced it: TRANSFER
+; with bit 31 set in the total. Reads nobody announced leave the display alone. A pattern plays on and PLAY and STOP go through;
+; everything else waits as with a write.
 ; A running pattern, take or recording is stopped with the box's first frame, as DATA UTILITY does it: Korg's stop that also locks the
 ; transport (its byte +0x30E), so neither PLAY nor a MIDI start gets through; the lock goes with the box, and nothing starts again by
 ; itself. A BEGIN is answered once the lock is set, so no block is written while it runs.
@@ -19,6 +22,12 @@
 .equ TR_SHOWN, 16               ; 1 while the box is on the display
 .equ TR_BYTES, 20               ; the byte count of the message coming in, at the frame before
 .equ TR_HELD, 24                ; 1 while the lock of the transport is ours
+.equ TR_READ, 28                ; not 0: the announced total is a read, the port it came from (1 DIN, 2 USB)
+.equ TR_READ_NAME, 32           ; the name of the file CARD reads, 23 bytes and a zero
+.equ TR_READS, 0x40             ; transfer_note: r0 above this is a read of file r0 - 0x41, CARD's is TR_CARD_FILE
+.equ TR_CARD_FILE, 14
+.equ TR_UPLOAD, 14              ; TR_KIND of a CARD upload
+.equ TR_CARD_PATH, 0xC01F420C   ; card_files.py CD_WORK + 12: "SD:/" and the path of the running CARD request
 .equ TR_TRANSPORT, 0xC0030D28   ; -> the transport object: +0x308 its state, 0 stopped, +0x30E its lock
 .equ TR_HALT, 0xC0082FE8        ; (transport object): stops it and sets the lock
 .equ TR_WAITS, 50               ; a BEGIN waits for the stop at most this often, 5 ms each
@@ -26,6 +35,7 @@
 .equ TR_DONE_MS, 500
 .equ TR_OLD_MS, 2000
 .equ TR_LOST_MS, 6000
+.equ TR_SLOW_MS, 20000          ; a read over DIN: a block of 32 KiB is 12 s on the line
 .equ TR_STATE, 0xC0191000       ; blech_sysex.py STATE, its message buffer 0x100 behind it
 .equ TR_S_MODE, 0x1C            ; blech_sysex.py S_MODE: not 0 while the DATA of a file is due
 .equ TR_BUF_SIZE, 0x9300
@@ -52,13 +62,17 @@ transfer_arm:
     str r1, [r0, #TR_DONE]
     str r1, [r0, #TR_SHOWN]
     str r1, [r0, #TR_HELD]
+    str r1, [r0, #TR_READ]
+    str r1, [r0, #TR_READ_NAME+20]
     bx lr
 .pool
 transfer_arm_end:
 
-; CommandTask. r0 = 0xFF: the host announced r1 bytes (0: it is done or gives up). r0 = 1 to 14: file r0 - 1 is being written, r1
+; CommandTask. r0 = 0xFF: the host announced r1 bytes (0: it is done or gives up), bit 31 for a read, r2 = the port. r0 above TR_READS: a
+; block of file r0 - 0x41 was read, r1 = where it ends in the file. r0 = 1 to 14: file r0 - 1 is being written, r1
 ; more bytes of it are on the card (0 at a BEGIN, which waits here until the sequencer stands). r0 = 0: a sign of life only. Clobbers r0 to r3 and r12.
 transfer_note:
+    mov r12, r2
     ldr r2, =TR_AT
     ldr r3, =LM_OS_TICKS
     ldr r3, [r3]
@@ -72,15 +86,26 @@ transfer_note_total:
     mov r0, #0
     str r3, [r2, #TR_TICK]
     str r0, [r2, #TR_DONE]
-    str r1, [r2, #TR_TOTAL]
+    movs r1, r1, lsl #1
+    movcc r12, #0
     cmp r1, #0
+    moveq r12, #0
+    str r12, [r2, #TR_READ]
+    mov r1, r1, lsr #1
+    str r1, [r2, #TR_TOTAL]
     streq r0, [r2, #TR_KIND]
     bx lr
 transfer_note_file:
+    cmp r0, #TR_READS
+    bhi transfer_note_read
     str r3, [r2, #TR_TICK]
     ldr r12, [r2, #TR_DONE]
     cmp r1, #0
     bne transfer_note_add
+    ldr r3, [r2, #TR_READ]      ; a write behind an announced read: that total is not about it either
+    cmp r3, #0
+    strne r1, [r2, #TR_TOTAL]
+    strne r1, [r2, #TR_READ]
     ldr r3, [r2, #TR_TOTAL]
     cmp r12, r3                 ; a BEGIN behind the last announced byte: the total is not about it
     strhs r1, [r2, #TR_TOTAL]
@@ -106,6 +131,55 @@ transfer_wait:
     b transfer_wait
 transfer_stands:
     pop {r4, pc}
+
+transfer_note_read:
+    ldr r12, [r2, #TR_READ]
+    cmp r12, #0
+    cmpne r1, #0
+    bxeq lr                     ; not announced, or only the size asked for
+    push {r4, lr}
+    ldr r12, [r2, #TR_DONE]
+    ldr r4, [r2, #TR_TOTAL]
+    cmp r12, r4
+    bhs transfer_read_out       ; the announced file is through, this is another one
+    str r3, [r2, #TR_TICK]
+    cmp r1, r12                 ; a block asked for again counts once
+    strhi r1, [r2, #TR_DONE]
+    sub r0, r0, #TR_READS
+    cmp r0, #TR_CARD_FILE+1
+    bne transfer_read_kind
+    ldr r1, =TR_CARD_PATH
+    ldr r3, [r2, #TR_KIND]      ; an upload read back for its check keeps the name it will get
+    cmp r3, #TR_UPLOAD
+    bne transfer_read_name
+    ldr r3, [r1, #20]           ; "SD:/KORG/blechtribe/upload.tmp"
+    ldr r4, =0x6F6C7075
+    cmp r3, r4
+    ldreq r3, [r1, #24]
+    ldreq r4, =0x742E6461
+    cmpeq r3, r4
+    beq transfer_read_out
+transfer_read_name:
+    mov r4, r1
+transfer_read_find:
+    ldrb r3, [r4], #1
+    cmp r3, #0x2F
+    moveq r1, r4
+    cmp r3, #0
+    bne transfer_read_find
+    add r12, r2, #TR_READ_NAME
+    mov r4, #23
+transfer_read_copy:
+    ldrb r3, [r1], #1
+    strb r3, [r12], #1
+    cmp r3, #0
+    beq transfer_read_kind
+    subs r4, r4, #1
+    bne transfer_read_copy
+transfer_read_kind:
+    str r0, [r2, #TR_KIND]
+transfer_read_out:
+    pop {r4, pc}
 .pool
 
 ; UI task, the last to draw in the frame hook. Keeps r4 to r11.
@@ -114,7 +188,7 @@ transfer_frame:
     ldr r4, =TR_AT
     ldr r0, [r4, #TR_KIND]
     sub r0, r0, #1
-    cmp r0, #14
+    cmp r0, #TR_CARD_FILE+1
     bhs transfer_hide
     ldr r7, =LM_OS_TICKS
     ldr r7, [r7]
@@ -142,6 +216,9 @@ transfer_age:
     moveq r2, #TR_OLD_MS
     beq transfer_limit
     ldr r2, =TR_LOST_MS
+    ldr r3, [r4, #TR_READ]
+    cmp r3, #1
+    ldreq r2, =TR_SLOW_MS
     cmp r6, r5
     movhs r6, r5
     movhs r2, #TR_DONE_MS
@@ -152,21 +229,14 @@ transfer_limit:
     str r0, [r4, #TR_KIND]
     str r0, [r4, #TR_TOTAL]
     str r0, [r4, #TR_DONE]
+    str r0, [r4, #TR_READ]
 transfer_hide:
     ldr r0, [r4, #TR_SHOWN]
     cmp r0, #1
     bne transfer_out
     mov r0, #0
     str r0, [r4, #TR_SHOWN]
-    ldr r1, [r4, #TR_HELD]
-    cmp r1, #1
-    bne transfer_redraw
-    str r0, [r4, #TR_HELD]      ; PLAY works again; the sequencer stays stopped
-    ldr r12, =TR_TRANSPORT
-    blx r12
-    mov r1, #0
-    strb r1, [r0, #0x30E]
-transfer_redraw:
+    bl transfer_unlock          ; PLAY works again; the sequencer stays stopped
     ldr r1, =SCREEN_MANAGER     ; the firmware draws its own screen again
     ldr r1, [r1]
     cmp r1, #0
@@ -184,7 +254,16 @@ transfer_draw:
     cmp r1, #0
     cmnne r1, #1
     beq transfer_out
+    ldr r0, [r4, #TR_READ]
+    cmp r0, #0
+    bne transfer_draw_read
     bl transfer_halt
+    b transfer_draw_window
+transfer_draw_read:             ; the write before it may have left its lock
+    bl transfer_unlock
+transfer_draw_window:
+    ldr r1, =SCREEN_MANAGER
+    ldr r1, [r1]
     ldr r0, [r1, #0x24]
     cmp r0, #0
     beq transfer_draw_box
@@ -251,7 +330,10 @@ transfer_ones:
     sub r0, r0, #1
     str r0, [sp, #172]
 transfer_title:
-    ldr r0, =str_transfer
+    ldr r0, [r4, #TR_READ]
+    cmp r0, #0
+    ldreq r0, =str_transfer
+    ldrne r0, =str_reading
     add r1, sp, #TR_TITLE
     add r2, sp, #240
     bl transfer_text
@@ -349,7 +431,7 @@ transfer_page:
 .pool
 
 ; Every frame of the box: stops the sequencer and locks it, unless a screen of the firmware (DATA UTILITY) holds the lock already.
-; -> r1 = the screen manager. Clobbers r0, r2, r3 and r12.
+; Clobbers r0 to r3 and r12.
 transfer_halt:
     push {lr}
     ldr r12, =TR_TRANSPORT
@@ -363,8 +445,20 @@ transfer_halt:
     ldr r12, =TR_HALT
     blx r12
 transfer_halted:
-    ldr r1, =SCREEN_MANAGER
-    ldr r1, [r1]
+    pop {pc}
+
+; Takes the lock of transfer_halt away when it is ours. Clobbers r0 to r3 and r12.
+transfer_unlock:
+    ldr r1, [r4, #TR_HELD]
+    cmp r1, #1
+    bxne lr
+    push {lr}
+    mov r1, #0
+    str r1, [r4, #TR_HELD]
+    ldr r12, =TR_TRANSPORT
+    blx r12
+    mov r1, #0
+    strb r1, [r0, #0x30E]
     pop {pc}
 .pool
 
@@ -373,7 +467,7 @@ transfer_name:
     push {r5, lr}
     ldr r5, [r4, #TR_KIND]
     sub r5, r5, #1
-    cmp r5, #14
+    cmp r5, #TR_CARD_FILE+1
     movhs r5, #0
     ldr r3, =transfer_names
     ldr r0, [r3, r5, lsl #3]
@@ -420,8 +514,11 @@ transfer_names:                 ; by the file's number (blech_sysex.py file_path
     .word transfer_system, 0, transfer_original, 0, TR_NAME, transfer_blech, transfer_sample, 0, transfer_sample, 0
     .word 0, 0, 0, 0, TR_NAME, transfer_vsb, transfer_fx, 0, TR_NAME, transfer_bmp, TR_NAME, transfer_blla
     .word 0, 0, 0, 0, TR_NAME, 0      ; 13: a file for anywhere on the card, the name CARD's BEGIN gives (card_files.py)
+    .word TR_AT+TR_READ_NAME, 0       ; 14: the file CARD reads
 str_transfer:
     .asciz "TRANSFER:"
+str_reading:
+    .asciz "READING:"
 transfer_system:
     .asciz "SYSTEM.VSB"
 transfer_original:
