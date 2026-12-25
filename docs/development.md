@@ -595,7 +595,8 @@ Wer empfängt, meldet einen Dienst; wer sendet, liest dort die Kanalnummer und �
 Wer sich einmal mit den Ziffern bestätigt hat, steht in `nearby.json` im Datenordner der App, der eigene Schlüssel in `nearby.key`.
 Windows gibt Programmen kein L2CAP; dort meldet `nearby_state` `supported: false`, und die Seite fehlt.
 
-Gemessen am 25.12.2026, MacBook und Galaxy S26 Ultra (Android 17), etwa -50 dBm, ein bis zwei Läufe je Weg:
+Gemessen am 25.12.2026, MacBook und Galaxy S26 Ultra (Android 17). Mit der App, 2 MB, ein Lauf je Weg, der Sender öffnet die
+Verbindung: Mac zum Handy etwa 50 KB/s, Handy zum Mac 54 KB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je Weg:
 
 | Verbindung öffnet | Mac zum Handy | Handy zum Mac |
 |---|---|---|
