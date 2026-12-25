@@ -7,6 +7,7 @@ import { t } from "./i18n.mjs";
 import { iconButton, symbolButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { openMenu } from "./menu.mjs";
+import { closeOutput, openOutput } from "./playback.mjs";
 import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { secondsText } from "./sound-save.mjs";
@@ -327,8 +328,7 @@ export function sampleEditorPage(root, { save }) {
   /** Plays from the cursor, the picked stretch, that stretch as a loop, or with "without" how it sounds when it is cut out. */
   function start(kind = "play") {
     stop();
-    audio ??= new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
-    void audio.resume();
+    audio = openOutput();
     const { stretch } = wave;
     const cycle = kind === "play" && looping();
     const { from, to } = stretch ?? { from: cycle || wave.cursor >= edit.length - MS ? 0 : wave.cursor, to: edit.length };
@@ -383,6 +383,7 @@ export function sampleEditorPage(root, { save }) {
     player.halt();
     player = null;
     window.ui?.releaseAudio?.(stop);
+    closeOutput();
     wave.play(null);
     showPlay();
   }

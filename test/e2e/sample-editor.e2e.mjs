@@ -135,6 +135,24 @@ test("a sound goes straight onto the card of the connected Electribe, into the n
   assert.deepEqual(page.errors, []);
 });
 
+test("the sound output is open only while a sound plays", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#sample-editor`);
+  await page.evaluate(() => {
+    window.outputs = [];
+    window.AudioContext = class extends window.AudioContext { constructor(...args) { super(...args); window.outputs.push(this); } };
+  });
+  const outputs = state => page.waitForFunction(want => window.outputs.map(o => o.state).join() === want, state);
+  await pick(page, "Ton.wav", tone(1));
+  await outputs("");
+  for (let i = 0; i < 2; i++) {
+    await page.click("#cee-edit-play");
+    await outputs("running");
+    await outputs("suspended");
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test("a sound goes onto the emulator's card, whose folders are made, and the emulator starts anew after the question", async t => {
   const fake = await fakeService(new URL(h.url).origin);
   t.after(() => fake.server.close());
