@@ -951,6 +951,7 @@ export default {
   "accessories.adLink": "Zobrazit nabídku (reklama)",
   "accessories.example": "Například: ",
   "accessories.shopLink": "Zobrazit u Thomann",
+  "accessories.source": "Obrázek: Thomann",
   "accessories.group.computer": "Telefon a počítač",
   "accessories.group.audio": "Audio",
   "accessories.group.sync": "Sync a MIDI",

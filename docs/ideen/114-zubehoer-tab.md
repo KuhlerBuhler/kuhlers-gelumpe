@@ -48,6 +48,22 @@ Geprüft auf den Produktseiten am 24.12.2026:
 Ohne Produkt: der Kartenleser (Thomann führt keinen passenden) und USB-C auf Klinke (die Produktseite nennt nur
 Apple-Geräte).
 
+## Bilder
+
+`image` in `data/accessories.mjs` ist die Adresse des Produktbilds auf Thomanns Bildserver, der Dateiname ist die
+Artikelnummer. Dieselbe Adresse steht auf der Produktseite im Feld zum Teilen (BB-Code). Die Seite bindet das Bild von dort
+ein, im Repository und in den Downloads liegt keins. Unter jedem Bild steht "Bild: Thomann". Alle 13 Bilder sind am
+25.12.2026 angesehen, jedes zeigt das genannte Produkt. Ohne Produkt ist `image` leer (`null`).
+
+- Die Bilder laden erst, wenn die Zubehörseite offen ist. Thomann erhält dabei die IP-Adresse, das steht in der
+  [Datenschutzerklärung](../../site/analytics-privacy.html).
+- Der Abruf nennt keine Herkunftsseite (`referrerpolicy="no-referrer"`) und nimmt keine Cookies mit oder an
+  (`crossorigin="anonymous"`).
+- Ohne Internet, bei einem Ladefehler und bei Einträgen ohne Produkt steht das Symbol des Eintrags an der Stelle des Bilds.
+  Die Karte bleibt gleich hoch.
+
+## Partner-Links
+
 Für Partner-Links: Partnerkonto anlegen, die App dort eintragen, die Bedingungen prüfen, die Adressen in `link` tauschen
 und `PARTNER_LINKS` auf `true` setzen. Dann heißt jeder Knopf "Angebot ansehen (Werbung)" und oben steht der Hinweis. Die
 Beschreibung steht vor dem Link, damit die Hilfe auch funktioniert, wenn ein Angebot verschwindet.
