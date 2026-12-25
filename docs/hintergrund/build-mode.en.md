@@ -11,7 +11,7 @@ the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open*
 1. `BLECH > FEATURES > BUILD MODE` opens the workspace with an empty pattern. Samples that are not playing are unloaded first.
 2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
    for pattern and part, STEP EDIT and PART UTILITY. In the last two MENU opens the functions, EDIT◄/► turns their pages and EXIT
-   leads back. Behind them are COPY PART, SAVE PRESET and LOAD PRESET; EDIT◄ is the quickest way there from BUILD. STEPS says how many steps are recorded (1 to 64, 4 at the start).
+   leads back. Behind them are COPY PART, SAVE PRESET, LOAD PRESET and PLUGINS; EDIT◄ is the quickest way there from BUILD. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. While samples of the pattern are still missing the display shows `WORKING...` until they are loaded; EXIT calls
    that off. A sample that is not on the card holds nothing up. When loading makes no headway for ten seconds, WRITE records nothing and
    says `SAMPLES NOT LOADED`. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
@@ -37,6 +37,9 @@ again. The number says which order got stuck (`WHY` in `tools/patch/build_mode.p
 - **LOAD PRESET** shows the saved presets, the dial picks, MENU loads. The preset replaces the whole pattern, part 1 as well. When the
   pattern was changed, the device asks first. The result of the previous step stays loaded: it is the last entry of the OSC knob, usually
   sample 999.
+- **PLUGINS** shows the plugins the BLECH menu has under GAMES and TOOLS, for example Spettro with the spectrum of the selected pad. The
+  dial picks, MENU opens, EXIT leads back to Build Mode. While a plugin is open, pads, knobs, PLAY and STOP play as usual. WRITE, MENU
+  and the dial go to the plugin only: they save no pattern and change to no other.
 
 Presets are pattern files in `KORG/blechtribe/Build`. Build Mode shows up to 48.
 

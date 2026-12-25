@@ -13,7 +13,7 @@ im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist *
    gerade nicht spielen.
 2. Die Seiten wechselt EDIT◄/►: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, danach
    Korgs Seiten für Pattern und Part, STEP EDIT und PART UTILITY. In den letzten beiden öffnet MENU die Funktionen, EDIT◄/► blättert
-   sie durch und EXIT führt zurück. Dahinter liegen COPY PART, SAVE PRESET und LOAD PRESET; von BUILD aus sind sie mit EDIT◄
+   sie durch und EXIT führt zurück. Dahinter liegen COPY PART, SAVE PRESET, LOAD PRESET und PLUGINS; von BUILD aus sind sie mit EDIT◄
    am schnellsten erreicht. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
 3. WRITE nimmt auf. Fehlen noch Samples des Patterns, steht dort `WORKING...`, bis sie geladen sind; EXIT bricht das ab. Ein Sample,
    das auf der Karte fehlt, hält nichts auf. Geht das Laden zehn Sekunden lang nicht voran, nimmt WRITE nichts auf und meldet
@@ -40,6 +40,9 @@ noch einmal. Die Zahl sagt, welcher Auftrag stecken blieb (`WHY` in `tools/patch
 - **LOAD PRESET** zeigt die gespeicherten Presets, das Drehrad wählt, MENU lädt. Das Preset ersetzt das ganze Pattern, auch Part 1. Wurde am
   Pattern etwas geändert, fragt das Gerät vorher. Das Ergebnis des vorigen Schritts bleibt geladen: Es ist der letzte Eintrag am
   OSC-Regler, meist Sample 999.
+- **PLUGINS** zeigt die Plugins, die im BLECH-Menü unter GAMES und TOOLS stehen, zum Beispiel Spettro mit dem Spektrum des gewählten Pads. Das
+  Drehrad wählt, MENU öffnet, EXIT führt zu Build Mode zurück. Solange ein Plugin offen ist, spielen Pads, Regler, PLAY und STOP wie
+  gewohnt. WRITE, MENU und das Drehrad bekommt nur das Plugin: Sie speichern kein Pattern und wechseln keines.
 
 Presets liegen als Pattern-Dateien in `KORG/blechtribe/Build`. Build Mode zeigt bis zu 48.
 

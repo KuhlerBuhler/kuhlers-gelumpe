@@ -935,6 +935,12 @@
   "str_build_nopresets": {
    "text": "KEINE PRESETS"
   },
+  "str_build_plugins": {
+   "keep": "PLUGINS ist auf Deutsch dasselbe Wort"
+  },
+  "str_build_noplugins": {
+   "text": "KEINE PLUGINS"
+  },
   "str_bn_copied": {
    "text": "PART KOPIERT"
   },

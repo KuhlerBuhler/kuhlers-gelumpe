@@ -33,9 +33,10 @@ SYMBOLS = {
     "SC_EXIT": 0xFFFFFFFC, "SC_SAVE": 0xFFFFFFFD, "SC_RESET": 0xFFFFFFFE, "SC_LED_VALUE": 0x4E, "SC_WRITE_LED": 0x0B,
     "FS_OPEN": 0xC009DB60, "FS_READ": 0xC009DD74, "FS_WRITE": 0xC009DFB8, "FS_CLOSE": 0xC009E3DC, "FS_OPENDIR": 0xC009E660,
     "FS_READDIR": 0xC009E740, "FS_CLOSEDIR": 0xC009E728,
+    "APP_STATE": 0xC1110000, "SCRIPT_APPS_OPEN": 0, "SCRIPT_APPS_TABLE": 8, "SCRIPT_APP_NAME": 4,
     **{name: 0xC1100000 + 16 * i for i, name in enumerate((
         "display_clear", "display_draw_number", "display_draw_text", "display_set_pixel", "remap_input", "sc_push_values",
-        "script_led_hold_glue", "script_press_key_glue", "script_part_copy_glue", "card_call", "card_create", "mg_suffix"))},
+        "script_led_hold_glue", "script_press_key_glue", "script_part_copy_glue", "card_call", "card_create", "mg_suffix", "app_count", "app_nth", "script_app_open", "script_app_close"))},
 }
 
 

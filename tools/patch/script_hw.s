@@ -881,6 +881,15 @@ script_key_pass:
     mov r3, #1
     mov r3, r3, lsl r2
     and r0, r0, r3
+    cmp r2, #9                  ; MENU and WRITE stay with the app in Build Mode, whatever korg.passKeys says
+    cmpne r2, #14
+    bne key_pass_ruled
+    push {r0, lr}
+    bl bld_state
+    cmp r0, #0
+    pop {r0, lr}
+    movne r0, #0
+key_pass_ruled:
     ldr r1, [r12, #KP_HELD]
     ldrb r4, [r5, #0x0e]
     cmp r4, #0

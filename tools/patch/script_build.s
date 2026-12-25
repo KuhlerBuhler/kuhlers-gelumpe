@@ -196,6 +196,14 @@ bru_not_shift:
     beq bru_count
     b bru_take
 bru_idle:
+    ldr r0, =APP_STATE
+    ldr r0, [r0, #SCRIPT_APPS_OPEN]
+    add r0, r0, #1              ; FF before the runtime is set up
+    cmp r0, #1
+    bls bru_no_app
+    cmp r8, #0
+    beq bru_app
+bru_no_app:
     cmp r7, #0                  ; a window of the firmware (IFX TYPE, a knob's) keeps its keys, but WRITE never saves a pattern
     beq bru_no_window
     cmp r8, #0
@@ -215,6 +223,21 @@ bru_no_window:
     bne bru_take
     mov r0, #KEYS_WRITE
     b bru_count
+; An app from the page PLUGINS is open: it gets the keys. EXIT closes it, SHIFT + REC stays off, and MENU and WRITE never reach the
+; firmware (script_key_pass).
+bru_app:
+    cmp r2, #BLD_K_EXIT
+    bne bru_app_key
+    push {lr}
+    bl script_app_close
+    pop {lr}
+    b bru_take
+bru_app_key:
+    cmp r2, #BLD_K_REC
+    bne bru_pass
+    cmp r3, #0
+    beq bru_pass
+    b bru_take
 bru_menu:
     cmp r2, #BLD_K_MENU
     bne bru_modal
@@ -315,6 +338,9 @@ bin_wheel:
     bne bin_pass
     cmp r7, #0
     bne bin_pass
+    bl bld_app
+    cmp r0, #0
+    bne bin_pass                ; the app's, and never the firmware's (bld_app_mask)
 bin_wheel_take:
     ldrsb r0, [r4, #0x0f]
     ldr r1, [r5, #BLD_WHEELIN]
@@ -374,6 +400,30 @@ bin_pad_plain:
     add r0, r0, #1
     strb r0, [r5, r2]
     b bin_take
+.pool
+
+; r1 the kinds of input an open app keeps from the firmware: with Build Mode open the dial as well, which changes the pattern
+; while no window of the firmware is open. Clobbers r0.
+bld_app_mask:
+    ldr r0, =BLD
+    ldr r0, [r0, #BLD_ACTIVE]
+    sub r0, r0, #1
+    cmp r0, #3
+    bxhi lr
+    push {r1, lr}
+    bl bld_screen
+    cmp r1, #0
+    pop {r1, lr}
+    orreq r1, r1, #2
+    bx lr
+
+; -> r0 the app that is open, 0 none. Changes r0 and the flags only.
+bld_app:
+    ldr r0, =APP_STATE
+    ldr r0, [r0, #SCRIPT_APPS_OPEN]
+    cmn r0, #1
+    moveq r0, #0
+    bx lr
 .pool
 build_input_end:
 
@@ -1184,7 +1234,8 @@ bld_ring_end:
 .equ PG_COPY, 30                ; behind them the tools, on the main screen again (script_build_preset.s)
 .equ PG_PRESAVE, 31
 .equ PG_PRELOAD, 32
-.equ PG_COUNT, 33
+.equ PG_APPS, 33
+.equ PG_COUNT, 34
 .align 4
 
 ; r0 the page of Build Mode to show. Clobbers r0 to r3 and r12.
@@ -1866,6 +1917,14 @@ bpt_press:
 bld_show:
     push {r4-r11, lr}
     sub sp, sp, #24
+    bl bld_app
+    cmp r0, #0
+    beq bsh_no_app
+    ldr r0, [r10, #BLD_ACTIVE]
+    sub r0, r0, #1
+    cmp r0, #3
+    bls bsh_app
+bsh_no_app:
     ldrb r0, [r10, #BLD_NOTE]
     sub r1, r0, #1
     cmp r1, #NT_LAST-1
@@ -1910,6 +1969,16 @@ bsh_no_note:
     cmp r0, #PG_FADE-1
     movls r11, #SHOW_OPTION
     bls bsh_own
+bsh_app:                        ; the picture belongs to the app; a question or a recording ends it
+    ldrb r0, [r10, #BLD_WSTEP]
+    ldrb r1, [r10, #BLD_PROMPT]
+    cmp r0, #0xFF
+    cmpeq r1, #0
+    moveq r0, #0
+    streq r0, [r10, #BLD_DRAWKEY]
+    beq bsh_leds
+    bl script_app_close
+    b bsh_no_app
 bsh_firmware:
     ldr r0, [r10, #BLD_DRAWKEY]
     cmp r0, #0
@@ -2561,6 +2630,9 @@ bld_key_lights:
     bl bld_screen
     cmp r0, #1
     bne bkt_known
+    bl bld_app
+    cmp r0, #0
+    bne bkt_known
     ldrb r0, [r10, #BLD_PAGE]
     cmp r0, #PG_COPY
     movhs r4, #BL_MENU
@@ -2801,6 +2873,10 @@ str_build_replace:
     .asciz "REPLACE PRESET"
 str_build_nopresets:
     .asciz "NO PRESETS"
+str_build_plugins:
+    .asciz "PLUGINS"
+str_build_noplugins:
+    .asciz "NO PLUGINS"
 str_bn_copied:
     .asciz "PART COPIED"
 str_bn_preset:

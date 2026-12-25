@@ -281,6 +281,7 @@ input_mask_held:
     bne input_mask_go
 input_mask_app:
     orr r1, r1, #1
+    bl bld_app_mask
     b input_mask_go
 input_mask_free:                ; no app open: a key the firmware gets is noted, so its release follows an app opened meanwhile
     cmp r6, #0

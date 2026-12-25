@@ -1,4 +1,4 @@
-; Build Mode, the tools at the end of the ring: COPY PART, SAVE PRESET and LOAD PRESET (docs/hintergrund/build-mode.md). A preset
+; Build Mode, the tools at the end of the ring: COPY PART, SAVE PRESET, LOAD PRESET and PLUGINS (docs/hintergrund/build-mode.md). A preset
 ; is a pattern file as EXPORT PATTERN writes it, with the step's options in the unused part of its header. UI task; the card is
 ; read and written while the sequencer stands (bld_halted), through a buffer at the lower end of the lease.
 .equ PS_COUNT, 0                ; BLD_PRESET: the names in the list
@@ -8,6 +8,8 @@
 .equ PS_SUM, 16                 ; bld_live_sum of a pattern that loading a preset may replace without asking
 .equ PS_BR, 20
 .equ PS_NAME, 24                ; 16 bytes: the name saved or loaded last
+.equ PS_APPS, 0x28              ; PLUGINS: how many there are and the one shown, side by side as PS_COUNT and PS_PICK
+.equ PS_APP, 0x2C
 .equ PS_PATH, 0x40
 .equ PS_FIL, 0x80               ; up to 0x300 bytes; reading the folder and an open file never overlap in time
 .equ PS_DIR, 0x80
@@ -36,6 +38,8 @@ bld_preset_reset:
     mov r0, #0
     str r0, [r1, #PS_COUNT]
     str r0, [r1, #PS_PICK]
+    str r0, [r1, #PS_APPS]
+    str r0, [r1, #PS_APP]
     str r0, [r1, #PS_SURE]
     str r0, [r1, #PS_NAME]
     str r0, [r1, #PS_NAME+4]
@@ -104,6 +108,8 @@ bld_tool_menu:
     push {r4-r6, lr}
     ldr r4, =BLD_PRESET
     ldrb r0, [r10, #BLD_PAGE]
+    cmp r0, #PG_APPS
+    beq btm_app
     cmp r0, #PG_PRESAVE
     beq btm_save
     bhi btm_load
@@ -123,6 +129,15 @@ bld_tool_menu:
     bl bld_note
 btm_out:
     pop {r4-r6, pc}
+btm_app:
+    ldr r0, [r4, #PS_APPS]
+    cmp r0, #0
+    beq btm_out
+    ldr r1, [r4, #PS_APP]
+    bl app_nth
+    mov r0, r1
+    bl script_app_open          ; the main screen is there already
+    b btm_out
 btm_save:
     mov r1, #0
 btm_name:
@@ -195,6 +210,8 @@ bld_preset_no:
 ; r0 = the clicks of the dial, r1 the page.
 bld_tool_wheel:
     ldr r3, =BLD_PRESET
+    cmp r1, #PG_APPS
+    addeq r3, r3, #PS_APPS-PS_COUNT
     cmp r1, #PG_PRESAVE
     bxeq lr
     ldrhi r2, [r3, #PS_PICK]
@@ -646,6 +663,8 @@ bpo_refuse:
 bld_draw_tool:
     push {r11, lr}
     ldr r11, =BLD_PRESET
+    cmp r9, #PG_APPS
+    beq bdl_apps
     cmp r9, #PG_PRESAVE
     beq bdl_save
     bhi bdl_load
@@ -703,6 +722,7 @@ bdl_load:
     beq bdl_last
     bl bld_preset_shown
     mov r4, r0
+bdl_listed:
     mov r6, #31
     bl bld_draw_line
     mov r7, r8
@@ -717,6 +737,32 @@ bdl_load:
     strb r0, [r7]
     mov r4, r8
     mov r6, #43
+    b bdl_enter
+bdl_apps:                       ; the apps in the order of the BLECH menu, GAMES before TOOLS
+    ldr r4, =str_build_plugins
+    mov r6, #16
+    bl bld_draw_line
+    add r11, r11, #PS_APPS-PS_COUNT
+    mov r0, #0
+    bl app_count
+    mov r7, r0
+    mov r0, #1
+    bl app_count
+    adds r0, r0, r7
+    str r0, [r11, #PS_COUNT]
+    ldreq r4, =str_build_noplugins
+    moveq r6, #31
+    beq bdl_last
+    ldr r1, [r11, #PS_PICK]
+    cmp r1, r0
+    subhs r1, r0, #1
+    str r1, [r11, #PS_PICK]
+    bl app_nth
+    ldr r0, =APP_STATE+SCRIPT_APPS_TABLE
+    add r0, r0, r1, lsl #3
+    add r0, r0, r1, lsl #2
+    ldr r4, [r0, #SCRIPT_APP_NAME]
+    b bdl_listed
 bdl_enter:
     bl bld_draw_line
     ldr r4, =str_build_enter

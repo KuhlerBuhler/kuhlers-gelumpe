@@ -813,7 +813,7 @@ export default {
   "features.tapMotion.how": "Press TAP. Hold MASTER FX + TAP for the Master FX gestures. Set it under Menu -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
   "features.buildMode.text": "Build a sound layer by layer: you make something short, the Electribe records it and puts it on part 1 of an empty pattern, and the next layer goes on top, up to 16 times. The dial takes you back to earlier steps. At the end you save a single sample, your pattern stays untouched.",
-  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE records, at CONTINUE? WRITE goes on, or turn the dial first to save. EXIT on the page BUILD ends it. EDIT◄ on the page BUILD leads to LOAD PRESET, SAVE PRESET and COPY PART.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE records, at CONTINUE? WRITE goes on, or turn the dial first to save. EXIT on the page BUILD ends it. EDIT◄ on the page BUILD leads to PLUGINS, LOAD PRESET, SAVE PRESET and COPY PART.",
   "features.patternSwitch.title": "Pattern change with confirmation",
   "features.patternSwitch.text": "While playing, the dial only scrolls through the patterns. It only switches once you confirm.",
   "features.patternSwitch.how": "Turn the dial, MENU confirms, EXIT takes it back.",

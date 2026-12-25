@@ -18,12 +18,35 @@ import fat32
 import import_preview_cases as pads
 import lifetime
 import menu_cases
+import node_json
 import parallel
+import script_cases
 from tools.patch import build_mode as spec
 from tools.patch import build_orders as orders
 from tools.patch import sample_swap as swap
+from tools.patch import script_hooks, script_vm
 
 SAMPLES = {500: ("first", 2001), 501: ("second", 4001)}
+PLUGINS = {
+    "Spettro": (Path(__file__).resolve().parents[2] / "test/fixtures/scripts/numbers/spettro.js").read_text(encoding="utf-8"),
+    # lets MENU and WRITE through to the firmware, as an app may
+    "Keys": """korg.app("Keys", "TOOLS");
+let opens = 0; let closes = 0; let clicks = 0; let writes = 0; let menus = 0; let arrows = 0;
+korg.onEvent("open", () => { opens = opens + 1; korg.passKeys(korg.key.MENU, 1); korg.passKeys(korg.key.WRITE, 1); });
+korg.onEvent("close", () => { closes = closes + 1; });
+korg.onEvent("encoder", (index, delta) => { clicks = clicks + delta; });
+korg.onEvent("buttonPress", (key) => {
+  if (key == korg.key.WRITE) writes = writes + 1;
+  if (key == korg.key.MENU) menus = menus + 1;
+  if (key == 12) arrows = arrows + 1;
+});
+korg.onEvent("frame", () => { if (opens > closes) { korg.display.clear(); korg.display.rect(8, 8, 40, 40); } });""",
+}
+
+
+def node_requests():
+    """Every answer this module asks Node for (node_json.py); tools/emu/node_results.py keeps them in its file."""
+    return node_json.compiled(PLUGINS, probed=True)
 
 
 def has_hooks(payload):
@@ -134,8 +157,8 @@ GLOBALS, CHAIN_MODE = 0xC0691324, 0x23              # the GLOBAL PARAMETERS, the
 OPTION_PAGES = range(1, 8)
 KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0), (21, 0)]
 TITLES_END = 1 + len(OPTION_PAGES) + len(KORG_PAGES)      # behind PART UTILITY
-COPY_PART, SAVE_PRESET, LOAD_PRESET = range(TITLES_END, TITLES_END + 3)
-PAGES = LOAD_PRESET + 1
+COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE = range(TITLES_END, TITLES_END + 4)
+PAGES = PLUGIN_PAGE + 1
 
 
 def menu_page(box):
@@ -364,10 +387,10 @@ def case_pages(payload):
         seen.append((box.word("PAGE"), menu_page(box)))
         box.tap("right", 0.5)
     want = [(0, (1, 0))] + [(p, (1, 0)) for p in OPTION_PAGES] + [(8 + i, page) for i, page in enumerate(KORG_PAGES)]
-    want += [(p, (1, 0)) for p in (COPY_PART, SAVE_PRESET, LOAD_PRESET)]
+    want += [(p, (1, 0)) for p in (COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE)]
     checks["ring"] = seen == want or [pair for pair in zip(seen, want) if pair[0] != pair[1]][:3]
     checks["round"] = (box.word("PAGE"), menu_page(box)) == (0, (1, 0))
-    for _ in range(4):
+    for _ in range(5):
         box.tap("left", 0.5)
     checks["left_end"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 1, (21, 0))
     box.tap("menu", 0.5)
@@ -378,7 +401,7 @@ def case_pages(payload):
     checks["enter_opens_the_functions"] = inside == [(TITLES_END - 1, (22, page)) for page in (0, 5, 10, 11)] or inside
     box.tap("exit", 0.6)
     checks["exit_from_a_function"] = (box.word("PAGE"), menu_page(box), box.word("PROMPT")) == (0, (1, 0), 0)
-    for _ in range(5):
+    for _ in range(6):
         box.tap("left", 0.5)
     checks["left_again"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 2, (19, 0))
     box.tap("exit", 0.6)
@@ -735,7 +758,7 @@ def case_copy_part(payload):
     box.pad(4)
     box.m.uc.mem_write(live + 0x808 + 0x330 * 4, struct.pack("<H", 501))
     box.m.uc.mem_write(live + 0x830 + 0x330 * 4, bytes((1, 96, 100, 1, 61)))
-    for _ in range(3):
+    for _ in range(4):
         box.tap("left", 0.4)
     checks["page"] = box.word("PAGE") == COPY_PART
     box.turn(5)
@@ -838,6 +861,56 @@ def case_presets(payload):
     box.tap("write", 0.3)
     checks["no_card"] = box.idle(5.0) and box.word("NOTE") in (7, 9) and box.word("PROMPT") == 5 or (box.word("NOTE"), box.word("PROMPT"))
     checks["work_kept"] = part_of(box.live(), 4) == part_of(changed, 4)
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_plugins(payload):
+    """PLUGINS opens an app of the card inside Build Mode; the app gets keys and dial, EXIT comes back and the next take runs."""
+    asked = node_requests()
+    programs, runtime = asked["programs"], script_vm.build(asked["include"]).symbols
+    card = script_cases.archive([bytes.fromhex(programs[name]["blob"]) for name in PLUGINS])
+    box = booted(payload, extra={script_cases.CARD_FILE.lstrip("/"): card.hex()})
+    checks = dict(entered=box.enter())
+    entry = script_cases.plugin_entry(box.dev, script_hooks.RUNTIME, 1)
+    keys = lambda: script_cases.variables(box.dev, entry, programs["Keys"])     # noqa: E731
+    opened = lambda: box.u32(script_hooks.RUNTIME + runtime["RT_APPS"])     # noqa: E731
+    number, live = box.u32(box.u32(PLAYER_PTR) + 0x318), box.live()
+    box.tap("left", 0.5)
+    checks["page"] = (box.word("PAGE"), menu_page(box), opened()) == (PLUGIN_PAGE, (1, 0), 0)
+    page = box.dev.fb()
+    box.turn(1)
+    checks["next_name"] = box.dev.fb() != page
+    page = box.dev.fb()
+    box.tap("menu", 0.5)
+    checks["opens"] = opened() == entry and keys()["opens"] == 1
+    fb = box.dev.fb()
+    checks["its_picture"] = [bool(fb[128 * row + 20]) for row in range(8)] == [False] + [True] * 5 + [False] * 2 or [fb[128 * row + 20] for row in range(8)]
+    box.turn(2)
+    for key in ("write", "menu", "right"):
+        box.tap(key, 0.3)
+    got = keys()
+    checks["it_gets_the_input"] = (got["clicks"], got["writes"], got["menus"], got["arrows"]) == (2, 1, 1, 1) or got
+    checks["build_mode_does_not"] = (box.word("PAGE"), box.word("PROMPT"), box.word("WSTEP"), menu_page(box), opened()) == (
+        PLUGIN_PAGE, 0, 0xFF, (1, 0), entry)
+    checks["pattern_stays"] = box.u32(box.u32(PLAYER_PTR) + 0x318) == number and box.live()[0x100:] == live[0x100:]
+    box.chord("shift", "rec")
+    checks["no_resampling"] = not box.window() and box.tword() == 0 or (box.window(), box.tword())
+    box.tap("play", 0.5)
+    checks["plays"] = box.tword() == 1
+    box.tap("stop", 0.5)
+    box.tap("exit", 0.5)
+    checks["exit_comes_back"] = (opened(), box.word("PAGE"), box.word("PROMPT"), keys()["closes"]) == (0, PLUGIN_PAGE, 0, 1)
+    checks["page_again"] = box.dev.fb() == page
+    box.turn(-1)
+    box.tap("menu", 1.0)
+    checks["spectrum_opens"] = opened() == script_cases.plugin_entry(box.dev, script_hooks.RUNTIME, 0)
+    box.tap("exit", 0.1)
+    box.tap("exit", 0.3)
+    checks["start_page"] = (box.word("PAGE"), box.word("PROMPT")) == (0, 0)
+    checks["records_after_it"] = box.record() is not None and box.word("PROMPT") == 2 or (box.word("NOTE"), box.word("WHY"))
+    box.tap("exit", 0.5)
+    checks["left"] = box.leave()
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -1055,7 +1128,7 @@ def case_chain(payload):
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
           case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_take_waits_samples, case_outside_clock,
-          case_chain, case_copy_part, case_presets)
+          case_chain, case_copy_part, case_presets, case_plugins)
 
 
 def group_entries(payload, i):

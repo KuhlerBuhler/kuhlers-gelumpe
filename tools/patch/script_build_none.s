@@ -19,6 +19,9 @@ build_input:
     bx lr
 build_input_end:
 
+bld_app_mask:
+    bx lr
+
 build_frame:
     bx lr
 build_frame_end:

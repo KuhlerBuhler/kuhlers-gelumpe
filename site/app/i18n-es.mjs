@@ -812,7 +812,7 @@ export default {
   "features.tapMotion.how": "Pulsa TAP. Mantén MASTER FX + TAP para los gestos del Master FX. Se ajusta en Menú -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
   "features.buildMode.text": "Construye un sonido capa a capa: creas algo corto, la Electribe lo graba y lo pone en la parte 1 de un pattern vacío, y encima va la siguiente capa, hasta 16 veces. Con la rueda vuelves a pasos anteriores. Al final guardas un solo sample, tu pattern queda intacto.",
-  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE graba; en CONTINUE?, WRITE sigue, o gira antes la rueda para guardar. EXIT en la página BUILD termina. EDIT◄ en la página BUILD lleva a LOAD PRESET, SAVE PRESET y COPY PART.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE graba; en CONTINUE?, WRITE sigue, o gira antes la rueda para guardar. EXIT en la página BUILD termina. EDIT◄ en la página BUILD lleva a PLUGINS, LOAD PRESET, SAVE PRESET y COPY PART.",
   "features.patternSwitch.title": "Cambio de pattern con confirmación",
   "features.patternSwitch.text": "Mientras tocas, la rueda solo recorre los patterns. Se cambia solo cuando confirmas.",
   "features.patternSwitch.how": "Gira la rueda, MENU confirma, EXIT cancela.",

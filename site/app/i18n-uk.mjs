@@ -813,7 +813,7 @@ export default {
   "features.tapMotion.how": "Натисни TAP. Тримай MASTER FX + TAP для жестів Master FX. Налаштування в Меню -> BLECH -> FEATURES -> TAP MOTION.",
   "features.buildMode.title": "Build Mode",
   "features.buildMode.text": "Збирай звук шар за шаром: ти робиш щось коротке, Electribe записує це й кладе на партію 1 порожнього патерна, зверху лягає наступний шар, до 16 разів. Ручкою вибору повертаєшся до попередніх кроків. Наприкінці зберігаєш один семпл, твій патерн лишається недоторканим.",
-  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE записує, на CONTINUE? WRITE продовжує, або спершу поверни ручку, щоб зберегти. EXIT на сторінці BUILD завершує. EDIT◄ на сторінці BUILD веде до LOAD PRESET, SAVE PRESET і COPY PART.",
+  "features.buildMode.how": "BLECH > FEATURES > BUILD MODE. WRITE записує, на CONTINUE? WRITE продовжує, або спершу поверни ручку, щоб зберегти. EXIT на сторінці BUILD завершує. EDIT◄ на сторінці BUILD веде до PLUGINS, LOAD PRESET, SAVE PRESET і COPY PART.",
   "features.patternSwitch.title": "Зміна патерна з підтвердженням",
   "features.patternSwitch.text": "Під час гри колесо лише гортає патерни. Перемикання відбувається, тільки коли ти підтвердиш.",
   "features.patternSwitch.how": "Крути колесо, MENU підтверджує, EXIT скасовує.",
