@@ -555,7 +555,10 @@ Alles hier lief in der echten Firmware (2.02 mit Hacktribe) im Emulator mit virt
 - Steps schreiben (`tools/patch/script_seq.s`): ein Plugin schreibt Steps in Part 1, während das Pattern läuft, und der
   Sequencer spielt sie (MIDI-Ausgang des Emulators: die Noten in der Reihenfolge der Steps), die Bytes im Pattern sind die
   des Browsermodells, die Pads zeigen danach die geschriebenen Steps; am Gerät nicht gehört
-  ([Messung](../messungen/2026-10-26-plugin-steps.md)).
+  ([Messung](../messungen/2026-10-26-plugin-steps.md)). Geschrieben werden dieselben Bytes im Step wie beim Würfeln mit SHIFT + PART ERASE
+  ([Messung](../messungen/2026-10-16-wuerfeln.md)).
+- Steps lesen (`korg.seq.getOn`, `getGate`, `getNote`): auf Hacktribe, rot und blau
+  ([Messung](../messungen/2026-11-06-plugin-api22-step-getters.md)).
 - Uhr, Lesen, Handeln, Sequencer-Ereignisse, Hintergrundlicht und LED-Sperre
   (`tools/patch/script_hw.s`, `tools/patch/script_events.s`). Befund: die Firmware
   kennt für Mute nur Umschalten, `korg.mute` liest darum den Zustand zuerst
