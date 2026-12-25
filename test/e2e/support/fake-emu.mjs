@@ -113,13 +113,14 @@ export function fakeService(origin, { sdDir = "" } = {}) {
     if (route === "copy/folder") card.coming[path] = null;
     if (route === "copy/file") card.coming[path] = [...body];
     if (route === "copy/use") { card.copy = card.coming; card.coming = null; card.note = { ...JSON.parse(body.toString()), was: { ...card.copy } }; }
+    if (route === "copy/drop" && query.has("state") && query.get("state") !== JSON.stringify(card.copy)) return { code: 400, error: "In der Kopie hat sich noch etwas geändert." };
     if (route === "copy/drop") card.copy = card.coming = card.note = null;
     if (route !== "copy") return changing || route.startsWith("copy/") ? {} : undefined;
     if (!card.copy) return {};
     const { was, ...note } = card.note;
     const entries = (from, keep) => Object.keys(from).filter(keep).sort().map(p => ({ path: p, folder: from[p] === null }));
     return {
-      ...note, added: entries(card.copy, p => !(p in was)), deleted: entries(was, p => !(p in card.copy)),
+      ...note, state: JSON.stringify(card.copy), added: entries(card.copy, p => !(p in was)), deleted: entries(was, p => !(p in card.copy)),
       changed: entries(card.copy, p => p in was && String(was[p]) !== String(card.copy[p])),
     };
   }

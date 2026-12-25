@@ -306,7 +306,7 @@ die Kopie ist, was dort lag und welchen Inhalt jede Datei hatte.
 Auf die eigene Karte schreibt der Emulator nie. Nach dem Ziehen vergleicht `GET /sd/copy` die Kopie mit ihrem Anfang. Ist alles gleich, fällt
 sie weg. Sonst zeigt die Seite, was ersetzt wird, dazukommt und gelöscht wird, und schreibt nur das auf die Karte, über dieselben Befehle
 wie die Seite SD-Karte. Liegt dort nicht mehr dasselbe wie beim Kopieren, steht das in der Frage; ist die Karte weg, lässt sich nur noch einmal suchen
-oder verwerfen. Wer die Frage schließt oder das Speichern abbricht, behält die Kopie, und das nächste Einlegen nimmt sie wieder.
+oder verwerfen. Ändert der Dateimanager die Kopie, während die Frage offen ist, kommt die Frage noch einmal. Wer sie schließt oder das Speichern abbricht, behält die Kopie, und das nächste Einlegen nimmt sie wieder.
 
 Routen, alle mit Schlüssel und Herkunft wie die übrigen:
 

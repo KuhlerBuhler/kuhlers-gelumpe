@@ -564,11 +564,13 @@ class CardStore:
             self.source = source
 
     def copy_changes(self):
-        """What the copy holds that the real card did not, by its content; the order of each list is by path."""
+        """What the copy holds that the real card did not, by its content; the order of each list is by path. `state` names
+        what the copy holds now (drop_copy)."""
         if not self.copied:
             return None
+        state = self._copy_state()
         held, now = self.source["held"], _tree(self.copy)
-        out = {"root": self.source["root"], "volume": self.source["volume"], "files": self.source["files"], "added": [], "changed": [], "deleted": []}
+        out = {"root": self.source["root"], "volume": self.source["volume"], "files": self.source["files"], "state": state, "added": [], "changed": [], "deleted": []}
         for path, p in now.items():
             folder = p.is_dir()
             if path not in held or (held[path] is None) != folder:
@@ -582,11 +584,18 @@ class CardStore:
                           if path not in now or (was is None) != now[path].is_dir()]
         return out
 
-    def drop_copy(self):
-        """The copy goes, also one that is only half here, and the emulator's own card is the card again."""
+    def _copy_state(self):
+        rows = [(path, None if p.is_dir() else (p.stat().st_size, p.stat().st_mtime_ns)) for path, p in _tree(self.copy).items()]
+        return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+    def drop_copy(self, state=None):
+        """The copy goes, also one that is only half here, and the emulator's own card is the card again. With `state`
+        (copy_changes) only while it holds the same: its folder is open to the file manager."""
         with self.lock:
             if self.inserted:
                 raise CardError("Die Karte muss ausgelegt sein.")
+            if state is not None and self.copied and state != self._copy_state():
+                raise CardError("In der Kopie hat sich noch etwas geändert.")
             if self.copied:
                 shutil.rmtree(self.copying, ignore_errors=True)
                 os.replace(self.copy, self.copying)

@@ -145,15 +145,17 @@ const names = entries => {
 
 /** With the copy out of the emulator: puts what changed onto the card after a question, and gives the emulator its own card back. */
 export async function settleCopy(api) {
-  const changes = await api("GET", "/sd/copy");
-  if (!changes.added) return;
-  const { volume, files, added, changed } = changes;
-  // The card does not tell upper from lower case: a name that only changed its letters is written over, not deleted.
-  const now = new Set(added.map(e => lower(e.path)));
-  const deleted = changes.deleted.filter(e => !now.has(lower(e.path)));
-  const drop = () => send(api, "drop");
-  if (!added.length && !changed.length && !deleted.length) { await drop(); return; }
   for (;;) {
+    const changes = await api("GET", "/sd/copy");
+    if (!changes.added) return;
+    const { volume, files, added, changed, state } = changes;
+    // The card does not tell upper from lower case: a name that only changed its letters is written over, not deleted.
+    const now = new Set(added.map(e => lower(e.path)));
+    const deleted = changes.deleted.filter(e => !now.has(lower(e.path)));
+    // The file manager can change the copy while the question stands: then it stays, and the question comes again.
+    const asBefore = async () => (await api("GET", "/sd/copy")).state === state;
+    const drop = () => send(api, `drop?${new URLSearchParams({ state })}`);
+    if (!added.length && !changed.length && !deleted.length) { await drop(); return; }
     const found = (await findCards().catch(() => [])).find(c => c.root === changes.root);
     const card = found && new MountedCard(found);
     const there = card && await survey(card).catch(() => null);
@@ -167,15 +169,16 @@ export async function settleCopy(api) {
       there ? ["save", "sdCard", t("sd.copy.save", { volume })] : ["again", "refresh", t("sd.copy.again")],
       ["drop", "trash", t("sd.copy.discard"), true],
     ]);
-    if (which === "drop") { await drop(); return; }
+    if (which === "drop") { if (!await asBefore()) continue; await drop(); return; }
     if (which === null) { toast(t("sd.copy.later", { volume }), "info"); return; }
     if (which === "again") continue;
     // The question can stand for a while: only a card that is still as it was asked about is written to.
     const current = await survey(card).catch(() => null);
-    if (!current || !sameCard(stamps(current), stamps(there))) continue;
+    if (!current || !sameCard(stamps(current), stamps(there)) || !await asBefore()) continue;
     try {
       if (!await inDialog(t("sd.copy.writing", { volume }), (step, signal) => writeBack(api, card, { added, changed, deleted }, current, step, signal))) continue;
     } catch (e) { toast(e?.message ?? String(e), "error"); continue; }
+    if (!await asBefore()) continue;
     await drop();
     toast(t("sd.copy.saved", { volume }), "ok");
     return;

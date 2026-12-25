@@ -1044,7 +1044,11 @@ class CardServiceTest(unittest.TestCase):
         self.assertEqual(self.read("KORG/blechtribe/settings.bin"), b"SETTINGS 2")
         self.assertEqual([p.name for p in (self.card / "KORG").iterdir() if p.is_file()], ["mine.txt"])
 
-        self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 200)
+        state = self.request("GET", "/sd/copy")[1]["state"]
+        (self.root / "copy" / "KORG" / "late.txt").write_text("from the file manager")
+        self.assertEqual(self.request("POST", f"/sd/copy/drop?state={state}")[0].status, 400, "what nobody was asked about stays")
+        state = self.request("GET", "/sd/copy")[1]["state"]
+        self.assertEqual(self.request("POST", f"/sd/copy/drop?state={state}")[0].status, 200)
         self.assertIsNone(self.request("GET", "/sd")[1]["copy"])
         self.assertIn("mine.txt", self.files("KORG"))
         self.assertEqual(sorted(p.name for p in self.root.iterdir() if not p.name.startswith(".")), ["card", "state.json"])

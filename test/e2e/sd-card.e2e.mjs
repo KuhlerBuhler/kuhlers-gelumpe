@@ -621,6 +621,24 @@ test("a card that changed meanwhile or is gone is not written over unasked", asy
   assert.deepEqual((await inCard(page))["KORG/blechtribe/settings.bin"], [8, 8, 8]);
 });
 
+test("what the file manager adds to the copy while the question stands is asked about too, not lost", async t => {
+  const { page, fake } = await withEmulator(t, [KORG()]);
+  await insertMine(page);
+  fake.card.copy["KORG/one.txt"] = [1];
+  await turn(page);
+  await page.locator("#cee-sd-save").waitFor();
+  fake.card.copy["KORG/two.txt"] = [2];
+  await answer(page, "Auf MINE speichern");
+  await page.locator("#cee-sd-save .ui-dialog-text", { hasText: "Kommt dazu: KORG/one.txt, KORG/two.txt" }).waitFor();
+  fake.card.copy["KORG/three.txt"] = [3];
+  await answer(page, "Änderungen verwerfen");
+  await page.locator("#cee-sd-save .ui-dialog-text", { hasText: "KORG/three.txt" }).waitFor();
+  await answer(page, "Auf MINE speichern");
+  await said(page, "Die Änderungen sind auf MINE");
+  const files = await inCard(page);
+  assert.deepEqual(["one", "two", "three"].map(n => files[`KORG/${n}.txt`]), [[1], [2], [3]]);
+});
+
 test("changes an earlier run left in the emulator are asked about when the page finds it", async t => {
   const { page, fake } = await withEmulator(t, [KORG()]);
   await insertMine(page);

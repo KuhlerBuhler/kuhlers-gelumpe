@@ -885,7 +885,7 @@ def make_handler(emu):
                     note = json.loads(body)
                     cards.use_copy(str(note["root"]), str(note["volume"]), dict(note["files"]))
                 else:
-                    cards.drop_copy()
+                    cards.drop_copy(query.get("state"))
             self._send(200, {})
 
         def get(self, path):
