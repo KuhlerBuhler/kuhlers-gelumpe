@@ -2864,7 +2864,7 @@ export default {
   "api.korg.midi.program": "Sendet einen Program Change. Nur MIDI SEND FILTER Short+Program hält ihn zurück. Gibt 1 zurück, 0 wenn zurückgehalten.",
   "api.korg.midi.hold": "Hält einen MIDI-Typ von der Firmware fern: 0 Note Off, 1 Note On, 2 Poly Pressure, 3 CC, 4 Program, 5 Channel Pressure, 6 Pitch Bend; midiIn kommt weiter, 0 gibt ihn frei.",
   "api.korg.audio.level": "Der Ausgangspegel einer Seite der Pegelanzeige (Kanal 0 oder 1), 0 bis 254, so geglättet wie die unteren LEDs ihn zeigen.",
-  "api.korg.audio.capture": "Fordert den Ton von Part 1 bis 16, Paar 17 bis 24 oder 25 den ganzen Mix an, 0 stoppt; alle 2 s rufen. Gibt 0 ok, 1 aus, 2 belegt, 3 warten, 4 Lücke, 5 kein Speicher, 6 nicht hier. Aus Spettro von Luigi.",
+  "api.korg.audio.capture": "Fordert Ton an: Part 1 bis 16, Paar 17 bis 24, 25 ganzer Mix, 0 stoppt; alle 2 s rufen. Gibt 0 ok, 1 aus, 2 belegt, 3 warten, 4 Lücke, 5 kein Speicher, 6 nicht hier. Aus Spettro von Luigi.",
   "api.korg.audio.spectrum": "Füllt die ersten bins Plätze mit dem Spektrum, dB 0 bis 96 je Band, range 0 bis 20 kHz oder 1 bis 2 kHz. Gibt den Status wie korg.audio.capture, schreibt nur bei 0.",
   "api.korg.audio.wave": "Füllt das Feld mit den neuesten Frames des aufgenommenen Tons, -128 bis 127, höchstens 256, der letzte Platz am neuesten. Gibt den Status wie korg.audio.capture.",
   "api.korg.audio.frequency": "Wie korg.audio.spectrum, aber mit der Frequenz: je Band die Hz seiner lautesten Stelle, 0 bei Stille. Gibt den Status wie korg.audio.capture, schreibt nur bei 0.",

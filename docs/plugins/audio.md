@@ -61,7 +61,7 @@ Welche Seite links ist, ist am Gerät nicht geprüft. Quelle: [Messung](../messu
 
 ### `korg.audio.capture(source)`
 
-Fordert den Ton von Part 1 bis 16, Paar 17 bis 24 oder 25 den ganzen Mix an, 0 stoppt; alle 2 s rufen. Gibt 0 ok, 1 aus, 2 belegt, 3 warten, 4 Lücke, 5 kein Speicher, 6 nicht hier. Aus Spettro von Luigi.
+Fordert Ton an: Part 1 bis 16, Paar 17 bis 24, 25 ganzer Mix, 0 stoppt; alle 2 s rufen. Gibt 0 ok, 1 aus, 2 belegt, 3 warten, 4 Lücke, 5 kein Speicher, 6 nicht hier. Aus Spettro von Luigi.
 
 ```js
 let status = 0;
