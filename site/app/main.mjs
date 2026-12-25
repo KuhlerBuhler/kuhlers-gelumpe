@@ -889,7 +889,7 @@ function boot() {
   loops = loopPage($("#cee-loop"), { toSamples });
   if (canOpen()) {
     const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toLoop: file => { areas?.select("loop"); void loops.open(file); } });
+    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
     sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");

@@ -55,7 +55,7 @@ function piece([left, right], from, to) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toLoop: (file: File) => void }} options toLoop: opens a track on the page BPM & Loops
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toLoop: (file: File, bpm?: number) => void }} options toLoop: opens a track on the page BPM & Loops
  */
 export function stemsPage(root, { client, toLoop }) {
   let shown = false;
@@ -89,7 +89,7 @@ export function stemsPage(root, { client, toLoop }) {
     work, panel.node, past,
   ]);
 
-  const songMeta = song => [clock(song.seconds), song.bpm ? `${song.bpm} BPM` : null].filter(Boolean).join(" · ");
+  const songMeta = song => [clock(song.seconds), song.bpm ? `${Math.round(song.bpm)} BPM` : null].filter(Boolean).join(" · ");
   function row(song) {
     const link = el("button", { type: "button", className: "ui-row-link cee-stems-open", onclick: () => void show(song) }, [
       el("span", { className: "ui-row-icon" }, icon("layers")),
@@ -165,7 +165,7 @@ export function stemsPage(root, { client, toLoop }) {
       }
       if (reading !== mine) return;
       const model = modelFor("stems", client.status, picked);
-      await client.read("ai_start", { order: { model, title, notes: tempo.bpm ? { bpm: Math.round(tempo.bpm) } : {} } });
+      await client.read("ai_start", { order: { model, title, notes: tempo.bpm ? { bpm: tempo.bpm } : {} } });
     } catch (error) {
       if (reading === mine) toast(error instanceof Error ? error.message : aiError(error), "error");
     } finally {
@@ -226,7 +226,7 @@ export function stemsPage(root, { client, toLoop }) {
     const save = iconButton("", "download", t("stems.save", { name: label }));
     save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
-    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toLoop(file); }));
+    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toLoop(file, open.song.bpm); }));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,

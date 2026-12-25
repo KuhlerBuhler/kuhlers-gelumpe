@@ -318,7 +318,8 @@ export function loopPage(root, { toSamples }) {
   }
   const restart = () => { if (play) { clearTimeout(again); again = setTimeout(start, 150); } };
 
-  async function open(file) {
+  /** bpm: the tempo of the song a track comes from; a bass or a voice alone does not tell it reliably. */
+  async function open(file, { bpm: known = null } = {}) {
     stop();
     const mine = token = {};
     const step = (text, percent = null) => { jobMeta.textContent = text; window.ui?.setProgress(jobBar, percent, t("loop.analysing")); };
@@ -333,7 +334,7 @@ export function loopPage(root, { toSamples }) {
     if (token !== mine) return;
     if (samples === undefined) { fail(t("loop.unreadable", { name: file.name })); return; }
     if (samples === null) { fail(t("loop.tooLong")); return; }
-    const tempo = await run(detectBpmSteps(samples, RATE, { min: BPM_MIN, max: BPM_MAX }), t("loop.step.tempo"));
+    const tempo = await run(detectBpmSteps(samples, RATE, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
     if (token !== mine) return;
     const key = await run(detectKeySteps(samples, RATE), t("loop.step.key"));
     if (token !== mine) return;

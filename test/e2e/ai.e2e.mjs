@@ -104,12 +104,13 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
 });
 
 test("a track goes on to BPM & Loops, a song leaves the list when it is deleted", async () => {
-  const page = await open("stems", { installed: ["stems-2"] }, { stems: [{ id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 120, bytes: 2e6, stems: ["vocals", "accompaniment"] }] });
+  const page = await open("stems", { installed: ["stems-2"] }, { stems: [{ id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 97.4, bytes: 2e6, stems: ["vocals", "accompaniment"] }] });
   await page.locator(".cee-stems-open", { hasText: "Alter Song" }).click();
   await page.locator("#cee-stems-play:enabled").waitFor();
   await page.getByRole("button", { name: "Loop aus Begleitung schneiden" }).click();
   await page.locator("#cee-loop-result").waitFor();
   assert.match(await page.locator("#cee-loop-name").textContent(), /^Alter Song Begleitung/);
+  assert.equal(await page.locator("#cee-loop-bpm").inputValue(), "97.4");
   await page.click("#cee-tab-stems");
   await page.click("#cee-stems-new");
   await page.getByRole("button", { name: "Alter Song löschen" }).click();
