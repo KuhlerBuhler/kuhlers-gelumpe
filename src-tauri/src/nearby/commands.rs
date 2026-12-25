@@ -361,8 +361,9 @@ pub async fn nearby_receive(window: WebviewWindow, app: AppHandle, on: bool) -> 
         if on && is_open(&nearby.door) {
             return Ok(());
         }
-        let old = nearby.door.lock().expect("door").take();
-        drop(old);
+        {
+            let _closes_unlocked = nearby.door.lock().expect("door").take();
+        }
         if !on {
             return Ok(());
         }
