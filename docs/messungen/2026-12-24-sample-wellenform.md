@@ -15,22 +15,26 @@ in beiden BLECH-Sätzen als `sample-wave`. Fälle: `tools/emu/sample_wave_cases.
   END liegt, ist nur in jedem zweiten Pixel gezeichnet.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Sample: im Fenster SAMPLE START derselbe Ausschnitt, die Linie steht, wo
   die Note einsetzt. Rechts der Mitte spielt das Sample rückwärts, dort ist das ganze Bild samt Linie gespiegelt. Das Bild
-  bleibt so lange wie das Fenster der Firmware.
+  bleibt so lange wie das Fenster der Firmware. Ausgefüllt ist, was zu hören ist; gepunktet, was OSC EDIT überspringt.
 - **Hauptbildschirm**, OSC EDIT an einem Part mit Welle (rot und blau): zwei Schwingungen der Welle, wie OSC EDIT sie formt. Bei Audio In
   bleibt das Fenster der Firmware. Formeln: [Wellen der Oszillatoren](../hintergrund/oszillator-wellen.md).
 - **Hauptbildschirm**, DECAY/RELEASE:
 
   | Part | AMP EG | Bild |
   |---|---|---|
-  | Sample mit ONE SHOT | aus ("Gate Time:") | die Welle, die Linie steht, wo der Ton endet; endet das Sample vorher, ohne Linie |
+  | Sample mit ONE SHOT | aus ("Gate Time:") | die Welle bis zur Linie; die Linie steht, wo das Gate endet, auch hinter dem Ende des Samples. Bei 127 das ganze Sample ohne Linie |
   | Sample mit ONE SHOT | an | die Welle, so leise, wie sie an jeder Stelle klingt |
   | Sample mit Loop | an | dasselbe, die Schleife läuft weiter, solange der Ton zu hören ist |
   | Sample mit Loop | aus | die ganze Welle ohne Linie, DECAY ändert die Lautstärke nicht |
   | Oszillator (rot und blau) oder Loop unter 0,1 s | an | ein Block, der ausklingt; jede Spalte steht für einen Wert von DECAY |
   | Oszillator | aus | das Fenster der Firmware |
 
+  Der Ausschnitt geht mit dem Wert mit: kurz zoomt hinein, ein Gate hinter dem Ende des Samples zoomt heraus, bis zum 16-Fachen dessen,
+  was vom Sample klingt. Er geht in Stufen, dazwischen steht die Welle still.
   Bei einem Sample, das rückwärts spielt, ist das ganze Bild gespiegelt: links beginnt der Ton. ATTACK, OSC PITCH, die Stimmung des
   Samples und OSC EDIT sind eingerechnet, für die Tonhöhe der Pads ohne Tonleiter (Note 60).
+- Auf dem Hauptbildschirm liegt die Welle über dem Titel der Firmware. Er steht klein rechts neben dem Wert: SAMPLE START, GATE TIME,
+  DECAY RELEASE oder OSC EDIT.
 - Korgs Seite oder Fenster bleibt ohne Wellenform, wenn der Part einen Oszillator spielt, das Sample nicht im
   [DSP](../glossary.md#dsp) liegt oder der Part DRAW WAVE (Platz 499) spielt, wo OSC EDIT die Helligkeit ist. Auf dem Hauptbildschirm gilt das auch für ein
   Sample mit Slices: welche Slice klingt, hängt vom Step ab.
@@ -75,9 +79,15 @@ der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Fir
   (Quelle: Messung). Auf SAMPLE EDIT spielt kein Pattern: die Firmware hält den Sequencer vorher an ("Stop Sequencer. OK?").
 - Neu gezeichnet wird beim Drehen und nach der 1., 2., 4., 8. Lesung und so weiter, nicht nach jeder.
 - Punkte weit außerhalb des Samples (über 2^30 Frames auseinander) lassen das Bild beim ganzen Sample stehen.
-- DECAY/RELEASE rechnet mit denselben Zellen und den Tabellen der Firmware und liest beim Drehen nichts aus dem DSP.
+- DECAY/RELEASE rechnet mit denselben Zellen und den Tabellen der Firmware und liest beim Drehen nichts aus dem DSP. Einen kurzen
+  Ausschnitt liest der Patch genauer nach, sobald der Regler fünf Bilder lang (0,2 s) steht.
 - Die Welle eines Oszillators rechnet der Patch aus dem Eintrag des Platzes und OSC EDIT, 896 Werte je Bild, nur wenn sich der Wert
   ändert. Ein Bild braucht je nach Welle 35 000 bis 114 000 Befehle (Quelle: Messung im Emulator).
 - Die Linie bei "Gate Time:" steht im Emulator 10 Frames (0,2 ms) neben der Stelle, an der der Pegel des Parts abfällt; danach blendet die
   Firmware noch 8 ms aus. Quelle: Messung (`tools/emu/sample_wave_cases.py`, `case_decay_gate`).
+- Rückwärts klingt das Stück von START bis zur Linie von SAMPLE START, vom Ende her. Quelle: Messung im Emulator mit dem Programm des
+  DSP und einem Sample, dessen Tonhöhe die Stelle verrät (START 9600, END 67200): bei Wert 64 sind es 40 ms an START, bei 96 930 ms von
+  der Mitte zurück bis START, bei 127 1800 ms, das ganze Sample. Mit einem Gate von 35 endet der Ton nach 480 ms, die Linie steht
+  bei 464 ms.
+- Der Titel kommt aus der Firmware (`0xC0078744`, blau `0xC006B404`): ihr erstes und ihr letztes Wort. Quelle: gelesen.
 - Mit EXIT beim Einschalten läuft nur der Befehl der Firmware.

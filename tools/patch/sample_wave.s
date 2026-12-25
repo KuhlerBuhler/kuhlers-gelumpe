@@ -8,6 +8,7 @@
 
 .equ SHORT, 4800                ; a loop that ends this soon after the note's start (0.1 s at 48 kHz) is a tone, its picture that of an oscillator
 
+.equ FAR_SHIFT, 4               ; a gate is shown up to 16 times as long as the sample
 .equ SLICED, 0x458              ; in a row of META: its slices
 
 ; r0 = the screen manager, r1 = the screen, r2 = the window over it: SAMPLE EDIT's pages
@@ -42,6 +43,7 @@ sw_page:
     bl sw_load
     cmp r0, #0
     beq sw_closed
+    bl sw_whole
     subs r0, r5, #2
     str r0, [r4, #ACTIVE]
     bge sw_page_shown
@@ -71,6 +73,7 @@ sw_osc_edit:
     bl sw_load
     cmp r0, #0
     beq sw_osc_wave
+    bl sw_whole
     bl sw_start
     cmp r3, #0
     blt sw_closed
@@ -126,7 +129,8 @@ sw_loaded:
     mvneq r0, #0
     pop {pc}
 
-; DECAY on a sample: r7 = the part's record, r8 = AMP EG, r10, r11 = the attack and the decay in frames of 48 kHz
+; DECAY on a sample: r7 = the part's record, r8 = AMP EG, r10, r11 = the attack and the decay in frames of 48 kHz. The section shows what
+; is heard: the sample until the note is gone, or until the gate ends, also when that is behind the sample's last frame.
 sw_decay_sample:
     bl sw_start
     cmp r3, #0
@@ -138,32 +142,46 @@ sw_decay_sample:
     add r0, r1, r0, lsl #4
     ldrb r2, [r0, #14]              ; one shot
     cmp r8, #0
-    beq dc_gate
-    orrs r0, r2, r9
-    bne dc_scaled
+    beq dc_speed
+    orr r9, r9, #FADED
+    tst r9, #BACKWARDS
+    cmpeq r2, #0
+    bne dc_speed
     ldr r0, [sp]
     ldr r1, [r4, #POINTS+4]
     sub r0, r1, r0
     cmp r0, #SHORT                  ; so short a loop is a tone
     blt sw_tone_shown
     orr r9, r9, #LOOPED
-dc_scaled:
+dc_speed:
+    push {r2}
     bl sw_speed
+    pop {r2}
+    ldr r0, [sp]                    ; the sound goes from here on, or back from here
+    add r12, r4, #POINTS
+    and r1, r9, #BACKWARDS
+    str r0, [r12, r1, lsl #2]
+    eor r8, r1, #1                  ; the point it ends at
+    ldr r1, [r12, r8, lsl #2]
+    subs r1, r1, r0
+    rsblt r1, r1, #0                ; how far that is
+    mov r3, #3                      ; no marker
+    str r3, [r4, #ACTIVE]
+    tst r9, #FADED
+    beq dc_gate
     str r10, [r4, #RISE]
     str r11, [r4, #FALL]
-    orr r9, r9, #FADED
-    str r9, [r4, #MODE]
+    add r2, r11, r11, lsl #2
+    add r2, r10, r2, lsr #4         ; as long as the note is heard
+    cmp r2, r1
+    biclt r9, r9, #LOOPED           ; gone before the loop's end
+    movge r2, r1
     tst r9, #LOOPED
-    beq dc_whole
-    ldr r0, [sp]                    ; as long as the sample, or as the note is heard
-    str r0, [r4, #POINTS]
-    ldr r1, [r4, #POINTS+4]
-    sub r0, r1, r0
-    add r1, r11, r11, lsl #2
-    add r1, r10, r1, lsr #4
-    cmp r0, r1
-    movlt r0, r1
-    mov r8, r0
+    beq dc_shown
+    str r9, [r4, #MODE]
+    add r8, r11, r11, lsl #2
+    add r8, r10, r8, lsr #4
+    mov r0, r8
     mov r1, #COLUMNS
     bl DIVIDE
     str r0, [r4, #LOOPED_COL]
@@ -171,48 +189,64 @@ dc_scaled:
     mul r2, r0, r1
     sub r2, r8, r2
     str r2, [r4, #LOOPED_REST]
-    mov r3, #3
-    b dc_shown
-dc_gate:
-    str r9, [r4, #MODE]
-    ldrb r0, [r7, #25]
-    and r0, r0, #0x7F
-    cmp r0, #127                    ; the firmware never ends that one
-    cmpne r2, #0                    ; and holds a loop as long as the key
-    beq dc_whole
-    bl sw_speed
-    add r2, r10, r11
     ldr r0, [sp]
-    cmp r9, #0
-    bne dc_backwards
-    str r0, [r4, #POINTS]
-    str r0, [r4, #POINTS+8]
-    add r0, r0, r2
+    ldr r1, [r4, #POINTS+8]         ; LOOP can lie in front of the note's start
+    cmp r0, r1
+    movgt r0, r1
     ldr r1, [r4, #POINTS+4]
-    cmp r0, r1
-    movge r3, #3                    ; the sample ends before the gate does
-    movlt r3, #1
-    strlt r0, [r4, #POINTS+4]
-    b dc_shown
-dc_backwards:
-    str r0, [r4, #POINTS+4]
-    str r0, [r4, #POINTS+8]
-    sub r0, r0, r2
-    ldr r1, [r4, #POINTS]
-    cmp r0, r1
-    movle r3, #3
-    movgt r3, #0
-    strgt r0, [r4, #POINTS]
-    b dc_shown
-dc_whole:
-    ldr r0, [sp]
-    add r1, r4, #POINTS
-    and r3, r9, #1
-    str r0, [r1, r3, lsl #2]
-    str r0, [r1, #8]
-    mov r3, #3
-dc_shown:
+    b dc_section
+dc_gate:
+    ldrb r12, [r7, #25]
+    and r12, r12, #0x7F
+    cmp r12, #127                   ; the firmware never ends that one
+    cmpne r2, #0                    ; and holds a loop as long as the key
+    moveq r2, r1
+    beq dc_shown
+    add r2, r10, r11
+    mov r3, r8                      ; the marker stands where the gate ends, in the sample
+    cmp r2, r1
+    blt dc_shown
+    mov r3, #2                      ; or behind it; so far behind that the sample gets too narrow it stays where it is
+    cmp r2, r1, lsl #FAR_SHIFT
+    movgt r2, r1, lsl #FAR_SHIFT
+dc_shown:                           ; r0 = the note's start, r1 = the frames to the sample's end, r2 = those to show, r3 = the marker behind them
+    bic r2, r2, #0x80000000
+    mov r12, #1                     ; the section's length goes in steps, so that the wave stands still for some values
+dc_step:
+    cmp r2, r12, lsl #3
+    movhs r12, r12, lsl #1
+    bhs dc_step
+    add r8, r2, r12
+    sub r8, r8, #1
+    rsb r12, r12, #0
+    and r8, r8, r12
+    cmp r2, r1
+    bgt dc_behind
+    cmp r8, r1
+    movgt r8, r1
+dc_behind:
+    str r9, [r4, #MODE]
     str r3, [r4, #ACTIVE]
+    tst r9, #BACKWARDS
+    rsbne r2, r2, #0
+    rsbne r8, r8, #0
+    str r0, [r4, #POINTS+8]
+    cmp r3, #3
+    addne r2, r0, r2
+    addne r3, r4, r3, lsl #2
+    strne r2, [r3, #POINTS]
+    add r1, r0, r8
+    cmp r0, r1
+    movgt r2, r0
+    movgt r0, r1
+    movgt r1, r2
+dc_section:
+    ldr r2, [r4, #TURNED]
+    cmp r2, r11
+    strne r11, [r4, #TURNED]
+    movne r2, #0
+    strne r2, [r4, #STILL]
+    bl sw_section
     b sw_show
 
 ; r10, r11 = lengths in frames of 48 kHz -> in frames of the sample, for the pad's note 60: 2^((note + OSC PITCH + SAMPLE TUNE - the
@@ -342,20 +376,27 @@ sw_load:
     cmpeq r1, r3
     cmpeq r5, r6
     cmpeq r9, r7
-    movne r0, #1
-    moveq r0, #0
-    bl sw_section
     mov r0, #1
+    strne r0, [r4, #CHANGED]
     pop {r5-r11, pc}
 sl_none:
     mov r0, #0
     pop {r5-r11, pc}
 
-; r0 = 1 for another sample: the section with START and END, and which cells have to be read. It stays where it is while both points
-; are inside and three quarters of it or more lie between them: only the marker moves then, and the wave stands still.
+; r0, r1 = the first and the last frame of interest: the section with them, and which cells have to be read. It stays where it is while
+; both are inside and three quarters of it or more lie between them: only the marker moves then, and the wave stands still. It ends
+; where the sample does, or where they do.
+sw_whole:                           ; START and END
+    ldr r0, [r4, #POINTS]
+    ldr r1, [r4, #POINTS+4]
 sw_section:
-    push {r5-r9, lr}
-    movs r9, r0
+    push {r5-r11, lr}
+    mov r10, r0
+    mov r11, r1
+    ldr r9, [r4, #CHANGED]
+    mov r0, #0
+    str r0, [r4, #CHANGED]
+    cmp r9, #0
     bne ss_overview
     ldr r0, [r4, #VIEW]
     ldr r1, [r4, #SEEN]
@@ -391,8 +432,8 @@ ss_empty:
     subs r2, r2, #1
     bne ss_empty
 ss_points:
-    ldr r0, [r4, #POINTS]
-    ldr r1, [r4, #POINTS+4]
+    mov r0, r10
+    mov r1, r11
     subs r2, r1, r0
     movlt r2, #0
     ldr r7, [r4, #FIRST]
@@ -415,8 +456,12 @@ ss_fit:
     movlt r3, r12, asr #1
     subs r5, r0, r3
     movlt r5, #0
+    cmp r5, r0
+    movgt r5, r0
     add r6, r1, r3
     ldr r12, [r4, #FRAMES]
+    cmp r12, r1
+    movlt r12, r1
     cmp r6, r12
     movgt r6, r12
     subs r6, r6, r5
@@ -438,7 +483,7 @@ ss_fit:
     cmp r0, #0
     movlt r0, #0
     strlt r0, [r5, #L_SPAN]
-    pop {r5-r9, pc}
+    pop {r5-r11, pc}
 ss_same:
     mov r8, #2                      ; a column needs a cell of its own, and half as much again once the section stands still
     ldr r0, [r4, #STILL]
@@ -447,22 +492,26 @@ ss_same:
     strlo r0, [r4, #STILL]
     cmp r0, #STAND
     movhs r8, #3
+    movhs r1, #0
+    ldrlo r1, [r4, #VIEW]           ; DECAY takes what it has while it is turned: its section changes far more often than START's
+    cmp r1, #6
+    popeq {r5-r11, pc}
     ldr r0, [r4, #PER_COL]          ; a column has two of the sample's cells or more: they are good enough
     ldr r1, [r4, #OVERVIEW+L_CELL]
     cmp r1, #0
-    popeq {r5-r9, pc}
+    popeq {r5-r11, pc}
     mov r0, r0, lsr r1
     movs r0, r0, lsr #1
-    popne {r5-r9, pc}
+    popne {r5-r11, pc}
     ldr r5, =READY
     add r5, r5, r4
     bl sw_reach
     cmp r0, r8
-    popge {r5-r9, pc}
+    popge {r5-r11, pc}
     add r5, r5, #NEXT-READY
     bl sw_reach
     cmp r0, r8
-    popge {r5-r9, pc}
+    popge {r5-r11, pc}
     ldr r6, [r4, #FIRST]            ; with an eighth on either side, for the next sections
     ldr r7, [r4, #SPAN]
     add r7, r7, r6
@@ -477,7 +526,7 @@ ss_same:
     sub r7, r7, r6
     mov r8, #DETAIL_SHIFT
     bl sw_level
-    pop {r5-r9, pc}
+    pop {r5-r11, pc}
 
 ; r5 = READY or NEXT -> r0 how many of its cells a column of the section has, times two; less than 0 when the section lies outside.
 ; Clobbers r1 to r3, r12.
@@ -486,12 +535,16 @@ sw_reach:
     cmp r1, #0
     beq re_none
     ldr r3, [r4, #FIRST]
+    ldr r12, [r4, #SPAN]
+    add r12, r3, r12
+    cmp r3, #0                      ; beside the sample there is nothing to read
+    movlt r3, #0
     cmp r3, r0
     blo re_none
-    ldr r12, [r4, #SPAN]
-    add r3, r3, r12
     add r0, r0, r1
-    cmp r3, r0
+    cmp r12, r0
+    ldrhi r3, [r4, #FRAMES]
+    cmphi r3, r0
     bhi re_none
     ldr r0, [r4, #PER_COL]
     mov r0, r0, lsl #1
@@ -704,7 +757,8 @@ gw_column:
     bic r6, r0, #15
     ldr r1, [r4, #FRAMES]
     sub r1, r1, r6
-    cmp r1, #GLANCE
+    cmp r6, #0
+    cmpge r1, #GLANCE
     blt gw_next
     ldr r1, [r4, #KEY]
     add r1, r1, r6, lsl r8
@@ -771,6 +825,11 @@ sg_column:
     bl sw_first
     mov r7, r0
     ldr r2, [sp], #4
+    ldr r1, [r4, #FRAMES]
+    cmp r6, r1                      ; beside the sample there is silence
+    movhs r2, #0
+    movhs r9, #0
+    bhs sg_ranged
     sub r1, r7, #1                  ; the column's last frame
     cmp r1, r6
     movlt r1, r6                    ; fewer frames than columns: a frame stands in several

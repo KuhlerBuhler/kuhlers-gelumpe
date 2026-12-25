@@ -373,14 +373,17 @@ Rot (BLECHTRIBE auf Hacktribe-Basis) und blau (über das Boot-Menü der roten, A
 Rot, ein Part mit einem Sample von etwa einer Sekunde:
 
 1. ONE SHOT an, AMP EG aus, DECAY/RELEASE drehen: das Fenster "Gate Time:" zeigt die Welle, die Linie wandert mit. Pad: der Ton endet
-   dort, wo die Linie steht. Bei 127 keine Linie, das Sample klingt ganz aus.
-2. AMP EG an: die Welle wird nach rechts leiser, beim Aufdrehen weniger. Pad: der Ton klingt so aus wie im Bild.
+   dort, wo die Linie steht. Kleine Werte zoomen hinein. Ab dem Wert, bei dem das Gate länger ist als das Sample, zoomt das Bild
+   heraus und die Linie steht hinter der Welle. Bei 127 keine Linie, das Sample klingt ganz aus.
+2. AMP EG an: die Welle wird nach rechts leiser, beim Aufdrehen weniger. Pad: der Ton klingt so aus wie im Bild. Bei kleinen Werten
+   (30 und darunter) zoomt das Bild hinein und die Welle bleibt zu sehen.
 3. OSC EDIT ganz nach rechts (rückwärts), dann 1 und 2 noch einmal: das Bild ist gespiegelt und passt zum Ton.
 4. Ein Sample mit Loop und AMP EG an: die Schleife läuft im Bild weiter und wird leiser.
 5. Ein Oszillator mit AMP EG an: ein Block, der ausklingt. Mit AMP EG aus bleibt das Fenster der Firmware.
 6. Ein volles Pattern spielt, DECAY/RELEASE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
+7. Rechts neben dem Wert steht der Titel: GATE TIME ohne AMP EG, DECAY RELEASE mit AMP EG, SAMPLE START beim Regler OSC EDIT.
 
-Blau: Schritt 5 und 6.
+Blau: Schritt 5 und 6, dazu die Titel DECAY RELEASE und OSC EDIT.
 
 Quelle: Emulator 2026-12-24 (`tools/emu/sample_wave_cases.py`)
 
