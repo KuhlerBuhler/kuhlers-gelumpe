@@ -137,14 +137,14 @@ test("the English pages are linked both ways and README.en.md points at them", (
   assert.ok(!lines.includes("(German)"), "README.en.md still marks the plugins or patcher link as German");
 });
 
-test("plugins.en.md names every korg.* call and event that plugins.md names", () => {
-  const de = readFileSync(join(ROOT, "docs/plugins.md"), "utf8");
-  const en = readFileSync(join(ROOT, "docs/plugins.en.md"), "utf8");
+test("every English plugin page names the korg.* calls and shows the examples of its German twin", () => {
+  const read = name => readFileSync(join(ROOT, "docs", name), "utf8");
+  const german = ["plugins.md", ...readdirSync(join(ROOT, "docs/plugins")).filter(n => /^[\w-]+\.md$/.test(n)).map(n => `plugins/${n}`)];
   const names = text => new Set([...text.matchAll(/`(korg\.[A-Za-z0-9_.]+)/g)].map(m => m[1].replace(/\.$/, "")));
-  const known = names(en);
-  const missing = [...names(de)].filter(n => !known.has(n));
-  assert.deepEqual(missing, [], `named in plugins.md but not in plugins.en.md:\n${missing.join("\n")}`);
-  const events = [...de.matchAll(/^\| `([a-zA-Z]+)`/gm)].map(m => m[1]);
-  const missingEvents = events.filter(e => !en.includes(`\`${e}\``));
-  assert.deepEqual(missingEvents, [], `events missing in plugins.en.md: ${missingEvents.join(", ")}`);
+  const examples = text => (text.match(/^```js$/gm) ?? []).length;
+  for (const page of german) {
+    const twin = page.replace(/\.md$/, ".en.md"), de = read(page), en = read(twin), known = names(en);
+    assert.deepEqual([...names(de)].filter(n => !known.has(n)), [], `named in ${page} but not in ${twin}`);
+    assert.equal(examples(en), examples(de), `${twin}: number of examples`);
+  }
 });

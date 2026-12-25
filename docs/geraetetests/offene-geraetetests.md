@@ -383,6 +383,8 @@ Rot, ein Part mit einem Sample von etwa einer Sekunde:
 5. Ein Oszillator mit AMP EG an: ein Block, der ausklingt. Mit AMP EG aus bleibt das Fenster der Firmware.
 6. Ein volles Pattern spielt, DECAY/RELEASE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
 7. Rechts neben dem Wert steht der Titel: GATE TIME ohne AMP EG, DECAY RELEASE mit AMP EG, SAMPLE START beim Regler OSC EDIT.
+8. Die Electribe hängt per USB am Rechner, in der App ist die Seite des Geräts mit dem Display offen. OSC EDIT und DECAY/RELEASE
+   drehen: das Bild in der App läuft mit und blinkt nicht.
 
 Blau: Schritt 5 und 6, dazu die Titel DECAY RELEASE und OSC EDIT.
 

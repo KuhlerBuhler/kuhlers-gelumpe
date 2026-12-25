@@ -456,6 +456,7 @@ export function scriptsSuite(index, parts) {
     await setSource(page, "const K = ");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await go(page, "plugin-docs");
+    await page.locator("#cee-docs-toc button", { hasText: "Alle Namen" }).click();
     await page.locator("#cee-names-body").waitFor();
     await page.fill("#cee-names-filter", "pad 3");
     assert.deepEqual(await page.locator("#cee-names-body td:nth-child(2)").allTextContents(), ["48", "49"]);

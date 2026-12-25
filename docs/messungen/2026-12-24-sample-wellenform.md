@@ -71,7 +71,9 @@ der Bildfunktion (`0xC0083708`, 25 Bilder je Sekunde), nach dem Zeichnen der Fir
 - Jeder Ausschnitt entsteht aus diesen Zellen. Beim Drehen liest der Patch nichts aus dem DSP, das Bild stimmt sofort.
 - Sind die Zellen für einen kurzen Ausschnitt zu grob (weniger als zwei je Spalte), liest der Patch ihn samt einem Achtel auf
   jeder Seite mit höchstens 512 eigenen Zellen nach. Bis sie vollständig sind, zeichnet er aus den Zellen davor.
-- Jede Lesung beginnt auf einem ganzen Block von 16 Frames ab dem Anfang des Samples.
+- Jede Lesung beginnt auf einem ganzen Block von 16 Frames ab dem Anfang des Samples. Der DSP-Anschluss des Emulators nimmt jede
+  gerade Adresse an (`tools/dsp/blackfin_hostdp.c`). Ob der echte Chip von einer nicht durch 4 teilbaren Adresse lesen kann, zeigt
+  ein grüner Lauf also nicht.
 - Das Laden der Samples, Import, REVERSE, TURN MONO, Aufnahme und [Sample Swap](../glossary.md#sample-swap) brauchen keinen
   Teil des Patches. Geht ein Bild wieder auf, liest der Patch das Sample neu. Nach den Seiten hinter LOOP START POINT gilt es als
   ein anderes Sample, weil REVERSE und TURN MONO es ändern.

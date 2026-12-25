@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
 import { SAMPLE_FILE, SAMPLE_TEMP } from "../src/device.mjs";
-import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction } from "../src/usb-sample-file.mjs";
+import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction, SamplesChanged } from "../src/usb-sample-file.mjs";
 import { parseSampleFile, planChange, applyPlan, entryFromWav, HEADER } from "../src/sample-file.mjs";
 import { simPort } from "./helpers.mjs";
 import { BLECH } from "../src/protocol.mjs";
@@ -94,6 +94,24 @@ test("adding sends the new samples behind the old ones first and the header last
   assert.deepEqual(card.log.map(([op, key, n]) => [op, key, n]).at(-1), ["set", SAMPLE_FILE, out.length], "the file ends the way it should");
   assert.equal(card.log.some(([, key]) => key === SAMPLE_TEMP), false, "no temp file for an add");
   assert.ok(seen.includes("Sende neue Samples") && seen.includes("Schreibe den Kopf"));
+});
+
+test("a file the Electribe changed since it was read is left as it is", async () => {
+  const old = file({ 500: "Kick", 501: "Snare" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const add = [{ slot: 700, bytes: entryFromWav(wav({ frames: 300 }), 700, "Hat") }];
+  const longer = applyPlan(old, planChange(old, parseSampleFile(old), { add: [{ slot: 502, bytes: entryFromWav(wav(), 502, "Recorded") }] }));
+  const sameSize = applyPlan(old, planChange(old, parseSampleFile(old), { edit: [[501, { slot: 503 }]] }));
+  for (const changed of [longer, sameSize]) {
+    for (const remove of [[], [500]]) {
+      Map.prototype.set.call(card, SAMPLE_FILE, changed);
+      card.log.length = 0;
+      await assert.rejects(writeDeviceChange(session, parsed, planChange(parsed.header, parsed, { add, remove })), SamplesChanged);
+      assert.deepEqual(card.log, [], "nothing is written or deleted");
+      assert.deepEqual(card.get(SAMPLE_FILE), changed);
+    }
+  }
 });
 
 test("removing builds the new file beside the old one, checks it, then swaps; the temp file is gone at the end", async () => {

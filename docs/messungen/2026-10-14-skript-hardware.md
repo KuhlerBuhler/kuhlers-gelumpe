@@ -57,7 +57,7 @@ Firmwareadressen prüfen die Argumente.
 ## Ereignisse
 
 Statt Haken in der SeqTask vergleicht der Rahmenhaken die Zustandswörter von Frame zu
-Frame (`script_events_poll`, Beschreibung in [`plugins.md`](../plugins.md)). Das erspart fünf
+Frame (`script_events_poll`, Beschreibung in [`plugin-technik.md`](../hintergrund/plugin-technik.md)). Das erspart fünf
 Haken an Stellen, die die Musik verschieben können, und kostet 40 ms Raster. Nur
 `save` hat einen Haken (`0xC004C1B4`, erster Befehl `push {r4, r5, r6, lr}`, CommandTask),
 der nur in den Ring schreibt und den verdrängten Befehl selbst ausführt.

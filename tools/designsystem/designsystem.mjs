@@ -200,7 +200,7 @@ const DEMOS = {
       "| Aufruf | Macht |", "|---|---|", "| `korg.print` | schreibt aufs Display |", "",
       "```js", "korg.print(\"Moin\");", "```",
     ].join("\n");
-    return el("div", { className: "cee-doc-section" }, parseMarkdown(source).blocks.map(b => b.node));
+    return el("div", { className: "cee-doc-section" }, parseMarkdown(source, { onCopy: code => navigator.clipboard.writeText(code) }).blocks.map(b => b.node));
   },
 };
 

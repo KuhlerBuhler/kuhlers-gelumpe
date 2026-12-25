@@ -298,7 +298,7 @@ the card: in the Plugins area the button "Aufs Gerät" writes the plugin there o
 Menü -> BLECH -> PLUGINS. With only the card in the computer, the button reads "Auf die Karte" and writes the plugin
 straight onto the card. The code is a subset of JavaScript, the editor compiles it to bytecode for a
 small VM in the firmware, and an error switches the plugin off without disturbing the Electribe.
-Language, events and functions: [docs/plugins.en.md](docs/plugins.en.md).
+Your first own plugin, every function with an example: [docs/plugins.en.md](docs/plugins.en.md).
 The catalog has ready plugins: BLECH Clicker, Set-Timer, Snake, Tetris, Game of Life, Pong, Simon, Mandelbrot,
 GIF Player, Image Viewer, BPM Glide, Lauflicht, Pulsieren, STOP-Takt, Momentary Mute, Gate Hold, Step Copy, 303Pattern,
 EUCLID FLOW, LIVE RELOAD, RANDOM SLOT, Better Accent, Easy Slides, Pad Finger, Blechy Run, System Info, VU Meter, Spettro,

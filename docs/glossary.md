@@ -10,7 +10,7 @@ Begriffe, die in diesen Docs vorkommen, auch die Namen aus diesem Repo. Jede Sei
 
 In den Plugin-Docs ist eine App ein Plugin, das sich mit `korg.app(name, group)` anmeldet und einen eigenen Bildschirm hat. Man öffnet sie im BLECH-Menü unter GAMES oder TOOLS, sie besitzt das Display, solange sie offen ist, und EXIT schließt sie immer.
 
-Siehe: [plugins.md](plugins.md) ("Apps und das Display"), `data/script/contract.mjs` (SCRIPT_APPS)
+Siehe: [Apps und das Display](plugins/display.md), `data/script/contract.mjs` (SCRIPT_APPS)
 
 <a id="arm"></a>
 
@@ -473,7 +473,7 @@ Siehe: [architektur.md](architektur.md)
 
 Die Routine, die in den UI-Task der Firmware eingehakt ist und einmal pro Frame läuft (alle 40 ms, 25 mal pro Sekunde). Sie vergleicht den Zustand der Firmware, um Sequencer-Ereignisse zu erzeugen, liefert Ereignisring, Timer und Frame-Ereignisse an die Plugins, schickt LED-Pakete und kopiert das Plugin-Display.
 
-Siehe: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
+Siehe: `tools/patch/script_hooks.s`, [Technik der Plugins](hintergrund/plugin-technik.md#ereignisse)
 
 <a id="ram"></a>
 
@@ -618,7 +618,7 @@ Siehe: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschni
 
 Die CPU-Emulationsbibliothek, mit der die Emulator-Werkzeuge ARM-Code ausführen, auch einzelne Routinen ohne die ganze Firmware (zum Beispiel um die Befehle eines Display-Aufrufs zu zählen).
 
-Siehe: [plugins.md](plugins.md) ("Im Emulator"), `tools/patch/test_script_display.py`
+Siehe: [Technik der Plugins](hintergrund/plugin-technik.md#im-emulator-geprüft), `tools/patch/test_script_display.py`
 
 <a id="delay-slot"></a>
 
