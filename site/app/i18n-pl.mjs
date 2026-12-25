@@ -3623,6 +3623,7 @@ export default {
   "ai.remove.title": "Usunąć {name}?",
   "ai.remove.text": "Model zostanie usunięty z twojego komputera. Możesz go w każdej chwili pobrać ponownie.",
   "ai.delete": "Usuń {name}",
+  "ai.delete.sure": "Na pewno usunąć {name}",
   "ai.fit.best": "Najlepiej pasuje do twojego komputera.",
   "ai.fit.ok": "Działa na twoim komputerze.",
   "ai.fit.memory": "Za duży dla twojego komputera: model potrzebuje {need} GB pamięci, komputer ma {have} GB.",

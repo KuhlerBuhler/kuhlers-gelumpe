@@ -5358,6 +5358,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
 /* The card is the frame already. */
 .cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+.cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
+.cee-two-click > svg { pointer-events: none; }
 .cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
 button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
@@ -5399,7 +5401,8 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 
 .cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
 .cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
-.cee-sample-ai-card .cee-sample-ai-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
+.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
 
 @media (max-width: 720px) {
   .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }

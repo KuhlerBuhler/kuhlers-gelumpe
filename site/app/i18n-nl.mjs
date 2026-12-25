@@ -3623,6 +3623,7 @@ export default {
   "ai.remove.title": "{name} verwijderen?",
   "ai.remove.text": "Het model wordt van je computer verwijderd. Je kunt het altijd opnieuw downloaden.",
   "ai.delete": "{name} verwijderen",
+  "ai.delete.sure": "{name} echt verwijderen",
   "ai.fit.best": "Past het best bij je computer.",
   "ai.fit.ok": "Werkt op je computer.",
   "ai.fit.memory": "Te groot voor je computer: het model heeft {need} GB werkgeheugen nodig, hij heeft {have} GB.",

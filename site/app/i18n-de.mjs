@@ -3678,6 +3678,7 @@ export default {
   "ai.remove.title": "{name} löschen?",
   "ai.remove.text": "Das Modell wird von deinem Computer gelöscht. Du kannst es jederzeit wieder laden.",
   "ai.delete": "{name} löschen",
+  "ai.delete.sure": "{name} wirklich löschen",
   "ai.fit.best": "Passt am besten zu deinem Computer.",
   "ai.fit.ok": "Läuft auf deinem Computer.",
   "ai.fit.memory": "Zu groß für deinen Computer: Das Modell braucht {need} GB Arbeitsspeicher, er hat {have} GB.",

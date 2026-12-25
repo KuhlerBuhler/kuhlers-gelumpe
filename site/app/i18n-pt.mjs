@@ -3623,6 +3623,7 @@ export default {
   "ai.remove.title": "Apagar {name}?",
   "ai.remove.text": "O modelo é apagado do teu computador. Podes transferi-lo de novo quando quiseres.",
   "ai.delete": "Apagar {name}",
+  "ai.delete.sure": "Apagar mesmo {name}",
   "ai.fit.best": "É o que melhor se adapta ao teu computador.",
   "ai.fit.ok": "Funciona no teu computador.",
   "ai.fit.memory": "Demasiado grande para o teu computador: o modelo precisa de {need} GB de memória e ele tem {have} GB.",

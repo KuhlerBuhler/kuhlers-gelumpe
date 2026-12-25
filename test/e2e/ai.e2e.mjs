@@ -161,6 +161,50 @@ test("a description becomes a sound to hear, save and hand to the samples", asyn
   assert.deepEqual(page.errors, []);
 });
 
+test("clicking on in one place deletes one sound after the other, each with a second click", async () => {
+  const sounds = Array.from({ length: 12 }, (_, i) => ({ id: String(1700000000100 - i), title: i % 3 ? `hit ${i}` : `a long description of a metallic hit in an empty hall with a slow tail and some noise, number ${i}`, model: "sound-sfx", created: 1700000000100 - i, took: 1100, seconds: 1, bytes: 176444, seed: i }));
+  const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: sounds });
+  const cards = page.locator("#cee-sample-ai-list .cee-sample-ai-card");
+  const trash = card => card.getByRole("button", { name: "Sound löschen", exact: true });
+  const tick = page.getByRole("button", { name: "Sound wirklich löschen" });
+  await trash(cards.nth(0)).click();
+  await tick.waitFor();
+  assert.deepEqual(await severeViolations(page), []);
+  await page.keyboard.press("Escape");
+  assert.equal(await tick.count(), 0);
+  await trash(cards.nth(0)).click();
+  await page.mouse.move(2, 2);
+  assert.equal(await tick.count(), 0);
+  assert.equal(await cards.count(), 12);
+
+  // From the end of the page, where a shorter list would scroll the page.
+  await page.evaluate(() => { for (let n = document.querySelector("#cee-sample-ai-list"); n; n = n.parentElement) n.scrollTop = n.scrollHeight; });
+  const box = await trash(cards.nth(7)).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 10; i++) { await page.mouse.down(); await page.mouse.up(); }
+  assert.equal(await cards.count(), 7);
+  assert.deepEqual((await asked(page, "ai_result_remove")).map(({ id }) => id), sounds.slice(7).map(({ id }) => id));
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+
+  await trash(cards.nth(0)).focus();
+  for (let i = 0; i < 14; i++) await page.keyboard.press("Enter");
+  await cards.first().waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-sample-ai-prompt");
+  assert.deepEqual(page.errors, []);
+});
+
+test("a sound the app could not delete comes back", async () => {
+  const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: [{ id: "1700000000100", title: "hit", model: "sound-sfx", created: 1700000000100, took: 1100, seconds: 1, bytes: 176444, seed: 1 }] });
+  await page.evaluate(() => {
+    const { invoke } = window.__TAURI__.core;
+    window.__TAURI__.core.invoke = async (command, ...rest) => { if (command === "ai_result_remove") throw "failed"; return invoke(command, ...rest); };
+  });
+  const card = page.locator("#cee-sample-ai-list .cee-sample-ai-card", { hasText: "hit" });
+  await card.getByRole("button", { name: "Sound löschen", exact: true }).dblclick();
+  await page.locator("#app-toasts .cee-toast").waitFor();
+  await card.waitFor();
+});
+
 test("the sound output is open only while a sound plays", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] });
   await page.evaluate(() => {

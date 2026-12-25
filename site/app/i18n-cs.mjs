@@ -3623,6 +3623,7 @@ export default {
   "ai.remove.title": "Smazat {name}?",
   "ai.remove.text": "Model se smaže z tvého počítače. Kdykoli ho můžeš stáhnout znovu.",
   "ai.delete": "Smazat {name}",
+  "ai.delete.sure": "Opravdu smazat {name}",
   "ai.fit.best": "K tvému počítači se hodí nejlépe.",
   "ai.fit.ok": "Na tvém počítači běží.",
   "ai.fit.memory": "Pro tvůj počítač je moc velký: model potřebuje {need} GB paměti, počítač má {have} GB.",

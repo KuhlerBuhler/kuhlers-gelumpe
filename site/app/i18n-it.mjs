@@ -3622,6 +3622,7 @@ export default {
   "ai.remove.title": "Eliminare {name}?",
   "ai.remove.text": "Il modello viene eliminato dal tuo computer. Puoi scaricarlo di nuovo quando vuoi.",
   "ai.delete": "Elimina {name}",
+  "ai.delete.sure": "Elimina davvero {name}",
   "ai.fit.best": "Il più adatto al tuo computer.",
   "ai.fit.ok": "Funziona sul tuo computer.",
   "ai.fit.memory": "Troppo grande per il tuo computer: il modello richiede {need} GB di memoria, ne ha {have} GB.",

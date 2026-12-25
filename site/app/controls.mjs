@@ -19,6 +19,38 @@ export const iconButton = (id, glyph, label) => {
   return b;
 };
 
+const ARMED_MS = 4000;
+/**
+ * A trash can for things deleted in a row, without a dialog: the first click turns it into a tick, the second one runs
+ * `onDelete`. It turns back after a while, when the mouse or the focus leaves it, and on Escape.
+ */
+export function twoClickDelete(label, sureLabel, onDelete) {
+  const b = iconButton("", "trash", label);
+  let armed = false;
+  let timer = 0;
+  const arm = on => {
+    clearTimeout(timer);
+    if (on) timer = setTimeout(arm, ARMED_MS, false);
+    if (on === armed) return;
+    armed = on;
+    b.classList.toggle("danger", on);
+    b.title = on ? sureLabel : label;
+    b.setAttribute("aria-label", b.title);
+    b.replaceChildren(icon(on ? "check" : "trash"));
+  };
+  b.classList.add("cee-two-click");
+  b.addEventListener("click", () => {
+    const sure = armed;
+    arm(!sure);
+    if (sure) onDelete();
+  });
+  // A finger leaves the button after every tap.
+  b.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") arm(false); });
+  b.addEventListener("blur", () => arm(false));
+  b.addEventListener("keydown", event => { if (event.key === "Escape") arm(false); });
+  return b;
+}
+
 /** The name of an own piece, edited in place: a pencil before it, the field as wide as the longest name. */
 export function nameField(input) {
   input.style.setProperty("--cee-name-length", input.maxLength);
