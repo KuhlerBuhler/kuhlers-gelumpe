@@ -5,8 +5,9 @@ second USB interface, whose endpoint 2 sends sound to the GELUMPE app next to MI
 Off (the default, and with EXIT held at power-on) the computer sees Korg's device: one interface, one enrolment, no answer to the
 requests of the second interface. The setting is kept as version 7 of the settings file and works from the next start.
 
-The sound is a test tone, frame n: left (n * 601 as int16) >> 3, right n as uint16. The host (musb.py) reads it over the emulated
-controller, so every frame can be compared; `faults` holds what the controller would not get along with.
+CaptureModel stands in for the DSP's capture ring and writes a known tone, frame n: left (n * 601 as int16) >> 3, right n as uint16 (on the synth
+n on both channels, it has one). The host (musb.py) reads the sound over the emulated controller, so every frame can be compared; `faults` holds
+what the controller would not get along with.
 
     python3 tools/emu/usb_audio_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
 """
@@ -25,6 +26,7 @@ for folder in ("", "tools/patch", "tools/device", "tools/emu"):
 
 import blech_sysex as spec  # noqa: E402
 import cardstore  # noqa: E402
+import dsp_model  # noqa: E402
 import fat32  # noqa: E402
 import menu_cases as mc  # noqa: E402
 import musb  # noqa: E402
@@ -42,11 +44,16 @@ UA = script_hooks.USB_AUDIO
 UA_ON, UA_SET, UA_LOST = UA, UA + 4, UA + 28     # script_usb_audio.s
 IDENTITY = bytes.fromhex("f07e7f0601f7")         # answered by Korg's firmware
 CONFIG_TABLE = 0xC00A40B4                        # Korg's descriptors: +0xC the High Speed configuration
+UL_GAPS = UA + 0xAC                              # script_usb_sound.s
+WAITING, SOUND, BLOCKED, NO_TAP = 0, 1, 2, 3     # UL_STATE there
+AUDIO_SERVICE = script_hooks.AUDIO_SERVICE       # +4 the source a plugin asks for, +8 the tick of its last call, +12 the service's status
+AU_RUNS = (0, 3)                                 # OK and FILLING of tools/patch/spectrum/capture.s
 TITLE = "USB AUDIO"
 BLECH_FILE = "/KORG/blechtribe/Sample/placeholder"
 GET_MS_STRING = bytes.fromhex("8006ee0300001200")
 GET_MS_COMPAT = bytes.fromhex("c022000004002800")
 GET_MS_GUID = bytes.fromhex("c122010005009200")
+GET_SOUND = bytes.fromhex("c122000001001000")
 FRAMES_A_SECOND = 48000
 TRANSFER_BYTES = 300_000                         # a file read and written while the sound runs, about 15 s of device time
 
@@ -70,9 +77,75 @@ def card(files):
     return SDCard(MemoryMedium(bytearray(image)))
 
 
+class CaptureModel(dsp_model.DspModel):
+    """The DSP's capture ring (mailbox command 0x37) of 100 ms at 48000 frames a second; the word at the master is the tone."""
+    SAMPLER = dict(state=0xFF9031D0, ring=0x01C722A0, input=0xFF802878, master=0xFF802888)
+    SYNTH = dict(state=0xFF9031C8, ring=0x01371EC0, input=0xFF802810, master=0x01F12108)
+    BYTES, MARKER = 19200, 0x01F12110
+
+    def __init__(self, machine):
+        super().__init__(machine)
+        self.at = self.SYNTH if self.synth else self.SAMPLER
+        self.on, self.n, self.starts = False, 0, []
+        for offset, value in ((0, 0), (4, self.BYTES), (8, self.at["ring"]), (12, self.at["input"])):
+            self.put(self.at["state"] + offset, value)
+        if self.synth:
+            self.put(self.MARKER, int.from_bytes(b"BRES", "little"))
+        else:
+            self.sampling(False)
+
+    def sampling(self, on):
+        """Korg's SAMPLING or RESAMPLING: the capture stays on and stands still."""
+        self.advance()
+        self.put(self.at["state"] + 40, int(on))
+
+    def frame(self):
+        return int(self.m.time_ns) * FRAMES_A_SECOND // 10**9
+
+    def source(self):
+        return self.word(self.at["state"] + 12)
+
+    def advance(self):
+        now, first = self.frame(), self.n
+        self.n = now
+        if not self.on or (not self.synth and self.word(self.at["state"] + 40)):
+            return
+        at, ring = self.word(self.at["state"] + 8), self.at["ring"]
+        for n in range(first, now):
+            if self.source() != self.at["master"]:
+                word = 0
+            elif self.synth:
+                word = (n & 0xFFFF) << 16
+            else:
+                left, right = struct.unpack("<HH", tone(n, 1))
+                word = left << 16 | right
+            self.put(at, word)
+            at = ring + (at - ring + 4) % self.BYTES
+        self.put(self.at["state"] + 8, at)
+
+    def answers(self, addr):
+        self.advance()
+        return self.at["state"] <= addr < self.at["state"] + 44 or super().answers(addr)
+
+    def _flush(self):
+        self.advance()
+        super()._flush()
+
+    def message(self, words):
+        super().message(words)
+        if words[1] == 0x37:
+            self.on, part = bool(words[2]), words[3]
+            self.starts.append(part if self.on else None)
+            self.put(self.at["state"], int(self.on))
+            if self.on:
+                self.put(self.at["state"] + 8, self.at["ring"])
+                self.put(self.at["state"] + 12, self.at["input"] if not part else 0xFF90197C + 0x118 * (part - 1) if part < 17 else 0xFF901A98 + 0x230 * (part - 17))
+
+
 def start(payload, flash, version, held=0, files=None):
     """A device started on mains with a settings file of `version` on its card, on a computer since before power-on."""
     dev = Dev(payload, flash, held, adapter=True)
+    CaptureModel.attach(dev.m)
     dev.m.insert_card(card({BLECH_FILE: b"1", mc.SETTINGS_PATHS[0]: settings_file(version), **(files or {})}))
     line = Line.__new__(Line)
     line.dev, line.m, line.transport, line.queue = dev, dev.m, "usb", []
@@ -113,6 +186,26 @@ def tone(first, count):
                     for n in range(first, first + count))
 
 
+def heard(dev, sound):
+    """(frames of silence in front, frames of the DSP's tone behind it, True when none of those is missing or wrong)."""
+    sound = sound[:len(sound) // 4 * 4]
+    frames = [sound[at:at + 4] for at in range(0, len(sound), 4)]
+    silent = next((i for i, f in enumerate(frames) if any(f)), len(frames))
+    if silent == len(frames):
+        return silent, 0, False
+    first, count = struct.unpack("<H", frames[silent][2:])[0], len(frames) - silent
+    want = b"".join(struct.pack("<HH", n & 0xFFFF, n & 0xFFFF) for n in range(first, first + count)) if dev.m.dsp_model.synth else tone(first, count)
+    return silent, count, sound[silent * 4:] == want
+
+
+def status(dev):
+    """(state, channels, gaps, frames left out, frames made) as the app asks for it, None when the device does not answer."""
+    data, stalled = ask(dev, GET_SOUND) or (b"", True)
+    if stalled or len(data) != 16 or data[0] != 1:
+        return None
+    return data[1], data[2], *struct.unpack_from("<III", data, 4)
+
+
 def off_cases(payload, flash):
     """Off and EXIT held at power-on: Korg's descriptors, one enrolment, no second interface to ask."""
     out = []
@@ -121,14 +214,14 @@ def off_cases(payload, flash):
         usb = dev.m.usb
         korg = korg_config(dev)
         first = bytes(usb.config_desc or b"")
-        extra = [ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID)]
+        extra = [ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID, GET_SOUND)]
         usb.read_sound(True, dev.m.time_ns)
         dev.run(0.2)
         out.append(entry(name, usb.phase == "configured" and first == korg and enrolments(usb) == 1 and len(interfaces(first)) == 1
                          and all(e == (b"", True) for e in extra) and not usb.sound and not any(ep == 2 for ep, _ in usb.fifo_place)
-                         and dev.u32(UA_ON) != 1 and not dev.m.asserts,
+                         and dev.u32(UA_ON) != 1 and not dev.m.dsp_model.starts and not dev.m.asserts,
                          f"Korg's configuration unchanged {first == korg}, enrolled {enrolments(usb)} time(s), requests of the second "
-                         f"interface {extra}, {len(usb.sound)} bytes of sound, asserts {dev.m.asserts}"))
+                         f"interface {extra}, {len(usb.sound)} bytes of sound, captures {dev.m.dsp_model.starts}, asserts {dev.m.asserts}"))
     return out
 
 
@@ -189,11 +282,11 @@ def cable_cases(payload, flash):
         dev.m.usb_midi(IDENTITY)
         dev.run(0.2)
         answer, sound = dev.m.usb_midi_out(), bytes(usb.sound[:len(usb.sound) // 4 * 4])
-        first = struct.unpack_from("<H", sound, 2)[0] if sound else 0
+        silent, count, same = heard(dev, sound)
         late = (dev.m.time_ns - begun) / 1e6 - (dev.u32(mc.OS_TICKS) - ticks)
-        out.append(entry(name, usb.phase == "configured" and enrolments(usb) == before + 1 and len(sound) > 30000 and sound == tone(first, len(sound) // 4)
+        out.append(entry(name, usb.phase == "configured" and enrolments(usb) == before + 1 and silent < 5000 and count > 7500 and same
                          and answer and abs(late) < 20 and bool(hit) == (name == "bus_reset_while_sending") and not usb.faults and not dev.m.asserts,
-                         f"{usb.phase}, enrolled {enrolments(usb) - before} time(s) more, {len(sound)} bytes of sound, MIDI answers {len(answer)}, the OS clock "
+                         f"{usb.phase}, enrolled {enrolments(usb) - before} time(s) more, {silent} frames of silence, then {count} of sound all as sent {same}, MIDI answers {len(answer)}, the OS clock "
                          f"stood still {late:.0f} ms, reset in front of the sender {len(hit)}, faults {usb.faults}, asserts {dev.m.asserts}"))
     return out
 
@@ -248,7 +341,7 @@ def tone_cases(payload, flash):
     out.append(entry("midi_without_a_reader", unread == len(old) and link.flags & spec.FLAG_USB_AUDIO and not usb.sound and not dev.m.asserts,
                      f"nothing reads the sound: usbfile.py sizes says {unread}, INFO flags {link.flags:#x}"))
     usb.read_sound(True, dev.m.time_ns)
-    dev.run(0.1)
+    dev.run(0.3)
     skipped, lost = len(usb.sound), dev.u32(UA_LOST)      # packets from before the computer read
     skipped -= skipped % 4
     del usb.sound[:skipped]
@@ -266,17 +359,87 @@ def tone_cases(payload, flash):
     dev.run(2.0)
     seconds = (dev.m.time_ns - begun) / 1e9
     sound = bytes(usb.sound[:len(usb.sound) // 4 * 4])
-    first = struct.unpack_from("<H", sound, 2)[0] if sound else 0
-    count = len(sound) // 4
-    same = sound == tone(first, count)
+    silent, count, same = heard(dev, sound)
+    late = dev.m.dsp_model.frame() - struct.unpack("<H", sound[-2:])[0] & 0xFFFF if sound else 0
+    gaps = dev.u32(UL_GAPS)
     rate = count / seconds
     written = fat32.Volume(dev.m.mmc.card.medium.data).read(path) == old[::-1]
-    out.append(entry("tone_bit_exact", same and abs(rate - FRAMES_A_SECOND) < 200 and dev.u32(UA_LOST) == lost and not usb.faults and not dev.m.asserts,
-                     f"{count} frames in {seconds:.1f} s of device time, {rate:.0f} a second, all as sent {same}, left out {dev.u32(UA_LOST) - lost}, "
+    out.append(entry("sound_bit_exact", same and not silent and not gaps and late < 2400 and abs(rate - FRAMES_A_SECOND) < 200 and dev.u32(UA_LOST) == lost and not usb.faults and not dev.m.asserts,
+                     f"{count} frames in {seconds:.1f} s of device time, {rate:.0f} a second, all as the DSP made them {same}, the ring read too late {gaps} times, "
+                     f"the last frame {late / 48:.0f} ms old, left out {dev.u32(UA_LOST) - lost}, "
                      f"faults {usb.faults}, asserts {dev.m.asserts}"))
     out.append(entry("files_and_notes_meanwhile", got == old and replaced is None and written and not traffic.missed and traffic.sent > 15,
                      f"read {len(got)} bytes right {got == old}, SYSTEM.VSB written {written} ({replaced or 'no error'}), "
                      f"{during} notes missed during the files (with USB AUDIO off as well), {traffic.missed} of {traffic.sent} after, {traffic.clocks} clocks sent"))
+    return out
+
+
+def reader_cases(payload, flash):
+    """The capture runs only while a computer reads the sound, and gives way: to a plugin's korg.audio, to Korg's sampling, to a DSP without the tap."""
+    out = []
+    dev, _ = start(payload, flash, 7)
+    usb, dsp = dev.m.usb, dev.m.dsp_model
+    before = status(dev), list(dsp.starts)
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.5)
+    silent, count, same = heard(dev, bytes(usb.sound))
+    reads = status(dev), dsp.on, dsp.source() == dsp.at["master"]
+    usb.read_sound(False, dev.m.time_ns)
+    dev.run(1.5)
+    pause = dsp.on
+    dev.run(1.0)
+    stopped = status(dev), dsp.on
+    usb.sound.clear()
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.5)
+    again = heard(dev, bytes(usb.sound)[4096:])           # behind the two packets that waited in the controller
+    channels = 1 if dsp.synth else 2
+    out.append(entry("runs_while_read", before[0] and before[0][:3] == (WAITING, channels, 0) and not before[1] and reads[0][:3] == (SOUND, channels, 0) and reads[1:] == (True, True)
+                     and same and silent < 5000 and pause and stopped[0][0] == WAITING and not stopped[1] and again[2] and again[1] > 10000 and dsp.starts == [0, None, 0]
+                     and not dsp.faults and not usb.faults and not dev.m.asserts,
+                     f"before {before}, reading {reads} with {silent} frames of silence, then {count} right {same}; 1.5 s after the last read the capture runs {pause}, "
+                     f"1 s later {stopped}, read again {again}, starts and stops {dsp.starts}, faults {dsp.faults} {usb.faults}, asserts {dev.m.asserts}"))
+    if dsp.synth:
+        dev, _ = start(payload, flash, 7)
+        usb, dsp = dev.m.usb, dev.m.dsp_model
+        dsp.put(dsp.MARKER, 0)
+        usb.read_sound(True, dev.m.time_ns)
+        dev.run(0.5)
+        state, sound = status(dev), bytes(usb.sound)
+        out.append(entry("dsp_without_the_tap", state and state[0] == NO_TAP and not dsp.starts and len(sound) > 40000 and not any(sound) and not dev.m.asserts,
+                         f"{state}, starts {dsp.starts}, {len(sound)} bytes, silent {not any(sound)}, asserts {dev.m.asserts}"))
+        return out
+
+    def plugin(seconds):
+        """A plugin that asks for part 1's sound every 100 ms -> the service's status."""
+        for _ in range(round(seconds * 10)):
+            dev.m.uc.mem_write(AUDIO_SERVICE + 4, struct.pack("<II", 1, dev.u32(mc.OS_TICKS)))
+            dev.run(0.1)
+        return dev.u32(AUDIO_SERVICE + 12)
+
+    def round_trip(name, take, give, stops):
+        """Something else takes the capture and gives it back."""
+        first = len(dsp.starts)
+        took = take(), status(dev)[0], dsp.source() == dsp.at["master"], dsp.starts[first:]
+        usb.sound.clear()
+        dev.run(0.2)
+        quiet = bytes(usb.sound)[4096:]
+        give()
+        usb.sound.clear()
+        dev.run(0.6)
+        silent, count, same = heard(dev, bytes(usb.sound)[4096:])
+        out.append(entry(name, took[1] == BLOCKED and took[3] == stops and len(quiet) > 20000 and not any(quiet) and same and count > 15000 and status(dev)[0] == SOUND
+                         and not dsp.faults and not usb.faults and not dev.m.asserts,
+                         f"result, state, our source, starts and stops {took}, silent meanwhile {not any(quiet)}; given back: {silent} frames of silence, then {count} right "
+                         f"{same}, {dsp.starts[first:]}, asserts {dev.m.asserts}"))
+        return took
+
+    def end_plugin():
+        dev.m.uc.mem_write(AUDIO_SERVICE + 4, struct.pack("<I", 0xFFFFFFFF))
+
+    took = round_trip("yields_to_a_plugin", lambda: plugin(0.5), end_plugin, [None, 1])
+    out.append(entry("plugin_gets_its_sound", took[0] in AU_RUNS and not took[2], f"korg.audio status {took[0]}, the capture is still ours {took[2]}"))
+    round_trip("yields_to_sampling", lambda: (dsp.sampling(True), dev.run(0.3))[1], lambda: dsp.sampling(False), [])
     return out
 
 
@@ -356,7 +519,7 @@ def update_cases(payload, flash):
                   f"{(m.time_ns - begun) / 1e9:.0f} s, asserts {m.asserts}")]
 
 
-GROUPS = (off_cases, on_cases, cable_cases, tone_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
+GROUPS = (off_cases, on_cases, cable_cases, tone_cases, reader_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
 
 
 def main():

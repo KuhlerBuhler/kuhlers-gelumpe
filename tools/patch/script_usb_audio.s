@@ -6,21 +6,20 @@
 ; ua_start takes the pull-up off for UA_OFF_MS and the host enrols the device again with both interfaces. While UA_ON is not
 ; 1 (setting off, EXIT held at power-on, before the settings are read) every hook goes straight on in Korg's code.
 ; The sender never waits: a frame the host does not fetch in time is left out and counted (UA_LOST).
-; The sound is a test tone: left a saw at 440 Hz, right the frame's number, so a missing frame shows.
+; The sound comes from the task in script_usb_sound.s. Without it the device sends silence at the same rate, so a computer that
+; begins to read is noticed (UL_SEEN).
 .equ UA_ON, 0                   ; 1 while the device enrols with interface 1; FF at power-on is not
 .equ UA_SET, 4                  ; the setting, 1 on (menu_settings_load, the page USB AUDIO)
 .equ UA_RUN, 8                  ; 1 while a host has the device configured
 .equ UA_OFF, 12                 ; 1 while the pull-up is off
 .equ UA_LAST, 16                ; the OS tick the frames are counted up to (at UA_OFF: when the pull-up went off)
-.equ UA_MADE, 20                ; frames made since the host configured the device
-.equ UA_SENT, 24                ; frames put into the FIFO or left out
-.equ UA_LOST, 28                ; frames left out
+.equ UA_MADE, 20                ; frames made
+.equ UA_SENT, 24                ; frames put into the FIFO or left out, of the same count
+.equ UA_LOST, 28                ; frames left out since the host configured the device
 .equ UA_STATUS, 32              ; 2 bytes: the answer to GET_STATUS and GET_INTERFACE
 .equ UA_CONFIG, 36              ; the configuration descriptor as sent: Korg's 83 bytes and the 16 of ua_interface
-.equ UA_BYTES, 0xC0
 .equ UA_OFF_MS, 200
 .equ UA_KEEP, 4800              ; frames that may wait: 100 ms
-.equ UA_STEP, 601               ; 440 Hz: 65536 * 440 / 48000
 .equ UA_USB, 0x01E00000
 .equ UA_EP2, 0x01E00520         ; EP2's TXMAXP, TXCSR at +2
 .equ UA_FIFO2, 0x01E00428
@@ -39,6 +38,12 @@ ua_start:
     mov r1, #0
     str r1, [r3, #UA_RUN]
     str r0, [r3, #UA_OFF]
+    add r2, r3, #UL_ANSWER
+    mov r12, #UL_END-UL_ANSWER
+ua_start_clear:
+    str r1, [r2], #4
+    subs r12, r12, #4
+    bne ua_start_clear
     ldr r1, =LM_OS_TICKS
     ldr r1, [r1]
     str r1, [r3, #UA_LAST]
@@ -91,14 +96,23 @@ ua_tick:
     .word 0xE121F006            ; msr cpsr_c, r6
     pop {r4-r6, pc}
 ua_tick_frames:
+    ldr r1, [r4, #UL_TASK]
+    cmp r1, #1
+    beq ua_tick_count
+    mov r6, r0
+    bl ul_task_start
+    mov r0, r6
+ua_tick_count:
     .word 0xE10F6000            ; mrs r6, cpsr
     orr r1, r6, #0x80
     .word 0xE121F001            ; msr cpsr_c, r1: the interrupt handler sends too
     str r5, [r4, #UA_LAST]
-    ldr r1, [r4, #UA_MADE]
-    add r0, r0, r0, lsl #1      ; 48 frames a tick
-    add r1, r1, r0, lsl #4
-    str r1, [r4, #UA_MADE]
+    ldr r1, [r4, #UL_STATE]
+    cmp r1, #UL_SOUND           ; then ul_poll counts them
+    ldrne r1, [r4, #UA_MADE]
+    addne r0, r0, r0, lsl #1    ; 48 frames a tick
+    addne r1, r1, r0, lsl #4
+    strne r1, [r4, #UA_MADE]
     bl ua_send
     .word 0xE121F006            ; msr cpsr_c, r6
     pop {r4-r6, pc}
@@ -132,14 +146,14 @@ ua_send_next:
     str r1, [r4, #UA_LOST]
 ua_send_packet:
     ldr r2, =UA_FIFO2
-    ldr r3, =UA_STEP
+    ldr r3, =UL_RING
+    ldr r7, [r4, #UL_STATE]
     mov r8, r9
 ua_send_frame:
-    mul r0, r3, r6
-    mov r0, r0, lsl #16
-    mov r0, r0, asr #3
-    mov r0, r0, lsr #16
-    orr r0, r0, r6, lsl #16
+    mov r0, r6, lsl #19         ; its place in UL_FRAMES
+    cmp r7, #UL_SOUND
+    ldreq r0, [r3, r0, lsr #17]
+    movne r0, #0
     str r0, [r2]
     add r6, r6, #1
     subs r8, r8, #1
@@ -155,9 +169,21 @@ ua_send_frame:
 ua_irq_hook:
     ldr r3, [fp, #-0xC]
     tst r3, #UA_IRQ
-    blne ua_send
+    blne ua_sent
     mov r3, #0
     ldr pc, =0xC0020118
+.pool
+
+ua_sent:
+    ldr r1, =LM_OS_TICKS
+    ldr r1, [r1]
+    ldr r0, =USB_AUDIO
+    ldr r2, [r0, #UL_TAKEN]
+    cmp r2, #UL_FIFO
+    streq r1, [r0, #UL_SEEN]
+    addlo r2, r2, #1
+    strlo r2, [r0, #UL_TAKEN]
+    b ua_send
 .pool
 
 ; ---- the endpoint setup of a bus reset, r0 = UA_USB: Korg's for EP1, then EP2
@@ -215,12 +241,15 @@ ua_run:
     bl ua_flush
     ldr r1, =USB_AUDIO
     mov r0, #0
-    str r0, [r1, #UA_MADE]
-    str r0, [r1, #UA_SENT]
     str r0, [r1, #UA_LOST]
+    str r0, [r1, #UL_TAKEN]
+    ldr r0, [r1, #UA_MADE]      ; ul_poll may be at it: only what waits is dropped
+    str r0, [r1, #UA_SENT]
     ldr r0, =LM_OS_TICKS
     ldr r0, [r0]
     str r0, [r1, #UA_LAST]
+    sub r0, r0, #UL_AWAY
+    str r0, [r1, #UL_SEEN]
     mov r0, #1
     str r0, [r1, #UA_RUN]
     ldr r1, =UA_USB
@@ -340,6 +369,8 @@ ua_answer_hook:
     and r3, r2, #0xFE
     cmp r3, #0xC0
     bne ua_answer_pass
+    cmp r12, #1
+    beq ua_answer_sound
     ldr r2, =ua_ms_driver
     mov r3, #40
     cmp r12, #4
@@ -355,6 +386,21 @@ ua_answer_pass:
 ua_answer_korg:
     push {fp, lr}
     ldr pc, =0xC00234A4
+ua_answer_sound:                ; interface 1: version, state, channels, 0, then gaps, frames left out, frames made (32 bit each)
+    ldr r0, [r6, #UL_STATE]
+    mov r0, r0, lsl #8
+    orr r0, r0, #1
+    orr r0, r0, #UL_CHANNELS << 16
+    add r2, r6, #UL_ANSWER
+    str r0, [r2]
+    ldr r0, [r6, #UL_GAPS]
+    str r0, [r2, #4]
+    ldr r0, [r6, #UA_LOST]
+    str r0, [r2, #8]
+    ldr r0, [r6, #UA_MADE]
+    str r0, [r2, #12]
+    mov r3, #16
+    b ua_answer_send
 ua_answer_descriptor:
     ldrb r0, [r5, #3]
     ldrb r1, [r5, #2]

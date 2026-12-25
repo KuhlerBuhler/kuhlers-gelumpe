@@ -1161,13 +1161,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116988,
+        "length": 115360,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14704,
+        "length": 13924,
         "size": 14848
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 4512,
+        "size": 4512
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1273,6 +1278,16 @@
         "at": "0xC01DFC00",
         "length": 1024,
         "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC01E8000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF3A0",
+        "length": 2144,
+        "size": 2144
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1386,13 +1401,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 108620,
+        "length": 106992,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9816,
+        "length": 9048,
         "size": 14848
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 4528,
+        "size": 4528
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1498,6 +1518,16 @@
         "at": "0xC01DFC00",
         "length": 1024,
         "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF3B0",
+        "length": 2128,
+        "size": 2128
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1616,13 +1646,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116988,
+        "length": 115360,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14704,
+        "length": 13924,
         "size": 14848
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 4512,
+        "size": 4512
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1728,6 +1763,16 @@
         "at": "0xC01DFC00",
         "length": 1024,
         "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC01E8000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF3A0",
+        "length": 2144,
+        "size": 2144
       },
       "state_more11": {
         "at": "0xC018E9CC",

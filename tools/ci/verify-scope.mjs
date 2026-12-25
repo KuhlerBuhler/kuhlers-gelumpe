@@ -150,7 +150,7 @@ export const TABLE = [
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
-  [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases"]],
+  [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases", "sysex_cases", "power_off_cases"]],
   [/^tools\/patch\/script_transfer\.s$/, ["transfer_cases", "blue_resampling_cases"]],
   [/^tools\/patch\/script_usb_reply\.s$/, ["transfer_cases", "sysex_cases", "card_file_cases"]],
   [/^tools\/patch\/script_boot(menu|blue(_none)?)\.s$/, ["boot_menu_cases"]],

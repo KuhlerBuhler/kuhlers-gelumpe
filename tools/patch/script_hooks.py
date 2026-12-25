@@ -115,8 +115,13 @@ POOL_END = POOL + 0x20000
 FREED = 0xC01D7000               # the pool's old place up to CARD, FF in the image and free for code (docs/patcher.md)
 IQ_PAYLOAD_AT = 0xC01D8800       # the DSP program IFX sleep uploads (script_ifx_quiet.s), in the 128 KiB kept for code behind
 IQ_PAYLOAD_END = 0xC01D9000      # the loading animation (load_bar.py:BAR_CODE_END)
-USB_AUDIO = 0xC01DFC00           # USB AUDIO (script_usb_audio.s:UA_*): what runs, the setting, the frames, the descriptor sent; FF at
+USB_CODE = 0xC01DE200            # the third code section of the runtime (code3_files in build()): USB AUDIO, between the power-off
+USB_CODE_END = 0xC01DFC00        # animation (power_off.py) and its state
+USB_AUDIO = USB_CODE_END           # USB AUDIO (script_usb_audio.s:UA_*): what runs, the setting, the frames, the descriptor sent; FF at
 USB_AUDIO_END = 0xC01E0000       # power-on is off. In the same 128 KiB, right before REC over a chain (rec_chain.py)
+UL_RING = {'hacktribe': 0xC01E8000, 'stock': 0xC01E8000, 'synth': 0xC278F000}   # USB AUDIO's frames on their way to the computer
+UL_RING_BYTES = 0x8000           # (script_usb_sound.s:UL_FRAMES): in the image on the Sampler, where user-samples of the blue has its table;
+                                 # on the synth behind the plugin pool, which only the Sampler's sample swap uses
 END = 0xC01FFFF0
 RAM_BASE = 0xC0000000
 LITERALS = ((0xC0083710,0xC031BB2C),)
@@ -213,6 +218,9 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
          (0xC003FC64,0xE92D4030,'card_drv_rw'),
          (0xC003FD38,0xE92D4030,'card_drv_init'),
+         # the driver's two loops on a busy card (script_card_lock.s): their bl 0xC0018368, the delay of 1 us
+         (0xC0018310,0xEB000014,'card_busy_done'),
+         (0xC00178E0,0xEB0002A0,'card_busy_command'),
          # USB replies (script_usb_reply.s): the USB half of the three senders of a short message (bl to the ring's put), the USB case of the
          # sender of a buffer (beq), and the USB half of the timer interrupt's clock sender (b)
          (0xC0027788,0xEBFFF519,'usb_note3_hook'),
@@ -630,7 +638,7 @@ class BuiltHooks:
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
             ('ua_start','ua_end','USB AUDIO: der 2-ms-Tick von PeriodicTask und der USB-Treiber laufen ab dem Einschalten durch die Haken; ohne die Einstellung (oder mit EXIT) geben sie nach dem Blick auf UA_ON sofort zurück, mit ihr meldet ua_start das Gerät einmal neu an und der Testton läuft an.'),
             ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
-            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch.'),
+            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch. Ist die Karte länger beschäftigt, schläft der Treiber je Runde 1 ms.'),
             ('usb_clock_hook','usb_clock_end','Die MIDI-Clock des Timer-Interrupts für USB geht durch usb_clock_hook, auch im Start: ohne laufende USB-Antwort springt es direkt in die verdrängte Funktion.'),
         ]:
             if start in self.symbols and end in self.symbols:
@@ -711,7 +719,9 @@ class BuiltHooks:
             area(MEDIA_LIST,MEDIA_END-MEDIA_LIST,'korg.file.count, name and picture: the list of the start images and of the loading animations in Media/ (64 entries of 32 bytes each), the picture being built, the buffers of the two readers of a .blla, the counts and the header of the checked .blla','tools/patch/script_media.s:MS_COUNT'),
             area(CARD_CLOCK,CARD_CLOCK_END-CARD_CLOCK,'the card time left out of the frame budget in this frame (CARD_READS in data/script/contract.mjs)','tools/patch/script_media.s:card_timed'),
             area(BATT,BATT_END-BATT,'BATTERY %: the smoothed battery reading, the tick of its last step, the percent shown and the percent drawn, whether a reading is held, the card symbol\'s columns and card flag as last drawn on the main screen','tools/patch/script_battery.s:BP_AVG'),
-            area(USB_AUDIO,USB_AUDIO_END-USB_AUDIO,'USB AUDIO: whether interface 1 is there, the setting, the frames made, sent and left out, the configuration descriptor as sent','tools/patch/script_usb_audio.s:UA_ON'),
+            area(USB_AUDIO,USB_AUDIO_END-USB_AUDIO,'USB AUDIO: whether interface 1 is there, the setting, the frames made, sent and left out, the configuration descriptor as sent, the task that reads the sound from the DSP','tools/patch/script_usb_audio.s:UA_ON'),
+            area(UL_RING[self.profile.build],UL_RING_BYTES,'USB AUDIO: the frames read from the DSP, on their way to the computer','tools/patch/script_hooks.py:UL_RING'),
+            area(layout['code3End'],USB_CODE_END-layout['code3End'],'the rest of the third code area, kept free for USB AUDIO to grow into','tools/patch/script_hooks.py:USB_CODE_END'),
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
             *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, the milliseconds "saved" of SAMPLE EDIT\'s pages started at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
               if self.profile.build != 'synth' else []),
@@ -760,7 +770,7 @@ class BuiltHooks:
             offset=address-RAM_BASE+0x100
             if offset+4>len(output) or struct.unpack_from('<I',output,offset)[0]!=expected:
                 raise ValueError(f'original hook instruction differs at {address:#x}')
-        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(IQ_PAYLOAD_AT,IQ_PAYLOAD_END),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
+        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(USB_CODE,self.layout['code3End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(IQ_PAYLOAD_AT,IQ_PAYLOAD_END),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
             offset=start-RAM_BASE+0x100
             if offset<0 or offset+end-start>len(output) or any(value!=255 for value in output[offset:offset+end-start]):
                 raise ValueError(f'script area is not FF at {start:#x}')
@@ -835,14 +845,14 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
-    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ USB_REPLY, {USB_REPLY}\n.equ USB_AUDIO, {USB_AUDIO}\n.equ UR_MAX, {UR_MAX}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ USB_REPLY, {USB_REPLY}\n.equ USB_AUDIO, {USB_AUDIO}\n.equ UL_RING, {UL_RING[build]}\n.equ UR_MAX, {UR_MAX}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s','script_usb_audio.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s']
     files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s','script_card_error.s']
@@ -853,9 +863,11 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
+    code3_files = ['script_usb_audio.s','script_usb_sound.s',f'script_usb_sound_{"synth" if build == "synth" else "sampler"}.s']
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()
+    source += f'\n.org {USB_CODE:#x}\n'+read(code3_files)
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
@@ -873,11 +885,13 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     vm=build_vm(include,origin=MORE3_START,glue=linked_glue,write_timed=hooks.symbols['write_timed'])
     runtime_end=RUNTIME+vm.symbols['SCRIPT_RUNTIME_SIZE']
     pool_end=POOL+vm.symbols['SCRIPT_POOL_BYTES']
-    (first_at,first),(second_at,second)=hooks.sections
+    (first_at,first),(second_at,second),(third_at,third)=hooks.sections
     if first_at!=origin or origin+len(first)>LANG:
         raise ValueError(f'the code area runs over: {first_at:#x} + {len(first):#x} (limit {LANG:#x})')
     if second_at!=MORE4_START or second_at+len(second)>MORE4_END:
         raise ValueError(f'the second code area runs over: {second_at:#x} + {len(second):#x} (limit {MORE4_END:#x})')
+    if third_at!=USB_CODE or third_at+len(third)>USB_CODE_END:
+        raise ValueError(f'the third code area runs over: {third_at:#x} + {len(third):#x} (limit {USB_CODE_END:#x})')
     if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>FREED or POOL<0xC0200000 or pool_end>POOL_END:
         raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {POOL_END:#x})')
     s=hooks.symbols
@@ -890,8 +904,10 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     if (s['LIST_TITLES']+s['LIST_MAX']*16>s['LIST_DESC']
             or s['LIST_DESC']+s['DESC_MAX_BYTES']+1>s['RM_MSG_AT'] or s['RM_INIT_AT']+4>s['RM_AT'] or s['RM_AT']+s['RM_SIZE']>s['RP_AT'] or s['RP_AT']+s['RP_SIZE']>s['SQ_AT'] or s['SQ_AT']+s['SQ_SIZE']>s.get('FX_STATE_AT',INPUT-CARD)):
         raise ValueError('the plugin list of the import page runs over the card work area')
+    if s['UL_FRAMES']*4!=UL_RING_BYTES or USB_AUDIO+s['UL_END']>USB_AUDIO_END:
+        raise ValueError('the state of USB AUDIO or its ring runs over')
     symbols={**vm.symbols,**hooks.symbols}
-    layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),runtime=RUNTIME,
+    layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),code3=USB_CODE,code3End=third_at+len(third),runtime=RUNTIME,
         runtimeEnd=runtime_end,runtimeSize=vm.symbols['SCRIPT_RUNTIME_SIZE'],pool=POOL,poolEnd=pool_end,card=CARD,input=INPUT)
     payload = ifx_quiet_dsp.payload(build)
     built=BuiltHooks(vm,vm.sections+hooks.sections+[(symbols['IQ_PAYLOAD'],payload),(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)

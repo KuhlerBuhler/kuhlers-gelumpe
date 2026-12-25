@@ -16,6 +16,14 @@
   {"from": "0xC0020DB8", "to": "0xC001C6E0", "kind": "code", "why": "stall: 20 masked words equal, once in the image"},
   {"from": "0xC0020D24", "to": "0xC001C64C", "kind": "code", "why": "the status stage: 12 masked words equal, once in the image"},
   {"from": "0xC001FDD0", "to": "0xC001B6F8", "kind": "code", "why": "sends the answer of a request: 12 masked words equal, once in the image"},
-  {"from": "0xC00A40B4", "to": "0xC008EB14", "kind": "data", "why": "the table of the USB descriptors: the address GET_DESCRIPTOR loads in both"}
+  {"from": "0xC00A40B4", "to": "0xC008EB14", "kind": "data", "why": "the table of the USB descriptors: the address GET_DESCRIPTOR loads in both"},
+  {"from": "0xC00003D8", "to": "0xC00003D8", "kind": "code", "why": "the kernel's make_active, which puts a task at rest into the ready queue (tools/patch/script_usb_sound.s): 15 masked words equal, once in the image, at the same address"},
+  {"from": "0xC06A24E4", "to": "0xC05738A0", "kind": "ram", "why": "StartupTask's control block, the first of the ten: the kernel's variables sit 0x12EC44 lower in the synth; read after the start in both, at rest"},
+  {"from": "0xC00146B4", "to": "0xC000FF70", "kind": "code", "why": "Korg's sender of a block to the DSP: 20 masked words equal, once in the image"},
+  {"from": "0xC0015C98", "to": "0xC0011554", "kind": "code", "why": "the host port's address: 8 masked words equal, once in the image"},
+  {"from": "0xC0000D80", "to": "0xC0000BA8", "kind": "code", "why": "wai_sem, the DSP's lock is 1: 20 masked words equal, once in the image"},
+  {"from": "0xC0000CA8", "to": "0xC0000AD0", "kind": "code", "why": "sig_sem: 20 masked words equal, once in the image"},
+  {"from": "0xC001251C", "to": "0xC000E484", "kind": "code", "why": "sends a DSP command of three halfwords: all 51 instructions match after masking branches; the second match of the first 16 words, 0xC000E12C, is another sender"},
+  {"from": "0xC06A2584", "to": "0xC0573940", "kind": "ram", "why": "the control block of the USB task, the sixth of the ten: priority 0 in both descriptors, read after the start in both"}
  ]
 }
