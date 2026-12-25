@@ -4,6 +4,7 @@ import { connectReal, setUp } from "./harness.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { makeFirmware, makePatternFile } from "../helpers.mjs";
+import { esxFile } from "../support/esx-file.mjs";
 import { wav } from "../support/sample-file.mjs";
 import { drumTrack, RATE } from "../loop-audio.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
@@ -190,5 +191,23 @@ test("several loops get one tempo; the new ones keep the category and stand besi
   await page.click("#cee-build-save");
   const made = parseSampleFile(await h.download(page, () => page.click('#cee-build-to [data-way="file"]'))).samples;
   assert.deepEqual(made.map(s => [s.name, recordFields(s.record.bytes).category, recordFields(s.record.bytes).oneShot]).sort(), [["Beat_140", 15, false], ["Break_140", 15, false]]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a file of an ESX-1 brings its samples; one that is none is named", async () => {
+  const page = await catalog();
+  const sine = Int16Array.from({ length: 4410 }, (_, i) => 9000 * Math.sin(i / 9));
+  const file = esxFile([{ name: "Esx Kick", audio: [sine] }, { name: "Bright", audio: [sine.map(x => x >> 1)], tuning: [12, 0] }]);
+  await add(page, ["LIVE.ESX", file], ["leer.esx", new Uint8Array(10)]);
+  const broken = page.locator("#cee-add-broken li");
+  assert.match(await broken.innerText(), /leer\.esx.*ESX-1/);
+  await page.getByRole("dialog").locator(".ui-dialog-foot").getByRole("button", { name: "Schließen" }).click();
+  assert.deepEqual((await names(page)).sort(), ["Bright", "Esx Kick"]);
+  assert.match(await rows(page).first().innerText(), /LIVE\.ESX/);
+  await page.check("#cee-cat-all");
+  await page.click("#cee-cat-build");
+  await page.click("#cee-build-save");
+  const made = parseSampleFile(await h.download(page, () => page.click('#cee-build-to [data-way="file"]'))).samples;
+  assert.deepEqual(made.map(s => [s.name, s.rate, recordFields(s.record.bytes).tune]).sort(), [["Bright", 46722, 11], ["Esx Kick", 44100, 0]]);
   assert.deepEqual(page.errors, []);
 });

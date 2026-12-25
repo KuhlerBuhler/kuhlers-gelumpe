@@ -1,5 +1,6 @@
-/** The window that takes sounds into the catalog: sample files, WAVs and folders from the computer, and the sample file of the Electribe, a card or the emulator. */
+/** The window that takes sounds into the catalog: sample files of an Electribe 2, an ESX-1 or EMX-1, WAVs and folders from the computer, and the sample file of the Electribe, a card or the emulator. */
 import { crc32 } from "../../src/protocol.mjs";
+import { parseEsxFile } from "../../src/esx-file.mjs";
 import { HEADER, parseSampleFile } from "../../src/sample-file.mjs";
 import { soundFacts } from "../../src/sample-catalog.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
@@ -11,6 +12,7 @@ import { toastFor } from "./toast.mjs";
 
 const toast = toastFor("h:wavs");
 const isAll = name => /\.all$/i.test(name);
+const isEsx = name => /\.esx$/i.test(name);
 const isWav = name => /\.wav$/i.test(name);
 const bytesOf = async file => new Uint8Array(await file.arrayBuffer());
 
@@ -64,7 +66,7 @@ export function soundImport({ sounds, places }) {
   const taker = (step, signal) => (incoming, set) => sounds.take(incoming, { set, signal, step: (item, done, total) => step(item.name, done, total) });
 
   async function fromFiles(job, files, only) {
-    const wanted = files.filter(f => isAll(f.name) || isWav(f.name));
+    const wanted = files.filter(f => isAll(f.name) || (!only && (isEsx(f.name) || isWav(f.name))));
     if (!wanted.length) { toast(t("sounds.noSounds"), "error"); return false; }
     const stop = new AbortController();
     const result = await job.run(t("sounds.adding"), async step => {
@@ -78,6 +80,13 @@ export function soundImport({ sounds, places }) {
           let parsed;
           try { parsed = parseSampleFile(header); } catch (e) { sum.broken.push({ name: file.name, problem: e.message }); continue; }
           add(await take(incomingOf(here, { header, parsed }, stop.signal, only), { name: file.name, mark: markOf(header, parsed), slots: true }));
+          continue;
+        }
+        if (isEsx(file.name)) {
+          const bytes = await bytesOf(file);
+          let samples;
+          try { samples = parseEsxFile(bytes); } catch (e) { sum.broken.push({ name: file.name, problem: e.message }); continue; }
+          add(await take(samples.map(({ entry, tune, ...s }) => ({ ...s, load: async () => entry(), ...(tune ? { values: { tune } } : {}) })), { name: file.name, mark: crc32(bytes), slots: false }));
           continue;
         }
         const folder = file.webkitRelativePath.split("/").at(-2) ?? "";
@@ -109,7 +118,7 @@ export function soundImport({ sounds, places }) {
       let set = null;
       const attempt = async work => { const result = await work; if (result) set = result.set; else show(); };
       const input = props => el("input", { type: "file", hidden: true, multiple: true, ...props, onchange: e => { const files = [...e.target.files]; e.target.value = ""; if (files.length) void attempt(fromFiles(job, files, only)); } });
-      const files = input({ id: "cee-add-files", accept: only ? ".all,.ALL" : ".all,.ALL,.wav,.WAV" });
+      const files = input({ id: "cee-add-files", accept: only ? ".all,.ALL" : ".all,.ALL,.esx,.ESX,.wav,.WAV" });
       const folder = input({ id: "cee-add-folder", webkitdirectory: true });
       let there = [];
       function show() {
