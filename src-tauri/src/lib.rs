@@ -4,6 +4,7 @@ pub mod card;
 pub mod korg;
 pub mod links;
 pub mod midi;
+pub mod nearby;
 pub mod open_file;
 pub mod save;
 pub mod update;
