@@ -3631,7 +3631,7 @@ export default {
   "catalogs.write.keep": "De huidige inhoud eerst als catalogus bewaren",
   "catalogs.write.keeping": "De huidige inhoud wordt bewaard",
   "catalogs.write.patterns": "Patternbestand wordt geschreven",
-  "catalogs.write.import": "{name} staat op de kaart. Laad de patterns op het apparaat met IMPORT ALL PATTERN, ze vervangen daar alle patterns.",
+  "catalogs.write.import": "{name} staat op de kaart in KORG/blechtribe/Patterns. Laad de patterns op het apparaat met IMPORT ALL PATTERN, ze vervangen daar alle patterns.",
   "catalogs.write.otherPatterns": "{name} blijft in de catalogus, de patterns zijn voor de andere Electribe.",
   "catalogs.write.noCard": "{name} blijft in de catalogus. Steek voor de patterns de kaart in de computer.",
   "sounds.add": "Toevoegen",

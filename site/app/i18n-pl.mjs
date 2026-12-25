@@ -3631,7 +3631,7 @@ export default {
   "catalogs.write.keep": "Najpierw zachowaj obecny stan jako katalog",
   "catalogs.write.keeping": "Zapisywanie obecnego stanu",
   "catalogs.write.patterns": "Zapisywanie pliku z patternami",
-  "catalogs.write.import": "{name} jest na karcie. Wczytaj patterny w urządzeniu przez IMPORT ALL PATTERN, zastąpią tam wszystkie patterny.",
+  "catalogs.write.import": "{name} jest na karcie (KORG/blechtribe/Patterns). Wczytaj patterny w urządzeniu przez IMPORT ALL PATTERN, zastąpią tam wszystkie patterny.",
   "catalogs.write.otherPatterns": "{name} zostaje w katalogu, patterny są dla drugiej Electribe.",
   "catalogs.write.noCard": "{name} zostaje w katalogu. Aby wgrać patterny, włóż kartę do komputera.",
   "sounds.add": "Dodaj",

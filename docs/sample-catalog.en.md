@@ -51,7 +51,10 @@ name, the old ones stay. The editor has the same button beside the tempo.
    as a catalogue of their own.
 3. Switch the Electribe off and on again, it only loads samples at startup.
 4. When a pattern file belongs to it, that is now on the card in the folder `KORG/blechtribe/Patterns`. Load it on the device with IMPORT
-   ALL PATTERN. This replaces all patterns on the device.
+   ALL PATTERN. This replaces all patterns on the device. The red opens the folder itself, on the blue you go there from the top of the
+   card.
+
+Patterns of a blue Electribe only fit a blue one, those of a red only a red one. A file that does not fit stays in the catalogue.
 
 The blue Electribe loads 64 samples of your own at most. When the catalogue has more, the window says so before writing.
 

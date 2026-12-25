@@ -52,7 +52,10 @@ dem Tempo im Namen, die alten bleiben. Der Editor hat denselben Knopf neben dem 
    eigener Katalog erhalten.
 3. Schalte die Electribe aus und wieder an, sie lädt Samples nur beim Start.
 4. Gehört eine Pattern-Datei dazu, liegt sie jetzt auf der Karte im Ordner `KORG/blechtribe/Patterns`. Hol sie am Gerät mit IMPORT ALL
-   PATTERN. Das ersetzt alle Patterns auf dem Gerät.
+   PATTERN. Das ersetzt alle Patterns auf dem Gerät. Die rote öffnet den Ordner selbst, auf der blauen gehst du von der Karte aus hinein.
+
+Patterns einer blauen Electribe passen nur auf eine blaue, die einer roten nur auf eine rote. Passt die Datei nicht, bleibt sie im
+Katalog.
 
 Die blaue Electribe lädt höchstens 64 eigene Samples. Hat der Katalog mehr, sagt das Fenster es vor dem Schreiben.
 

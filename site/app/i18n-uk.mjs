@@ -3631,7 +3631,7 @@ export default {
   "catalogs.write.keep": "Спершу зберегти те, що там зараз, як каталог",
   "catalogs.write.keeping": "Поточний вміст зберігається",
   "catalogs.write.patterns": "Файл патернів записується",
-  "catalogs.write.import": "{name} на картці. Завантаж патерни на пристрої через IMPORT ALL PATTERN, вони замінять там усі патерни.",
+  "catalogs.write.import": "{name} на картці (KORG/blechtribe/Patterns). Завантаж патерни на пристрої через IMPORT ALL PATTERN, вони замінять там усі патерни.",
   "catalogs.write.otherPatterns": "{name} залишається в каталозі, ці патерни для іншої Electribe.",
   "catalogs.write.noCard": "{name} залишається в каталозі. Для патернів встав картку в комп'ютер.",
   "sounds.add": "Додати",

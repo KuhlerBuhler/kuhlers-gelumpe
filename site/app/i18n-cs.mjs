@@ -3631,7 +3631,7 @@ export default {
   "catalogs.write.keep": "Nejdřív uložit současný stav jako katalog",
   "catalogs.write.keeping": "Současný stav se ukládá",
   "catalogs.write.patterns": "Zapisuje se soubor s patterny",
-  "catalogs.write.import": "{name} je na kartě. Načti patterny v zařízení přes IMPORT ALL PATTERN, nahradí tam všechny patterny.",
+  "catalogs.write.import": "{name} je na kartě (KORG/blechtribe/Patterns). Načti patterny v zařízení přes IMPORT ALL PATTERN, nahradí tam všechny patterny.",
   "catalogs.write.otherPatterns": "{name} zůstane v katalogu, patterny jsou pro druhou Electribe.",
   "catalogs.write.noCard": "{name} zůstane v katalogu. Pro patterny vlož kartu do počítače.",
   "sounds.add": "Přidat",
