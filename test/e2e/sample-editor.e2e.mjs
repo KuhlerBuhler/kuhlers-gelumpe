@@ -88,12 +88,12 @@ test("a stretch is cut out of the middle, brought back and cut again; the rest i
 
 test("a cut on the beat takes whole beats; without the switch it goes where it is put", async () => {
   const page = await open(120, 10);
-  await drag(page, 0.302, 0.602);
+  await drag(page, 0.302, 0.568);
   const beat = RATE / 2;
   const off = ([from, to]) => Math.abs((to - from) / beat - Math.round((to - from) / beat)) * beat;
   assert.ok(off(await picked(page)) < 100, String(await picked(page)));
   await page.locator("#cee-edit-snap").uncheck({ force: true });
-  await drag(page, 0.302, 0.587);
+  await drag(page, 0.7, 0.966);
   assert.ok(off(await picked(page)) > 1000, String(await picked(page)));
 });
 
