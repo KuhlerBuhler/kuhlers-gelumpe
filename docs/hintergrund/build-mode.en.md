@@ -35,7 +35,8 @@ again. The number says which order got stuck (`WHY` in `tools/patch/build_mode.p
   saves. When the name exists, `REPLACE PRESET` asks. Pads that play the result of the previous step are empty in the preset, as that
   sample exists only in Build Mode.
 - **LOAD PRESET** shows the saved presets, the dial picks, MENU loads. The preset replaces the whole pattern, part 1 as well. When the
-  pattern was changed, the device asks first.
+  pattern was changed, the device asks first. The result of the previous step stays loaded: it is the last entry of the OSC knob, usually
+  sample 999.
 
 Presets are pattern files in `KORG/blechtribe/Build`. Build Mode shows up to 48.
 

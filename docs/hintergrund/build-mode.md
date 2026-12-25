@@ -38,7 +38,8 @@ noch einmal. Die Zahl sagt, welcher Auftrag stecken blieb (`WHY` in `tools/patch
   den Namen, WRITE speichert. Gibt es den Namen schon, fragt `REPLACE PRESET`. Pads, die das Ergebnis des vorigen Schritts spielen,
   sind im Preset leer, denn dieses Sample gibt es nur in Build Mode.
 - **LOAD PRESET** zeigt die gespeicherten Presets, das Drehrad wählt, MENU lädt. Das Preset ersetzt das ganze Pattern, auch Part 1. Wurde am
-  Pattern etwas geändert, fragt das Gerät vorher.
+  Pattern etwas geändert, fragt das Gerät vorher. Das Ergebnis des vorigen Schritts bleibt geladen: Es ist der letzte Eintrag am
+  OSC-Regler, meist Sample 999.
 
 Presets liegen als Pattern-Dateien in `KORG/blechtribe/Build`. Build Mode zeigt bis zu 48.
 
