@@ -41,7 +41,7 @@ test("Von der Electribe lesen is there only with a device", async () => {
 test("a connected blue shows the same numbers as the red, says what it will not load and offers no optimizing", async () => {
   const page = await open({ [SAMPLE]: file({ 11: "Alt", 500: "Kick", 502: "Snare" }) }, "card&blue");
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await slots(page), ["12", "501", "503"]);
   assert.match(await page.locator("#cee-sf-blue-summary").textContent(), /2 von 3/);
   assert.deepEqual(await page.locator(".cee-sf-note:not(:empty)").count(), 1);
@@ -60,7 +60,7 @@ test("what a blue does not load is put right with one button per reason", async 
   bytes[offset + 20 + 14] = 24;
   const page = await open({ [SAMPLE]: bytes }, "card&blue");
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.equal(await page.locator(".cee-sf-skip").count(), 2);
   assert.match(await row(page, 502).locator(".cee-sf-note").textContent(), /Format/);
   await page.getByRole("button", { name: "Umwandeln" }).click();
@@ -75,7 +75,7 @@ test("what a blue does not load is put right with one button per reason", async 
 test("the samples of the card are listed over USB, the save button says where it writes", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat", "Clap"]);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /^4 Samples/);
   await menu(page, 501, "Entfernen");
@@ -97,7 +97,7 @@ test("a read of the sidebar running at the click is waited for, not refused", as
 test("adding a WAV over USB sends it behind the old samples and the header; the list is read again afterwards", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   const before = await cardFile(page, SAMPLE);
   await page.setInputFiles("#cee-sf-wav", h.file("Dose.wav", wav({ frames: 400 })));
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
@@ -116,7 +116,7 @@ test("adding a WAV over USB sends it behind the old samples and the header; the 
 test("removing over USB compacts the file on the card and reads the list again", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   const before = await cardFile(page, SAMPLE);
   await menu(page, 502, "Entfernen");
   await page.click("#cee-sf-save");
@@ -140,7 +140,7 @@ test("removing over USB compacts the file on the card and reads the list again",
 test("a changed value is written over USB in place, and a sample is loaded from the card to hear it", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   const before = await cardFile(page, SAMPLE);
   await row(page, 501).locator(".cee-sf-play").click();
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
@@ -158,7 +158,7 @@ test("a changed value is written over USB in place, and a sample is loaded from 
 test("Abbrechen in the question writes nothing", async () => {
   const page = await open();
   await page.click("#cee-sf-device");
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   const before = await cardFile(page, SAMPLE);
   await menu(page, 501, "Entfernen");
   await page.click("#cee-sf-save");

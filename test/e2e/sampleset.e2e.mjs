@@ -32,11 +32,11 @@ const savedFile = async page => {
 
 test("a sample file becomes a catalogue: the list shows its samples, the name of the catalogue stands above", async () => {
   const page = await open();
-  assert.match(await page.locator("#cee-nav-title").innerText(), /Katalog\s+Live/);
+  assert.match(await page.locator("#cee-nav-title").innerText(), /Katalog\s*Live/);
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat"]);
   assert.deepEqual(await slots(page), ["501", "502", "503"]);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /^3 Samples/);
-  assert.match(await page.locator(".cee-sf-row").first().textContent(), /48 kHz, 16 Bit, Mono/);
+  assert.match(await page.locator("#cee-sampleset .cee-sf-row").first().textContent(), /48 kHz, 16 Bit, Mono/);
   assert.equal(await page.locator("#cee-sf-save").isDisabled(), true, "nothing to save yet");
   assert.deepEqual(page.errors, []);
 });
@@ -83,13 +83,16 @@ test("adding a WAV takes the first free user slot and the file name; save writes
   assert.equal(parseSampleFile(bytes).samples.at(-1).name, "Dose");
 });
 
-test("a WAV the Electribe cannot take is refused with the reason", async () => {
+test("a WAV of a kind the Electribe does not play is converted, one that nothing can read is refused with the reason", async () => {
   const page = await open();
   await page.setInputFiles("#cee-sf-wav", h.file("eight.wav", wav({ bits: 8 })));
-  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "8 Bit geht nicht" }).waitFor();
-  assert.equal(await page.locator(".cee-sf-row[data-state=new]").count(), 0);
-  await page.setInputFiles("#cee-sf-wav", h.file("float.wav", wav({ tagNo: 3, bits: 32 })));
-  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "kein PCM" }).waitFor();
+  await page.locator(".cee-sf-row[data-state=new]", { hasText: "16 Bit" }).waitFor();
+  const cut = wav({ bits: 8 });
+  cut.set([0, 0], 22);
+  await page.setInputFiles("#cee-sf-wav", h.file("broken.wav", cut));
+  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "broken" }).waitFor();
+  assert.equal(await page.locator(".cee-sf-row[data-state=new]").count(), 1);
+  assert.equal(parseSampleFile(await savedFile(page)).samples.at(-1).bits, 16);
 });
 
 test("Änderungen verwerfen puts the list back", async () => {
@@ -117,9 +120,9 @@ test("removing a new row drops it; remove one and add one in a single save", asy
 
 test("every control of the table has a name, and its rows are rows for a screen reader", async () => {
   const page = await open();
-  assert.equal(await page.getByRole("row").count(), await page.locator(".cee-sf-table tr").count());
+  assert.equal(await page.getByRole("row").count(), await page.locator("#cee-sampleset .cee-sf-table tr").count());
   for (const b of await page.locator("#cee-sampleset button").all()) assert.ok(((await b.textContent()).trim() || await b.getAttribute("aria-label") || "").length > 0);
-  for (const f of await page.locator(".cee-sf-table :is(input, select)").all()) assert.ok(await f.getAttribute("aria-label"));
+  for (const f of await page.locator("#cee-sampleset .cee-sf-table :is(input, select)").all()) assert.ok(await f.getAttribute("aria-label"));
 });
 
 test("a new number in the slot field moves a sample, a taken one swaps two, and a sample below 501 needs a free slot", async () => {

@@ -266,8 +266,8 @@ test("what the device lives from is guarded: samples have their page, a firmware
   assert.deepEqual(await samples.locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download"]);
   await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Kick", 501: "Snare" })));
   await samples.locator("[data-act=open]").click();
-  assert.equal(await page.locator("#cee-area-sample-catalog").isVisible(), true);
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-area-sample-catalog").waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await sampleNames(page), ["Kick", "Snare"]);
 
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
