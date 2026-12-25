@@ -11,12 +11,12 @@ starts at.
 
 On the main screen the picture covers the window's title; its first and last word stand small beside the value.
 
-DECAY/RELEASE turned on the main screen shows what it does to the loudness (docs/hintergrund/huellkurve.md). With AMP EG on the wave gets
-quieter as the note does; a looped sample goes on through its loop as long as it is heard. With AMP EG off (the firmware's "Gate
-Time:") a one shot sample has the line where its gate ends, also behind the sample's end; a looped one sounds as long as the key is
-held and has none. The section goes as far as the note or the gate, up to 16 times the sample. An
-oscillator, whose wave the CPU does not know, shows the envelope as a block, each column a value of DECAY; with AMP EG off DECAY
-does not change its loudness, and the firmware's window stays.
+DECAY/RELEASE turned on the main screen shows what it does to the loudness (docs/hintergrund/huellkurve.md). With AMP EG on the wave
+gets quieter as the note does, in the SAMPLE START window too, and every second pixel of the wave at full level stays. With AMP EG off
+(the firmware's "Gate Time:") a one shot sample has the line where its gate ends; a gate that ends behind the sample has none, and
+neither has a looped one, which sounds as long as the key is held. The section stays in the sample and shows half of it or more. An
+oscillator, whose wave the CPU does not know, shows the envelope as a block, each column a value of DECAY; with AMP EG off DECAY does
+not change its loudness, and the firmware's window stays.
 
 OSC EDIT turned on an oscillator shows two periods of its wave (docs/hintergrund/oszillator-wellen.md), calculated from the
 oscillator's entry and the value; nothing is read from the DSP. Audio In has no wave, the firmware's window stays. The blue plays

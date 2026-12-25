@@ -23,10 +23,11 @@ export function systemLanguage(prefs = globalThis.navigator?.languages ?? []) {
 
 let lang = "de";
 
-/** Switches to a language whose table is loaded; any other id means German. */
+/** Switches to a language whose table is loaded, for the dialogs of design/ui.js too; any other id means German. */
 export function setLanguage(id) {
   lang = TABLES[id] ? id : "de";
   if (globalThis.document) document.documentElement.lang = lang;
+  if (globalThis.window?.ui) window.ui.cancelLabel = t("common.cancel");
 }
 
 /** Loads the table of `id` (once) and switches to it; an unknown id, or a table that does not load, means German. */

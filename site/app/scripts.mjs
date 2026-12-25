@@ -115,6 +115,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     button.disabled = true;
     try {
       const target = await chooseTarget({ session: linked() });
+      if (target.kind === "cancelled") return;
       if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
       const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
       toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
@@ -385,7 +386,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   async function newScript() {
     const suggestion = workspace.freeName("plugin");
-    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion }, suggestion);
+    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion, confirmLabel: t("patcher.next") }, suggestion);
     if (chosen === null || chosen === undefined) return;
     if (!validName(chosen)) { say(t("plugins.badName", { name: chosen, max: LIMITS.nameLength }), "error"); return; }
     if (workspace.get(chosen)) { say(t("plugins.exists", { name: chosen }), "error"); return; }

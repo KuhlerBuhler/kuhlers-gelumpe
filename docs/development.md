@@ -284,6 +284,14 @@ eingecheckt: nach jeder Änderung dort neu bauen
 (`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
 `test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
+Verschiebt eine Änderung den Code der Laufzeit, können in `tools/emu/dev_mode_cases.py` die Fälle
+`hot_text_on` und `hot_text_off_refused` rot werden, oft nur auf Korg rot: ein Menütext liegt dann in einem
+Bereich, den `data/dev-closed.mjs` sperrt. Die Liste kommt aus aufgezeichneten Spuren eines älteren Baus, und
+`sysex_trace.py closed --check` vergleicht sie nur mit diesen Spuren, nicht mit dem neuen Bau. Vor dem Push
+`dev_mode_cases.py cases --patched <VSB> --only 2` auf Korg rot und Hacktribe laufen lassen. Ist es rot, mit
+`tools/emu/sysex_trace.py` die Spuren `sysex` und `flash` für beide neu aufnehmen, dann `sysex_trace.py closed`,
+die `blech-sysex`-Patches neu bauen und `node tools/patch-layout.mjs --write`.
+
 ### Prozesse und Ordner eines Testlaufs
 
 Nach einem Testlauf bleibt nichts zurück, auch wenn er abgebrochen wird. Die Tests tragen
@@ -591,7 +599,11 @@ erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die Sma
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
-über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
+über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
+keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
+findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
+`card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
+ändert `src-tauri/src/card_folder.rs`, am Rechner und am Handy. Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,

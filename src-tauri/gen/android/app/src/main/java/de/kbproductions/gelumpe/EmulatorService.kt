@@ -46,8 +46,8 @@ enum class EmulatedDevice(
   /** Card, internal storage and log: private to the app and left out of its backup. */
   fun folder(context: Context) = File(context.noBackupFilesDir, folderName).apply { mkdirs() }
 
-  /** The card's files, laid out by the service's cardstore.py. */
-  fun cardFolder(context: Context) = File(folder(context), "${cardParent.second}/card")
+  /** The card's files, laid out by the service's cardstore.py: the copy of a real card while there is one, else the emulator's own. */
+  fun cardFolder(context: Context) = File(folder(context), cardParent.second).let { sd -> File(sd, "copy").takeIf { it.isDirectory } ?: File(sd, "card") }
 
   fun logFile(context: Context) = File(folder(context), "emu.log")
 
