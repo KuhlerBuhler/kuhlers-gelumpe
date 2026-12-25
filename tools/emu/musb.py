@@ -137,7 +137,8 @@ class MUSB:
         self.eoi_wait = False            # the wrapper raised the line and waits for EOIR
         self.hs = False                  # HSMODE: the reset ended in High Speed
         # the host
-        self.connected = False           # the cable is in
+        self.connected = False           # a computer is there: the cable was in at least once
+        self.unplugged = False           # the cable is out again
         self.phase = "detached"          # detached, attach (reset at timer_at), reset (first request at timer_at), enumerate, configured
         self.timer_at = float("inf")
         self.flight = None               # [kind, done_at]: the transaction on the bus
@@ -161,8 +162,16 @@ class MUSB:
 
     # ---- the cable -----------------------------------------------------------
     def connect(self, now):
-        self.connected = True
+        self.connected, self.unplugged = True, False
         self._attach(now)
+
+    def disconnect(self):
+        """The cable comes out. The controller keeps its registers and the packets nobody fetched until the next bus reset."""
+        packets, waiting = list(self.queue2), bytes(self.tx[2])
+        self._detach()
+        self.unplugged = True
+        self.queue2, self.tx[2] = packets, bytearray(waiting)
+        self.out.clear()
 
     def send(self, events, now):
         self.out += events
@@ -178,7 +187,7 @@ class MUSB:
         self.kick(now)
 
     def _attach(self, now):
-        if self.connected and self.phase == "detached" and self.mem[POWER] & SOFTCONN:
+        if self.connected and not self.unplugged and self.phase == "detached" and self.mem[POWER] & SOFTCONN:
             self.phase, self.timer_at = "attach", now + ATTACH_NS
             self.wake = min(self.wake, self.timer_at)
 
@@ -283,9 +292,9 @@ class MUSB:
                 self.kick(now)
 
     def _reset_module(self):
-        held = (self.connected, self.requests, self.received, self.out, self.reads_sound, self.sound)
+        held = (self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound)
         self.__init__()
-        self.connected, self.requests, self.received, self.out, self.reads_sound, self.sound = held
+        self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound = held
 
     def _csr0_write(self, v):
         c = self.csr0
@@ -442,9 +451,14 @@ class MUSB:
             self.hs = bool(self.mem[POWER] & HSEN)
             self.mem[FADDR] = 0
             self.src |= SRC_RESET
+            # The controller flushes the FIFOs and clears INDEX and every control and status register, the packet sizes too
+            # (TI SPRUFM9H, 2.7.1, Reset Signaling): until the driver sets the endpoints up again they read 0.
+            self.mem[INDEX] = 0
+            self.mem[EP_REGS + 0x10:EP_REGS + 0x50] = bytes(0x40)
+            self.txcsr, self.rxcsr = [0] * 5, [0] * 5
+            for fifo in (*self.tx, *self.rx):
+                fifo.clear()
             self.queue2.clear()
-            self.tx[2].clear()
-            self.txcsr[2] = 0
             self.phase, self.timer_at = "reset", at + RESET_NS
         elif self.phase == "reset":
             self.phase = "enumerate"

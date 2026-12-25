@@ -84,6 +84,8 @@ an die GELUMPE-App, MIDI bleibt auf Schnittstelle 0. Für andere Programme ist d
 - **Aus:** Jeder Haken gibt nach dem Blick auf `UA_ON` an Korgs Code zurück, der Rechner sieht Korgs Deskriptoren unverändert. Das gilt auch
   mit EXIT beim Einschalten.
 - **Kein Warten:** Holt der Rechner nichts ab, lässt der Sender die ältesten Frames aus und zählt sie (`UA_LOST`). MIDI läuft weiter.
+- **Bus-Reset:** Der Chip löscht dabei alle Register der Endpunkte, auch die Paketgröße (TI SPRUFM9H, **gelesen**). Bis Korgs Treiber EP2 neu
+  einrichtet, liest der Sender 0 und sendet nichts. Der Fall `bus_reset_while_sending` legt den Reset genau vor den Sender. **im Emulator gemessen**
 - **Einstellung:** Sie wirkt ab dem nächsten Einschalten und steht als Version 7 in der Einstellungsdatei (`script_menu.s`).
 - **Erkennen:** INFO meldet mit Bit 20, dass die Firmware USB AUDIO kennt. Ob es an ist, zeigt die zweite Schnittstelle.
 - **Rechner:** libusb und WebUSB können die Schnittstelle öffnen, Windows lädt WinUSB über die MS-OS-Deskriptoren. **hergeleitet**, am Gerät und an
@@ -104,7 +106,7 @@ Register des TI-Rahmens und des Mentor-Kerns, das INDEX-Fenster, CSR0 sowie `TXC
 AUTOCLEAR und UNDERRUN, die FIFOs. Der Rechner wartet nach SOFTCONN 100 ms, setzt den Bus zurück (High Speed, weil die
 Firmware HSEN setzt) und meldet das Gerät an wie Linux: Gerätedeskriptor, Adresse, Konfiguration, Strings,
 `SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. EP2 IN liest er nach
-`usb.read_sound()`, mit doppelt gepuffertem FIFO; `usb.faults` nennt, woran der Chip scheitern würde (kein Platz im FIFO-RAM, falsche Paketgröße). `Machine.usb_connect()`,
+`usb.read_sound()`, mit doppelt gepuffertem FIFO; `usb.disconnect()` zieht das Kabel; `usb.faults` nennt, woran der Chip scheitern würde (kein Platz im FIFO-RAM, falsche Paketgröße). `Machine.usb_connect()`,
 `usb_midi()` und `usb_midi_out()` stehen neben den DIN-Aufrufen; `tools/emu/usb_link.py` gibt `tools/device/usbfile.py`
 seine Ports, die Testgruppe `usb_file_cases` in `sysex_cases.py` lässt `sizes`, `get` und `put` damit laufen.
 

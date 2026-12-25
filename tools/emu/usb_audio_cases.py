@@ -40,6 +40,7 @@ from usb_link import Line  # noqa: E402
 
 UA = script_hooks.USB_AUDIO
 UA_ON, UA_SET, UA_LOST = UA, UA + 4, UA + 28     # script_usb_audio.s
+IDENTITY = bytes.fromhex("f07e7f0601f7")         # answered by Korg's firmware
 CONFIG_TABLE = 0xC00A40B4                        # Korg's descriptors: +0xC the High Speed configuration
 TITLE = "USB AUDIO"
 BLECH_FILE = "/KORG/blechtribe/Sample/placeholder"
@@ -155,6 +156,45 @@ def on_cases(payload, flash):
     dev.run(0.5)
     sound = bytes(usb.sound)
     out.append(entry("sound_after_halt", len(sound) > 40000 and not usb.faults and not dev.m.asserts, f"{len(sound)} bytes, faults {usb.faults}"))
+    return out
+
+
+def cable_cases(payload, flash):
+    """The cable comes out and in while the computer reads the sound: the device goes on, enrols again and sends the sound and MIDI. The second time
+    the bus reset comes at the worst moment, when the sender is about to look at endpoint 2 and the driver has not seen the reset."""
+    out = []
+    dev, _ = start(payload, flash, 7)
+    usb = dev.m.usb
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.2)
+    read, hit = usb.read, []
+
+    def reset_first(off, size, now):
+        if off == musb.EP_REGS + 0x20 and usb.phase == "attach":
+            usb.timer_at = usb.wake = now
+            hit.append(now)
+        return read(off, size, now)
+
+    for name in ("cable_out_and_in", "bus_reset_while_sending"):
+        ticks, begun, before = dev.u32(mc.OS_TICKS), dev.m.time_ns, enrolments(usb)
+        usb.disconnect()
+        dev.run(0.3)
+        if name == "bus_reset_while_sending":
+            usb.read = reset_first
+        dev.m.usb_connect()
+        dev.run(0.5)
+        usb.read = read
+        usb.sound.clear()
+        list(dev.m.usb_midi_out())
+        dev.m.usb_midi(IDENTITY)
+        dev.run(0.2)
+        answer, sound = dev.m.usb_midi_out(), bytes(usb.sound[:len(usb.sound) // 4 * 4])
+        first = struct.unpack_from("<H", sound, 2)[0] if sound else 0
+        late = (dev.m.time_ns - begun) / 1e6 - (dev.u32(mc.OS_TICKS) - ticks)
+        out.append(entry(name, usb.phase == "configured" and enrolments(usb) == before + 1 and len(sound) > 30000 and sound == tone(first, len(sound) // 4)
+                         and answer and abs(late) < 20 and bool(hit) == (name == "bus_reset_while_sending") and not usb.faults and not dev.m.asserts,
+                         f"{usb.phase}, enrolled {enrolments(usb) - before} time(s) more, {len(sound)} bytes of sound, MIDI answers {len(answer)}, the OS clock "
+                         f"stood still {late:.0f} ms, reset in front of the sender {len(hit)}, faults {usb.faults}, asserts {dev.m.asserts}"))
     return out
 
 
@@ -316,7 +356,7 @@ def update_cases(payload, flash):
                   f"{(m.time_ns - begun) / 1e9:.0f} s, asserts {m.asserts}")]
 
 
-GROUPS = (off_cases, on_cases, tone_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
+GROUPS = (off_cases, on_cases, cable_cases, tone_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
 
 
 def main():

@@ -112,7 +112,8 @@ ua_send:
     popne {r4-r9, pc}
     ldr r5, =UA_EP2
     ldrh r9, [r5]
-    mov r9, r9, lsr #2          ; frames a packet
+    movs r9, r9, lsr #2         ; frames a packet: 0 from a bus reset until ua_ep_hook ran, the loop below would never end
+    popeq {r4-r9, pc}
 ua_send_next:
     ldrh r0, [r5, #2]
     tst r0, #0x11               ; TXPKTRDY: no buffer free; SENDSTALL: halted
