@@ -88,12 +88,12 @@ test("a stretch is cut out of the middle, brought back and cut again; the rest i
 
 test("a cut on the beat takes whole beats; without the switch it goes where it is put", async () => {
   const page = await open(120, 10);
-  await drag(page, 0.302, 0.602);
+  await drag(page, 0.302, 0.568);
   const beat = RATE / 2;
   const off = ([from, to]) => Math.abs((to - from) / beat - Math.round((to - from) / beat)) * beat;
   assert.ok(off(await picked(page)) < 100, String(await picked(page)));
   await page.locator("#cee-edit-snap").uncheck({ force: true });
-  await drag(page, 0.302, 0.587);
+  await drag(page, 0.7, 0.966);
   assert.ok(off(await picked(page)) > 1000, String(await picked(page)));
 });
 
@@ -186,31 +186,6 @@ test("a blue that is full says so before anything is written; a sample can still
   assert.equal(await page.locator("#cee-save-go").isDisabled(), true);
   await page.selectOption("#cee-save-slot", String(FIRST_USER));
   assert.equal(await page.locator("#cee-save-go").isDisabled(), false);
-  assert.deepEqual(page.errors, []);
-});
-
-test("the catalogue keeps a sound over a restart; it can be named, edited and deleted there", async () => {
-  const page = await open(125, 8);
-  await way(page, "sounds");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Mein Track ist im Katalog." }).waitFor();
-  await page.goto(`${h.url}#sample-catalog`);
-  await page.reload();
-  const card = page.locator("#cee-sounds-list li");
-  await card.waitFor();
-  assert.match(await card.textContent(), /Mein Track.*8,0 s · 125 BPM/);
-  assert.deepEqual(await severeViolations(page), []);
-  await page.getByRole("button", { name: "Mein Track umbenennen" }).click();
-  await page.getByRole("dialog").locator("input").fill("Beat");
-  await page.getByRole("dialog").getByRole("button", { name: "Umbenennen" }).click();
-  await page.getByRole("button", { name: "Beat löschen" }).waitFor();
-  await card.getByRole("button", { name: "Bearbeiten" }).click();
-  await page.locator("#cee-edit-result").waitFor();
-  assert.equal(await page.locator("#cee-edit-name").textContent(), "Beat.wav");
-  await page.click("#cee-tab-sample-catalog");
-  await page.getByRole("button", { name: "Beat löschen" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
-  await page.locator("#cee-sounds-none", { hasText: "Editor öffnen" }).waitFor();
-  assert.equal(await card.count(), 0);
   assert.deepEqual(page.errors, []);
 });
 

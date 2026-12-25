@@ -33,9 +33,9 @@ const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().sli
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toSamples: (file: { wav: Uint8Array, name: string }) => void, toEditor: (file: File) => void }} options toSamples: hands a sound to the Samples page and opens it; toEditor: opens it in the editor
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toSamples: (file: { wav: Uint8Array, name: string }) => void, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<boolean> }} options toSamples: hands a sound to the Samples page and opens it; toEditor: opens it in the editor
  */
-export function sampleAiPage(root, { client, toSamples, toEditor }) {
+export function sampleAiPage(root, { client, toSamples, toEditor, toCatalog }) {
   let shown = false;
   let step = null;
   let sending = false;
@@ -80,6 +80,8 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
     cut.addEventListener("click", attempt(async () => { const file = new File([await read()], fileName(sound.title), { type: "audio/wav" }); player.stop(); toEditor(file); }));
     const save = iconButton("", "download", t("loop.save"));
     save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
+    const keep = iconButton("", "archive", t("catalog.put", { name: t("soundai.sound") }));
+    keep.addEventListener("click", attempt(async () => toCatalog({ name: sound.title, wav: new Uint8Array(await read()) })));
     const again = iconButton("", "pencil", t("soundai.again"));
     again.addEventListener("click", () => { prompt.value = sound.title; window.ui?.setFieldError(prompt, null); prompt.scrollIntoView({ block: "center" }); prompt.focus(); });
     const drop = iconButton("", "trash", t("ai.delete", { name: t("soundai.sound") }));
@@ -93,7 +95,7 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
       el("p", { className: "cee-sample-ai-text", title: sound.title, textContent: sound.title }),
       player.node,
       el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
-      el("div", { className: "actions" }, [pass, cut, save, again, drop]),
+      el("div", { className: "actions" }, [pass, cut, keep, save, again, drop]),
     ]);
     return { node, stop: player.stop };
   }

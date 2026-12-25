@@ -55,9 +55,9 @@ function piece([left, right], from, to) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void }} options toEditor: opens a track in the editor
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, toCatalog: (sound: { name: string, wav: Uint8Array, bpm?: number }) => Promise<boolean> }} options toEditor: opens a track in the editor
  */
-export function stemsPage(root, { client, toEditor }) {
+export function stemsPage(root, { client, toEditor, toCatalog }) {
   let shown = false;
   /** The song that is being read; a newer one or a stop makes the older run end. */
   let reading = null;
@@ -227,10 +227,12 @@ export function stemsPage(root, { client, toEditor }) {
     save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
     cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
+    const keep = iconButton("", "archive", t("catalog.put", { name: label }));
+    keep.addEventListener("click", () => void attempt(async () => toCatalog({ name: `${label} ${open.song.title}`, wav: new Uint8Array(await bytesOf(name)), bpm: open.song.bpm })));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,
-      el("div", { className: "cee-stems-acts" }, [save, cut]),
+      el("div", { className: "cee-stems-acts" }, [save, cut, keep]),
     ]);
     node.dataset.stem = name;
     const track = { node, canvas, head, loading, range, gain: 1, muted: false, buffer: null, raw: null, peaks: null };

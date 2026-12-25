@@ -18,6 +18,7 @@ import { dropzoneClear } from "./dropzone-clear.mjs";
 import { number } from "../../src/text.mjs";
 import { peaksOf, samplePlayer } from "./sample-audio.mjs";
 import { openMenu } from "./menu.mjs";
+import { pressable } from "./row-press.mjs";
 import { BLUE_MODEL, openDeviceSamples, writeDeviceSamples } from "./sample-places.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
@@ -37,9 +38,6 @@ const FIRST_CATEGORY = 2;
 const PAGE = 100;
 /** Free slots in a row up to this many are all shown; of a longer run only the first two, until it is opened. */
 const SHORT_GAP = 4;
-/** How long a press on a row has to stay, and how far it may move meanwhile, to pick the sample. */
-const HOLD_MS = 450;
-const HOLD_SLOP = 10;
 const SORTS = {
   slot: (a, b) => a.slot - b.slot,
   name: (a, b) => a.name.localeCompare(b.name) || a.slot - b.slot,
@@ -462,40 +460,6 @@ export function samplesFilePage(root, { device = null, toEditor = () => {} } = {
     window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: "instant" });
   }
 
-  /** A press that stays on a row picks it; while samples are picked a tap picks too, else it opens the sample. */
-  function pressable(row, s) {
-    const control = "input, select, label, canvas, .cee-sf-grip, button:not(.cee-sf-title)";
-    let timer = 0;
-    let held = false;
-    let touch = false;
-    let start = null;
-    const cancel = () => { clearTimeout(timer); timer = 0; };
-    const toggle = () => { if (!busy && s.editable) setSelected(s.id, !selected.has(s.id)); };
-    const hold = () => { cancel(); held = true; toggle(); navigator.vibrate?.(10); };
-    row.addEventListener("pointerdown", e => {
-      cancel();
-      held = false;
-      touch = e.pointerType !== "mouse";
-      if (e.button || !e.isPrimary || e.target.closest(control)) return;
-      start = e;
-      timer = setTimeout(hold, HOLD_MS);
-    });
-    row.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > HOLD_SLOP) cancel(); });
-    for (const type of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(type, cancel);
-    row.addEventListener("click", e => {
-      // The path, not the target: the play button has already swapped its icon, so the target may be out of the page.
-      if (busy || held || e.composedPath().some(n => n.matches?.(control))) return;
-      if (selected.size) toggle(); else openDetail(s.id);
-    });
-    row.addEventListener("contextmenu", e => {
-      if (busy || e.target.closest("input, select")) return;
-      e.preventDefault();
-      // Android reports a long touch as a context menu, sometimes before the timer ends.
-      if (touch) { if (timer) hold(); return; }
-      rowMenu(s, e.clientX, e.clientY, row.querySelector(".cee-sf-menu-cell button"));
-    });
-  }
-
   /** Brings the open window up to date with its sample. */
   function showDetail() {
     const s = detail && edits.get(detail.id);
@@ -663,7 +627,11 @@ export function samplesFilePage(root, { device = null, toEditor = () => {} } = {
       cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
       cell("menu-cell", menuButton),
     ]);
-    pressable(row, s);
+    pressable(row, {
+      busy: () => busy, picking: () => selected.size > 0, open: () => openDetail(id),
+      toggle: () => { if (!busy && s.editable) setSelected(id, !selected.has(id)); },
+      menu: (x, y) => rowMenu(s, x, y, menuButton),
+    });
     row.dataset.id = String(id);
     row.dataset.slot = String(s.slot);
     row.dataset.state = s.problem ? "problem" : edits.state(s);

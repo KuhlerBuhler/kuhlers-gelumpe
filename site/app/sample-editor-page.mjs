@@ -10,6 +10,7 @@ import { openMenu } from "./menu.mjs";
 import { closeOutput, openOutput } from "./playback.mjs";
 import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
+import { keyName } from "./sound-rows.mjs";
 import { secondsText } from "./sound-save.mjs";
 import { stamp, waveView } from "./wave-view.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
@@ -31,8 +32,6 @@ const MS = RATE / 1000;
 const AROUND = 2 * RATE;
 const LOUDER = 10 ** (3 / 20);
 
-/** "a-Moll" in German, "A minor" in English: the table says how the note of a minor key is written. */
-const keyName = ({ key, mode }) => t(mode === "minor" ? "key.minor" : "key.major", { note: mode === "minor" && t("key.noteCase") === "lower" ? key.toLowerCase() : key });
 const clock = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 const plainName = file => file.replace(/\.[^.]*$/, "");
 
@@ -47,13 +46,15 @@ export async function decodeFile(file) {
 /**
  * @param {HTMLElement} root
  * @param {{ save: ReturnType<import("./sound-save.mjs").soundSaver> }} options
- * @returns {{ select: (on: boolean) => void, open: (file: File, options?: { bpm?: number|null }) => Promise<void> }}
+ * @returns {{ select: (on: boolean) => void, open: (file: File, options?: { bpm?: number|null, over?: { id: number, name: string }|null }) => Promise<void> }}
  *   select: whether the page is the open one; open: takes a sound of another page
  */
 export function sampleEditorPage(root, { save }) {
   let shown = false;
   let edit = null;
   let fileName = "";
+  /** The sound of the catalog that was opened, null for any other. */
+  let over = null;
   /** The file that is being looked at; a newer one makes the older run end without a result. */
   let token = null;
   /** Samples from beat to beat, null while no tempo is known. */
@@ -402,8 +403,8 @@ export function sampleEditorPage(root, { save }) {
     return !dirty() || !!await window.ui?.confirm({ title: t("card.discard.title"), text: t("editor.discard"), confirmLabel: t("card.discard.confirm"), danger: true });
   }
 
-  /** bpm: the tempo of the song a track comes from; a bass or a voice alone does not tell it reliably. */
-  async function open(file, { bpm: known = null } = {}) {
+  /** bpm: the tempo of the song a track comes from; a bass or a voice alone does not tell it reliably. over: the sound of the catalog it is. */
+  async function open(file, { bpm: known = null, over: from = null } = {}) {
     if (!await mayDrop()) return;
     stop();
     const mine = token = {};
@@ -426,6 +427,7 @@ export function sampleEditorPage(root, { save }) {
     if (token !== mine) return;
     edit = next;
     fileName = file.name;
+    over = from;
     trail = [];
     step = savedStep = 0;
     bars = null;
@@ -462,7 +464,7 @@ export function sampleEditorPage(root, { save }) {
       };
       if (looping()) parts.unshift(part); else parts.push(part);
     }
-    if (await save({ rate: RATE, parts, bpm: period && bpm() })) savedStep = step;
+    if (await save({ rate: RATE, parts, bpm: period && bpm(), over })) savedStep = step;
   }
 
   // ---- Keys --------------------------------------------------------------------------------

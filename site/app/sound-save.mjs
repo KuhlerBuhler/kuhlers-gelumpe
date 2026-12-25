@@ -8,16 +8,49 @@ import { toWav16 } from "../../src/loop-cut.mjs";
 import { number } from "../../src/text.mjs";
 import { segmented } from "./controls.mjs";
 import { el } from "./fields.mjs";
-import { icon } from "./icons.mjs";
+import { PLACE_SYMBOL, dialogField as field, jobDialog, wayButtons } from "./job-dialog.mjs";
 import { t } from "./i18n.mjs";
 import { saveFile } from "./save-file.mjs";
 import { toastFor } from "./toast.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 
 const toast = toastFor("h:wavs");
-const SYMBOL = { device: "usb", card: "sdCard", emulator: "chip" };
 const SKIP = { room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 export const secondsText = value => `${number(value, { minimumFractionDigits: 1, maximumFractionDigits: value < 10 ? 2 : 1 })} s`;
+
+/** Writes a plan to a place with the progress in the window of `run`, and tells the Samples page. False when it failed. */
+export async function writePlan({ place, state, plan, run, samples }) {
+  const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : "sd" });
+  const now = await run(t("editor.writing", { place: place.name }), step => place.write(state, plan, step));
+  end(now ? "success" : "error");
+  if (now) samples.written(place.root, now);
+  return !!now;
+}
+/** Says that it was written; a running emulator is started anew after a question, it loads samples only then. */
+export async function sayWritten({ place, restart, done, ask }) {
+  const again = place.kind === "emulator" ? restart() : null;
+  if (!again) toast(done, "ok");
+  else if (await window.ui?.confirm({ title: t("editor.restart.title"), text: ask, confirmLabel: t("editor.restart.confirm") })) await again();
+}
+
+/**
+ * Puts one sound into the catalog and says how it went.
+ * @param {ReturnType<import("./my-sounds.mjs").mySounds>} sounds
+ * @param {{ name: string, wav: Uint8Array, bpm?: number|null }} sound
+ * @returns {Promise<boolean>} whether it is in the catalog
+ */
+export async function keepInCatalog(sounds, { name, wav, bpm }) {
+  try {
+    const { broken: [bad], known } = await sounds.take([{ name, load: async () => wav, about: bpm ? { bpm } : {} }]);
+    if (bad) throw new Error(bad.problem);
+    if (known) toast(t("sounds.known", { count: 1 }), "info");
+    else toast(t("editor.saved.sounds", { name }), "ok");
+    return true;
+  } catch (e) {
+    toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error");
+    return false;
+  }
+}
 
 /**
  * @typedef {{ id: string, label: string, name: string, frames: number, channels: number, sound: () => Float32Array[] }} Part what can be saved
@@ -27,13 +60,13 @@ export const secondsText = value => `${number(value, { minimumFractionDigits: 1,
  */
 export function soundSaver({ places, sounds, samples, openSamples, restart }) {
   /**
-   * @param {{ rate: number, parts: Part[], bpm?: number|null, own?: boolean }} what the first part is the chosen one; own: whether it can go into the catalog
+   * @param {{ rate: number, parts: Part[], bpm?: number|null, own?: boolean, over?: { id: number, name: string }|null }} what the first part is the chosen one;
+   *   own: whether it can go into the catalog; over: the sound of the catalog it was made from
    * @returns {Promise<boolean>} whether it was saved
    */
-  return function save({ rate, parts, bpm = null, own = true }) {
+  return function save({ rate, parts, bpm = null, own = true, over = null }) {
     let part = parts[0];
     let named = false;
-    let busy = false;
     let saved = false;
     let there = [];
 
@@ -41,14 +74,8 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
     const which = parts.length > 1 ? segmented("cee-save-part", parts.map(p => [p.id, p.label]), t("editor.save.part")) : null;
     const stereo = parts.some(p => p.channels > 1) ? segmented("cee-save-channels", [["2", t("sampleset.stereo")], ["1", t("sampleset.mono")]], t("editor.save.channels")) : null;
     const long = el("p", { className: "ui-dialog-text", id: "cee-save-long", hidden: true });
-    const ways = el("div", { className: "cee-card-acts", id: "cee-save-ways" });
-    const field = (text, control, id) => el("div", { className: "ui-field" }, [el(id ? "label" : "span", { className: "ui-field-label", textContent: text, ...(id ? { htmlFor: id } : {}) }), control]);
-    const body = el("div", { className: "ui-dialog-body" });
-    const foot = el("footer", { className: "ui-dialog-foot", hidden: true });
-    const close = el("button", { type: "button", className: "btn icon ui-dialog-close", title: t("common.close"), ariaLabel: t("common.close"), onclick: () => dialog.close() }, [icon("x")]);
-    const title = el("h2", { className: "ui-dialog-title", id: "cee-save-title", textContent: t("common.save") });
-    const dialog = el("dialog", { className: "ui-dialog ui-dialog-narrow", id: "cee-save" }, [el("div", { className: "ui-dialog-box" }, [el("header", { className: "ui-dialog-head" }, [title, close]), body, foot])]);
-    dialog.setAttribute("aria-labelledby", title.id);
+    const job = jobDialog({ id: "cee-save", title: t("common.save"), toast });
+    const { dialog, run } = job;
 
     const channels = () => (stereo && part.channels > 1 ? Number(stereo.value()) : 1);
     const wav = () => {
@@ -63,48 +90,31 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
       const tooLong = part.frames * channels() * 2 > SAMPLE_MAX;
       long.hidden = !tooLong;
       long.textContent = tooLong ? t("editor.save.long", { max: secondsText(Math.floor(SAMPLE_MAX / 2 / channels() / rate)) }) : "";
-      const way = (id, symbol, text, act, disabled = false) => {
-        const b = el("button", { type: "button", className: "btn", disabled, onclick: act }, [icon(symbol), el("span", { textContent: text })]);
-        b.dataset.way = id;
-        return b;
-      };
-      ways.replaceChildren(...[
-        ...there.map(place => way(place.kind, SYMBOL[place.kind], place.name, () => void into(place), tooLong)),
-        own ? way("sounds", "archive", t("plugins.page.catalog"), () => void keep()) : null,
-        way("samples", "layers", t("editor.to.samples"), () => { const file = { wav: wav(), name: called() }; finish(); openSamples(); samples.addSound(file); }, tooLong),
-        way("wav", "download", t("loop.save"), () => { saveFile(wav(), `${called().replace(/[\\/:*?"<>|]/g, "_")}.wav`, { type: "audio/wav", analytics: { feature: "samples" } }); finish(); }),
-      ].filter(Boolean));
-      foot.hidden = true;
-      body.replaceChildren(...[
+      const ways = wayButtons([
+        ...there.map(place => [place.kind, PLACE_SYMBOL[place.kind], place.name, () => void into(place), tooLong]),
+        ...(own ? [["sounds", "archive", t("plugins.page.catalog"), () => void keep()]] : []),
+        ...(over ? [["replace", "archive", t("sounds.replace", { name: over.name }), () => void keep(over)]] : []),
+        ["samples", "layers", t("editor.to.samples"), () => { const file = { wav: wav(), name: called() }; finish(); openSamples(); samples.addSound(file); }, tooLong],
+        ["wav", "download", t("loop.save"), () => { saveFile(wav(), `${called().replace(/[\\/:*?"<>|]/g, "_")}.wav`, { type: "audio/wav", analytics: { feature: "samples" } }); finish(); }],
+      ]);
+      ways.id = "cee-save-ways";
+      job.page([
         field(t("sampleset.col.name"), name, name.id),
         which && field(t("editor.save.part"), which.node),
         stereo && part.channels > 1 ? field(t("editor.save.channels"), stereo.node) : null,
         el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("editor.save.to") }), long, ways]),
-      ].filter(Boolean));
+      ]);
     }
     for (const input of which?.inputs ?? []) input.addEventListener("change", () => { part = parts.find(p => p.id === which.value()); if (!named) name.value = part.name; first(); input.focus(); });
     for (const input of stereo?.inputs ?? []) input.addEventListener("change", () => { first(); input.focus(); });
 
-    async function keep() {
+    async function keep(old) {
+      if (!old) { if (await keepInCatalog(sounds, { name: called(), wav: wav(), bpm })) finish(); return; }
       try {
-        await sounds.add(wav(), { name: called(), seconds: part.frames / rate, channels: channels(), bpm });
-        toast(t("editor.saved.sounds", { name: called() }), "ok");
+        await sounds.replace(old.id, wav(), { bpm });
+        toast(t("editor.saved.sounds", { name: old.name }), "ok");
         finish();
       } catch (e) { toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error"); }
-    }
-
-    /** Runs `work(step)` with its progress in the window, which stays open meanwhile. Undefined when it failed. */
-    async function run(text, work) {
-      busy = true;
-      dialog.dataset.uiStatic = "";
-      close.hidden = foot.hidden = true;
-      const bar = el("div", { className: "ui-progress", role: "progressbar" }, [el("span", { className: "ui-progress-bar" })]);
-      const line = el("span", { className: "ui-job-meta" });
-      body.replaceChildren(el("div", { className: "ui-job" }, [el("div", { className: "ui-job-head" }, el("span", { className: "ui-job-name", textContent: text })), bar, line]));
-      window.ui?.setProgress(bar, null, text);
-      try { return await work((phase, done, total) => { line.textContent = phase; window.ui?.setProgress(bar, total ? Math.round((done / total) * 100) : null, text); }); }
-      catch (e) { toast(e?.message ?? String(e), "error"); return undefined; }
-      finally { busy = false; delete dialog.dataset.uiStatic; close.hidden = false; }
     }
 
     /** The second page, for a sample file: its slot. The file is read first, so the list is the one of now. */
@@ -153,28 +163,19 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
       slot.addEventListener("change", look);
       go.addEventListener("click", async () => {
         const at = Number(slot.value);
-        const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : "sd" });
-        const now = await run(t("editor.writing", { place: place.name }), step => place.write(state, plan, step));
-        end(now ? "success" : "error");
-        if (!now) { back(); return; }
-        samples.written(place.root, now);
+        const said = { name: called(), slot: at + 1, restart: t("sampleset.restart") };
+        if (!await writePlan({ place, state, plan, run, samples })) { back(); return; }
         finish();
-        const again = place.kind === "emulator" ? restart() : null;
-        if (!again) { toast(t("editor.written", { name: called(), slot: at + 1, restart: t("sampleset.restart") }), "ok"); return; }
-        if (await window.ui?.confirm({ title: t("editor.restart.title"), text: t("editor.restart.text", { name: called(), slot: at + 1 }), confirmLabel: t("editor.restart.confirm") })) await again();
+        await sayWritten({ place, restart, done: t("editor.written", said), ask: t("editor.restart.text", said) });
       });
-      body.replaceChildren(field(t("sampleset.col.slot"), slot, slot.id), note);
-      foot.replaceChildren(el("button", { type: "button", className: "btn", textContent: t("patcher.back"), onclick: back }), go);
-      foot.hidden = false;
+      job.page([field(t("sampleset.col.slot"), slot, slot.id), note], [el("button", { type: "button", className: "btn", textContent: t("patcher.back"), onclick: back }), go]);
       look();
       slot.focus();
     }
 
     first();
-    dialog.addEventListener("cancel", e => { if (busy) e.preventDefault(); });
-    document.body.append(dialog);
-    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
-    void places().then(found => { there = found; if (dialog.open && ways.isConnected) first(); });
-    return new Promise(answer => dialog.addEventListener("close", () => { dialog.remove(); answer(saved); }, { once: true }));
+    const closed = job.open();
+    void places().then(found => { there = found; if (dialog.querySelector("[data-way]")) first(); });
+    return closed.then(() => saved);
   };
 }

@@ -17,8 +17,9 @@ import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
 import { sampleEditorPage } from "./sample-editor-page.mjs";
+import { soundImport } from "./sound-import.mjs";
 import { soundCatalogPage } from "./sound-catalog-page.mjs";
-import { soundSaver } from "./sound-save.mjs";
+import { keepInCatalog, soundSaver } from "./sound-save.mjs";
 import { samplePlaces } from "./sample-places.mjs";
 import { mySounds } from "./my-sounds.mjs";
 import { aiClient } from "./ai-client.mjs";
@@ -892,7 +893,7 @@ function boot() {
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
-  const toEditor = (file, bpm = null) => { areas?.select("sample-editor"); if (file) void editor.open(file, { bpm }); };
+  const toEditor = (file, bpm = null, over = null) => { areas?.select("sample-editor"); void editor.open(file, { bpm, over }); };
   sampleset = samplesFilePage($("#cee-sampleset"), { device, toEditor });
   const toSamples = file => { areas?.select("sampleset"); sampleset.addSound(file); };
   const sounds = mySounds();
@@ -900,20 +901,22 @@ function boot() {
     const there = await sd.card();
     return there && { card: there, blue: emulator.build === "synth" };
   };
-  const save = soundSaver({
+  const targets = {
     places: () => samplePlaces({ session: cabled(), emulator: inEmulator, toast }),
-    sounds, samples: sampleset, openSamples: () => areas?.select("sampleset"),
+    samples: sampleset, openSamples: () => areas?.select("sampleset"),
     restart: () => (emulator.port.running ? () => emulator.restart() : null),
-  });
+  };
+  const save = soundSaver({ sounds, ...targets });
   editor = sampleEditorPage($("#cee-sample-editor"), { save });
-  catalog = soundCatalogPage($("#cee-sample-catalog"), { sounds, save, edit: toEditor });
+  catalog = soundCatalogPage($("#cee-sample-catalog"), { sounds, save, add: soundImport({ sounds, places: targets.places }), edit: toEditor, ...targets });
   // The tabs have opened their page already.
   editor.select(areas?.current === "sample-editor");
   catalog.select(areas?.current === "sample-catalog");
   if (canOpen()) {
     const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toEditor });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples, toEditor });
+    const toCatalog = sound => keepInCatalog(sounds, sound);
+    stems = stemsPage($("#cee-stems"), { client, toEditor, toCatalog });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples, toEditor, toCatalog });
     stems.select(areas?.current === "stems");
     sampleAi.select(areas?.current === "sample-ai");
   }

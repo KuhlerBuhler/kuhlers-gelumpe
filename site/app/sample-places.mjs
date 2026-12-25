@@ -3,8 +3,8 @@
  * phone, and the one on the emulator's card. The Samples page and the editor read and write them here.
  */
 import { CardPath } from "../../src/card-files.mjs";
-import { applyPlan, emptySampleFile, parseSampleFile } from "../../src/sample-file.mjs";
-import { discardTemp, finishTemp, inspectTemp, needsCompaction, readDeviceSamples, writeDeviceChange } from "../../src/usb-sample-file.mjs";
+import { ESLI, applyPlan, emptySampleFile, parseSampleFile } from "../../src/sample-file.mjs";
+import { deviceSampleCrc, discardTemp, finishTemp, inspectTemp, needsCompaction, readDeviceEntry, readDeviceSamples, writeDeviceChange } from "../../src/usb-sample-file.mjs";
 import { t } from "./i18n.mjs";
 import { EmulatorCard } from "./emulator-card.mjs";
 import { MountedCard, makeCardFolder, readCardFile, readFolder, writeCardFile } from "./mounted-card.mjs";
@@ -41,8 +41,9 @@ export const writeDeviceSamples = (session, parsed, plan, step) => writeDeviceCh
 /**
  * One sample file to write to.
  * `open(step)` reads what is in it, as `{ header, parsed }`; `write(state, plan, step)` changes it, checks the result and gives the new state;
- * `slow(state, plan)` says whether the Electribe has to build the file anew for it.
- * @typedef {{ kind: "device"|"card"|"emulator", name: string, root: string|null, blue: boolean, open: Function, write: Function, slow: Function, reserve: () => () => void }} SamplePlace
+ * `slow(state, plan)` says whether the Electribe has to build the file anew for it. `entry(state, sample, signal)` is one sample as a WAV; where the audio is
+ * far away, `crc` gives its checksum and `record` its values without it.
+ * @typedef {{ kind: "device"|"card"|"emulator", name: string, root: string|null, blue: boolean, open: Function, write: Function, slow: Function, entry: Function, crc?: Function, record?: Function, reserve: () => () => void }} SamplePlace
  */
 
 /** @returns {SamplePlace} */
@@ -54,6 +55,10 @@ const devicePlace = (session, toast) => ({
   reserve: () => session.reserve({ wait: true }),
   open: step => openDeviceSamples(session, step, toast),
   slow: ({ parsed }, plan) => needsCompaction(parsed, plan),
+  entry: (state, sample, signal) => readDeviceEntry(session, sample, undefined, signal),
+  // An entry the list gives a layout for starts with 44 bytes, its audio follows.
+  crc: (state, sample) => deviceSampleCrc(session, { offset: sample.offset + 44, length: sample.dataSize }),
+  record: (state, sample, signal) => sample.record && readDeviceEntry(session, { offset: sample.offset + sample.record.at, length: ESLI }, undefined, signal),
   async write({ parsed }, plan, step) {
     await writeDeviceSamples(session, parsed, plan, step);
     return readDeviceSamples(session, (done, total) => step(t("sampleset.device.readStep", { done, total }), done, total));
@@ -89,6 +94,7 @@ const cardPlace = (card, blue = false) => ({
     return { header, parsed: parseSampleFile(header) };
   },
   slow: () => false,
+  entry: async ({ header }, { offset, length }) => header.slice(offset, offset + length),
   async write({ header }, plan, step) {
     step(t("sampleset.device.write"), 0, 0);
     const path = await fileOn(card, { make: true });
