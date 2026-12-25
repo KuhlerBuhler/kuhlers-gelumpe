@@ -11,11 +11,16 @@ import { t } from "./i18n.mjs";
 const toast = toastFor("app");
 const READ_MS = 400;
 const WISH = "cee.nearby.receive";
-const REASONS = ["off", "gone", "radio", "cancelled", "peerCancelled", "declined", "wrongCode", "lost", "silent", "protocol", "checksum", "disk", "file", "tooLarge", "busy"];
 const running = transfer => !!transfer && transfer.step !== "done" && transfer.step !== "failed";
 
-/** What went wrong, for people; `word` comes from the app side. */
-const reason = (word, name) => t(`nearby.why.${REASONS.includes(word) ? word : "radio"}`, { name });
+/** What went wrong, for people, by the word of the app side (commands.rs, session.rs). */
+const REASONS = {
+  off: "nearby.why.off", gone: "nearby.why.gone", radio: "nearby.why.radio", cancelled: "nearby.why.cancelled",
+  peerCancelled: "nearby.why.peerCancelled", declined: "nearby.why.declined", wrongCode: "nearby.why.wrongCode", lost: "nearby.why.lost",
+  silent: "nearby.why.silent", protocol: "nearby.why.protocol", checksum: "nearby.why.checksum", disk: "nearby.why.disk",
+  file: "nearby.why.file", tooLarge: "nearby.why.tooLarge", busy: "nearby.why.busy",
+};
+const reason = (word, name) => t(REASONS[word] ?? "nearby.why.radio", { name });
 
 let opening = null;
 /** The one of the app; null where it cannot be done: on the website and on systems without a radio layer. */
@@ -177,7 +182,7 @@ function nearby(invoke, desktop) {
       void look();
       void read();
     },
-    /** Lets others send here, or stops it; the wish outlives the app. */
+    /** Lets others send here, or stops it; the wish outlives the app. Gives whether they can now. */
     async receive(on) {
       localStorage.setItem(WISH, on ? "1" : "");
       try { await invoke("nearby_receive", { on }); } catch (e) {
@@ -185,6 +190,7 @@ function nearby(invoke, desktop) {
         toast(reason(String(e?.message ?? e)), "error");
       }
       await read();
+      return state.receiving;
     },
     /** Takes up what was switched on the last time. */
     start() { if (localStorage.getItem(WISH)) void this.receive(true); },
@@ -208,7 +214,7 @@ export function nearbyPage(root, api) {
   const toggle = el("input", { type: "checkbox", role: "switch", id: "cee-nearby-receive" });
   toggle.addEventListener("change", async () => {
     toggle.disabled = true;
-    await api.receive(toggle.checked);
+    toggle.checked = await api.receive(toggle.checked);
     toggle.disabled = false;
   });
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-nearby-pick" });
