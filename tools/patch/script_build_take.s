@@ -162,6 +162,7 @@ bpd_install:
 bpd_failed:
     cmp r0, #3
     bne bpu_failed
+    mov r0, #WHY_LOCKED
     bl bld_abort
     pop {pc}
 
@@ -754,6 +755,7 @@ bld_st_take_close:
     bl bld_take_refused
     pop {pc}
 btc_abort:
+    mov r0, #WHY_LOCKED
     bl bld_abort
     pop {pc}
 btc_shape:
@@ -779,11 +781,24 @@ btc_lost:                       ; no window to close: the row of T goes on its o
     bl bld_go
     pop {pc}
 
+; The take is in the lease since bld_st_take_read. While the firmware's window is open its own pattern is the live one, so
+; nothing goes on before it is closed.
 bld_st_take_lost:
     push {lr}
     bl bld_result
     cmp r0, #0
-    blne bld_abort
+    popeq {pc}
+    bl bld_screen
+    cmp r1, #0
+    movne r0, #ST_TAKE_WINDOW
+    blne bld_go
+    popne {pc}
+    ldrb r0, [r10, #BLD_VERDICT]
+    cmp r0, #0
+    beq btc_shape
+    cmp r0, #NT_RESTART
+    beq btc_abort
+    bl bld_take_refused
     pop {pc}
 .pool
 
@@ -2019,6 +2034,7 @@ bld_st_save_room:
 bsv_lost:
     cmp r0, #3
     bne bsv_failed
+    mov r0, #WHY_LOCKED
     bl bld_abort
     pop {pc}
 

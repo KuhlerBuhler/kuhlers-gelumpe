@@ -17,6 +17,7 @@ import cardstore
 import fat32
 import import_preview_cases as pads
 import lifetime
+import menu_cases
 import parallel
 from tools.patch import build_mode as spec
 from tools.patch import build_orders as orders
@@ -268,6 +269,8 @@ def case_refused(payload):
     box.m.uc.mem_write(mode, (1).to_bytes(4, "little"))     # the swap turned itself off over the locked transport
     box.run(2.5)
     checks["note_gone"] = box.word("NOTE") == 0
+    page = menu_cases.frame(box.dev)
+    checks["page_back"] = box.open_menu_page()[0] == "BUILD MODE" and menu_cases.frame(box.dev) == page
     for name, at in (("mark", spec.MAGIC_AT), ("swap", spec.SWAP_MARK), ("switch", spec.SWITCH_MARK)):
         kept = bytes(box.m.uc.mem_read(at, 4))
         box.m.uc.mem_write(at, b"\xff" * 4)
@@ -279,7 +282,7 @@ def case_refused(payload):
     checks["opens_after_all"] = box.enter() and box.leave()
     box.m.eject_card()
     box.run(0.5)
-    checks["no_card"] = refused(10)
+    checks["no_card"] = refused(9)
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -308,24 +311,33 @@ def case_leave_running(payload):
 
 
 def case_abort(payload):
-    """An order without progress ends Build Mode after ten seconds; without an answer the memory stays out until the order ends."""
-    box = booted(payload)
+    """An order without progress is given up after ten seconds: the pattern and the keys stay, and nothing else is posted until
+    the order has ended."""
+    box = booted(payload, record_dsp=True)
     before = box.live()
     checks = dict(entered=box.enter())
+    filter_at = box.u32(rig.c.PATPTR) + 4 + 0x900
+    box.m.uc.mem_write(filter_at, bytes([99]))
     card_mark = swap.AUX + swap.AUX_WORDS["A_UICARD"]
 
     def held():
         """Another task stays inside its call to the card, so the card task skips its rounds."""
         box.m.uc.mem_write(card_mark, swap.UICARD_ON.to_bytes(4, "little"))
-        return box.word("ACTIVE") == 0xFFFFFFFF
+        return box.word("NOTE") == 5
+    box.tap("write", 0.0)
+    checks["records"] = box.recording()
     held()
-    box.post_order(orders.READ, 500, spec.LEASE + 0x100000)
-    checks["aborted"] = box.until(held, 20.0, 0.02)
-    box.run(0.5)
-    checks["pattern_back"] = box.live() == before
-    checks["memory_kept"] = box.word("LOW") == spec.LEASE and box.word("RESULT") == 0
+    box.feed_recording()
+    checks["given_up"] = box.until(held, 25.0, 0.02) or (box.word("WSTEP"), box.word("ORDER"))
+    checks["still_there"] = (box.word("ACTIVE"), box.word("BUSY"), box.word("WHY"), box.word("STEP")) == (1, 0, orders.READ, 1) or box.word("WHY")
+    checks["pattern_kept"] = box.m.uc.mem_read(filter_at, 1)[0] == 99
+    checks["memory_kept"] = box.word("LOW") != 0xFFFFFFFF and box.word("RESULT") == 0
     box.m.uc.mem_write(card_mark, bytes(4))
-    checks["memory_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 15.0)
+    checks["order_ended"] = box.until(lambda: box.word("ORDER") == 0 and box.idle(0.1), 15.0)
+    checks["window_closed"] = box.tword() == 0 and not box.window()
+    checks["recorded_after_all"] = box.record(1, 30.0) is not None and box.word("PROMPT") == 2
+    checks["left"] = box.leave()
+    checks["pattern_back"] = box.live() == before
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -695,7 +707,7 @@ def case_any_page(payload):
 
 
 def case_install_aborted(payload):
-    """The swap ends in the middle of loading a result: Build Mode ends, no half sample stays, the pattern comes back."""
+    """The swap ends in the middle of loading a result: the take, the pattern and the keys stay, and it can be left."""
     box = booted(payload, record_dsp=True)
     before = box.live()
     checks = dict(entered=box.enter())
@@ -706,13 +718,14 @@ def case_install_aborted(payload):
     checks["installing"] = box.until(lambda: box.word("ORDER") == orders.INSTALL and box.word("OPHASE") == 2, 15.0, 0.005)
     mode = rig.c.spec.STATE + rig.c.spec.OFF["MODE"]
     box.m.uc.mem_write(mode, (2).to_bytes(4, "little"))
-    checks["ended"] = box.until(lambda: box.word("ACTIVE") == 0xFFFFFFFF, 25.0) or (box.word("WSTEP"), box.word("ORDER"), box.word("RESULT"))
-    box.run(0.5)
-    checks["pattern_back"] = box.live() == before
+    checks["asks"] = box.until(lambda: box.word("PROMPT") == 2 and box.word("BUSY") == 0, 25.0) or (box.word("WSTEP"), box.word("ORDER"), box.word("RESULT"))
+    checks["take_kept"] = (box.word("ACTIVE"), box.row(1)[0] != 0) == (4, True)
     entry = box.u32(rig.c.spec.DIR + w * 16 + 12)
     checks["no_cache_entry"] = entry != box.state("GEN") or (entry, box.state("GEN"))
     box.m.uc.mem_write(mode, (1).to_bytes(4, "little"))
-    checks["memory_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 15.0) or (box.word("ORDER"), box.word("LOW"))
+    box.run(1.0)
+    checks["left"] = box.leave() or (box.word("ORDER"), box.word("LOW"), box.word("PROMPT"))
+    checks["pattern_back"] = box.live() == before
     checks["no_half_sample"] = not box.resident(w) and box.no_overlap()[0]
     checks["clean"] = not box.m.asserts
     return checks

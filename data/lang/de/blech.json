@@ -914,12 +914,6 @@
   "transfer_vsb": {
    "keep": "Dateiendung"
   },
-  "str_bn_aborted": {
-   "text": "BUILD"
-  },
-  "str_bn_aborted2": {
-   "text": "ABGEBROCHEN"
-  },
   "str_bn_card": {
    "text": "KARTE FEHLT"
   },

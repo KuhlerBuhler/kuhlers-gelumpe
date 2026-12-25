@@ -16,7 +16,7 @@ DSP_TOP = 0x1C65EC0
 EXIT, STOP, MENU, WRITE, BACK, LEFT, RIGHT, PLAY = range(8)
 PADS = 0xC1030000
 LEAVE, CONTINUE, NAME, CLEAR = range(1, 5)
-NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7, NOSAMPLES=13)
+NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7, NOSAMPLES=12)
 IDLE = 0xFF
 CODE = None
 
@@ -35,6 +35,8 @@ class Sampler:
         self.peak, self.free, self.tail = peak, free, tail
         self.loaded, self.saved, self.log = {}, {}, []
         self.fail = {}          # order -> how many more times it fails
+        self.stuck = set()      # orders the card task never answers
+        self.stays = False      # the firmware's window ignores EXIT
         self.unloaded = 0x1900000   # the free memory once everything else is out
         self.window = 0
         self.dsp = bytearray(struct.pack("<8I", DSP_TOP - 4, *range(1, 8)))       # what stands from 0xFF903208 on
@@ -135,7 +137,7 @@ class Sampler:
 
     def press(self, b, key, *_):
         assert key == 0x0D and b.word("PRESS") == 1
-        if self.window:
+        if self.window and not self.stays:
             self.screen(0)
             self.transport(0)
 
@@ -145,7 +147,10 @@ class Sampler:
         order = b.word("ORDER")
         if not 1 <= order <= 8 or b.word("RESULT"):
             return
-        if order in (2, 5) and self.window:
+        if order in (2, 5) and self.window or order in self.stuck:
+            return
+        if b.word("CANCEL") == 1:
+            b.set(RESULT=2)
             return
         assert order == 8 or self.kept is None, "the pads still play what the order changes"
         self.log.append((order, b.word("OSLOT")))
@@ -217,6 +222,9 @@ class Sampler:
     # ---- looking at it
     def edit(self, value):
         self.b.pattern_byte(0x900, value)
+
+    def live(self):
+        return bytes(self.b.uc.mem_read(build_bench.PATTERN_OBJECT + 4, 0x4000))
 
     def result(self, step):
         """The entry of a step's result."""
@@ -395,6 +403,77 @@ class BuildFailures(unittest.TestCase):
         self.assertIsNotNone(s.result(1))
         self.assertIsNone(s.kept, "slot W is empty, the pads keep the pattern")
 
+    def test_an_order_without_an_answer_keeps_the_pattern_and_the_steps(self):
+        for order in (1, 2, 5):
+            with self.subTest(order=order):
+                s = Sampler(free=1000 if order == 5 else 0x1900000).steps(2)
+                s.free = 1000 if order == 5 else s.free
+                s.edit(14)
+                before, live = [s.result(n) for n in (1, 2)], s.live()
+                s.stuck.add(order)
+                s.key(WRITE)
+                self.assertEqual((s.b.word("NOTE"), s.b.word("WHY"), s.b.word("BUSY"), s.b.word("STEP")), (NOTES["FAILED"], order, 0, 3))
+                taken = order == 2
+                self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT")), (4, CONTINUE) if taken else (1, 0))
+                self.assertEqual([s.result(n) for n in (1, 2)], before)
+                self.assertEqual(s.live(), live)
+                self.assertEqual(s.result(3) is not None, taken)
+                log = list(s.log)
+                s.key(WRITE)
+                self.assertEqual((s.b.word("NOTE"), s.log), (NOTES["LOCKED"], log), "no second order next to the open one")
+                s.stuck.clear()
+                s.settle()
+                self.assertEqual(s.b.word("ORDER"), 0)
+                if taken:
+                    s.key(EXIT)
+                s.key(WRITE)
+                self.assertEqual((s.b.word("PROMPT"), s.b.word("STEP")), (CONTINUE, 3))
+                self.assertIsNotNone(s.result(3))
+
+    def test_a_chain_without_an_answer_keeps_every_step(self):
+        s = Sampler().steps(3)
+        s.edit(14)
+        before = [s.result(n) for n in (1, 2, 3)]
+        s.turn(-2)
+        s.edit(99)
+        s.turn(2)
+        s.stuck.add(1)
+        s.key(WRITE)
+        self.assertEqual((s.b.word("NOTE"), s.b.word("ACTIVE"), s.b.word("STEP"), s.b.word("FLAGS") & 1), (NOTES["FAILED"], 1, 4, 1))
+        self.assertEqual([s.result(n) for n in (1, 2, 3)], before)
+        self.assertEqual(s.b.pattern_byte(0x900), 14)
+        s.stuck.clear()
+        s.settle()
+        s.key(WRITE)
+        self.assertEqual((s.b.word("STEP"), s.b.word("FLAGS") & 1, s.b.pattern_byte(0x900)), (4, 0, 14))
+        s.check_lease(self)
+
+    def test_leaving_works_while_an_order_is_out(self):
+        s = Sampler()
+        s.stuck.add(1)
+        s.key(WRITE)
+        s.key(EXIT)
+        s.key(WRITE)
+        self.assertEqual(s.b.word("ACTIVE"), 0xFFFFFFFF)
+        self.assertEqual(s.b.word("ORDER"), 1, "the memory stays out while the order may write into it")
+        s.stuck.clear()
+        s.settle()
+        s.frame(20)
+        self.assertEqual(s.b.word("LOW"), 0xFFFFFFFF)
+
+    def test_a_window_that_stays_does_not_cost_the_take(self):
+        s = Sampler()
+        s.stays = True
+        s.key(WRITE, settle=False)
+        s.frame(400)
+        self.assertNotEqual(s.b.word("ACTIVE"), 0xFFFFFFFF)
+        s.stays = False
+        s.screen(0)
+        s.transport(0)
+        s.settle()
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT")), (4, CONTINUE))
+        self.assertIsNotNone(s.result(1))
+
     def test_too_little_sample_memory_unloads_once(self):
         s = Sampler(free=1000)
         s.key(WRITE)
@@ -542,7 +621,7 @@ class BuildHistory(unittest.TestCase):
         s.edit(14)
         for clicks in (-1, -1, -1, 2, -1, 1):
             s.b.set(WHEELIN=s.b.word("WHEELIN") + clicks)
-            s.frame(3)
+            s.settle()
         s.settle()
         self.assertEqual((s.b.word("STEP"), s.b.pattern_byte(0x900)), (3, 13))
         for step, value in ((1, 11), (2, 12), (4, 14)):

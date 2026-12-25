@@ -405,7 +405,9 @@ bf_idle:
     cmp r0, #5
     beq bf_reclaim
     cmp r0, #0
-    blne bld_events
+    beq bf_show
+    bl bld_lost_order
+    bl bld_events
 bf_show:
     bl bld_hear
     bl bld_show
@@ -474,7 +476,7 @@ bld_result:
     pop {r4, pc}
 
 ; An order is open: it needs the swap's step in the card task, which the swap itself asks for only while it is on. An order
-; that makes no progress for ten seconds, or a swap that went off, ends Build Mode.
+; that makes no progress for ten seconds, saving for thirty, is given up.
 bld_order_tick:
     push {r4, lr}
     ldrb r0, [r10, #BLD_ORDER]
@@ -517,14 +519,29 @@ bot_count:
     add r2, r2, #1
     movne r2, #0
     strh r2, [r10, #BLD_OWAIT]
-    cmp r2, #250
+    ldrb r1, [r10, #BLD_ORDER]
+    cmp r1, #4
+    moveq r0, #752
+    movne r0, #250
+    cmp r2, r0
     blo bot_done
     ldr r0, [r10, #BLD_ACTIVE]
     cmn r0, #1
     beq bot_closed
     ldrb r0, [r10, #BLD_WSTEP]
-    cmp r0, #ST_ABORT
-    blne bld_abort
+    cmp r0, #0xFF               ; given up before, bld_lost_order waits for it
+    cmpne r0, #ST_ABORT
+    beq bot_done
+    sub r0, r0, #ST_LEAVE
+    cmp r0, #ST_LEAVE_RETURN-ST_LEAVE
+    bls bot_leaving
+    mov r0, r1
+    bl bld_abort
+    b bot_done
+bot_leaving:                    ; the pattern from before is back already: the lease follows in bf_reclaim
+    mov r0, #1
+    strb r0, [r10, #BLD_CANCEL]
+    bl bld_surface_closed
     b bot_done
 bot_closed:                     ; on the way in, or only the lease is still out: there is no pattern to bring back
     ldrb r0, [r10, #BLD_WSTEP]
@@ -605,6 +622,8 @@ bld_go:
 ; r0 = a note (bld_note_table): it stands for two seconds over every screen. Clobbers r1.
 bld_note:
     strb r0, [r10, #BLD_NOTE]
+    mov r1, #0
+    strb r1, [r10, #BLD_WHY]
     mov r1, #50
     strb r1, [r10, #BLD_NOTEWAIT]
     bx lr
@@ -851,7 +870,11 @@ bls_stopped:
     ldr r1, =BLD_SWAP
     ldr r0, [r1, #SW_J_STATE]
     cmp r0, #1
-    popeq {pc}
+    bne bls_quiet
+    mov r0, #250
+    bl bld_waited
+    poplo {pc}
+bls_quiet:
     ldrb r0, [r10, #BLD_LEDON]
     cmp r0, #1
     bleq bld_leds_give_back
@@ -859,6 +882,10 @@ bls_stopped:
     bl bld_load_live
     mov r0, #0
     bl bld_page_go
+    ldrb r0, [r10, #BLD_CANCEL]
+    cmp r0, #1
+    popeq {lr}
+    beq bld_surface_closed
     ldrh r0, [r10, #BLD_SLOT_W]
     strh r0, [r10, #BLD_OSLOT]
     mov r0, #3
@@ -899,9 +926,11 @@ bld_surface_closed:
     bl bld_redraw
     pop {pc}
 
-; Ends Build Mode from wherever it is: the open order is called off, then the way out. Clobbers r0 to r3 and r12.
+; r0 = WHY: gives up what runs, never the pattern or the steps. The open order is called off, then the keys work again.
+; Clobbers r0 to r3 and r12.
 bld_abort:
     push {lr}
+    strb r0, [r10, #BLD_WHY]
     bl bld_hear_end
     mov r0, #1
     strb r0, [r10, #BLD_CANCEL]
@@ -913,42 +942,105 @@ bld_abort:
     bl bld_go
     pop {pc}
 
+; While the firmware's sampling window is open its own pattern is the live one: the window goes first, however long it takes.
+; An order without an answer stays open with CANCEL set: bld_lost_order takes it back once it has ended, and until then no
+; other order is posted, because the old one may still write into the lease.
 bld_st_abort:
-    push {lr}
+    push {r4, lr}
+    ldr r0, =HW_TRANSPORT
+    ldr r0, [r0]
+    cmp r0, #0
+    bne bsa_window
+    bl bld_screen
+    cmp r1, #0
+    beq bsa_order
+bsa_window:
+    mov r0, #250
+    bl bld_waited
+    bhs bsa_locked
+    and r1, r1, #31
+    cmp r1, #5
+    popne {r4, pc}
+    ldr r0, =BLD_SWAP
+    ldr r0, [r0, #SW_TSTATE]
+    cmp r0, #1                  ; the card task is inside a transfer: the DSP is not free for the window's end
+    popeq {r4, pc}
+    bl bld_screen
+    cmp r1, #0
+    bleq bld_stop_transport
+    popeq {r4, pc}
+    bl bld_free_dsp_end
+    bl bld_press_exit
+    pop {r4, pc}
+bsa_locked:
+    mov r0, #NT_LOCKED
+    bl bld_note
+    mov r0, #ST_ABORT
+    pop {r4, lr}
+    b bld_go
+bsa_order:
+    strb r1, [r10, #BLD_PRESS]
     ldrb r0, [r10, #BLD_ORDER]
     sub r0, r0, #1
     cmp r0, #7
     bhi bsa_quiet
     ldrb r0, [r10, #BLD_RESULT]
-    cmp r0, #1
-    cmpne r0, #2
-    beq bsa_ended
-    ldrh r0, [r10, #BLD_WAITED]
-    add r0, r0, #1
-    strh r0, [r10, #BLD_WAITED]
-    cmp r0, #25
-    poplo {pc}
-    ldrb r0, [r10, #BLD_LEDON]  ; no answer: the lease stays out, the pattern comes back
-    cmp r0, #1
-    bleq bld_leds_give_back
-    ldr r0, =BLD_HEAD
-    bl bld_load_live
-    mov r0, #0
-    bl bld_page_go
-    mov r0, #NT_RESTART
-    bl bld_note
-    bl bld_surface_closed
-    pop {pc}
-bsa_ended:
+    cmp r0, #0
+    beq bsa_keep
     bl bld_close_order
 bsa_quiet:
     mov r0, #0
     strb r0, [r10, #BLD_CANCEL]
-    mov r0, #NT_ABORTED
+bsa_keep:
+    mov r0, #0xFF
+    strb r0, [r10, #BLD_INW]
+    ldr r4, [r10, #BLD_ACTIVE]
+    cmp r4, #1
+    beq bsa_keys
+    cmp r4, #3
+    bne bsa_take
+    strb r0, [r10, #BLD_RRFROM] ; the chain: every step is in its row, and the one it was asked for is live again
+    ldrb r0, [r10, #BLD_RRTO]
+    strh r0, [r10, #BLD_STEP]
+    bl bld_show_step
+    bl bld_mark_input
+    mov r4, #1
+    b bsa_keys
+bsa_take:                       ; a take that is in its row already is asked about, another one leaves the step open
+    ldrh r0, [r10, #BLD_STEP]
+    bl bld_row
+    ldr r0, [r0, #ROW_ENTRY]
+    cmp r0, #0
+    moveq r4, #1
+    movne r4, #4
+bsa_keys:
+    str r4, [r10, #BLD_ACTIVE]
+    mov r0, #0
+    strb r0, [r10, #BLD_AFTERLOAD]
+    strb r0, [r10, #BLD_PREVIEW]
+    bl bld_forget_keys
+    ldrb r2, [r10, #BLD_WHY]
+    mov r0, #NT_FAILED
     bl bld_note
-    mov r0, #ST_LEAVE
-    bl bld_go
-    pop {pc}
+    strb r2, [r10, #BLD_WHY]
+    bl bld_idle
+    cmp r4, #4
+    pop {r4, lr}
+    bxne lr
+    push {lr}
+    b bld_ask_continue
+
+; Once per frame while the keys work: an order given up earlier has ended. Clobbers r0 to r2.
+bld_lost_order:
+    ldrb r0, [r10, #BLD_CANCEL]
+    cmp r0, #1
+    bxne lr
+    ldrb r0, [r10, #BLD_RESULT]
+    cmp r0, #0
+    bxeq lr
+    mov r0, #0
+    strb r0, [r10, #BLD_CANCEL]
+    b bld_close_order
 .pool
 
 ; ---- patterns and steps
@@ -1242,12 +1334,29 @@ bev_pad_hit:
     b bev_out
 bev_key_hit:
     strb r0, [r5, #BLD_EVSEEN]
+    ldrb r0, [r10, #BLD_CANCEL]
+    cmp r0, #1
+    beq bev_lost
+bev_key_run:
     cmp r4, #KEYS_BACK            ; every other key means the step that is shown
     blne bld_settle_step
     ldrb r5, [r10, #BLD_PROMPT]
     ldr r1, =bld_key_table
     ldr r12, [r1, r4, lsl #2]
     blx r12
+    b bev_out
+bev_lost:                       ; an order is still out: what would post another one waits, leaving does not
+    ldrb r0, [r10, #BLD_PROMPT]
+    cmp r0, #PR_LEAVE
+    beq bev_key_run
+    cmp r0, #0
+    bne bev_wait
+    cmp r4, #KEYS_MENU
+    cmpne r4, #KEYS_WRITE
+    bne bev_key_run
+bev_wait:
+    mov r0, #NT_LOCKED
+    bl bld_note
     b bev_out
 .align 4
 bld_key_table:
@@ -1725,10 +1834,10 @@ bld_show:
     ldrb r1, [r10, #BLD_NOTEWAIT]
     subs r1, r1, #1
     strb r1, [r10, #BLD_NOTEWAIT]
-    moveq r0, #0
-    strbeq r0, [r10, #BLD_NOTE]
-    mov r11, #SHOW_NOTE
-    b bsh_own
+    movne r11, #SHOW_NOTE
+    bne bsh_own
+    mov r0, #0
+    strb r0, [r10, #BLD_NOTE]
 bsh_no_note:
     ldr r0, [r10, #BLD_ACTIVE]
     sub r0, r0, #1
@@ -2084,18 +2193,16 @@ bld_value_fade:
 .equ NT_FAILED, 5
 .equ NT_NOTLOADED, 6
 .equ NT_SAVEFAILED, 7
-.equ NT_ABORTED, 8
-.equ NT_RESTART, 9
-.equ NT_CARD, 10
-.equ NT_SLOT, 11
-.equ NT_SAVED, 12
-.equ NT_NOSAMPLES, 13
-.equ NT_LAST, 13
+.equ NT_RESTART, 8
+.equ NT_CARD, 9
+.equ NT_SLOT, 10
+.equ NT_SAVED, 11
+.equ NT_NOSAMPLES, 12
+.equ NT_LAST, 12
+.equ WHY_LOCKED, 9             ; behind RECORDING FAILED: 1 to 8 the order without an answer, 9 the DSP transport is locked
 bld_draw_note:
     push {lr}
     ldrb r9, [r10, #BLD_NOTE]
-    cmp r9, #0                  ; its last frame
-    popeq {pc}
     ldr r0, =bld_note_table
     sub r9, r9, #1
     add r9, r0, r9, lsl #3
@@ -2106,19 +2213,30 @@ bld_draw_note:
     mov r6, #36
     bl bld_draw_line
     ldrb r0, [r10, #BLD_NOTE]
-    cmp r0, #NT_SAVED
+    cmp r0, #NT_FAILED
+    ldrbeq r0, [r10, #BLD_WHY]
+    cmpeq r0, #0
+    bne bdt_number
+    pop {pc}
+bdt_number:
+    ldrb r1, [r10, #BLD_NOTE]
+    cmp r1, #NT_FAILED
+    mov r6, #36
+    moveq r5, #100
+    beq bdt_draw
+    cmp r1, #NT_SAVED
     popne {pc}
     ldrh r0, [r10, #BLD_TARGET]
     add r0, r0, #1
-    mov r6, #36
     mov r5, #4
+bdt_draw:
     bl display_draw_number
     pop {pc}
 .align 4
 bld_note_table:
     .word str_bn_long, str_bn_long2, str_bn_steplong, str_bn_none, str_bn_full, str_bn_none, str_bn_locked, str_bn_locked2
     .word str_bn_failed, str_bn_failed2, str_bn_notloaded, str_bn_notloaded2, str_bn_savefailed, str_bn_savefailed2
-    .word str_bn_aborted, str_bn_aborted2, str_bn_restart, str_bn_none, str_bn_card, str_bn_none, str_bn_slot, str_bn_none
+    .word str_bn_restart, str_bn_none, str_bn_card, str_bn_none, str_bn_slot, str_bn_none
     .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2
 
 ; LEAVE BUILD and CLEAR HISTORY in the words of the firmware's own question; CONTINUE? with the dial's choice.
@@ -2638,10 +2756,6 @@ str_bn_savefailed:
     .asciz "SAVE"
 str_bn_savefailed2:
     .asciz "FAILED"
-str_bn_aborted:
-    .asciz "BUILD"
-str_bn_aborted2:
-    .asciz "ABORTED"
 str_bn_restart:
     .asciz "RESTART NEEDED"
 str_bn_card:

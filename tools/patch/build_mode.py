@@ -50,7 +50,7 @@ WORDS = {
     "OSLOT": (0x3E, 2), "OENTRY": (0x40, 4), "ODONE": (0x44, 4), "METRO": (0x48, 1), "TRIES": (0x49, 1), "EDITSLOT": (0x4A, 2),
     "OWAIT": (0x4C, 2), "FLAGS": (0x4E, 1), "RRFROM": (0x4F, 1), "RRTO": (0x50, 1), "HASBASE": (0x51, 1), "NOTE": (0x52, 1),
     "NOTEWAIT": (0x53, 1), "MSRC": (0x54, 4), "MDST": (0x58, 4), "MLEN": (0x5C, 4), "MDONE": (0x60, 4), "TSTART": (0x64, 4),
-    "TPCM": (0x68, 4), "TALLOC": (0x6C, 4), "PPOS": (0x70, 4), "PPHASE": (0x74, 1), "SETTLED": (0x75, 1), "PPEAK": (0x78, 4), "PFIRST": (0x7C, 4),
+    "TPCM": (0x68, 4), "TALLOC": (0x6C, 4), "PPOS": (0x70, 4), "PPHASE": (0x74, 1), "SETTLED": (0x75, 1), "WHY": (0x76, 1), "PPEAK": (0x78, 4), "PFIRST": (0x7C, 4),
     "OSUM": (0x80, 4), "BAR": (0x84, 1), "OSEQ": (0x85, 1), "PREVIEW": (0x86, 1), "WSTEP": (0x87, 1), "PLAST": (0x88, 4),
     "LIVESTEP": (0x8C, 2), "STOPWAIT": (0x8E, 1), "CONFIRM": (0x8F, 1), "EVIN": (0x90, 8), "EVSEEN": (0x98, 8),
     "PADIN": (0xA0, 16), "PADSEEN": (0xB0, 16), "BARIN": (0xC0, 4), "BARSEEN": (0xC4, 4), "WHEELIN": (0xC8, 4),
