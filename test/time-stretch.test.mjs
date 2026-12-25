@@ -55,7 +55,9 @@ test("a loop stays a loop: its end runs on into its start, in both channels", ()
   const step = 0.5 * ((2 * Math.PI * 96) / RATE);
   assert.ok(Math.abs(out[0][0] - out[0].at(-1)) < step * 1.5, `${out[0].at(-1)} to ${out[0][0]}`);
   assert.ok(out[1].every((x, i) => x === -out[0][i]));
-  for (let at = 0; at < out[0].length; at += RATE / 100) assert.ok(peakOf(out, at, Math.min(at + RATE / 50, out[0].length)) > 0.3, `nearly as loud as before at ${at}`);
+  // A window of half a wave: a dip where the end meets the start cannot hide beside a full one.
+  const half = Math.ceil(RATE / 96 / 2) + 2;
+  for (let at = 0; at + half <= out[0].length; at += 60) assert.ok(peakOf(out, at, at + half) > 0.3, `nearly as loud as before at ${at}`);
 });
 
 test("with the pitch going along a sound gets shorter and higher by the same factor, and its key moves", () => {
