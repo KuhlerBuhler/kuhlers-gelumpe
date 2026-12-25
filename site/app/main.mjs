@@ -43,6 +43,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
+import { nearbyPage, openNearby } from "./nearby.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -949,6 +950,12 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
+  openNearby().then(nearby => {
+    if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
+    nearbyPage($("#cee-nearby"), nearby);
+    $("#cee-tab-nearby").hidden = false;
+    nearby.start();
+  });
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

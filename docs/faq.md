@@ -111,6 +111,19 @@ auf die Karte.
 - **Zurückspielen:** Das Backup ist eine Zip-Datei. Pack sie aus und kopier die Pattern-Datei auf die Karte, dann am Gerät DATA
   UTILITY > IMPORT ALL PATTERN. `e2sSample.all` gehört in `KORG/blechtribe/Sample/` und lädt beim nächsten Start.
 
+## Wie schicke ich eine Datei vom Computer aufs Handy?
+
+Mit GELUMPE auf beiden Geräten, unter `Gerät -> Dateien senden`. Beide brauchen Bluetooth.
+
+1. Am Handy "Dateien empfangen" einschalten. Beim ersten Mal fragt das Handy, ob die App Geräte in der Nähe finden darf.
+2. Am Computer die Datei auswählen und das Handy antippen. Eine fertige `SYSTEM.VSB`, ein Backup und die Dateien auf der Seite
+   SD-Karte haben dafür den Knopf "Per Bluetooth senden".
+3. Beim ersten Mal zeigen beide Geräte sechs Ziffern. Sind sie gleich, bestätigst du sie, und das Handy nimmt die Datei an.
+
+Die Datei liegt danach im Ordner Downloads. Umgekehrt geht es genauso, auch zwischen zwei Computern oder zwei Handys. Sind beide
+Geräte im selben WLAN, läuft die Datei darüber. Über Bluetooth allein braucht eine `SYSTEM.VSB` etwa eine Minute
+(**gemessen**, MacBook und Galaxy S26 Ultra), eine große Sample-Datei mehrere Minuten.
+
 ## Lädt der Start die Sicherung in `Patterns/`?
 
 Nein. Der Start lädt keine Pattern-Datei von der Karte, auch nicht

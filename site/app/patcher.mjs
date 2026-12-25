@@ -9,6 +9,7 @@ import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { saveFile } from "./save-file.mjs";
+import { sendButton } from "./nearby.mjs";
 import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { track } from "./analytics.mjs";
@@ -329,7 +330,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const cardBox = el("div", { className: "cee-patch-sd", id: "cee-patch-sd", hidden: true }, [cardLead, cardPick, cardPath, cardOver, cardSystem]);
   const cardSave = el("button", { type: "button", className: "btn lg cee-primary cee-patch-download", id: "cee-patch-sd-save", textContent: t("patcher.card.save"), hidden: true });
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
-  const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
+  const send = sendButton("cee-patch-send", () => ({ bytes: passed, name: "SYSTEM.VSB" }));
+  const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, send, afraid]);
   const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-done", hidden: true });
   // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
   // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
@@ -831,6 +833,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     bootBox.hidden = !can.download || !onCable() || hwOf() === "blue";
     bootPut.disabled = !can.download || !htReady() || bootBusy;
     download.disabled = !can.download || !htReady() || saving;
+    send.disabled = !can.download || !htReady();
     // in the app the card it finds comes first; it looks for one only while this step is on screen
     const cardWay = saveWay() === "app" && !!can.download;
     cardBox.hidden = !cardWay;
