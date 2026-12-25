@@ -46,8 +46,9 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 
 ## Sample AI
 
-Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern, bearbeiten
-oder "Zu den Samples", von dort kommt er auf die Electribe.
+Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Stille am Anfang und am Ende wird
+abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern,
+bearbeiten oder "Zu den Samples", von dort kommt er auf die Electribe.
 
 Gemessen auf einem Mac mit M5 und 32 GB:
 
