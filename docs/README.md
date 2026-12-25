@@ -15,7 +15,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [faq.md](faq.md) | Häufige Fragen, von "geht mein Gerät dabei kaputt" bis "Error, No File" |
 | [tastenkombinationen.md](tastenkombinationen.md) | Tastenkombinationen der Firmware: SHIFT, Halten und Einschalten |
 | [test-modus.md](test-modus.md) | Test-Modus (das Gerät sieht ausgeschaltet aus) und Bedienung des Geräts über USB |
-| [plugins.md](plugins.md) | Plugins: Sprache, Ereignisse, Funktionen, Kartenformat, das BLECH-Menü, die Editor-Seite ([English](plugins.en.md), [Französisch](plugins.fr.md)) |
+| [plugins.md](plugins.md) | Plugins: das erste eigene Plugin, Rezepte und die Liste aller Seiten in [plugins/](plugins/): jeder Aufruf mit Beispiel, das BLECH-Menü, Karte, Editor, Teststand ([English](plugins.en.md), [Französisch, nur der Einstieg](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
 | [ki-werkzeuge.md](ki-werkzeuge.md) | Stem Extractor und Sample AI: Modelle, was der Rechner braucht, wo die Dateien liegen, Lizenzen ([English](ki-werkzeuge.en.md)) |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
@@ -51,6 +51,8 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | Seite | Inhalt |
 |---|---|
 | [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) | Firmware-Tasks, Haken und Speicher als Grundlage der Plugin-Laufzeit |
+| [hintergrund/plugin-technik.md](hintergrund/plugin-technik.md) | Technik der Plugins: Ereignisring, Display, Speicher, Dateiformate, Kosten, Prüfungen im Emulator |
+| [hintergrund/blech-menue.md](hintergrund/blech-menue.md) | Technik des Menüs BLECH: Platz im EDIT-Ring, Einstellungsdatei, Farben und LEDs |
 | [hintergrund/virtuelle-sd.md](hintergrund/virtuelle-sd.md) | Dateifunktionen der Firmware, FatFs, der Sample-Lader, die virtuelle Karte |
 | [hintergrund/huellkurve.md](hintergrund/huellkurve.md) | ATTACK, DECAY/RELEASE und AMP EG: Aufbau, Zeiten, Release trennen |
 | [hintergrund/oszillator-wellen.md](hintergrund/oszillator-wellen.md) | Die Wellen der Oszillatoren als Formeln: was OSC EDIT an jeder ändert |

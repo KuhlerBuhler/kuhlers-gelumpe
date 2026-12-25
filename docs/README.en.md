@@ -6,8 +6,8 @@ Entry point for everything in `docs/`. Start with the [glossary](glossary.en.md)
 links the terms it uses on first use. Users start with the [README](../README.en.md) ([German](../README.md)).
 
 Language: most pages are written in German and are linked as they are, German is the reference. English
-editions exist for [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md)
-this index and the [glossary](glossary.en.md); the plugins page also exists in [French](plugins.fr.md). The
+editions exist for [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md),
+this index and the [glossary](glossary.en.md); the plugins also have a start page in [French](plugins.fr.md). The
 page names in the links are German, the descriptions here are English.
 
 Everything measured holds for the Korg Electribe 2 Sampler with firmware 2.02, with and without Hacktribe, unless a page says otherwise. Facts carry a marker: **gemessen** (measured), **offline** (code or a dump
@@ -22,7 +22,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [faq.md](faq.md) | Frequent questions, from "will it break my device" to "Error, No File" |
 | [tastenkombinationen.md](tastenkombinationen.md) | Key combinations of the firmware: SHIFT, hold and power-on |
 | [test-modus.md](test-modus.md) | Test mode (the device looks switched off) and operating the device over USB |
-| [plugins.en.md](plugins.en.md) | Plugins: language, events, functions, card format, the BLECH menu, the editor page ([German](plugins.md), [French](plugins.fr.md)) |
+| [plugins.en.md](plugins.en.md) | Plugins: your first own plugin, recipes and the list of all pages in [plugins/](plugins/): every call with an example, the BLECH menu, card, editor, test status ([German](plugins.md), [French, only the start](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Studio catalog and what an effect cannot do |
 | [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample AI: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
@@ -58,6 +58,8 @@ Deeper explanations of how the firmware works, used by the pages above.
 | Page | Content |
 |---|---|
 | [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) | Firmware tasks, hooks and memory as the base of the plugin runtime |
+| [hintergrund/plugin-technik.md](hintergrund/plugin-technik.md) | Technology of the plugins: event ring, display, memory, file formats, costs, checks in the emulator |
+| [hintergrund/blech-menue.md](hintergrund/blech-menue.md) | Technology of the BLECH menu: place in the EDIT ring, settings file, colours and LEDs |
 | [hintergrund/virtuelle-sd.md](hintergrund/virtuelle-sd.md) | File functions of the firmware, FatFs, the sample loader, the virtual card |
 | [hintergrund/huellkurve.en.md](hintergrund/huellkurve.en.md) | ATTACK, DECAY/RELEASE and AMP EG: structure, times, separating release |
 | [hintergrund/oszillator-wellen.en.md](hintergrund/oszillator-wellen.en.md) | The waves of the oscillators as formulas: what OSC EDIT changes on each |

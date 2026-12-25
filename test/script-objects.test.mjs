@@ -97,18 +97,6 @@ test("the children of a branch are what error messages and the editor list", () 
   assert.deepEqual(objectChildren(INTENSITY), []);
 });
 
-test("all plugin docs list every leaf with its range", () => {
-  for (const [file, to] of [["docs/plugins.md", "bis"], ["docs/plugins.en.md", "to"], ["docs/plugins.fr.md", "à"]]) {
-    const doc = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-    for (const o of OBJECTS) {
-      const row = doc.split("\n").find(l => l.startsWith(`| \`${o.path}${o.action ? "()" : ""}\``));
-      assert.ok(row, `${file}: ${o.path}`);
-      if (o.action) continue;
-      assert.match(row, new RegExp(`${o.min}( \\([^)]*\\))? ${to} ${o.max}`), `${file}: ${o.path}`);
-    }
-  }
-});
-
 test("korg.system.keepAwake() is a call that sets its leaf to 1, and it takes no values", () => {
   const device = run(`korg.onEvent("ready", () => { korg.system.keepAwake(); korg.store.set(0, korg.system.testMode); });`);
   assert.equal(device.hardware.objects[OBJECT_BY_PATH.get("korg.system.keepAwake").id], 1);

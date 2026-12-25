@@ -94,7 +94,7 @@ Quelle: Messung 2026-10-19/kartenfehler-beim-start (gelöscht, `git show 03c7827
 1. **Das Gerät startet, aber etwas stimmt nicht.** EXIT, notfalls aus und mit gehaltenem EXIT wieder
    an ([Notschalter](glossary.md#notschalter), am Gerät nur für den MFX-2-Patch bestätigt). Hilft EXIT, gilt das nur für diesen einen
    Start. Die Seite fragt dann weiter: einmal ohne Karte normal einschalten (ohne Karte lädt der Plugin-Lader nichts
-   und die Einstellungen stehen auf den Vorgaben, siehe [Plugins](plugins.md)). Läuft sie so, `Plugin/e2sPlugin.all`
+   und die Einstellungen stehen auf den Vorgaben, siehe [Plugins](plugins/card.md)). Läuft sie so, `Plugin/e2sPlugin.all`
    und `settings.a.bin`/`settings.b.bin` unter `KORG/blechtribe` umbenennen; das hält auch bei normalem Start.
    Spinnt sie auch ohne Karte, oder hilft EXIT nicht: die gesicherte Original-Datei in
    den Ordner oben legen, Prüfsumme auf der Karte nachlesen, DATA UTILITY, SOFTWARE UPDATE (FACTORY

@@ -373,12 +373,13 @@ Rot (BLECHTRIBE auf Hacktribe-Basis) und blau (über das Boot-Menü der roten, A
 Rot, ein Part mit einem Sample von etwa einer Sekunde:
 
 1. ONE SHOT an, AMP EG aus, DECAY/RELEASE drehen: das Fenster "Gate Time:" zeigt die Welle, die Linie wandert mit. Pad: der Ton endet
-   dort, wo die Linie steht. Kleine Werte zoomen hinein. Ab dem Wert, bei dem das Gate länger ist als das Sample, zoomt das Bild
-   heraus und die Linie steht hinter der Welle. Bei 127 keine Linie, das Sample klingt ganz aus.
-2. AMP EG an: die Welle wird nach rechts leiser, beim Aufdrehen weniger. Pad: der Ton klingt so aus wie im Bild. Bei kleinen Werten
-   (30 und darunter) zoomt das Bild hinein und die Welle bleibt zu sehen.
+   dort, wo die Linie steht. Kleine Werte zoomen in zwei Stufen hinein, höchstens bis zur Hälfte des Samples. Ab dem Wert, bei dem das
+   Gate länger ist als das Sample, füllt das Sample das Fenster und die Linie ist weg.
+2. AMP EG an: die Welle wird nach rechts leiser, beim Aufdrehen weniger, dahinter steht gepunktet die Welle in voller Lautstärke. Pad:
+   der Ton klingt so aus wie im Bild. Dasselbe mit einem kurzen Kick bei 1, 13, 30, 61 und 99: die Form ist immer zu erkennen.
 3. OSC EDIT ganz nach rechts (rückwärts), dann 1 und 2 noch einmal: das Bild ist gespiegelt und passt zum Ton.
-4. Ein Sample mit Loop und AMP EG an: die Schleife läuft im Bild weiter und wird leiser.
+4. AMP EG an, OSC EDIT drehen: im Fenster SAMPLE START wird die Welle ab der Linie leiser, so wie im Fenster DECAY RELEASE, vorwärts
+   und rückwärts. Mit AMP EG aus bleibt sie gleich laut.
 5. Ein Oszillator mit AMP EG an: ein Block, der ausklingt. Mit AMP EG aus bleibt das Fenster der Firmware.
 6. Ein volles Pattern spielt, DECAY/RELEASE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
 7. Rechts neben dem Wert steht der Titel: GATE TIME ohne AMP EG, DECAY RELEASE mit AMP EG, SAMPLE START beim Regler OSC EDIT.

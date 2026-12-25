@@ -208,7 +208,7 @@ Zwischenstücke (Füllen, Bitmap, Text, Linie).
 
 | Ort | Größe | Wer sonst | Eignung |
 |---|---|---|---|
-| FF-Block im Abbild `0xC01A2100` bis `0xC01FFFF0` | 375 KiB | Code der BLECH-Patches (Startbild-Editor, Power-Off-Bild, MFX 2 und weitere), Belegung je Patch in `data/patches/*.json` und [Speicherbereiche](../speicherbereiche.md) | Hier liegen VM, Glue, Bytecode, Variablen und Ring der Laufzeit (der Pool steht in [Plugins](../plugins.md)). Am Gerät gemessen: der Block ist im RAM-Abbild vom Gerät vollständig `0xFF` (Dump von 2026-10-07, 0 Byte abweichend), liegt also im DDR. |
+| FF-Block im Abbild `0xC01A2100` bis `0xC01FFFF0` | 375 KiB | Code der BLECH-Patches (Startbild-Editor, Power-Off-Bild, MFX 2 und weitere), Belegung je Patch in `data/patches/*.json` und [Speicherbereiche](../speicherbereiche.md) | Hier liegen VM, Glue, Bytecode, Variablen und Ring der Laufzeit (der Pool steht in der [Technik der Plugins](plugin-technik.md#speicher)). Am Gerät gemessen: der Block ist im RAM-Abbild vom Gerät vollständig `0xFF` (Dump von 2026-10-07, 0 Byte abweichend), liegt also im DDR. |
 | weitere FF-Läufe im Abbild | `0xC01720B0` bis `0xC01A0000` 183 KiB, `0xC015027C` bis `0xC0170000` 127 KiB, `0xC0148880` bis `0xC0150000` 29 KiB, fünf kleine (2 bis 14 KiB) | Hacktribe-Code liegt direkt davor (`0xC0150000`, `0xC0170000`) | möglich, aber der große Block reicht |
 | Heap `0xC06A2940` bis `0xC08A2940` (2 MiB) | | Allokator der Firmware | nein |
 | Arbeitspuffer `0xC0D3A940` bis `0xC273AA40` (27 MB) | | Import und Export, Hacktribe nutzt darin `0xC1000000` (SysEx-Upload) und `0xC2000000` (Flash-Lesen) | nein: Nutzung zeitlich nicht getrennt belegt |
