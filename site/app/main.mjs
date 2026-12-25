@@ -611,7 +611,9 @@ function boot() {
     else device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
+  let endSteering = () => {};
   const onReal = on => {
+    if (on) endSteering();
     const next = on ? "device" : "emu";
     if (mode === next) return;
     mode = next;
@@ -952,9 +954,22 @@ function boot() {
   backups.select(areas?.current === "backups");
   openNearby().then(nearby => {
     if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
-    nearbyPage($("#cee-nearby"), nearby);
+    nearbyPage($("#cee-nearby"), nearby, { phone: !!window.__GELUMPE_MOBILE });
     $("#cee-tab-nearby").hidden = false;
-    nearby.start();
+    // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
+    const where = el("span", { className: "ui-break", role: "status" });
+    const bar = el("div", { className: "actions", id: "cee-steer", hidden: true }, [where, el("button", { type: "button", className: "btn", id: "cee-steer-end", textContent: t("nearby.steer.end"), onclick: () => nearby.leave() })]);
+    $("#cee-emu").before(bar);
+    endSteering = () => nearby.leave();
+    nearby.start(emulator, async now => {
+      bar.hidden = !now;
+      if (!now) return null;
+      await device.leaveReal();
+      areas?.select("emu", { focus: false });
+      const power = on => { where.textContent = t(on ? "nearby.steer.on" : "nearby.steer.nothing", { peer: now.peer }); };
+      power(true);
+      return { power };
+    });
   });
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });

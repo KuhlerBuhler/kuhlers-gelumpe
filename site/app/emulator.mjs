@@ -409,6 +409,18 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let steer = null;           // takes the drawing's inputs to the real device (DeviceSession.panel); null when it cannot
   let why = "";               // why the drawing cannot steer the real device, said once on the first press
   let hinted = false;
+  // What the Electribe 2's drawing shows, for a phone that follows it (steer.mjs).
+  const shown = {};
+  const followers = new Set();
+  const tell = change => { for (const follower of followers) follower(change); };
+  const record = change => { Object.assign(shown, change); tell(change); };
+  const paintBytes = (bytes, colour) => { drawDisplay(canvas, bytes, colour); record({ picture: { bytes, light: colour ?? null } }); };
+  const paintShade = (shade, colour) => { drawShade(canvas, shade, colour); record({ picture: { shade, light: colour ?? null } }); };
+  const paintLeds = (leds, all = false) => { device.showLeds(leds, all); record({ leds: all ? leds : { ...shown.leds, ...leds } }); };
+  const recordPower = () => {
+    const power = model === "e2" && (external || lastState === "running" || lastState === "hung");
+    if (power !== shown.power) record({ power });
+  };
   let lastShade = null;
   let lastDisplay = null;     // the 1-bit display last drawn, before levels come
   let light = null;           // the display light from the emulator, [red, green, blue] 0 to 255; null: the theme's colours
@@ -417,7 +429,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (cmd.kind === "power") { if (cmd.down) onBlocked(); return; }
       // A real device on the drawing takes the same inputs over USB, when its firmware can (src/session.mjs, panel).
       if (!steer) {
-        if (!hinted && why && cmd.down !== false) { hinted = true; toast(why, "info"); }
+        if (!hinted && why && cmd.down !== false) { hinted = true; toast(why, "info"); tell({ why }); }
         return;
       }
       // An encoder's clicks add up while one is on its way, as knob and touch moves only send their latest value.
@@ -446,7 +458,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (via) return via === steer ? via(next) : undefined;     // a device unplugged meanwhile gets nothing more
       seq = statusSeq;
       return api("/input", JSON.stringify(next), "application/json", to);
-    }).then(s => { if ((via || (to === model && seq === statusSeq)) && s?.state && s.state !== lastState) showStatus(s); }, e => say("error", t("common.error"), e.message));
+    }).then(s => { if ((via || (to === model && seq === statusSeq)) && s?.state && s.state !== lastState) showStatus(s); }, e => { say("error", t("common.error"), e.message); tell({ why: e.message }); });
   };
   let lastState = "empty";
   let lastDeviceMs = 0;
@@ -645,10 +657,11 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     }
     const off = model === "esx" ? t("emu.esx.off") : t("emu.off");
     say(tone, word, s.error || (s.state === "running" ? t("emu.running") : s.state === "off" ? off : ""), QUIET.has(s.state) && !s.error, null, !!s.error);
-    if (s.state !== "running") { ledPlayer.table({}); device.showLeds({}, true); esxFront.showLeds({}, true); }
+    if (s.state !== "running") { ledPlayer.table({}); paintLeds({}, true); esxFront.showLeds({}, true); }
     if (!live(s.state)) light = null;
     // A real device on the drawing is switched on; its display shows whatever the emulator does.
     if (!fake && !real()) front().setPower(live(s.state));
+    recordPower();
     deviceBox.dataset.state = s.state;
     renderOffer();
   }
@@ -657,7 +670,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     ledFrame = 0;
     if (external) return;
     const levels = ledPlayer.frame(now);
-    if (Object.keys(levels).length) device.showLeds(levels);
+    if (Object.keys(levels).length) paintLeds(levels);
     if (ledPlayer.busy) ledFrame = requestAnimationFrame(drawLedFrame);
   }
 
@@ -722,26 +735,26 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (model === "e2") events.addEventListener("display", e => {
       if (shaded) return;
       lastDisplay = Uint8Array.from(atob(JSON.parse(e.data)), c => c.charCodeAt(0));
-      if (!external) drawDisplay(canvas, lastDisplay, light);
+      if (!external) paintBytes(lastDisplay, light);
     });
     events.addEventListener("shade", e => {
       shaded = true;
       lastShade = Uint8Array.from(atob(JSON.parse(e.data)), c => c.charCodeAt(0));
-      if (!external) drawShade(canvas, lastShade, light);
+      if (!external) paintShade(lastShade, light);
     });
     // The colour of the display light, as the firmware drives its three pins (BLECH BACKLIGHT, a plugin's korg.backlight).
     events.addEventListener("backlight", e => {
       light = JSON.parse(e.data);
       if (external || fake) return;
-      if (shaded && lastShade) drawShade(canvas, lastShade, light);
-      else if (lastDisplay) drawDisplay(canvas, lastDisplay, light);
+      if (shaded && lastShade) paintShade(lastShade, light);
+      else if (lastDisplay) paintBytes(lastDisplay, light);
     });
     events.addEventListener("leds", e => {
       if (!(lastState === "running" || lastState === "hung")) return;
       const leds = JSON.parse(e.data);
       if (model === "esx") { esxFront.showLeds(leds, true); return; }
       ledPlayer.table(leds);
-      if (!external) device.showLeds(leds, true);
+      if (!external) paintLeds(leds, true);
     });
     // Every LED change with its device time: played at the device's pace, so a short flicker shows as on the device.
     events.addEventListener("ledtrace", e => {
@@ -784,7 +797,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     modelInputs[model].checked = true;
     queue = Promise.resolve();
     latest.clear();
-    device.showLeds({}, true);
+    paintLeds({}, true);
     esxFront.showLeds({}, true);
     esxFront.showSymbols(null);
     for (const [id, node] of Object.entries(fronts)) node.hidden = id !== model;
@@ -1135,17 +1148,39 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       renderOffer();
       renderWeb();
       if (!fake) device.setPower(on || lastState === "running" || lastState === "hung");
-      if (on || was) device.showLeds(on ? {} : ledPlayer.settle(), true);
+      if (on || was) paintLeds(on ? {} : ledPlayer.settle(), true);
+      recordPower();
+      delete shown.knobs;
       if (on && !was) emulatorKnobs = device.knobs();
       if (on || !was) return;
       device.putKnobs(emulatorKnobs);
-      if (lastShade) drawShade(canvas, lastShade, light);
-      else if (lastDisplay) drawDisplay(canvas, lastDisplay, light);
+      if (lastShade) paintShade(lastShade, light);
+      else if (lastDisplay) paintBytes(lastDisplay, light);
     },
-    drawBytes: bytes => drawDisplay(canvas, bytes),
+    drawBytes: (bytes, colour) => paintBytes(bytes, colour),
+    drawShade: (levels, colour) => { if (external) paintShade(levels, colour); },
+    /** Whether the device behind `external` is on: the computer a phone steers may show neither device nor emulator. */
+    setPower: on => { if (external) device.setPower(on); },
     /** The lit LEDs of a real device, number to brightness; the ones not listed go dark. */
-    drawLeds: leds => { if (external) device.showLeds(leds, true); },
+    drawLeds: leds => { if (external) paintLeds(leds, true); },
     /** The knobs turned on a real device (DeviceSession.readInputs). */
-    turnKnobs: knobs => { if (external) device.turnKnobs(knobs); },
+    turnKnobs: knobs => {
+      if (!external) return;
+      device.turnKnobs(knobs);
+      if (Object.keys(knobs).length) record({ knobs: { ...shown.knobs, ...knobs } });
+    },
+    /** `follower(change)` gets what the Electribe 2's drawing shows, all of it at once and every change after that. Returns how to stop. */
+    follow(follower) {
+      hinted = false;
+      followers.add(follower);
+      follower({ ...shown });
+      return () => followers.delete(follower);
+    },
+    get followed() { return followers.size > 0; },
+    /** An input as if it was made on the drawing; the power key stays with whoever sits in front of it. */
+    input(cmd) {
+      if (model !== "e2" || cmd.kind === "power") return;
+      send(cmd, cmd.kind === "knob" ? `knob-${cmd.index}` : cmd.kind === "touch" && cmd.down === undefined ? "touch" : undefined);
+    },
   };
 }

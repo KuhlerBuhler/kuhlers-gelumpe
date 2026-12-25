@@ -350,7 +350,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       ledNote.textContent = displayNote.textContent = "";
     }
     if (!s || s.port === emulator() || !s.device?.ram) return mirrorSoon(MIRROR_IDLE_MS);
-    if (s.busy || s.reserved || document.hidden) return mirrorSoon(MIRROR_GAP_MS);
+    if (s.busy || s.reserved || (document.hidden && !view()?.followed)) return mirrorSoon(MIRROR_GAP_MS);
     mirroring = true;
     mirrorAgain = false;
     let wait = MIRROR_GAP_MS;
