@@ -58,7 +58,7 @@ sd_loudest:
     mvn r0, #-OUTSIDE-1
     str r0, [r4, #MARKS+12]
     ldr r1, [r4, #MODE]
-    tst r1, #TONE+LOOPED+SHAPE
+    tst r1, #TONE+SHAPE
     strne r0, [r4, #MARKS]          ; no point is in the picture, and nothing of it is cut off
     movne r1, #COLUMNS
     strne r1, [r4, #MARKS+4]
@@ -182,41 +182,30 @@ sw_wave:
     ldrb r11, [r6, #5]              ; half the height
     mov r5, #0                      ; the column
 wv_column:
+    ldr r8, =0x55555555             ; every second pixel: what is not heard
+    tst r5, #1
+    movne r8, r8, lsl #1
     ldr r0, [r7, r5, lsl #2]
-    mov r10, #0                     ; the column's pixels, bit 0 the top row
-    mov r1, r0, asr #16             ; highest
-    mov r0, r0, lsl #16
-    mov r0, r0, asr #16             ; lowest
-    cmp r1, r0
-    blt wv_cut
-    ldr r2, [r4, #GAIN]
-    mul r3, r1, r2
-    mul r12, r0, r2
-    sub r3, r11, r3, asr #20
-    sub r12, r11, r12, asr #20
-    cmp r3, #0
-    movlt r3, #0
-    mov r2, r11, lsl #1
-    cmp r12, r2
-    movge r12, r2
-    mov r2, #2
-    mov r2, r2, lsl r12
-    sub r2, r2, #1
-    mov r1, #1
-    mov r1, r1, lsl r3
-    sub r1, r1, #1
-    bic r10, r2, r1
+    bl sw_pixels
+    mov r10, r0
+    ldr r0, [r4, #MODE]
+    and r0, r0, #FADED+TONE
+    cmp r0, #FADED
+    bne wv_cut
+    add r0, r4, #WHOLE
+    ldr r0, [r0, r5, lsl #2]
+    bl sw_pixels
+    and r0, r0, r8
+    orr r10, r10, r0
 wv_cut:
+    mov r3, r8
     add r8, r4, #MARKS
     ldmia r8, {r0, r1, r2}
     cmp r5, r0
     blt wv_grey
     cmp r5, r1
     ble wv_marks
-wv_grey:                            ; cut off: every second pixel
-    ldr r3, =0x55555555
-    tst r5, #1
-    movne r3, r3, lsl #1
+wv_grey:                            ; cut off
     and r10, r10, r3
 wv_marks:
     mov r3, #2                      ; the column's full height
@@ -246,6 +235,33 @@ wv_marks:
     blo wv_column
     add sp, sp, #8
     pop {r5, r7-r11, pc}
+
+; r0 = a column's peaks, r11 = half the height -> r0 its pixels, bit 0 the top row. Clobbers r1 to r3, r12.
+sw_pixels:
+    mov r1, r0, asr #16             ; highest
+    mov r0, r0, lsl #16
+    mov r0, r0, asr #16             ; lowest
+    cmp r1, r0
+    movlt r0, #0
+    bxlt lr
+    ldr r2, [r4, #GAIN]
+    mul r3, r1, r2
+    mul r12, r0, r2
+    sub r3, r11, r3, asr #20
+    sub r12, r11, r12, asr #20
+    cmp r3, #0
+    movlt r3, #0
+    mov r2, r11, lsl #1
+    cmp r12, r2
+    movge r12, r2
+    mov r2, #2
+    mov r2, r2, lsl r12
+    sub r2, r2, #1
+    mov r1, #1
+    mov r1, r1, lsl r3
+    sub r1, r1, #1
+    bic r0, r2, r1
+    bx lr
 
 ; r0 = display column, r1 = top row, r2 = up to 32 pixels downwards: turns them over in CANVAS. Clobbers r0 to r3, r12.
 sw_put:
