@@ -9,6 +9,7 @@
 import { BLECH } from "./protocol.mjs";
 import { PATTERN_FILE } from "./map/address.mjs";
 import { PatternFile, frameProblem } from "./pattern.mjs";
+import { plan } from "./plan.mjs";
 import { parseSampleFile } from "./sample-file.mjs";
 import { downloadDeviceSamples } from "./usb-sample-file.mjs";
 import { zipFiles } from "./zip.mjs";
@@ -24,24 +25,30 @@ const STALE_MAX = 3;
 const patterns = (name, bytes, count) => ({ kind: "patterns", name, bytes, count });
 const samples = (name, bytes, count) => ({ kind: "samples", name, bytes, count });
 
+/** The answer to one read of plan(); an error is thrown. */
+async function fetchFrom({ sender, device: { channel, model } }, edit) {
+  const run = await sender.run(plan(edit, { channel, model }));
+  if (!run.ok) throw run.error;
+  return run.results[0].value;
+}
+
 /**
  * Every stored pattern of the device as the file of EXPORT ALL PATTERN. A running sequencer leaves the request without an answer while
  * the global settings still come: `onWait(true)` is called then, and the reading goes on by itself once the sequencer stands.
  */
 export function readPatterns(session, { onProgress = () => {}, onWait = () => {}, signal } = {}) {
   return session.exclusive(async () => {
-    const { sender, device: { model } } = session;
-    const globals = await sender.globalBlock(model);
+    const globals = await fetchFrom(session, { kind: "globalFetch" });
     const blocks = [];
     let stale = 0;
     onProgress(0, PATTERN_FILE.count);
     while (blocks.length < PATTERN_FILE.count) {
       signal?.throwIfAborted();
       let got;
-      try { got = await sender.storedPattern(blocks.length, model); }
+      try { got = await fetchFrom(session, { kind: "storedPatternFetch", n: blocks.length }); }
       catch (e) {
         if (e.kind !== "timeout") throw e;
-        await sender.globalBlock(model);         // throws when the device is gone
+        await fetchFrom(session, { kind: "globalFetch" });         // throws when the device is gone
         onWait(true);
         continue;
       }
@@ -52,7 +59,7 @@ export function readPatterns(session, { onProgress = () => {}, onWait = () => {}
       blocks.push(got.block);
       onProgress(blocks.length, PATTERN_FILE.count);
     }
-    const blue = model === BLUE_MODEL;
+    const blue = session.device.model === BLUE_MODEL;
     return patterns(PATTERNS[Number(blue)], PatternFile.build(globals, blocks, { blue }).toBytes(), blocks.length);
   });
 }

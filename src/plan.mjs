@@ -182,7 +182,10 @@ const planners = {
     { msg: P.patternRequest(channel), expect: { kind: "pattern" }, role: "verify", compare: Uint8Array.from(block), ignore: patternVerifyIgnore() },
   ],
 
-  globalFetch: (_, { channel }) => [{ msg: P.globalRequest(channel), expect: { kind: "global" }, role: "query" }],
+  /** Pattern `n` (0-based) as WRITE stored it, `{ number, block }`. `model`: the blue Electribe 2 takes its own model byte only. */
+  storedPatternFetch: ({ n }, { channel, model }) => [{ msg: P.storedPatternRequest(channel, n, model), expect: { kind: "stored-pattern", timeout: "ack", model }, role: "query" }],
+
+  globalFetch: (_, { channel, model }) => [{ msg: P.globalRequest(channel, model), expect: { kind: "global", model }, role: "query" }],
 
   /**
    * A whole picture into the display buffer. It shows at once and stays until

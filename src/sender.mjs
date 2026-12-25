@@ -190,19 +190,10 @@ export class Sender {
       case "read": return P.parseReadRam(reply, this.channel, step.expect.length);
       case "flash": return P.parseReadFlash(reply, this.channel, step.expect.length);
       case "pattern": return P.parsePatternDump(reply, this.channel);
-      case "global": return P.parseGlobalDump(reply, this.channel);
+      case "stored-pattern": return P.parseStoredPattern(reply, this.channel, step.expect.model);
+      case "global": return P.parseGlobalDump(reply, this.channel, step.expect.model);
       default: throw new Error(`unknown expectation ${step.expect.kind}`);
     }
-  }
-
-  /** Pattern `n` (0-based) as WRITE stored it, `{ number, block }`. It only reads; a running sequencer leaves it without an answer. */
-  async storedPattern(n, model) {
-    return P.parseStoredPattern(await this.exchange({ msg: P.storedPatternRequest(this.channel, n, model), expect: { kind: "stored-pattern", timeout: "ack" } }), this.channel, model);
-  }
-
-  /** The global settings, GLOBAL_SIZE bytes. */
-  async globalBlock(model) {
-    return P.parseGlobalDump(await this.exchange({ msg: P.globalRequest(this.channel, model), expect: { kind: "global" } }), this.channel, model);
   }
 
   /** One BLECH message and the one reply of its kind; a timeout is not retried. */
