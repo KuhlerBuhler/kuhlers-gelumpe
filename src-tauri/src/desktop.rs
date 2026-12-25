@@ -686,6 +686,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     ];
     app.manage(Services(services));
     let native_midi = cfg!(any(target_os = "macos", target_os = "linux"));
+    let usb_sound = cfg!(any(target_os = "macos", target_os = "linux"));
     let saved = load_placement(app.handle());
     app.manage(Placed(Mutex::new(saved)));
     let handle = app.handle().clone();
@@ -696,7 +697,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     )
     // The page shows "Neue Version verfügbar" only when it knows its version.
     .initialization_script(format!(
-        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi} }};"
+        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi}, usbSound: {usb_sound} }};"
     ))
     // A link to the release page or the donate page opens in the browser, not in this window.
     .on_navigation(|url| {
@@ -822,7 +823,21 @@ pub fn main() {
             kuhlers_gelumpe::blech_card::blech_card_read,
             kuhlers_gelumpe::open_file::file_open,
             kuhlers_gelumpe::open_file::file_open_state,
-            kuhlers_gelumpe::open_file::file_open_read
+            kuhlers_gelumpe::open_file::file_open_read,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_state,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_listen,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_record,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_record_stop,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_list,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_open,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_delete
         ])
         // A second launch focuses the window of the first and leaves.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -837,6 +852,8 @@ pub fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            app.manage(kuhlers_gelumpe::sound::SoundService::default());
             if let Err(message) = open_app(app) {
                 let handle = app.handle().clone();
                 if webview2_failed(&message) {
@@ -897,6 +914,10 @@ fn stop_listening(handle: &AppHandle) {
 /// The last work before the process ends: on `RunEvent::Exit`, and before the updater quits for the Windows installer.
 fn shut_down(handle: &AppHandle) {
     stop_listening(handle);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if let Some(sound) = handle.try_state::<kuhlers_gelumpe::sound::SoundService>() {
+        sound.stop();
+    }
     // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
     save_placement(handle);
     // Only a service this app started itself is stopped. Both are asked at once and

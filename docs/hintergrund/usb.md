@@ -118,6 +118,21 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 - **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
   Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot; am Gerät offen.
 
+### <a id="usb-audio-app"></a>In der App
+
+Die Seite Recordings (`site/app/recordings.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS und Linux:
+
+- **Lesen:** `nusb` öffnet nur Schnittstelle 1, MIDI bleibt beim System. 16 Transfers zu 2048 Byte liegen immer bereit, zusammen 170 ms. Das Gerät
+  lässt aus, was niemand abholt, deshalb liest ein eigener Thread und reicht die Daten ohne Warten weiter.
+- **Hören:** `cpal` gibt auf der Standardausgabe aus, mit 60 ms Vorlauf. Die Uhren von Gerät und Rechner laufen nicht gleich: die App liest die
+  Warteschlange um höchstens 0,4 % schneller oder langsamer aus und rechnet dabei auf die Rate der Ausgabe um.
+- **Aufnehmen:** Ein weiterer Thread schreibt die Daten unverändert als WAV in `GELUMPE` im Musikordner. Der Kopf der Datei wird jede Sekunde
+  erneuert, nach einem Absturz ist sie abspielbar. Eine WAV fasst 6,2 Stunden.
+- **Aussetzer und Pausen:** Alle 250 ms fragt die App den Zustand ab. Zu spät gelesene Ringe, ausgelassene Frames und die Zeit im Zustand 2 stehen
+  während der Aufnahme und danach bei der Datei.
+- **Linux:** Das Gerät gehört dort `root`. Das deb-Paket bringt die udev-Regel `src-tauri/linux/70-gelumpe.rules` mit, beim AppImage zeigt die Seite
+  den Befehl dafür.
+
 ## Im Emulator
 
 `tools/emu/musb.py` bildet USB0 und den Rechner am anderen Ende nach, so dass der Treiber der Firmware selbst läuft:

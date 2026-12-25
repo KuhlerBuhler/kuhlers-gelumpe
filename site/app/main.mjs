@@ -43,6 +43,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
+import { recordingsPage, usbSound } from "./recordings.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -702,6 +703,7 @@ function boot() {
   settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
   usb.start();
   sidebarFold();
+  if (!usbSound()) for (const id of ["tab", "area"]) $(`#cee-${id}-recordings`).remove();
   const options = subnav();
   options.owns("start", ["about"]);
   options.owns("emu", ["device"]);
@@ -732,6 +734,7 @@ function boot() {
   let loops = null;
   let card = null;
   let backups = null;
+  let recordings = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -811,6 +814,7 @@ function boot() {
       if (id === "start") start?.opened();
       card?.select(id === "card");
       backups?.select(id === "backups");
+      recordings?.select(id === "recordings");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -954,6 +958,8 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
+  if (usbSound()) recordings = recordingsPage($("#cee-recordings"));
+  recordings?.select(areas?.current === "recordings");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

@@ -1,0 +1,320 @@
+//! The sound on the computer's output. The Electribe's clock and the output's differ a little and the output may run at another
+//! rate, so the queue is read at a step that keeps it at the same length.
+
+use std::collections::VecDeque;
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{ErrorKind, StreamConfig};
+
+use super::{FRAME, RATE};
+
+/// 60 ms: the device sends every 20 ms, a transfer holds 11.
+const TARGET: usize = RATE as usize * 60 / 1000;
+/// So much too long is given up at once, after the output stood still.
+const MOST: usize = TARGET * 5;
+/// The step moves by at most 0.4 %, 7 cents.
+const BEND: f64 = 0.004;
+
+type Frame = [f32; 2];
+
+pub struct Queue {
+    frames: VecDeque<Frame>,
+    /// Between the second and the third frame of the queue.
+    at: f64,
+    /// The queue's length, smoothed.
+    fill: f64,
+    /// False until the queue is long enough, also after it ran empty.
+    going: bool,
+    /// Without a player nothing is kept.
+    wanted: bool,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self {
+            frames: VecDeque::with_capacity(MOST + 4096),
+            at: 0.0,
+            fill: TARGET as f64,
+            going: false,
+            wanted: false,
+        }
+    }
+}
+
+fn between(p: [f32; 4], x: f32) -> f32 {
+    let [a, b, c, d] = p;
+    b + 0.5 * x * (c - a + x * (2.0 * a - 5.0 * b + 4.0 * c - d + x * (3.0 * (b - c) + d - a)))
+}
+
+impl Queue {
+    fn want(&mut self, wanted: bool) {
+        *self = Self {
+            wanted,
+            ..Self::default()
+        };
+    }
+
+    pub fn push(&mut self, bytes: &[u8]) {
+        if !self.wanted {
+            return;
+        }
+        let value = |a, b| f32::from(i16::from_le_bytes([a, b])) / 32768.0;
+        self.frames.extend(
+            bytes
+                .chunks_exact(FRAME)
+                .map(|f| [value(f[0], f[1]), value(f[2], f[3])]),
+        );
+        if self.frames.len() > MOST {
+            self.frames.drain(..self.frames.len() - TARGET);
+            self.fill = TARGET as f64;
+        }
+    }
+
+    /// Fills the output's buffer: left and right on the first two channels, both on the one of a mono output.
+    pub fn play(&mut self, out: &mut [f32], channels: usize, rate: u32) {
+        out.fill(0.0);
+        if !self.going {
+            if self.frames.len() < TARGET {
+                return;
+            }
+            self.going = true;
+            self.fill = self.frames.len() as f64;
+        }
+        self.fill += (self.frames.len() as f64 - self.fill) * 0.05;
+        let bend = ((self.fill / TARGET as f64 - 1.0) * BEND).clamp(-BEND, BEND);
+        let step = f64::from(RATE) / f64::from(rate) * (1.0 + bend);
+        for one in out.chunks_exact_mut(channels.max(1)) {
+            if self.frames.len() < 4 {
+                self.going = false;
+                return;
+            }
+            let side = |s: usize| {
+                between(
+                    [
+                        self.frames[0][s],
+                        self.frames[1][s],
+                        self.frames[2][s],
+                        self.frames[3][s],
+                    ],
+                    self.at as f32,
+                )
+            };
+            let (left, right) = (side(0), side(1));
+            if let [l, r, ..] = one {
+                (*l, *r) = (left, right);
+            } else {
+                one[0] = (left + right) / 2.0;
+            }
+            self.at += step;
+            while self.at >= 1.0 && !self.frames.is_empty() {
+                self.frames.pop_front();
+                self.at -= 1.0;
+            }
+        }
+    }
+}
+
+/// The output's stream lives in a thread of its own, which builds it again when the output goes away.
+pub struct Player {
+    say: mpsc::Sender<Say>,
+    thread: Option<JoinHandle<()>>,
+    queue: Arc<Mutex<Queue>>,
+}
+
+enum Say {
+    Stop,
+    Again,
+}
+
+fn stream(queue: &Arc<Mutex<Queue>>, say: &mpsc::Sender<Say>) -> Result<cpal::Stream, String> {
+    let output = cpal::default_host()
+        .default_output_device()
+        .ok_or("usb.output")?;
+    let usual = output.default_output_config().map_err(|e| e.to_string())?;
+    let config: StreamConfig = usual.config();
+    let (channels, rate) = (usize::from(config.channels), config.sample_rate);
+    let (queue, say) = (queue.clone(), say.clone());
+    let stream = output
+        .build_output_stream(
+            config,
+            move |out: &mut [f32], _: &cpal::OutputCallbackInfo| match queue.lock() {
+                Ok(mut queue) => queue.play(out, channels, rate),
+                Err(_) => out.fill(0.0),
+            },
+            move |e: cpal::Error| {
+                if matches!(
+                    e.kind(),
+                    ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated
+                ) {
+                    let _ = say.send(Say::Again);
+                }
+            },
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
+impl Player {
+    pub fn start(queue: Arc<Mutex<Queue>>) -> Result<Self, String> {
+        queue.lock().map_err(|e| e.to_string())?.want(true);
+        let (say, hear) = mpsc::channel();
+        let (up, started) = mpsc::channel();
+        let (own, back) = (queue.clone(), say.clone());
+        let thread = thread::spawn(move || {
+            let mut out = stream(&own, &back);
+            let _ = up.send(out.as_ref().err().cloned());
+            if out.is_err() {
+                return;
+            }
+            loop {
+                // An output that is missing is looked for again every second.
+                let wait = if out.is_ok() {
+                    Duration::from_secs(3600)
+                } else {
+                    Duration::from_secs(1)
+                };
+                match hear.recv_timeout(wait) {
+                    Ok(Say::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(mpsc::RecvTimeoutError::Timeout) if out.is_ok() => {}
+                    Ok(Say::Again) | Err(mpsc::RecvTimeoutError::Timeout) => {
+                        drop(out);
+                        out = stream(&own, &back);
+                    }
+                }
+            }
+        });
+        let player = Self {
+            say,
+            thread: Some(thread),
+            queue,
+        };
+        match started.recv() {
+            Ok(None) => Ok(player),
+            Ok(Some(e)) => Err(e),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let _ = self.say.send(Say::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        if let Ok(mut queue) = self.queue.lock() {
+            queue.want(false);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(from: usize, frames: usize) -> Vec<u8> {
+        (from..from + frames)
+            .flat_map(|n| {
+                let v =
+                    ((n as f64 * 440.0 * std::f64::consts::TAU / 48000.0).sin() * 16000.0) as i16;
+                [v.to_le_bytes(), (-v).to_le_bytes()].concat()
+            })
+            .collect()
+    }
+
+    /// Runs `seconds` with an Electribe whose clock is off by `ppm`, sending 960 frames every 20 ms; the output takes 512.
+    fn listen(rate: u32, ppm: f64, seconds: f64) -> (Queue, Vec<f32>) {
+        let mut queue = Queue::default();
+        queue.want(true);
+        let (mut sent, mut heard, mut out) = (0usize, Vec::new(), [0f32; 1024]);
+        let mut now = 0.0;
+        while now < seconds {
+            while sent as f64 / (48000.0 * (1.0 + ppm / 1e6)) <= now {
+                queue.push(&tone(sent, 960));
+                sent += 960;
+            }
+            queue.play(&mut out, 2, rate);
+            heard.extend_from_slice(&out);
+            now += 512.0 / f64::from(rate);
+        }
+        (queue, heard)
+    }
+
+    /// The largest jump of the slope: a click or a gap in a sine stands far out.
+    fn roughest(heard: &[f32]) -> f32 {
+        let left: Vec<f32> = heard.iter().step_by(2).copied().collect();
+        left.windows(3)
+            .map(|w| (w[0] - 2.0 * w[1] + w[2]).abs())
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn two_clocks_and_another_rate_play_without_a_gap() {
+        for (rate, ppm) in [
+            (48000, 0.0),
+            (48000, 300.0),
+            (48000, -300.0),
+            (44100, 100.0),
+            (96000, -100.0),
+        ] {
+            let (queue, heard) = listen(rate, ppm, 60.0);
+            assert!(queue.going);
+            assert!(
+                (TARGET / 3..TARGET * 2).contains(&queue.frames.len()),
+                "{rate} {ppm} {}",
+                queue.frames.len()
+            );
+            let steady = &heard[rate as usize..];
+            assert!(
+                roughest(steady) < 0.004,
+                "{rate} {ppm} {}",
+                roughest(steady)
+            );
+            assert!(steady.iter().fold(0f32, |a, v| a.max(*v)) > 0.48);
+        }
+    }
+
+    #[test]
+    fn a_gap_gives_silence_and_the_sound_comes_back() {
+        let mut queue = Queue::default();
+        queue.want(true);
+        let mut out = [1f32; 2 * 512];
+        queue.play(&mut out, 2, 48000);
+        assert!(out.iter().all(|v| *v == 0.0));
+        queue.push(&tone(0, TARGET));
+        for _ in 0..TARGET / 512 + 1 {
+            queue.play(&mut out, 2, 48000);
+        }
+        assert!(!queue.going);
+        queue.push(&tone(0, TARGET));
+        queue.play(&mut out, 2, 48000);
+        assert!(out.iter().any(|v| *v != 0.0));
+    }
+
+    #[test]
+    fn the_queue_does_not_grow_while_the_output_stands_still() {
+        let mut queue = Queue::default();
+        queue.push(&tone(0, 960));
+        assert!(queue.frames.is_empty());
+        queue.want(true);
+        for n in 0..200 {
+            queue.push(&tone(n * 960, 960));
+        }
+        assert!(queue.frames.len() <= MOST);
+    }
+
+    #[test]
+    fn a_mono_output_gets_both_sides() {
+        let mut queue = Queue::default();
+        queue.want(true);
+        queue.push(&[0u8, 0x40, 0, 0x20].repeat(TARGET));
+        let mut out = [0f32; 16];
+        queue.play(&mut out, 1, 48000);
+        assert!((out[8] - 0.375).abs() < 1e-6);
+    }
+}

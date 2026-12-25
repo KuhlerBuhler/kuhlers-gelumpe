@@ -9,7 +9,8 @@ import { t } from "./i18n.mjs";
 
 /**
  * The groups from top to bottom. A string is the id of a tab in index.html (the tabs stand there in this order, for the
- * keyboard; a hidden one, splash and anim, is a sub-item of the Studio); an entry with `soon` is a page that is not built yet, listed but not to be opened.
+ * keyboard; a hidden one, splash and anim, is a sub-item of the Studio); an entry with `soon` is a page that is not built yet, listed but not to be opened,
+ * unless its tab is in index.html: Recordings is one only where the app can do it (recordings.mjs).
  */
 export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
@@ -39,7 +40,8 @@ export function subnav() {
     heading.setAttribute("aria-hidden", "true");
     nav.append(place(heading));
     for (const item of group.items) {
-      if (typeof item === "string") { place(document.getElementById(`cee-tab-${item}`)); continue; }
+      const tab = document.getElementById(`cee-tab-${item.soon ?? item}`);
+      if (tab) { place(tab); continue; }
       nav.append(place(el("button", { type: "button", className: "cee-nav-item", id: `cee-soon-${item.soon}`, disabled: true, title: t("nav.soon") }, [icon(item.icon), el("span", { textContent: t(item.title) })])));
     }
   }

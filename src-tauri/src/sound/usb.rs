@@ -1,0 +1,168 @@
+//! Interface 1 of the Electribe: the sound on the bulk endpoint 0x82 and the question for its state. MIDI on interface 0 stays untouched.
+
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Duration;
+
+use nusb::transfer::{Bulk, ControlIn, ControlType, In, Recipient};
+use nusb::{DeviceInfo, ErrorKind, Interface, MaybeFuture};
+
+const KORG: u16 = 0x0944;
+/// The red and the blue Electribe 2.
+const ELECTRIBES: [u16; 2] = [0x012E, 0x012D];
+const INTERFACE: u8 = 1;
+const VENDOR_CLASS: u8 = 0xFF;
+const ENDPOINT: u8 = 0x82;
+/// 11 ms of sound a transfer, 170 ms of them with the system: that long the thread may be late.
+const TRANSFER: usize = 2048;
+const TRANSFERS: usize = 16;
+/// Two packets wait in the device from the last time somebody read.
+const STALE: usize = 1024;
+
+/// The device's state 2: a plugin or Korg's own sampling has the sound, the computer gets silence.
+pub const BLOCKED: u8 = 2;
+
+/// The answer to the vendor request 0x22 of interface 1 (tools/patch/script_usb_audio.s, ua_answer_sound).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Answer {
+    /// 0 nobody reads, 1 sound, 2 blocked, 3 the DSP has no tap, 4 the DSP does not answer.
+    pub state: u8,
+    /// How often the device came too late for the DSP's ring.
+    pub late: u32,
+    /// Frames it left out because nobody fetched them.
+    pub lost: u32,
+}
+
+fn parse(bytes: &[u8]) -> Option<Answer> {
+    if bytes.len() < 16 || bytes[0] != 1 {
+        return None;
+    }
+    let word =
+        |at: usize| u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    Some(Answer {
+        state: bytes[1],
+        late: word(4),
+        lost: word(8),
+    })
+}
+
+fn electribe() -> Option<DeviceInfo> {
+    nusb::list_devices()
+        .wait()
+        .ok()?
+        .find(|d| d.vendor_id() == KORG && ELECTRIBES.contains(&d.product_id()))
+}
+
+fn has_sound(device: &DeviceInfo) -> bool {
+    device
+        .interfaces()
+        .any(|i| i.interface_number() == INTERFACE && i.class() == VENDOR_CLASS)
+}
+
+/// Looks at what the system lists, opens nothing.
+pub fn device() -> &'static str {
+    match electribe() {
+        None => "none",
+        Some(d) if has_sound(&d) => "ready",
+        Some(_) => "off",
+    }
+}
+
+/// `usb.…` is a text of the page (site/app/recordings.mjs).
+fn refused(e: &nusb::Error) -> String {
+    match e.kind() {
+        ErrorKind::PermissionDenied => "usb.permission".into(),
+        ErrorKind::Busy => "usb.busy".into(),
+        ErrorKind::Disconnected | ErrorKind::NotFound => "usb.none".into(),
+        _ => e.to_string(),
+    }
+}
+
+pub struct Source(Interface);
+
+/// Asks beside the reading, on the same interface.
+pub struct Question(Interface);
+
+impl Source {
+    pub fn open() -> Result<Self, String> {
+        let device = electribe().ok_or("usb.none")?;
+        if !has_sound(&device) {
+            return Err("usb.off".into());
+        }
+        let opened = device.open().wait().map_err(|e| refused(&e))?;
+        let interface = opened
+            .claim_interface(INTERFACE)
+            .wait()
+            .map_err(|e| refused(&e))?;
+        Ok(Self(interface))
+    }
+
+    pub fn question(&self) -> Question {
+        Question(self.0.clone())
+    }
+
+    /// Reads until `stop`; an error when the device is gone.
+    pub fn read(&self, stop: &AtomicBool, mut take: impl FnMut(&[u8])) -> Result<(), String> {
+        let mut endpoint = self
+            .0
+            .endpoint::<Bulk, In>(ENDPOINT)
+            .map_err(|e| e.to_string())?;
+        for _ in 0..TRANSFERS {
+            let buffer = endpoint.allocate(TRANSFER);
+            endpoint.submit(buffer);
+        }
+        let mut stale = STALE;
+        while !stop.load(Relaxed) {
+            let Some(done) = endpoint.wait_next_complete(Duration::from_millis(200)) else {
+                continue;
+            };
+            done.status.map_err(|e| e.to_string())?;
+            let bytes = &done.buffer[..];
+            let skip = stale.min(bytes.len());
+            stale -= skip;
+            take(&bytes[skip..]);
+            endpoint.submit(done.buffer);
+        }
+        Ok(())
+    }
+}
+
+impl Question {
+    pub fn ask(&self) -> Option<Answer> {
+        let request = ControlIn {
+            control_type: ControlType::Vendor,
+            recipient: Recipient::Interface,
+            request: 0x22,
+            value: 0,
+            index: u16::from(INTERFACE),
+            length: 16,
+        };
+        let bytes = self
+            .0
+            .control_in(request, Duration::from_millis(500))
+            .wait()
+            .ok()?;
+        parse(&bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_devices_answer_is_read_as_the_firmware_writes_it() {
+        let bytes = [1, 2, 2, 0, 3, 0, 0, 0, 0xE0, 1, 0, 0, 0, 0, 1, 0];
+        assert_eq!(
+            parse(&bytes),
+            Some(Answer {
+                state: BLOCKED,
+                late: 3,
+                lost: 480
+            })
+        );
+        assert_eq!(parse(&bytes[..12]), None);
+        let mut newer = bytes;
+        newer[0] = 2;
+        assert_eq!(parse(&newer), None);
+    }
+}

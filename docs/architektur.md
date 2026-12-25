@@ -14,6 +14,8 @@ und startet die Emulator-Dienste selbst, den der Electribe 2 und den der [ESX-1]
   Die Oberfläche benutzt dafür eine interne Schnittstelle.
   Beim Start mit `npm start` bleibt es bei Web MIDI mit [SysEx](glossary.md#sysex) in Chrome oder Edge. Safari
   kann das nicht. Unter Windows läuft die App über Web MIDI (`nativeMidi` ist dort aus, `src-tauri/src/desktop.rs`).
+- Den Ton der Electribe über USB liest, spielt und speichert auf macOS und Linux ebenfalls der Rust-Teil
+  ([usb.md](hintergrund/usb.md#usb-audio-app)).
 - Die Firmware kommt von der eigenen Platte und verlässt den Rechner nie. Es
   liegt nirgends Korg-Firmware auf einem Server.
 - Der Kern in `src/` läuft ohne Node-Bibliotheken im Browser, mit Ausnahme von
