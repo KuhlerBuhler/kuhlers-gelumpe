@@ -128,6 +128,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 - **Stereo samples:** a stereo sample takes only one pad, so the pad next to it plays its own sample again (red, can be turned off under BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in the app:** the Samples page shows the samples on your Electribe as a table with waveforms, either with a card reader or directly over the USB cable. You listen to them, change name, category, tune, level and one shot in the row, drag them to another slot, add WAV files, replace or remove samples and save them as WAV.
 - **SD card in the app (new in 1.6):** the SD card page shows every folder and file on the card in your Electribe; over the USB cable you can download, upload, edit, rename and delete them. In the app only, not on the website. Checked in the emulator only.
+- **Backup with one click (new in 1.5):** the Backups page gets all 250 patterns and your samples over the USB cable and puts them on your computer or phone as one file with the date in its name, red and blue. Without a cable the app on a computer takes the SD card in the card reader. Checked in the emulator only.
 
 **Patterns**
 
@@ -321,8 +322,8 @@ A wrong write or a faulty firmware can hang the device. So:
 
 - **Emergency switch:** hold EXIT while powering on. The firmware then runs without patches, and DATA
   UTILITY, SOFTWARE UPDATE lets you install a different firmware. This only applies to that one start.
-- **Back up before you change anything:** the SD card (samples, patterns, the original `SYSTEM.VSB`) and
-  the global settings. Powering off, WRITE and, with AUTO SAVE, leaving GLOBAL PARAMETERS save whatever
+- **Back up before you change anything:** patterns and samples in the app under `Device -> Backups`, plus the SD card (with
+  the original `SYSTEM.VSB`) and the global settings. Powering off, WRITE and, with AUTO SAVE, leaving GLOBAL PARAMETERS save whatever
   is in RAM, so do not power off if something looks wrong.
 - **Way back:** put the saved original `SYSTEM.VSB` back. How that was rehearsed is in
   [docs/messungen/2026-10-10-rueckweg-geuebt.md](docs/messungen/2026-10-10-rueckweg-geuebt.md).
