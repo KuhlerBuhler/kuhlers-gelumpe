@@ -367,26 +367,26 @@
      "engine": "mlx",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/sa3_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/sa3_pipeline.py",
+       "path": "sa3/src-4007b6f2/sa3_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/sa3_pipeline.py",
        "size": 10775,
        "sha256": "e8aca5225eeda40e1d3f53c04968bbce9df6290021f4bdc5c1a67d6d68013de8"
       },
       "encoder": {
-       "path": "sa3/src-3a82c807/t5gemma_mlx.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/t5gemma_mlx.py",
+       "path": "sa3/src-4007b6f2/t5gemma_mlx.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/t5gemma_mlx.py",
        "size": 13913,
        "sha256": "ec8f9c088c72174c75aabf9e54ce410d53ff306244ccd397657ac961683a11e3"
       },
       "sampler": {
-       "path": "sa3/src-3a82c807/dit_mlx.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/dit_mlx.py",
+       "path": "sa3/src-4007b6f2/dit_mlx.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/dit_mlx.py",
        "size": 13470,
        "sha256": "7a57f7140c1c2ecde477c1029770f05adf1b77f8dd876a1231c5255da509e75a"
       },
       "decoder": {
-       "path": "sa3/src-3a82c807/same_s_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/same_s_decoder.py",
+       "path": "sa3/src-4007b6f2/same_s_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/same_s_decoder.py",
        "size": 11002,
        "sha256": "2733dc254a67c133489108616652f353aec21566e900169b15d8d871ec57c88c"
       },
@@ -432,14 +432,20 @@
      "engine": "litert",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/tflite_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/models/defs/tflite_pipeline.py",
+       "path": "sa3/src-4007b6f2/tflite_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/models/defs/tflite_pipeline.py",
        "size": 7053,
        "sha256": "229f34424d8ace818e416a8a3e50b92b859a074af44f4d5ed29eddc845b30e64"
       },
+      "sampler": {
+       "path": "sa3/src-4007b6f2/rung_dit.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_dit.py",
+       "size": 12790,
+       "sha256": "229531d9a6298094427def0aa2715814c0324ba0bde819cd77f7f8797168f061"
+      },
       "decoder": {
-       "path": "sa3/src-3a82c807/rung_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/scripts/rung_decoder.py",
+       "path": "sa3/src-4007b6f2/rung_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_decoder.py",
        "size": 6512,
        "sha256": "c2e82c53e3189e0fc3a1f948c19d84b5016e90e9eddac6e27c9e2daa20c612e7"
       },
@@ -499,26 +505,26 @@
      "engine": "mlx",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/sa3_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/sa3_pipeline.py",
+       "path": "sa3/src-4007b6f2/sa3_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/sa3_pipeline.py",
        "size": 10775,
        "sha256": "e8aca5225eeda40e1d3f53c04968bbce9df6290021f4bdc5c1a67d6d68013de8"
       },
       "encoder": {
-       "path": "sa3/src-3a82c807/t5gemma_mlx.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/t5gemma_mlx.py",
+       "path": "sa3/src-4007b6f2/t5gemma_mlx.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/t5gemma_mlx.py",
        "size": 13913,
        "sha256": "ec8f9c088c72174c75aabf9e54ce410d53ff306244ccd397657ac961683a11e3"
       },
       "sampler": {
-       "path": "sa3/src-3a82c807/dit_mlx.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/dit_mlx.py",
+       "path": "sa3/src-4007b6f2/dit_mlx.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/dit_mlx.py",
        "size": 13470,
        "sha256": "7a57f7140c1c2ecde477c1029770f05adf1b77f8dd876a1231c5255da509e75a"
       },
       "decoder": {
-       "path": "sa3/src-3a82c807/same_s_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/same_s_decoder.py",
+       "path": "sa3/src-4007b6f2/same_s_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/same_s_decoder.py",
        "size": 11002,
        "sha256": "2733dc254a67c133489108616652f353aec21566e900169b15d8d871ec57c88c"
       },
@@ -564,14 +570,20 @@
      "engine": "litert",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/tflite_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/models/defs/tflite_pipeline.py",
+       "path": "sa3/src-4007b6f2/tflite_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/models/defs/tflite_pipeline.py",
        "size": 7053,
        "sha256": "229f34424d8ace818e416a8a3e50b92b859a074af44f4d5ed29eddc845b30e64"
       },
+      "sampler": {
+       "path": "sa3/src-4007b6f2/rung_dit.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_dit.py",
+       "size": 12790,
+       "sha256": "229531d9a6298094427def0aa2715814c0324ba0bde819cd77f7f8797168f061"
+      },
       "decoder": {
-       "path": "sa3/src-3a82c807/rung_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/scripts/rung_decoder.py",
+       "path": "sa3/src-4007b6f2/rung_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_decoder.py",
        "size": 6512,
        "sha256": "c2e82c53e3189e0fc3a1f948c19d84b5016e90e9eddac6e27c9e2daa20c612e7"
       },
@@ -631,26 +643,26 @@
      "engine": "mlx",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/sa3_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/sa3_pipeline.py",
+       "path": "sa3/src-4007b6f2/sa3_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/sa3_pipeline.py",
        "size": 10775,
        "sha256": "e8aca5225eeda40e1d3f53c04968bbce9df6290021f4bdc5c1a67d6d68013de8"
       },
       "encoder": {
-       "path": "sa3/src-3a82c807/t5gemma_mlx.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/t5gemma_mlx.py",
+       "path": "sa3/src-4007b6f2/t5gemma_mlx.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/t5gemma_mlx.py",
        "size": 13913,
        "sha256": "ec8f9c088c72174c75aabf9e54ce410d53ff306244ccd397657ac961683a11e3"
       },
       "sampler": {
-       "path": "sa3/src-3a82c807/dit_mlx_medium.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/dit_mlx_medium.py",
+       "path": "sa3/src-4007b6f2/dit_mlx_medium.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/dit_mlx_medium.py",
        "size": 17685,
        "sha256": "12f4e0743f0c00f010f7e6b962e1de921378d1f4b3a3b77e6f106ece15e3ee4a"
       },
       "decoder": {
-       "path": "sa3/src-3a82c807/same_l_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/mlx/models/defs/same_l_decoder.py",
+       "path": "sa3/src-4007b6f2/same_l_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/mlx/models/defs/same_l_decoder.py",
        "size": 12795,
        "sha256": "c9c4922169423407ee6acbf6e7c88a46761d75cacecdac4de24d4a484e762622"
       },
@@ -696,14 +708,20 @@
      "engine": "litert",
      "files": {
       "pipeline": {
-       "path": "sa3/src-3a82c807/tflite_pipeline.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/models/defs/tflite_pipeline.py",
+       "path": "sa3/src-4007b6f2/tflite_pipeline.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/models/defs/tflite_pipeline.py",
        "size": 7053,
        "sha256": "229f34424d8ace818e416a8a3e50b92b859a074af44f4d5ed29eddc845b30e64"
       },
+      "sampler": {
+       "path": "sa3/src-4007b6f2/rung_dit.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_dit.py",
+       "size": 12790,
+       "sha256": "229531d9a6298094427def0aa2715814c0324ba0bde819cd77f7f8797168f061"
+      },
       "decoder": {
-       "path": "sa3/src-3a82c807/rung_decoder.py",
-       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/3a82c807b69cf4b7c5c05270011a5d5e47abac18/optimized/tflite/scripts/rung_decoder.py",
+       "path": "sa3/src-4007b6f2/rung_decoder.py",
+       "url": "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/optimized/tflite/scripts/rung_decoder.py",
        "size": 6512,
        "sha256": "c2e82c53e3189e0fc3a1f948c19d84b5016e90e9eddac6e27c9e2daa20c612e7"
       },

@@ -14,7 +14,7 @@ const PYTHON = { version: "3.12.16", release: "20261215" };
 const SA3 = {
   repo: "stabilityai/stable-audio-3-optimized",
   revision: "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-  source: "3a82c807b69cf4b7c5c05270011a5d5e47abac18",
+  source: "4007b6f2987bcb760626c2b4ae3e3541753984e9",
 };
 const SPLEETER = "v1.4.0";
 
@@ -145,6 +145,7 @@ async function stableAudio() {
   });
   const litert = async (dit, decoder) => ({
     pipeline: await source("optimized/tflite/models/defs/tflite_pipeline.py"),
+    sampler: await source("optimized/tflite/scripts/rung_dit.py"),
     decoder: await source("optimized/tflite/scripts/rung_decoder.py"),
     dit: weight(`tflite/sa3-${dit}/dit_fp32.tflite`),
     same: weight(`tflite/same-${decoder}/dec_w8a8.tflite`),
