@@ -1,4 +1,4 @@
-"""One job of the Stem Extractor or Sample AI, started by the app (src-tauri/src/ai/run.rs) with the Python it loaded:
+"""One job of the Stem Extractor or Sample AI, started by the app (src-tauri/src/ai/job.rs) with the Python it loaded:
 
     python -I worker.py job.json
 

@@ -299,6 +299,39 @@ mod tests {
         }
     }
 
+    /// The whole way with the real files: loads the model, runs a job, lists the result, deletes the model.
+    /// GELUMPE_AI_ROOT=<empty folder> GELUMPE_AI_MODEL=stems-2 GELUMPE_AI_SONG=<16 bit stereo, 44100 Hz, no header>
+    /// cargo test --lib a_real_model -- --ignored --nocapture
+    #[test]
+    #[ignore = "loads a real model"]
+    fn a_real_model_works() {
+        let var = |name| std::env::var(name).unwrap_or_default();
+        let root = &PathBuf::from(var("GELUMPE_AI_ROOT"));
+        assert!(root.is_dir(), "GELUMPE_AI_ROOT names no folder");
+        let hardware = super::super::hardware::read();
+        eprintln!("{}", json!(hardware));
+        let model = lock().model(&var("GELUMPE_AI_MODEL")).unwrap();
+        let plan = model.plan(hardware.platform, hardware.major).unwrap();
+        let free = super::super::hardware::free_space(root);
+        let go = std::sync::atomic::AtomicBool::new(false);
+        let began = now();
+        plan.install(root, free, &go, &|_, _, _| {}).unwrap();
+        eprintln!("loaded {} in {} ms", plan.size(), now() - began);
+        assert!(plan.installed(root));
+        if model.tool == "stems" {
+            song(root, true, &fs::read(var("GELUMPE_AI_SONG")).unwrap()).unwrap();
+        }
+        let order = order(&model.id, "short metallic hit in an empty hall", 5.0);
+        let job = Job::new(model, &order);
+        let (mut child, prepared) = spawn(root, model, &plan, &hardware, &order).unwrap();
+        let done = follow(child.stdout.take(), |_| {}).unwrap();
+        child.wait().unwrap();
+        keep(root, &prepared, &job, done).unwrap();
+        eprintln!("{}", results(root, &model.tool).unwrap()[0]);
+        plan.remove(root, &[]).unwrap();
+        assert!(!plan.installed(root) && !root.join("runtime").exists());
+    }
+
     #[test]
     fn the_song_comes_in_pieces_and_has_a_longest() {
         let folder = Folder::new("song");

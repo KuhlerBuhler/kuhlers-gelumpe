@@ -271,7 +271,11 @@ mod tests {
 
         assert_eq!(second.missing(root), 6000);
         second.install(root, u64::MAX, &go, &|_, _, _| {}).unwrap();
+        let written =
+            place(root, first.files.get("own").unwrap()).with_extension("bin.vocals.onnx");
+        fs::write(&written, [0; 10]).unwrap();
         first.remove(root, &[second]).unwrap();
+        assert!(!written.exists());
         assert!(second.installed(root) && !first.installed(root));
         assert_eq!(first.missing(root), 7000);
         second.remove(root, &[first]).unwrap();

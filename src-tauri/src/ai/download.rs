@@ -40,9 +40,19 @@ pub fn present(root: &Path, file: &File) -> u64 {
     size(&part(root, file)).min(file.size)
 }
 
+/// With what lies next to it under its name: a half loaded one, and the networks the worker wrote from it.
 pub fn delete(root: &Path, file: &File) {
-    let _ = fs::remove_file(place(root, file));
-    let _ = fs::remove_file(part(root, file));
+    let path = place(root, file);
+    let _ = fs::remove_file(&path);
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let own = format!("{}.", name.to_string_lossy());
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&own) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 pub fn agent() -> ureq::Agent {
