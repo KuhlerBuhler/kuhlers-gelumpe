@@ -111,8 +111,8 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
   Ton 0. Die Sperre des DSP kennt ihren Halter nicht: hält VoiceTask sie, leiht `ul_lock` ihr für die Wartezeit die Priorität des Tons. Ohne das
   wartete der Ton einmal 76 ms, damit höchstens 1,4 ms. **im Emulator gemessen**
 - **Nur bei Bedarf:** Die Erfassung läuft, solange ein Rechner den Ton abholt, und endet 2 s nach dem letzten Paket.
-- **Vorfahrt der anderen:** Holt ein Plugin Ton über `korg.audio` oder nimmt die rote mit SAMPLING oder RESAMPLING auf, gibt der Ton die Erfassung ab,
-  sendet so lange Stille und kommt von selbst zurück. Auf der blauen laufen RESAMPLING und Ton gleichzeitig.
+- **Vorfahrt der anderen:** Holt ein Plugin Ton über `korg.audio` oder nimmt die rote mit SAMPLING oder RESAMPLING auf, liest der Ton nicht weiter,
+  sendet so lange Stille und kommt von selbst zurück. Für ein Plugin gibt er auch die Erfassung ab. Auf der blauen laufen RESAMPLING und Ton gleichzeitig.
 - **Zustand für den Rechner:** Die Herstelleranfrage `C1 22 00 00 01 00 10 00` liefert 16 Byte: Version (1), Zustand (0 wartet, 1 Ton, 2 belegt,
   3 DSP ohne Abgriff, 4 Host-Port gestört), Kanäle, 0, dann je 32 Bit zu spät gelesene Ringe, ausgelassene Frames, gesendete Frames.
 - **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
