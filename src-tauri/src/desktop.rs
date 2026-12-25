@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use kuhlers_gelumpe::links::outside;
 use kuhlers_gelumpe::midi::{self, Config as MidiConfig, MidiService, NativeDriver};
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -694,6 +695,8 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
         "main",
         WebviewUrl::App(page_url(port, &token, esx_port, &esx_token).into()),
     )
+    // A phone can steer the device of a window that is hidden; throttled timers would make its picture stutter.
+    .background_throttling(BackgroundThrottlingPolicy::Disabled)
     // The page shows "Neue Version verfügbar" only when it knows its version.
     .initialization_script(format!(
         "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi} }};"
@@ -821,6 +824,10 @@ pub fn main() {
             kuhlers_gelumpe::nearby::commands::nearby_state,
             kuhlers_gelumpe::nearby::commands::nearby_look,
             kuhlers_gelumpe::nearby::commands::nearby_receive,
+            kuhlers_gelumpe::nearby::commands::nearby_host,
+            kuhlers_gelumpe::nearby::commands::nearby_steer,
+            kuhlers_gelumpe::nearby::commands::nearby_listen,
+            kuhlers_gelumpe::nearby::commands::nearby_pass,
             kuhlers_gelumpe::nearby::commands::nearby_send,
             kuhlers_gelumpe::nearby::commands::nearby_answer,
             kuhlers_gelumpe::nearby::commands::nearby_close,

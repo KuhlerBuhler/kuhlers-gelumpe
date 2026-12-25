@@ -23,6 +23,7 @@ use sha2::{Digest, Sha256};
 use super::inbox::{clean_label, clean_name, Incoming};
 use super::lan::{self, Bond, End, Lan, Lane};
 use super::secure::{self, Closer, Cut, Identity, Link, Rx, Share, Tx, FRAME};
+use super::steer::Pages;
 
 /// Larger files are refused; the largest the app knows is a full e2sSample.all.
 pub const LARGEST: u64 = 1 << 30;
@@ -31,11 +32,11 @@ pub const LARGEST: u64 = 1 << 30;
 const RADIO_WINDOW: u64 = 128 * 1024;
 const LAN_WINDOW: u64 = 8 * 1024 * 1024;
 const CONTROL: u8 = b'C';
-const DATA: u8 = b'D';
+pub(super) const DATA: u8 = b'D';
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(tag = "t", rename_all = "lowercase")]
-enum Control {
+pub(super) enum Control {
     /// `known`: this side has the other's key from an earlier transfer.
     Hello {
         name: String,
@@ -77,6 +78,10 @@ enum Control {
         why: String,
     },
     Cancel,
+    /// This side wants to steer the device at the other one (steer.rs).
+    Steer,
+    /// Nothing to say, but still there.
+    Alive,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +131,9 @@ pub struct Peer {
     pub key: [u8; 32],
     pub name: String,
     pub platform: String,
+    /// A person here has allowed it to steer.
+    #[serde(default)]
+    pub steers: bool,
 }
 
 /// The apps this one has exchanged a file with, kept in a file; without a path only in memory.
@@ -155,10 +163,18 @@ impl Book {
         self.list().iter().any(|p| p.key == *key)
     }
 
+    pub fn steers(&self, key: &[u8; 32]) -> bool {
+        self.list().iter().any(|p| p.key == *key && p.steers)
+    }
+
     pub fn remember(&self, peer: &Peer) -> io::Result<()> {
         self.change(|all| {
+            let steers = peer.steers || all.iter().any(|p| p.key == peer.key && p.steers);
             all.retain(|p| p.key != peer.key);
-            all.push(peer.clone());
+            all.push(Peer {
+                steers,
+                ..peer.clone()
+            });
         })
     }
 
@@ -187,6 +203,8 @@ pub struct Patience {
     pub person: Duration,
     /// To find a way over the local network.
     pub lane: Duration,
+    /// Between two signs of life while one app steers the other.
+    pub alive: Duration,
     /// Until a last message has left.
     pub farewell: Duration,
 }
@@ -197,6 +215,7 @@ impl Default for Patience {
             step: Duration::from_secs(30),
             person: Duration::from_secs(180),
             lane: Duration::from_secs(3),
+            alive: Duration::from_secs(2),
             farewell: Duration::from_secs(3),
         }
     }
@@ -213,12 +232,14 @@ pub struct Me<'a> {
     pub patience: Patience,
 }
 
-enum In {
+pub(super) enum In {
     Control(Control),
     Data(Vec<u8>),
     Gone,
     Broken,
     Answer(bool),
+    /// A text of this side's page for the other one.
+    Pass(String),
     Stop,
 }
 
@@ -235,6 +256,11 @@ impl Remote {
     /// Yes or no to the question on the screen.
     pub fn answer(&self, yes: bool) {
         let _ = self.inbox.try_send(In::Answer(yes));
+    }
+
+    /// A text for the other side's page; false when the line is behind or the text too long.
+    pub fn pass(&self, text: String) -> bool {
+        text.len() < FRAME && self.inbox.try_send(In::Pass(text)).is_ok()
     }
 
     /// Calls the transfer off. The other side is told; a line that hangs is cut after a moment.
@@ -285,7 +311,7 @@ impl Watch {
     }
 
     /// The thread wakes at the old deadline and reads the new one; only a sooner one has to wake it.
-    fn set(&self, wait: Duration) {
+    pub(super) fn set(&self, wait: Duration) {
         let mut at = self.at.0.lock().expect("watch");
         let new = Instant::now() + wait;
         let sooner = at.is_some_and(|old| new < old);
@@ -367,20 +393,20 @@ fn rank(platform: &str) -> u8 {
     }
 }
 
-struct Session<'a> {
-    me: &'a Me<'a>,
+pub(super) struct Session<'a> {
+    pub(super) me: &'a Me<'a>,
     tx: Tx,
-    inbox: Receiver<In>,
+    pub(super) inbox: Receiver<In>,
     feed: SyncSender<In>,
-    stop: Arc<AtomicBool>,
+    pub(super) stop: Arc<AtomicBool>,
     cut: Cut,
-    watch: Watch,
-    peer: Peer,
+    pub(super) watch: Watch,
+    pub(super) peer: Peer,
     hash: Vec<u8>,
     /// Both sides can use the local network.
     lan: Option<Lan>,
     /// The digits to compare; None between apps that know each other.
-    code: Option<String>,
+    pub(super) code: Option<String>,
 }
 
 impl Drop for Session<'_> {
@@ -391,7 +417,7 @@ impl Drop for Session<'_> {
 
 impl<'a> Session<'a> {
     /// `first`: this side opened the connection.
-    fn open(line: Line, me: &'a Me<'a>, first: bool) -> Result<Self, Error> {
+    pub(super) fn open(line: Line, me: &'a Me<'a>, first: bool) -> Result<Self, Error> {
         let Line {
             link,
             cut,
@@ -430,6 +456,7 @@ impl<'a> Session<'a> {
                 key: secured.peer,
                 name: String::new(),
                 platform: String::new(),
+                steers: false,
             },
             hash: secured.hash,
             lan: None,
@@ -497,7 +524,7 @@ impl<'a> Session<'a> {
         }
     }
 
-    fn put(&mut self, kind: u8, bytes: &[u8]) -> Result<(), Error> {
+    pub(super) fn put(&mut self, kind: u8, bytes: &[u8]) -> Result<(), Error> {
         let mut text = Vec::with_capacity(bytes.len() + 1);
         text.push(kind);
         text.extend_from_slice(bytes);
@@ -505,13 +532,13 @@ impl<'a> Session<'a> {
         self.tx.send(&text).map_err(|_| self.ended())
     }
 
-    fn say(&mut self, message: &Control) -> Result<(), Error> {
+    pub(super) fn say(&mut self, message: &Control) -> Result<(), Error> {
         let text = serde_json::to_vec(message).map_err(|_| Error::Protocol)?;
         self.put(CONTROL, &text)
     }
 
     /// A last message; the line stays up until the other side has hung up or had time to read it.
-    fn say_last(&mut self, message: &Control) {
+    pub(super) fn say_last(&mut self, message: &Control) {
         if self.say(message).is_err() {
             return;
         }
@@ -525,7 +552,7 @@ impl<'a> Session<'a> {
     }
 
     /// The next thing that happens. Being called off, by either side, and a dead line come back as errors.
-    fn next(&mut self, wait: Duration) -> Result<In, Error> {
+    pub(super) fn next(&mut self, wait: Duration) -> Result<In, Error> {
         self.watch.set(wait + self.me.patience.step);
         let got = if self.stop.load(Ordering::SeqCst) {
             In::Stop
@@ -542,7 +569,7 @@ impl<'a> Session<'a> {
         self.sort(got)
     }
 
-    fn sort(&mut self, got: In) -> Result<In, Error> {
+    pub(super) fn sort(&mut self, got: In) -> Result<In, Error> {
         match got {
             In::Gone => Err(self.ended()),
             In::Broken => Err(Error::Protocol),
@@ -648,7 +675,37 @@ impl<'a> Session<'a> {
         }
     }
 
-    fn remember(&self) {
+    /// The asking side's person says whether both screens show the same digits.
+    pub(super) fn confirm_code(&mut self, screen: &dyn SenderScreen) -> Result<(), Error> {
+        let Some(code) = self.code.clone() else {
+            return Ok(());
+        };
+        screen.code(&self.peer, &code);
+        match self.next(self.me.patience.person)? {
+            In::Answer(true) => Ok(()),
+            In::Answer(false) => {
+                self.say_last(&Control::Cancel);
+                Err(Error::WrongCode)
+            }
+            In::Control(Control::Decline) => Err(Error::Declined),
+            _ => Err(Error::Protocol),
+        }
+    }
+
+    /// Waits until the other side's person has said yes.
+    pub(super) fn accepted(&mut self) -> Result<(), Error> {
+        loop {
+            match self.next(self.me.patience.person + self.me.patience.step)? {
+                In::Control(Control::Accept) => return Ok(()),
+                In::Control(Control::Decline) => return Err(Error::Declined),
+                In::Control(Control::Failed { why }) => return Err(failed(&why)),
+                In::Answer(_) => {}
+                _ => return Err(Error::Protocol),
+            }
+        }
+    }
+
+    pub(super) fn remember(&self) {
         // A book that cannot be written only means that the digits show up again next time.
         let _ = self.me.book.remember(&self.peer);
     }
@@ -669,6 +726,8 @@ pub trait ReceiverScreen {
     fn knock(&self, peer: &Peer, code: Option<&str>);
     /// The person has to accept or decline (Remote::answer). The name is clean already.
     fn offer(&self, peer: &Peer, name: &str, size: u64);
+    /// The person has to say whether that app may steer the device here (Remote::answer).
+    fn steer(&self, peer: &Peer);
     fn progress(&self, done: u64, size: u64);
 }
 
@@ -690,32 +749,13 @@ pub fn send(
         return Err(Error::TooLarge);
     }
     let mut s = Session::open(line, me, first)?;
-    if let Some(code) = s.code.clone() {
-        screen.code(&s.peer, &code);
-        match s.next(me.patience.person)? {
-            In::Answer(true) => {}
-            In::Answer(false) => {
-                s.say_last(&Control::Cancel);
-                return Err(Error::WrongCode);
-            }
-            In::Control(Control::Decline) => return Err(Error::Declined),
-            _ => return Err(Error::Protocol),
-        }
-    }
+    s.confirm_code(screen)?;
     screen.waiting(&s.peer);
     s.say(&Control::Offer {
         name: clean_name(file.name),
         size: file.size,
     })?;
-    loop {
-        match s.next(me.patience.person + me.patience.step)? {
-            In::Control(Control::Accept) => break,
-            In::Control(Control::Decline) => return Err(Error::Declined),
-            In::Control(Control::Failed { why }) => return Err(failed(&why)),
-            In::Answer(_) => {}
-            _ => return Err(Error::Protocol),
-        }
-    }
+    s.accepted()?;
     s.remember();
     let window = s.choose_way()?;
     let mut sum = Sha256::new();
@@ -779,12 +819,20 @@ pub struct Received {
     pub size: u64,
 }
 
-/// Takes one file into `dir`, if the person wants it.
+/// What this side lets others do; anything else is declined.
+#[derive(Clone, Copy)]
+pub struct Allowed<'a> {
+    /// Where files go.
+    pub files: Option<&'a Path>,
+    pub steering: Option<&'a Pages<'a>>,
+}
+
+/// Takes one file, if the person wants it, or lets the other app steer until that ends with an error.
 pub fn receive(
     line: Line,
     me: &Me,
     first: bool,
-    dir: &Path,
+    allowed: Allowed,
     screen: &dyn ReceiverScreen,
 ) -> Result<Received, Error> {
     let mut s = Session::open(line, me, first)?;
@@ -792,6 +840,13 @@ pub fn receive(
     let (name, size) = loop {
         match s.next(me.patience.person + me.patience.step)? {
             In::Control(Control::Offer { name, size }) => break (clean_name(&name), size),
+            In::Control(Control::Steer) => {
+                let Some(pages) = allowed.steering else {
+                    s.say_last(&Control::Decline);
+                    return Err(Error::Declined);
+                };
+                return Err(s.be_steered(screen, pages).err().unwrap_or(Error::Lost));
+            }
             In::Answer(false) => {
                 s.say_last(&Control::Decline);
                 return Err(Error::Declined);
@@ -804,6 +859,10 @@ pub fn receive(
         s.say_last(&Control::Decline);
         return Err(Error::TooLarge);
     }
+    let Some(dir) = allowed.files else {
+        s.say_last(&Control::Decline);
+        return Err(Error::Declined);
+    };
     screen.offer(&s.peer, &name, size);
     match s.next(me.patience.person)? {
         In::Answer(true) => {}
