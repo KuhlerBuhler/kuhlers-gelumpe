@@ -145,11 +145,18 @@ def menu_page(box):
     return screen, 0 if screen in (1, 19, 21) else box.u32(box.u32(manager + 0x20) + 0x2C)
 
 
+def name_line(box):
+    """The display's two pages with the pattern's name on the main screen."""
+    return box.dev.fb()[4 * 128:6 * 128]
+
+
 def case_enter_leave(payload):
     """BUILD MODE is the last page of FEATURES and opens the empty workspace; EXIT and MENU give everything back."""
     box = booted(payload)
+    box.tap("exit")
     uc = box.m.uc
     before, bank = box.live(), bytes(uc.mem_read(0xC08B2940, 0x4000))
+    shown = name_line(box)
     writes = box.counted(PATTERN_WRITE)
     page = box.open_menu_page()
     checks = dict(menu_page=page == ("BUILD MODE", "", "press  [ Enter ]"))
@@ -169,6 +176,7 @@ def case_enter_leave(payload):
     checks["four_bars"] = live[FACTORY_LENGTH] == 3
     checks["name"] = live[0x10:0x20] == b"BUILD 1/1".ljust(16, b"\0")
     checks["main_screen"] = menu_page(box) == (1, 0)
+    checks["name_shown"] = name_line(box) != shown
     checks["head_kept"] = bytes(uc.mem_read(spec.HEAD_PATTERN, 0x4000)) == before
     checks["row"] = box.u32(spec.TABLE + 8) == spec.TABLE - spec.PATTERN_BYTES
 
@@ -181,6 +189,7 @@ def case_enter_leave(payload):
     checks["left"] = box.leave()
     box.run(0.5)
     checks["pattern_back"] = box.live() == before
+    checks["name_back"] = name_line(box) == shown
     checks["nothing_written"] = not writes and bytes(uc.mem_read(0xC08B2940, 0x4000)) == bank
     checks["slots_free"] = not box.save_locked(998) and not box.save_locked(997)
     checks["swap_on"] = box.state("MODE") == 1 and box.word("BUSY") == 0
@@ -292,7 +301,8 @@ def case_refused(payload):
 def case_leave_running(payload):
     """Leaving while the sequencer runs: it stops first, then the pattern and the sample memory come back."""
     box = booted(payload)
-    before = box.live()
+    box.tap("exit")
+    before, shown = box.live(), name_line(box)
     checks = dict(entered=box.enter())
     box.tap("play", 1.0)
     checks["plays"] = box.tword() == 1
@@ -308,6 +318,7 @@ def case_leave_running(payload):
     checks["stopped_first"] = lease_back == [0]
     box.run(0.5)
     checks["pattern_back"] = box.live() == before
+    checks["name_back"] = name_line(box) == shown
     checks["clean"] = not box.m.asserts and not stopped
     return checks
 

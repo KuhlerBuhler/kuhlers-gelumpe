@@ -1083,7 +1083,19 @@ bll_part:
     add r4, r4, #1
     cmp r4, #16
     blo bll_part
-    pop {r4, r5, pc}
+    pop {r4, r5, lr}
+
+; The main screen keeps a copy of the pattern's name and takes a new one only on this message, which the firmware sends on STOP.
+; Clobbers r0 to r3 and r12.
+bld_name_changed:
+    push {lr}
+    ldr r12, =SC_PLAYER
+    blx r12
+    ldr r1, =0x7FFE
+    ldr r12, =BLD_NOTIFY
+    blx r12
+    pop {lr}
+    b bld_redraw
 
 ; r0 a part: its sound and its knob values go to the sound engine. Keeps r4 to r11.
 bld_part_apply:
@@ -2416,7 +2428,7 @@ bnl_word:
     subs r5, r5, #4
     bpl bnl_word
     cmp r6, #0
-    blne bld_redraw
+    blne bld_name_changed
     add sp, sp, #16
     pop {r4-r7, pc}
 

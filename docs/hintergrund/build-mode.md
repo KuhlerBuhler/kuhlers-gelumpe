@@ -64,6 +64,9 @@ Der Arbeitsbereich ist kein Pattern des Speichers: CHAIN TO und Program Change �
 - **Korgs Men체s:** Das Pattern-Men체 (Bildschirm 3) und das Part-Men체 (7) zeigen die Seite, die sich ihr eigenes Objekt gemerkt hat.
   Die Seite in der Nachricht von `0xC0083D28` z채hlt nicht. Build Mode setzt sie vorher mit `0xC007D3C0` und `0xC007BFD0`
   (gemessen im Emulator, Fall `pages`).
+- **Name im Hauptbild:** Das Hauptbild zeigt eine eigene Kopie von Nummer und Name des Patterns; Neuzeichnen (`UI_REDRAW_AT`) frischt
+  sie nicht auf. Sie wird neu gelesen, wenn der Player (`0xC002FAFC`) seinen Beobachtern 체ber `0xC0070688` die Nachricht `0x7FFE` schickt,
+  wie bei STOP. `bld_name_changed` macht das nach jedem geladenen Pattern. Quelle: Messung im Emulator.
 - **Externe Clock:** Build Mode misst in der Aufnahme mit, wann der erste Step kam und wie weit der Sequencer ist. Danach richten sich
   Anfang und Ende des Samples.
 - Der Patch braucht `sample-swap` und `pattern-switch`.

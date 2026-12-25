@@ -92,6 +92,7 @@ FIRMWARE = {
     "CURSOR_AT": 0xC00F9C80,     # the end of the used sample memory: where a recording begins
     "UI_MESSAGE": 0xC0070AF0,    # (r0 buffer, r1 type, r2 screen, r3 page): what SWITCH_SCREEN posts behind its checks
     "UI_POST": 0xC0083FE8,       # (r0 buffer)
+    "NOTIFY": 0xC0070688,        # (r0 the player, r1 message): 0x7FFE has the main screen read the pattern's number and name again
     "PATTERN_PAGES": 0xC006758C,  # -> r0 the object that keeps the page of the pattern menu, screen 3
     "PATTERN_PAGE": 0xC007D3C0,  # (r0 that object, r1 page)
     "PART_PAGES": 0xC0065AB4,    # -> r0 the same for the part menu, screen 7
