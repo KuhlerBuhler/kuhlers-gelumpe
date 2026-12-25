@@ -113,6 +113,27 @@ test("a blue Electribe without own samples gives its patterns and a sentence abo
   assert.match((await notes(page)).join(), /liegt keine Sample-Datei/);
 });
 
+test("on a phone the card is chosen once, then the page offers its backup", async () => {
+  const page = await h.page();
+  await inApp(page, []);
+  await page.addInitScript(() => {
+    window.__GELUMPE_MOBILE = { version: "0.0.0", platform: "android" };
+    const { invoke } = window.__TAURI__.core;
+    const card = { root: "content://card", volume: "SD card", files: {} };
+    window.__TAURI__.core.invoke = async (command, args) => {
+      if (command !== "card_add") return invoke(command, args);
+      window.__volumes = [card];
+      return { card, korg: true };
+    };
+  });
+  await page.goto(`${h.url}#backups`);
+  await page.click("#cee-backups-card");
+  await page.getByRole("dialog").getByRole("button", { name: "SD-Karte wählen" }).click();
+  await page.locator("#cee-backups-source", { hasText: "SD-Karte im Handy: SD card" }).waitFor();
+  await page.locator("#cee-backups-go").waitFor();
+  assert.equal(await page.locator("#cee-backups-card").count(), 0);
+});
+
 test("without a device the desktop app takes the card in the computer, the newest exports of it", async () => {
   const page = await h.page();
   await inApp(page, [{ root: "/Volumes/E2", volume: "E2", files: {
