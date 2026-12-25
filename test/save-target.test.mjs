@@ -70,15 +70,15 @@ test("cards: only the app looks, and a save names the card and the goal's folder
   assert.equal(sameCards([], [card]), false);
 });
 
-test("the Android app saves through its own dialog and finds no cards", async () => {
+test("the Android app saves through its own dialog and finds the cards opened before", async () => {
   const android = { ...app({ save_cards: [{ root: "/x" }] }), __GELUMPE_MOBILE: { platform: "android" } };
   assert.equal(saveWay(android), "download");
-  assert.deepEqual(await findCards("KORG/blechtribe/System/", android), []);
+  assert.deepEqual(await findCards("KORG/blechtribe/System/", android), [{ root: "/x" }]);
   const got = [];
   const out = await saveAs(bytes, "SYSTEM.VSB", { scope: android, download: (b, n) => got.push(n) });
   assert.deepEqual(got, ["SYSTEM.VSB"]);
   assert.equal(out.way, "download");
-  assert.deepEqual(android.asked, []);
+  assert.deepEqual(android.asked.map(([command]) => command), ["save_cards"]);
 });
 
 test("an async Android save cancellation is awaited instead of reported as a successful download", async () => {

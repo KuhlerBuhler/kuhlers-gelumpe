@@ -115,6 +115,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     button.disabled = true;
     try {
       const target = await chooseTarget({ session: linked() });
+      if (target.kind === "cancelled") return;
       if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
       const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
       toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
