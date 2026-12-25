@@ -291,7 +291,8 @@ eingelegter Karte geht das nicht, weil der Ordner schreibgeschützt ist (das
 hält ein Dateimanager ein, ein Root-Zugriff nicht).
 
 **Dateien in der App.** Die Seite SD-Karte zeigt die Karte vom Emulator als "Im Emulator" neben der Karte in der Electribe und denen
-im Rechner oder im Handy, solange der Dienst der Electribe 2 läuft (`site/app/emulator-card.mjs`). Jeder Pfad geht durch dieselbe
+im Rechner oder im Handy, solange der Dienst der Electribe 2 läuft (`site/app/emulator-card.mjs`). Bei mehreren Karten steht jede als
+Ordner auf der Seite; eine einzige öffnet sich von selbst. Jeder Pfad geht durch dieselbe
 Prüfung (`_place` in `cardstore.py`): nur Ordner und Dateien der Karte, keine Verknüpfung, kein versteckter Name. Eine eingelegte Karte
 zieht der Dienst für die Änderung und legt sie wieder ein. Sie bleibt 1 s Gerätezeit draußen: Bis etwa 0,3 s liest die Firmware
 danach nur die Hälfte der Sektoren eines frischen Einlegens, ab etwa 0,6 s alle (gemessen am 25.12.2026 mit Hacktribe). Schreibt die

@@ -59,20 +59,29 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   let space = null;
   let readFrom = null;
   let cards = [];                    // the cards in the computer or the phone, the emulator's last
-  let chosen = null;                 // the one of `sources` the page shows
-  let picked = false;                // the person chose it
-  let listed = [];                   // the sources the switch shows
+  let chosen = null;                 // the one of `sources` that is open
+  let picked = false;                // the person went into it
+  let above = false;                 // the person went up to the cards, also when there is only the emulator's
   let finding = null;
   const opened = [];                 // the copies a program has open: { id, from, target, bytes, last, done }
   let looking = false;
 
   const cabled = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
-  const sources = () => [cabled(), ...cards].filter(Boolean);
+  const sources = () => [cabled(), ...cards].filter(cardUsable);
   const emulated = source => source instanceof EmulatorCard;
-  /** The connected Electribe or a card, what the person chose, else the first that can be read; the emulator's card only when there is no other. */
-  const session = () => { const all = sources(); return all.includes(chosen) ? chosen : all.find(s => cardUsable(s) && !emulated(s)) ?? all[0] ?? null; };
-  /** A real card that comes in takes the place of the emulator's, unless the person wanted that one or is in the middle of something. */
-  const makeRoom = () => { if (!picked && !busy && emulated(chosen) && !document.querySelector("dialog[open]")) chosen = null; };
+  /** Whether the cards stand as folders above their files. One's own only card needs no such step. */
+  const several = all => all.length > 1 || all.some(emulated);
+  /** The open card, null while the cards themselves are shown. A card that is alone opens by itself. */
+  const session = () => {
+    const all = sources();
+    if (all.includes(chosen)) return chosen;
+    return all.length === 1 && !(above && emulated(all[0])) ? all[0] : null;
+  };
+  /** With another card there all of them are shown, unless the person went into one or is in the middle of something. */
+  const makeRoom = () => {
+    if (chosen && !sources().includes(chosen)) { chosen = null; picked = false; }
+    if (!picked && !busy && sources().length > 1 && !document.querySelector("dialog[open]")) chosen = null;
+  };
   const button = (id, name, label, onclick) => el("button", { type: "button", className: "btn", id, onclick }, [icon(name), el("span", { textContent: t(label) })]);
 
   const webNote = el("p", { className: "cee-note", id: "cee-card-web", hidden: true }, [
@@ -85,7 +94,6 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   ]);
   const hint = el("p", { className: "muted", id: "cee-card-connect", textContent: t(onPhone() ? "card.connectPhone" : "card.connect") });
   const add = el("button", { type: "button", className: "btn", id: "cee-card-add", textContent: t("card.phone.pick"), onclick: () => addCard() });
-  const where = el("div", { className: "ui-segmented", id: "cee-card-source", role: "radiogroup", ariaLabel: t("card.root") });
   const crumbs = el("nav", { className: "cee-card-path", id: "cee-card-path" });
   crumbs.setAttribute("aria-label", t("card.path"));
   const pick = el("input", { type: "file", id: "cee-card-file", multiple: true, hidden: true });
@@ -94,7 +102,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     b.setAttribute("aria-label", t(label));
     return b;
   };
-  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => openFolder(path.up()));
+  const back = iconButton("cee-card-back", "chevronLeft", "card.back", () => (path.parts.length > topOf(session()).parts.length ? openFolder(path.up()) : showCards()));
   const make = button("cee-card-new", "plus", "card.new", () => chooseNew());
   make.setAttribute("aria-haspopup", "dialog");
   const reload = iconButton("cee-card-reload", "refresh", "card.reload", () => refresh());
@@ -109,7 +117,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   const list = el("ul", { className: "ui-card-grid cee-card-tiles", id: "cee-card-list", tabIndex: -1 });
   const bar = el("div", { className: "cee-card-bar" }, [back, el("div", { className: "cee-card-where" }, [crumbs, summary]), make, reload]);
   const view = el("div", { className: "cee-card-view" }, [bar, job, list, pick]);
-  root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, where, oldNote, hint, add, view);
+  root.replaceChildren(el("p", { textContent: t("card.intro") }), webNote, oldNote, hint, add, view);
 
   /**
    * Runs `work(session, step, signal)` with the page held; with a `name` it shows its progress and can be stopped. The session is
@@ -145,7 +153,22 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   };
   const refresh = () => run(s => readHere(s, readFrom === s ? path : topOf(s)));
   async function openFolder(to) {
+    picked = true;
     if (await run(async s => { await readHere(s, to); return true; })) (crumbs.hidden ? list : crumbs.querySelector("[aria-current]"))?.focus({ preventScroll: true });
+  }
+
+  function openCard(source) {
+    chosen = source;
+    above = false;
+    render();
+    void openFolder(topOf(source));
+  }
+  function showCards() {
+    chosen = null;
+    picked = false;
+    above = true;
+    render();
+    list.focus({ preventScroll: true });
   }
 
   const ask = options => window.ui?.confirm(options);
@@ -403,35 +426,44 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     return node;
   }
 
+  /** A card among the others: a click opens it. */
+  function cardTile(source) {
+    const node = el("li", { className: "ui-card cee-card-tile" }, [
+      el("span", { className: "cee-card-icon" }, [icon("sdCard")]),
+      el("button", { type: "button", className: "ui-card-title ui-card-link cee-card-name", textContent: titleOf(source), disabled: busy, onclick: () => openCard(source) }),
+      el("span", { className: "cee-card-meta", textContent: t("card.root") }),
+    ]);
+    node.dataset.name = titleOf(source);
+    node.dataset.kind = "card";
+    return node;
+  }
+  const titleOf = source => (source instanceof MountedCard ? source.volume : t("card.inDevice"));
+
   function render() {
     const s = session();
-    const usable = cardUsable(s);
     if (readFrom && readFrom !== s) { rows = space = readFrom = null; path = topOf(s); }
-    const depth = topOf(s).parts.length;
     const all = sources();
-    const real = all.filter(source => !emulated(source));
-    where.hidden = onWebsite || !(real.length ? all.length > 1 : all.length);
-    if (all.length !== listed.length || all.some((source, i) => source !== listed[i])) {
-      listed = all;
-      where.replaceChildren(...all.map(source => {
-        const input = el("input", { type: "radio", name: "cee-card-source", onchange: () => { if (!busy) { chosen = source; picked = true; } render(); readIfShown(); } });
-        return el("label", { className: "ui-segmented-option" }, [input, el("span", { textContent: source instanceof MountedCard ? source.volume : t("card.inDevice") })]);
-      }));
-    }
-    where.querySelectorAll("input").forEach((input, i) => { input.checked = all[i] === s; });
     add.hidden = onWebsite || !onPhone() || cards.some(c => !emulated(c));
     add.disabled = busy;
     webNote.hidden = !onWebsite;
-    oldNote.hidden = onWebsite || !s || usable;
-    hint.hidden = onWebsite || real.length > 0;
-    view.hidden = onWebsite || !usable;
+    oldNote.hidden = onWebsite || !!s || !cabled() || cardUsable(cabled());
+    hint.hidden = onWebsite || !!cabled() || cards.some(c => !emulated(c));
+    view.hidden = onWebsite || !all.length;
+    bar.hidden = !s;
     for (const b of [upload, make]) b.disabled = busy || !rows;
     back.disabled = reload.disabled = busy;
-    back.hidden = crumbs.hidden = path.parts.length <= depth;
     if (view.hidden) { list.replaceChildren(); return; }
-    const parts = [t("card.root"), ...path.parts.slice(depth)];
+    if (!s) {
+      list.hidden = false;
+      list.replaceChildren(...all.map(cardTile));
+      return;
+    }
+    const depth = topOf(s).parts.length;
+    const top = several(all) ? [t("card.root"), titleOf(s)] : [t("card.root")];
+    const parts = [...top, ...path.parts.slice(depth)];
+    back.hidden = crumbs.hidden = parts.length === 1;
     crumbs.replaceChildren(...parts.map((name, i) => {
-      const b = el("button", { type: "button", className: "cee-text-link", textContent: name, disabled: busy, onclick: () => openFolder(path.up(depth + i)) });
+      const b = el("button", { type: "button", className: "cee-text-link", textContent: name, disabled: busy, onclick: () => (i < top.length - 1 ? showCards() : openFolder(path.up(depth + i - top.length + 1))) });
       if (i === parts.length - 1) b.setAttribute("aria-current", "location");
       return b;
     }));
@@ -466,7 +498,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     } catch (e) { toast(e?.message ?? String(e), "error"); }
   }
 
-  const readIfShown = () => { if (shown && !onWebsite && !busy && !rows && cardUsable(session())) void refresh(); };
+  const readIfShown = () => { if (shown && !onWebsite && !busy && !rows && session()) void refresh(); };
 
   pick.addEventListener("change", () => {
     const files = [...(pick.files ?? [])];

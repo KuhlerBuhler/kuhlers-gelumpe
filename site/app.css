@@ -5248,7 +5248,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 /* SD card page: where one is and what to add on top, below it one tile per folder or file. */
 #cee-backups-source { margin: 0; }
 .cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
-.cee-card-view[hidden] { display: none; }
+.cee-card-view[hidden], .cee-card-bar[hidden] { display: none; }
 .cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
 .cee-card-bar { display: flex; align-items: center; gap: var(--space-2); }
 .cee-card-where { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -5261,7 +5261,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-card-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-16) * 2.25)), 1fr)); gap: var(--space-3); }
 .cee-card-tiles:focus { outline: none; }
 .cee-card-icon svg { display: block; width: var(--space-8); height: var(--space-8); color: var(--color-text-secondary); }
-.cee-card-tile[data-kind="folder"] .cee-card-icon svg { color: var(--color-accent-primary); }
+.cee-card-tile:is([data-kind="folder"], [data-kind="card"]) .cee-card-icon svg { color: var(--color-accent-primary); }
 .cee-card-where p { margin: 0; padding: 0; }
 .cee-card-tile button.ui-card-title { justify-content: flex-start; color: var(--color-text-primary); font-size: var(--text-md); overflow-wrap: anywhere; }
 .cee-card-meta { color: var(--color-text-secondary); font-size: var(--text-sm); }

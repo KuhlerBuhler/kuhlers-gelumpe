@@ -37,6 +37,12 @@ const dialog = page => page.locator("dialog[open]").last();
 const answer = (page, label) => dialog(page).getByRole("button", { name: label, exact: true }).click();
 const listed = (page, want) => page.waitForFunction(w => [...document.querySelectorAll(".cee-card-name")].map(n => n.textContent).join() === w && !document.querySelector("#cee-card-reload").disabled, want.join());
 
+/** The cards themselves stand on the page as folders, nothing of what is on them. */
+const cardsAre = async (page, want) => {
+  await page.waitForFunction(w => [...document.querySelectorAll('.cee-card-tile[data-kind="card"]')].map(n => n.dataset.name).join() === w, want.join());
+  for (const id of ["#cee-card-upload", "#cee-card-new", "#cee-card-back"]) assert.equal(await page.locator(id).isVisible(), false, id);
+};
+
 /** The page with the simulated Electribe attached and its card holding `files`, the tab SD-Karte open. */
 async function open({ files = CARD, query = "cardfiles", folder = null } = {}) {
   const page = await h.page({ device: true });
@@ -365,7 +371,7 @@ test("a card in the computer is read and changed like the one in the device", as
   await withCards(page, [READER()]);
   await page.goto(`${h.url}#card`);
   await listed(page, ["KORG", "Notes", "readme.txt"]);
-  for (const id of ["#cee-card-connect", "#cee-card-source", "#cee-card-add"]) assert.equal(await page.locator(id).isVisible(), false, id);
+  for (const id of ["#cee-card-connect", "#cee-card-path", "#cee-card-back", "#cee-card-add"]) assert.equal(await page.locator(id).isVisible(), false, id);
   assert.equal(await page.locator("#cee-card-summary").textContent(), "Einträge: 3.");
   await press(page, "Notes");
   await listed(page, ["Old", "set.txt"]);
@@ -428,14 +434,20 @@ test("with the Electribe and a card there the person chooses between them", asyn
   await page.evaluate(() => window.__ceeFiles.put("device.txt", [1]));
   await connectReal(page);
   await page.click("#cee-tab-card");
-  const where = page.locator("#cee-card-source");
-  await where.waitFor();
-  assert.deepEqual(await where.locator("label").allTextContents(), ["In der Electribe", "NO NAME"]);
-  await where.locator("label", { hasText: "In der Electribe" }).click();
+  await cardsAre(page, ["In der Electribe", "NO NAME"]);
+  await press(page, "In der Electribe");
   await tile(page, "device.txt").waitFor();
-  await where.locator("label", { hasText: "NO NAME" }).click();
+  await page.click("#cee-card-back");
+  await press(page, "NO NAME");
   await listed(page, ["KORG", "Notes", "readme.txt"]);
-  await where.locator("label", { hasText: "In der Electribe" }).click();
+  await press(page, "Notes");
+  await listed(page, ["Old", "set.txt"]);
+  assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "NO NAME", "Notes"]);
+  await page.locator("#cee-card-path button", { hasText: "NO NAME" }).click();
+  await listed(page, ["KORG", "Notes", "readme.txt"]);
+  await page.locator("#cee-card-path button", { hasText: "SD-Karte" }).click();
+  await cardsAre(page, ["In der Electribe", "NO NAME"]);
+  await press(page, "In der Electribe");
   await tile(page, "device.txt").waitFor();
   assert.equal(await tile(page, "Notes").count(), 0);
 });
@@ -450,7 +462,6 @@ async function withEmulator(t, cards = [], { hooks = {}, ...phone } = {}) {
   await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
   return { page, fake };
 }
-const source = (page, label) => page.locator("#cee-card-source label", { hasText: label });
 /** Turns the switch of the emulator's card and leaves the page to its questions. */
 const turn = async page => {
   await sdMenu(page);
@@ -471,7 +482,11 @@ test("the emulator's card is read and changed on the page like any other", async
   const { page, fake } = await withEmulator(t);
   await page.click("#cee-tab-card");
   await listed(page, ["KORG"]);
-  assert.deepEqual(await page.locator("#cee-card-source label").allTextContents(), ["Im Emulator"]);
+  assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "Im Emulator"], "a card that is alone opens by itself");
+  await page.click("#cee-card-back");
+  await cardsAre(page, ["Im Emulator"]);
+  await press(page, "Im Emulator");
+  await listed(page, ["KORG"]);
   assert.equal(await page.locator("#cee-card-connect").isVisible(), true, "how to get to a real card stays there");
   assert.match(await page.locator("#cee-card-summary").textContent(), /900 MB/);
   await press(page, "KORG");
@@ -500,18 +515,21 @@ test("the emulator's card is read and changed on the page like any other", async
   assert.equal(fake.card.own["KORG/hacktribe/Neu"], null);
 });
 
-test("a real card comes before the emulator's, and both are in the switch", async t => {
+test("a real card that comes in stands beside the emulator's, each as a folder", async t => {
   const { page } = await withEmulator(t);
   await page.click("#cee-tab-card");
   await listed(page, ["KORG"]);
   await page.evaluate(card => { window.__cards.push(card); }, READER());
-  await listed(page, ["KORG", "Notes", "readme.txt"]);
-  assert.deepEqual(await page.locator("#cee-card-source label").allTextContents(), ["NO NAME", "Im Emulator"]);
+  await cardsAre(page, ["NO NAME", "Im Emulator"]);
   assert.equal(await page.locator("#cee-card-connect").isVisible(), false);
-  await source(page, "Im Emulator").click();
+  await press(page, "Im Emulator");
   await listed(page, ["KORG"]);
-  await source(page, "NO NAME").click();
+  await page.click("#cee-card-back");
+  await press(page, "NO NAME");
   await listed(page, ["KORG", "Notes", "readme.txt"]);
+  await page.evaluate(() => { window.__cards = []; });
+  await listed(page, ["KORG"]);
+  assert.deepEqual(await page.locator("#cee-card-path button").allTextContents(), ["SD-Karte", "Im Emulator"]);
 });
 
 test("on the phone the real card is still to be chosen beside the emulator's, and then goes into it", async t => {
@@ -547,7 +565,7 @@ test("one's own card goes into the emulator as a copy, and its changes come back
   await insertMine(page);
   assert.deepEqual(fake.card.copy, { "KORG/blechtribe": null, "KORG/blechtribe/settings.bin": [1, 2], "KORG/blechtribe/old.txt": [3], "KORG/blechtribe/name.txt": [2], "KORG/blechtribe/Sample": null }, "the folder KORG without the computer's hidden files");
   await page.click("#cee-tab-card");
-  await source(page, "Im Emulator").click();
+  await press(page, "Im Emulator");
   await listed(page, ["KORG"]);
 
   fake.card.copy["KORG/blechtribe/settings.bin"] = [5, 6];
