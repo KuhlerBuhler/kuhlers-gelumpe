@@ -679,7 +679,10 @@ Stand der Messung 9.11., Emulator, nur dort belegt:
     Neuaufbau der Datei mit einem längeren Sample auf Platz 501 lädt der Swap Platz 502 am OSC-Regler mit dem richtigen PCM. Ein WRITE in
     SAMPLE EDIT danach behält, was die App geschrieben hat; nur der Platz, den WRITE selbst speichert, trägt den Stand des Geräts.
   - Ein über USB ersetztes Sample klingt bis zum Neustart wie vorher, wenn es schon geladen war (hergeleitet).
-  - Offen: dasselbe bei laufendem Pattern, während der Swap liest.
+  - Gemessen im Emulator (wie oben, Pattern läuft): Nach dem Anhängen und nach dem Neuaufbau lädt der Swap Platz 502 richtig, Modus 1.
+  - Gemessen im Emulator (wie oben, Pattern läuft): Beim Neuaufbau löscht die App die Datei und kopiert die neue an ihre Stelle. Wählt
+    der OSC-Regler in dieser Zeit ein ungeladenes Sample, geht der Swap in Modus 2 und lädt bis zum Neustart nichts mehr nach. Die neue
+    Datei ist trotzdem vollständig.
 - Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler), das dauerhafte Speichern nativer Sample-Änderungen und der Ersatz des Gesamtexports, der eine große Bibliothek nicht auf den DSP-Ausschnitt kürzen darf.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung, Messung (Emulator) 2026-12-25 für das Schreiben über USB
