@@ -1109,6 +1109,11 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       onFirmware();
       return sd;
     },
+    /** Switches the Electribe 2 in the emulator off and on again, so it reads its card anew. */
+    async restart() {
+      showStatus(await api("/stop", "{}", "application/json"));
+      await boot();
+    },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {
       useModel("e2");

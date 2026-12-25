@@ -263,6 +263,8 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     return openSamples(!mounted && cardRole(target.text) === "samples" ? null : {
       path: target.text,
       mounted: !!mounted,
+      /** Tells the card's own sample file from the same one elsewhere (sample-places.mjs). */
+      root: mounted && cardRole(target.text) === "samples" ? mounted.root : undefined,
       read: () => run((s, step, signal) => readCardFile(s, target, { onProgress: step, signal }), t("card.reading", { name: row.name })),
       write: async (s, bytes, onProgress, signal) => {
         const to = mounted ?? s;

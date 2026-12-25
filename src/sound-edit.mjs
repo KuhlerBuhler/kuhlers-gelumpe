@@ -9,6 +9,7 @@ import { loopCandidates } from "./loop-cut.mjs";
 const PEAK = 10 ** (-1 / 20);
 const SEAM_MS = 5;
 const START_MS = 1;
+const LOOP_MS = 10;
 
 /** @typedef {{ src: Float32Array[], from: number, to: number, gain: number, back: boolean }} Piece */
 /** @typedef {{ at: number, bar: boolean }} Beat a beat of the grid; `bar` marks the first one of a bar */
@@ -32,7 +33,7 @@ function slice(pieces, from, to) {
 
 function render(pieces, channels) {
   const [only] = pieces;
-  if (pieces.length === 1 && only.gain === 1 && !only.back && only.from === 0 && only.to === only.src[0].length) return only.src;
+  if (pieces.length === 1 && only.src.length === channels && only.gain === 1 && !only.back && only.from === 0 && only.to === only.src[0].length) return only.src;
   const out = Array.from({ length: channels }, () => new Float32Array(lengthOf(pieces)));
   let at = 0;
   for (const { src, from, to, gain, back } of pieces) {
@@ -132,6 +133,19 @@ export function soundEdit(source, rate) {
   /** The beats of a stretch, counted from its start. */
   const beatsIn = (from, to) => steps[now].beats.filter(b => b.at >= from && b.at < to).map(b => ({ ...b, at: b.at - from }));
 
+  const closed = (from, to) => join(part(0, from), part(to, end()), before(to, samples(SEAM_MS)));
+  /** A stretch on its own. As a loop, its end runs on into its start; else a new edge gets a very short fade. */
+  function alone(from, to, loop) {
+    const half = (to - from) >> 1;
+    if (loop) {
+      const n = Math.min(samples(LOOP_MS), from, half);
+      return [...part(from, to - n), ...(n ? [seam(range(sound, to - n, to), before(from, n))] : [])];
+    }
+    const a = from > 0 ? from + Math.min(samples(START_MS), half) : from;
+    const b = to < end() ? to - Math.min(samples(SEAM_MS), half) : to;
+    return [...shaped(from, a, (i, n) => (i + 1) / n), ...part(a, b), ...shaped(b, to, (i, n) => 1 - (i + 1) / n)];
+  }
+
   const edit = {
     rate,
     get channels() { return sound; },
@@ -152,23 +166,15 @@ export function soundEdit(source, rate) {
       if (to <= from || to - from >= end()) return;
       if (from === 0 || to === end()) { edit.keep(from === 0 ? to : 0, from === 0 ? end() : from); return; }
       const beats = steps[now].beats.flatMap(b => (b.at < from ? [b] : b.at < to ? [] : [{ ...b, at: b.at - (to - from) }]));
-      push(join(part(0, from), part(to, end()), before(to, samples(SEAM_MS))), beats);
+      push(closed(from, to), beats);
     },
+    /** How cutOut() would sound around the seam: the last `around` samples before the stretch and the first behind it. */
+    gap(from, to, around) { return render(slice(closed(from, to), from - around, from + around), channels); },
 
-    /** Only the stretch stays. As a loop, its end runs on into its start; else a new edge gets a very short fade. */
-    keep(from, to, { loop = false, loopMs = 10 } = {}) {
-      if (to <= from) return;
-      const beats = beatsIn(from, to);
-      if (loop) {
-        const n = Math.min(samples(loopMs), from, (to - from) >> 1);
-        push([...part(from, to - n), ...(n ? [seam(range(sound, to - n, to), before(from, n))] : [])], beats);
-        return;
-      }
-      const half = (to - from) >> 1;
-      const a = from > 0 ? from + Math.min(samples(START_MS), half) : from;
-      const b = to < end() ? to - Math.min(samples(SEAM_MS), half) : to;
-      push([...shaped(from, a, (i, n) => (i + 1) / n), ...part(a, b), ...shaped(b, to, (i, n) => 1 - (i + 1) / n)], beats);
-    },
+    /** Only the stretch stays. */
+    keep(from, to, { loop = false } = {}) { if (to > from) push(alone(from, to, loop), beatsIn(from, to)); },
+    /** What keep() would leave, without doing it. */
+    stretch(from, to, { loop = false } = {}) { return render(alone(from, to, loop), channels); },
 
     /** The stretch for paste(), of this sound or of another one at the same rate. */
     copy(from, to) {

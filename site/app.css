@@ -5293,15 +5293,38 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-card-path .cee-text-link:not([aria-current]) { display: none; }
 }
 
-/* BPM & Loops: what the track is on top, the loop and its picture below. */
+/* Sample editor: the sound's name on top, the board with its waveform and tools, the tempo and the loops below. */
 .cee-loop-head { display: flex; align-items: center; gap: var(--space-3); }
 .cee-loop-name { min-width: 0; overflow-wrap: anywhere; }
 .cee-loop-head .btn { flex: none; }
 .cee-loop-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-8); }
 .cee-loop-row .input { width: calc(var(--space-12) * 2); }
 .cee-loop-key { display: flex; align-items: center; min-height: var(--space-10); font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text-primary); }
-.cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
+.cee-edit-board { overflow: hidden; border: 1px solid var(--color-border-muted); border-radius: var(--radius-xl); background: var(--color-surface-panel-alt); }
+.cee-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border-faint); }
+.cee-edit-play { min-width: calc(var(--space-12) * 2.5); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-edit-bar .btn[aria-pressed="true"] { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-edit-times { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+.cee-edit-zoom { display: flex; gap: var(--space-2); margin-inline-start: auto; }
+:is(.cee-edit-bar, .cee-loop-row) [hidden] { display: none; }
+.cee-wave { position: relative; }
+.cee-wave-canvas { display: block; width: 100%; height: clamp(calc(var(--space-16) * 2.5), 34vh, calc(var(--space-16) * 5)); cursor: text; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cee-wave-canvas:focus-visible { outline-offset: calc(var(--space-1) * -1); }
+.cee-wave-head { position: absolute; inset-block: 0; left: 0; width: 2px; margin-left: -1px; background: var(--color-text-primary); pointer-events: none; }
+/* The grip is as wide as a finger; the line at its edge is the place it holds. */
+.cee-wave-handle { position: absolute; inset-block: 0; width: var(--control-target-min); cursor: ew-resize; touch-action: none; }
+.cee-wave-handle[data-side="-1"] { transform: translateX(-100%); border-right: 2px solid var(--color-accent-primary); }
+.cee-wave-handle[data-side="1"] { border-left: 2px solid var(--color-accent-primary); }
+.cee-wave-handle span { position: absolute; bottom: 0; width: var(--space-4); height: var(--space-8); background: var(--color-accent-primary); }
+.cee-wave-handle[data-side="-1"] span { right: 0; border-radius: var(--radius-xs) 0 0 0; }
+.cee-wave-handle[data-side="1"] span { left: 0; border-radius: 0 var(--radius-xs) 0 0; }
+:is(.cee-wave-head, .cee-wave-handle, .cee-wave-map)[hidden] { display: none; }
+.cee-wave-map { position: relative; height: var(--space-10); border-top: 1px solid var(--color-border-faint); cursor: grab; touch-action: none; }
+.cee-wave-map canvas { display: block; width: 100%; height: 100%; }
+.cee-wave-window { position: absolute; inset-block: 0; min-width: var(--space-1); border: 1px solid var(--color-accent-primary); border-radius: var(--radius-xs); background: var(--color-accent-primary-ring); }
+@media (max-width: 720px) {
+  .cee-edit-times { order: 1; flex-basis: 100%; }
+}
 
 /* Stem Extractor and Sample AI: the models with their load, the song on its mixer, the sounds made. */
 .cee-ai-model .actions,

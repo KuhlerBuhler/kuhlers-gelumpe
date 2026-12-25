@@ -210,3 +210,15 @@ test("loops are offered on both sides of an uneven cut, none across it", () => {
     }
   }
 });
+
+test("what is heard before a cut or a loop is what the step then makes, and hearing it is no step", () => {
+  const edit = soundEdit(stereo(), RATE);
+  const gap = edit.gap(10109, 20800, 3000);
+  const loop = edit.stretch(10109, 30000, { loop: true });
+  assert.equal(edit.canUndo, false);
+  edit.cutOut(10109, 20800);
+  gap.forEach((data, c) => same(data, edit.channels[c].subarray(7109, 13109), "around the seam"));
+  edit.undo();
+  edit.keep(10109, 30000, { loop: true });
+  loop.forEach((data, c) => same(data, edit.channels[c], "the loop"));
+});

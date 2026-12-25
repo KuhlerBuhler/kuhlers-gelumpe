@@ -55,9 +55,9 @@ function piece([left, right], from, to) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toLoop: (file: File, bpm?: number) => void }} options toLoop: opens a track on the page BPM & Loops
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void }} options toEditor: opens a track in the editor
  */
-export function stemsPage(root, { client, toLoop }) {
+export function stemsPage(root, { client, toEditor }) {
   let shown = false;
   /** The song that is being read; a newer one or a stop makes the older run end. */
   let reading = null;
@@ -226,7 +226,7 @@ export function stemsPage(root, { client, toLoop }) {
     const save = iconButton("", "download", t("stems.save", { name: label }));
     save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
-    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toLoop(file, open.song.bpm); }));
+    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,
