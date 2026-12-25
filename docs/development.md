@@ -577,6 +577,15 @@ Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows 
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
 Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
+### Stem Extractor und Sample AI
+
+Beide Seiten gibt es nur in der Desktop-App (`canOpen()` in `site/app/open-file.mjs`). Der Installer enthält weder ein Modell noch
+Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in
+den Datenordner der App und startet für jeden Auftrag `tools/ai/worker.py`. Die Datei schreibt `node tools/ai/lock.mjs`; nach einer
+neuen Version dort einmal ausführen. Was zu einem Rechner passt, entscheidet `src/ai-fit.mjs`. `tools/ai/requirements.txt` braucht
+nur `test/ai-worker.test.mjs`. Die Browser-Tests (`test/e2e/ai.e2e.mjs`) laden kein Modell: `test/e2e/support/ai-app.mjs` spielt die
+App. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
+
 ### Android (Beta)
 
 Dieselbe Seite als APK. Den Emulator startet die Ein-Taste des gezeichneten Geräts über `emulator_start`

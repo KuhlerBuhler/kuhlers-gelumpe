@@ -6,7 +6,7 @@ Entry point for everything in `docs/`. Start with the [glossary](glossary.en.md)
 links the terms it uses on first use. Users start with the [README](../README.en.md) ([German](../README.md)).
 
 Language: most pages are written in German and are linked as they are, German is the reference. English
-editions exist for [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md)
+editions exist for [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md)
 this index and the [glossary](glossary.en.md); the plugins page also exists in [French](plugins.fr.md). The
 page names in the links are German, the descriptions here are English.
 
@@ -24,6 +24,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [test-modus.md](test-modus.md) | Test mode (the device looks switched off) and operating the device over USB |
 | [plugins.en.md](plugins.en.md) | Plugins: language, events, functions, card format, the BLECH menu, the editor page ([German](plugins.md), [French](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Studio catalog and what an effect cannot do |
+| [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample AI: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
 | [geraetetests/](geraetetests/README.md) | Step-by-step guides to test BLECHTRIBE and the card functions on your own device |
