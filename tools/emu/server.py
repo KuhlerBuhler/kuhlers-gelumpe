@@ -403,6 +403,24 @@ class Emulator(http_service.Events):
             self.flash = bytes(data)
         self.publish("flash", {"loaded": True})
 
+    def reset_flash(self, hardware=None):
+        """Start over with an erased flash: patterns and Globals go, the card stays. The file is kept as a backup
+        (FlashStore.set_aside). A running device starts again. `hardware` counts only while no firmware is loaded."""
+        if self.firmware is not None:
+            hardware = self.hardware()
+        running, thread = self.status["state"] in ("running", "hung"), self.thread
+        self.stop()
+        if thread is not None and thread.is_alive():      # it writes its flash back when it ends
+            raise ValueError("Der Emulator hält gerade nicht an. Versuch es gleich nochmal.")
+        if self.flash_store is not None:
+            try:
+                self.flash_file(hardware).set_aside()
+            except FlashError as error:
+                raise ValueError(str(error)) from None
+        self.flash = None
+        if running:
+            self.start()
+
     def current_flash(self, hardware=None, payload=None):
         """What the device boots from: the flash file, else an uploaded image, else None (erased). `hardware` and
         `payload` instead of the loaded firmware's: for a check of another file."""
@@ -799,6 +817,14 @@ def make_handler(emu):
                     body = self._body(FLASH_SIZE)
                     if body is None: return
                     emu.load_flash(body)
+                elif path == "/reset":
+                    body = self._body(1024)
+                    if body is None: return
+                    cmd = json.loads(body or b"{}")
+                    hardware = cmd.get("hardware") if isinstance(cmd, dict) else None
+                    if hardware not in (None, "red", "blue"):
+                        raise ValueError("hardware ist red oder blue.")
+                    emu.reset_flash(hardware)
                 elif path == "/start":
                     if self._body(1024) is None: return
                     emu.start()

@@ -93,10 +93,19 @@ jobs:
           }
           prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
           cargo tauri --version
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: emulator-cache
         with:
           path: build/android-emulator/cache
           key: android-emulator-${{ hashFiles('tools/emu/build-android.mjs') }}
+      # What Gradle downloads from Google's repository and Maven Central, which now and then answers 429. The gradle
+      # files of Tauri's plugins come with their crates, so Cargo.lock is part of the key.
+      - uses: actions/cache/restore@v6
+        id: gradle-cache
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-android-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', 'src-tauri/Cargo.lock') }}
+          restore-keys: gradle-android-
       - name: Emulator for arm64
         run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" node tools/emu/build-android.mjs
       - run: node tools/set-version.mjs "$VERSION"
@@ -127,6 +136,17 @@ jobs:
           GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
           GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
           GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
+      # As with rust-cache: a cache saved by a pull request would be readable by that pull request alone.
+      - uses: actions/cache/save@v6
+        if: steps.emulator-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        with:
+          path: build/android-emulator/cache
+          key: ${{ steps.emulator-cache.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v6
+        if: steps.gradle-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Check the signature
         id: apk
         env:

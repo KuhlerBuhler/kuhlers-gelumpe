@@ -1917,6 +1917,12 @@ export default {
   "emu.power.noFirmware": "Erst eine Firmware laden: im Bereich Emulator die SYSTEM.VSB aufs Display ziehen.",
   "emu.power.failed": "Der Emulator ist nicht angegangen, siehe die Meldung unten rechts.",
   "emu.power.on": "Der Emulator läuft.",
+  "emu.reset": "Emulator zurücksetzen",
+  "emu.reset.title": "Emulator zurücksetzen?",
+  "emu.reset.text": "Alle Patterns und die globalen Einstellungen im Emulator werden gelöscht. Seine SD-Karte bleibt, wie sie ist.",
+  "emu.reset.text.esx": "Alle Patterns, Songs und Samples im Emulator werden gelöscht. Seine SmartMedia-Karte bleibt, wie sie ist.",
+  "emu.reset.confirm": "Zurücksetzen",
+  "emu.reset.done": "Der Emulator ist zurückgesetzt.",
 
   "patcher.hint": "Die gepatchte Datei liegt auf der Karte im Emulator unter KORG/{folder}/System. Am Gerät Menü -> DATA UTILITY -> SYSTEM -> SOFTWARE UPDATE, MENU drücken, danach neu starten. Mit BLECHTRIBE 1.5 liegt SOFTWARE UPDATE in SYSTEM (3/3). Bei älterer Firmware, Korgs Original oder mit EXIT beim Einschalten: ohne SYSTEM direkt durch die flache Liste zu SOFTWARE UPDATE.",
   "patcher.hint.close": "Hinweis schließen",
