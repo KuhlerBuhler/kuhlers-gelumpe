@@ -536,7 +536,8 @@ Danach, wenn 1 bis 8 gehen:
 14. Einmal EDIT►: `SAVE PRESET`. MENU, Namen eingeben, WRITE. Aus- und einschalten, Build Mode öffnen, zweimal EDIT◄:
     `LOAD PRESET`. MENU: Pads, Klänge und STEPS sind wie gespeichert. Dauer von Speichern und Laden notieren.
 15. Mit Spettro auf der Karte: Pattern spielen lassen, auf der Seite BUILD einmal EDIT◄: `PLUGINS`. Spettro wählen, MENU: Das Spektrum bewegt
-    sich, ein Druck auf ein anderes Pad zeigt dessen Spektrum. EXIT zweimal, sofort WRITE: Die Aufnahme klingt wie sonst.
+    sich, ein Druck auf ein anderes Pad zeigt dessen Spektrum, noch einmal MENU zeigt mit `ALL` alles zusammen. Mit offener App Pads spielen und
+    mit SEQUENCER einen Step setzen. EXIT zweimal, sofort WRITE: Die Aufnahme klingt wie sonst.
 
 Quelle: Emulator 2026-12-25 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
 
