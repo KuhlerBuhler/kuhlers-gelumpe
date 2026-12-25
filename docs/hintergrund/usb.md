@@ -160,15 +160,50 @@ den Balken und die Prozent. **im Emulator gemessen**, rot, Hacktribe und blau:
   Block dort bis zu 12 s dauert (hergeleitet aus 31250 Baud).
 - **Bedienung:** ein laufendes Pattern spielt weiter, PLAY und STOP gehen. Alle anderen Tasten, Pads, Regler und Berührungen sind
   gesperrt, POWER schaltet aus. Beginnt dabei ein Schreiben, stoppt das Pattern wie oben.
-- **Pattern beim Lesen:** es stockt, mit und ohne Kasten gleich. Ein Block von 32 KiB hält den Sequencer bis zu 105 ms an, einzelne
-  Noten fallen aus, und die MIDI-Clock am DIN-Ausgang kommt mit 22 statt 48 Schlägen je Sekunde (120 BPM, Hacktribe; die MIDI-Clock auch blau). Mit
-  Blöcken von 8 KiB sind es bis zu 23 ms, und das Lesen dauert 7 % länger.
-- **Zeit:** 32 KiB über USB brauchen gestoppt 174 statt 172 ms auf Hacktribe und 186 statt 185 ms auf der blauen, mit laufendem
-  Pattern 200 statt 198 ms und 196,3 statt 195,5 ms, also höchstens 1,3 % mehr.
+- **Pattern beim Lesen:** es bleibt im Takt, mit und ohne Kasten. Der Sequencer rechnet höchstens 7 ms am Stück nicht, keine Note
+  fällt aus, und die MIDI-Clock am DIN-Ausgang läuft mit 48 Schlägen je Sekunde weiter (120 BPM). Die Einzelheiten stehen unter
+  [Pattern beim Lesen](#pattern-beim-lesen).
+- **Zeit:** 32 KiB über USB brauchen gestoppt 174 statt 172 ms auf Hacktribe und 186 statt 185 ms auf der blauen. Mit laufendem
+  Pattern sind es mit Kasten 198 ms auf Hacktribe, 197 ms auf Korg rot und 202 ms auf der blauen, ohne Kasten 196, 195 und 197 ms.
 
 ![Der Kasten READING: ein Viertel, daneben TRANSFER zum Vergleich, langer Name, Ende](../images/transfer-box-read.png)
 
 Quelle: Messung 2026-12-25 (`tools/emu/transfer_cases.py`, mit `--read-speed` für die Zeit und die Abstände des Sequencers)
+
+### <a id="pattern-beim-lesen"></a>Pattern beim Lesen
+
+Eine Antwort mit 32 KiB einer Datei ist auf der Leitung etwa 37 KiB lang und braucht über USB rund 105 ms. Der USB-Ausgangspuffer fasst
+2 KiB. Drei Stellen in Korgs Code halten in dieser Zeit das Pattern auf (**im Code gelesen** und **im Emulator gemessen**):
+
+| Stelle | Folge ohne den Eingriff |
+|---|---|
+| `0xC0024BF4` behält die Sperre des USB-Puffers, bis die ganze Antwort darin ist. Jede Note geht auch über USB hinaus | der SeqTask wartet auf die Sperre, und sein Takt (`0xC005E914`) holt je Aufruf höchstens 96 Einheiten nach |
+| Der Sender einer SysEx schaltet die MIDI-Clock aus, bis er fertig ist (`0xC0027D54`) | auch am DIN-Ausgang kommen nur 22 von 48 Schlägen je Sekunde |
+| Der Notenstart (`0xC005B434`) fragt, wie voll der vollere der beiden Ausgangspuffer ist (`0xC0027E3C`) | über 80 % wird die Note verworfen, auch im Gerät |
+
+`tools/patch/script_usb_reply.s` ändert das nur, solange eine Antwort über USB läuft:
+
+- Noten und andere kurze MIDI-Nachrichten für USB warten in einer Schlange (64 Plätze) und gehen in ihrer Reihenfolge direkt nach der
+  Antwort hinaus. In die Antwort selbst dürfen sie nicht, das würde die SysEx zerreißen.
+- Die MIDI-Clock am DIN-Ausgang läuft weiter. Über USB fehlt sie während einer Antwort.
+- Beim Notenstart zählt nur der DIN-Puffer. Die Antwort gilt erst als beendet, wenn der USB-Puffer halb leer ist, spätestens nach 50 ms.
+
+Gemessen mit einer Note auf jedem Step, 120 BPM, 256 KiB in Blöcken von 32 KiB, ohne Kasten:
+
+| | Hacktribe ohne / mit | Korg rot ohne / mit | blau ohne / mit |
+|---|---|---|---|
+| ms je Block | 198,2 / 196,4 | 197,6 / 195,3 | 198,1 / 197,4 |
+| längste Pause des Sequencers | 99,0 / 7,0 ms | 105,3 / 6,8 ms | 104,7 / 6,8 ms |
+| längster Abstand zweier Noten (Soll 125 ms) | 253,6 / 129,7 ms | 253,0 / 130,2 ms | 376,0 / 128,6 ms |
+| MIDI-Clocks je Sekunde am DIN-Ausgang (Soll 48) | 22,1 / 48,4 | 22,8 / 48,0 | 22,7 / 48,1 |
+
+Grenzen:
+
+- Die Pausen bis 7 ms kommen aus Korgs USB-Treiber, der den Puffer am Stück verpackt. Der Sequencer holt sie ganz nach.
+- Ist die Schlange voll, wartet der Sequencer bis zum Ende der Antwort. Dafür braucht es mehr als 64 Nachrichten in rund 0,1 s.
+- Beim Lesen über DIN wartet der Sequencer auf die Antwort.
+
+Quelle: Messung 2026-12-25 (`tools/emu/transfer_cases.py`, Fälle `read_in_time` und `read_full_queue`, Zeiten mit `--read-speed`)
 
 ## <a id="ganze-karte"></a>Die ganze Karte: CARD
 

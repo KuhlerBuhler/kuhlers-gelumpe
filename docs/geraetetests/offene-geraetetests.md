@@ -434,8 +434,8 @@ Lesen, rot und blau, jeweils:
 11. In der App auf der Seite SD-Karte eine Datei von 1 bis 5 MB herunterladen: Der Kasten zeigt `READING:` und ihren Namen, die
     Prozent laufen bis 100, danach ist der vorige Bildschirm wieder da.
 12. Ordner öffnen und eine kleine Datei (unter 32 KB) herunterladen: Es kommt kein Kasten.
-13. PLAY, dann dieselbe große Datei herunterladen: Das Pattern spielt weiter. Hören, wie stark es stockt, einmal mit und einmal
-    ohne den Kasten (ältere Firmware). STOP und PLAY während des Lesens gehen, MENU, Pads und Regler tun nichts.
+13. PLAY, dann dieselbe große Datei herunterladen: Das Pattern spielt im Takt weiter, keine Note fehlt. Dasselbe mit einem
+    vollen Pattern (viele Parts, Akkorde, Motion) und mit einem Gerät, das der MIDI-Clock am DIN-Ausgang folgt. STOP und PLAY während des Lesens gehen, MENU, Pads und Regler tun nichts.
 14. Noch einmal herunterladen und in der App abbrechen: Der Kasten geht sofort zu.
 15. Noch einmal herunterladen und das USB-Kabel ziehen: Der Kasten geht nach etwa 6 s zu, die Tasten gehen wieder.
 16. Zeit von `usbfile.py get` eines SYSTEM.VSB mit und ohne Kasten vergleichen.
