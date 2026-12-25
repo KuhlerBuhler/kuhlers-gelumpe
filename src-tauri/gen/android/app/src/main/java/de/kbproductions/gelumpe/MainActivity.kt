@@ -25,6 +25,8 @@ class MainActivity : TauriActivity() {
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
       if (sideways(resources.configuration)) {
+        // The WebView passes the camera on to the page only while it fills the window, so it is told again once it does.
+        if (view.paddingTop + view.paddingLeft + view.paddingRight > 0) view.post { ViewCompat.requestApplyInsets(view) }
         view.setPadding(0, 0, 0, ime.bottom)
         WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
       } else {
