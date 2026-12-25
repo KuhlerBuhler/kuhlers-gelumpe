@@ -7,9 +7,9 @@ korg.app("Spettro", "TOOLS");
 const MIX = 25;
 const bins = new Array(64);
 const hz = new Array(64);
-const top = new Array(66); // the dots, with an empty place on either side
-const topHz = new Array(66);
-const peaks = new Array(33);
+const top = new Array(64); // the dots
+const topHz = new Array(64);
+const peaks = new Array(32);
 const left = new Array(4);
 const right = new Array(4);
 const text = new Array(4);
@@ -18,6 +18,8 @@ let opened = 0;
 let hold = 0;
 let bass = 0;
 let shown = -1;
+let found = 0;
+let draws = 0;
 
 korg.onEvent("open", () => {
   opened = 1;
@@ -36,6 +38,26 @@ korg.onEvent("buttonPress", (key) => {
   if (key == 12) { bass = 1 - bass; shown = -1; }
   if (key == 9) { mix = 1 - mix; hold = 0; korg.store.set(0, mix); }
 });
+
+// Lets the dots fall and lists the peaks among them: 5 dB or more above the valley on either side.
+function measure() {
+  korg.audio.spectrum(bins, 64, bass);
+  korg.audio.frequency(hz, 64, bass);
+  let rising = 0;
+  let edge = 96;
+  let at = 0;
+  found = 0;
+  for (let i = 0; i < 64; i++) {
+    let level = top[i] - 2;
+    if (bins[i] >= level) { level = bins[i]; topHz[i] = hz[i]; }
+    top[i] = level;
+    if (rising) {
+      if (level > edge) { edge = level; at = i; }
+      else if (edge - level > 4) { peaks[found] = at; found++; rising = 0; edge = level; }
+    } else if (level < edge) edge = level;
+    else if (level - edge > 4) { rising = 1; edge = level; at = i; }
+  }
+}
 
 // Writes 52, 440, 3.2k or 12k at the dot, unless it would touch one of the n numbers there are. Returns 1 when written.
 function label(at, n) {
@@ -57,7 +79,7 @@ function label(at, n) {
   count++;
   if (k) { text[count] = 107; count++; }
   const width = count * 6;
-  let x = at * 2 - 1 - (width >> 1);
+  let x = at * 2 + 1 - (width >> 1);
   if (x < 1) x = 1;
   if (x + width > 127) x = 127 - width;
   for (let i = 0; i < n; i++) if (x < right[i] + 3 && x + width + 3 > left[i]) return 0;
@@ -76,7 +98,11 @@ korg.onEvent("frame", () => {
   if (mix) source = MIX;
   const status = korg.audio.capture(source);
   if (hold && status == 0) return;
-  if (source != shown) { shown = source; for (let i = 0; i < 66; i++) top[i] = 0; }
+  if (source != shown) { shown = source; for (let i = 0; i < 64; i++) top[i] = 0; draws = 0; }
+  if (status == 0) {
+    draws = 1 - draws;
+    if (draws) { measure(); return; } // the next frame draws it: both in one take too long
+  }
   korg.display.clear();
   if (mix) korg.display.text("ALL", 0, 0);
   else korg.display.textNumber("PART ", source, 0, 0);
@@ -90,33 +116,21 @@ korg.onEvent("frame", () => {
   if (status == 5) korg.display.text("NO MEMORY", 16, 27);
   if (status == 6) korg.display.text("NOT ON THIS UNIT", 16, 27);
   if (status != 0) return;
-  korg.audio.spectrum(bins, 64, bass);
-  korg.audio.frequency(hz, 64, bass);
-  let found = 0;
-  let loudest = 0;
-  let before = 0;
   for (let i = 0; i < 64; i++) {
-    const level = bins[i];
-    const h = level >> 1;
+    const h = bins[i] >> 1;
     if (h > 0) korg.display.rect(i * 2, 56 - h, 1, h);
-    let peak = top[i + 1] - 1;
-    if (level >= peak) { peak = level; topHz[i + 1] = hz[i]; }
-    top[i + 1] = peak;
-    if (peak > 1) korg.display.pixel(i * 2, 55 - (peak >> 1), 1);
-    if (peak > loudest) loudest = peak;
-    if (i > 0 && found < 33 && top[i] > before && top[i] >= peak) { peaks[found] = i; found++; }
-    if (i > 0) before = top[i];
+    if (top[i] > 1) korg.display.pixel(i * 2, 55 - (top[i] >> 1), 1);
   }
   // the loudest peaks down to 48 dB below the top one
   let n = 0;
-  for (let tries = 0; tries < 8 && n < 4; tries++) {
-    let best = 0;
-    let level = loudest - 48;
-    if (level < 24) level = 24;
-    for (let i = 0; i < found; i++) if (top[peaks[i]] > level) { best = i + 1; level = top[peaks[i]]; }
-    if (!best) return;
-    const at = peaks[best - 1];
-    peaks[best - 1] = 0;
-    n = n + label(at, n);
+  let least = 23;
+  for (let tries = 0; tries < 6 && n < 4; tries++) {
+    let best = -1;
+    let level = least;
+    for (let i = 0; i < found; i++) if (peaks[i] >= 0 && top[peaks[i]] > level) { best = i; level = top[peaks[i]]; }
+    if (best < 0) return;
+    if (tries == 0 && level > 71) least = level - 48;
+    n = n + label(peaks[best], n);
+    peaks[best] = -1;
   }
 });
