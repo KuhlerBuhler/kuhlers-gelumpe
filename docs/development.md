@@ -507,7 +507,7 @@ System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder
 letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und die eingefrorenen
 Sidecars kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
-Gespeichert werden der Rust- und der Sidecar-Cache nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
+Gespeichert werden die Caches für Rust, Sidecars und Android nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
 speichert aber keinen eigenen. Der Job `check` von "Build apps" und `native-midi` in "Test" teilen sich den Rust-Cache
 (`shared-key: tauri`). Ein neues `Cargo.lock` oder eine neue Toolchain legt einen neuen Cache an; der Job `prune-caches`
 in "Test" (`tools/ci/cache-prune.mjs`) löscht nach jedem Push auf `develop` und `main` die ersetzten, damit GitHubs Grenze
@@ -602,7 +602,9 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt. Er läuft auch
+nach einem Push auf `develop`, der `src-tauri/` oder `tools/emu/build-android.mjs` ändert, und füllt dabei die Caches, die die
+Pull Requests lesen: Rust, die Teile des Emulators und die Downloads von Gradle (`~/.gradle/caches/modules-2`).
 
 Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
 Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.

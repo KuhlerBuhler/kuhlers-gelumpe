@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Deletes the Actions caches of develop or main that a newer cache of the same family replaced, so the 10 GB limit
- * does not evict the newest ones. Only the Rust (Swatinem/rust-cache) and sidecar families are touched.
+ * does not evict the newest ones. Only the Rust (Swatinem/rust-cache), sidecar and Android families
+ * are touched.
  *
  *   node tools/ci/cache-prune.mjs [ref]      ref defaults to GITHUB_REF; needs GITHUB_TOKEN (actions: write)
  */
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 const FAMILIES = [
   /^(v0-rust-.+)-[0-9a-f]{8}-[0-9a-f]{8}$/,
   /^(sidecar-[^-]+-[^-]+)-py[^-]+-[0-9a-f]{64}$/,
+  /^(android-emulator|gradle-android)-[0-9a-f]{64}$/,
 ];
 const REFS = new Set(["refs/heads/develop", "refs/heads/main"]);
 
