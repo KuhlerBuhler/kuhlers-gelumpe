@@ -239,7 +239,7 @@ def case_keys(payload):
     box.run(0.3)
     if box.word("PROMPT") == 1:
         box.tap("exit")
-    checks["exit_and_pad"] = box.m.uc.mem_read(0xC018FCD0, 1)[0] == 1 and not writes
+    checks["exit_and_pad"] = box.m.uc.mem_read(spec.BLOCK, 1)[0] == 1 and not writes
     checks["pattern_kept"] = box.live()[0x20:] == live[0x20:]
     checks["left"] = box.leave()
     box.tap("menu")

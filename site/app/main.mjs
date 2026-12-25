@@ -400,6 +400,7 @@ const MODES = { emu: true, device: true };
 function navbar({ onMode }) {
   let page = "start";
   let emuAction = null;
+  let resetAction = null;
   let emulated = "e2";
   let cardButton = null;
   let cardStatus = null;
@@ -455,8 +456,8 @@ function navbar({ onMode }) {
     }
     renderUsb();
     $("#cee-emu-model-row").hidden = page !== "emu";
-    // Under them the card's switch, its folder and the emulator's own window.
-    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
+    // Under them the card's switch, its folder, the emulator's own window and its reset.
+    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
     const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
@@ -466,6 +467,8 @@ function navbar({ onMode }) {
     page(id) { page = id; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
+    /** The emulator's reset, last in the menu. */
+    reset(node) { resetAction = node; render(); },
     /** The choice of the emulated device: Electribe 2 or ESX-1. */
     model(node) { $("#cee-emu-model-row").replaceChildren(node); },
     /** Which device the emulator shows, "e2" or "esx". */
@@ -908,6 +911,7 @@ function boot() {
   restrict();
   nav.model(emulator.modelSwitch);
   nav.emulates(emulator.model);
+  nav.reset(emulator.resetButton);
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");

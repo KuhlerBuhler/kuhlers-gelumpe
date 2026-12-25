@@ -84,6 +84,31 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(page.errors, []);
   });
 
+  test("emulator: the reset in the settings menu asks first and then empties the emulator's memory", async () => {
+    const page = await h.page();
+    await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+    const reset = page.locator("#cee-emu-reset");
+    await sdMenu(page);
+    assert.equal(await reset.isVisible(), false, "without a firmware there is nothing to reset");
+    await page.keyboard.press("Escape");
+    await page.setInputFiles("#cee-emu-vsb", h.file("SYSTEM.VSB", new Uint8Array(0x200100)));
+    await page.locator("#cee-emu-offer", { hasText: "Firmware geladen" }).waitFor();
+    fake.seen.reset = null;
+    await sdMenu(page);
+    await reset.click();
+    await page.locator("#cee-sd-menu").waitFor({ state: "hidden" });
+    await page.locator("dialog[open], [role=dialog], [role=alertdialog]").getByRole("button", { name: "Abbrechen" }).click();
+    assert.equal(fake.seen.reset, null, "nothing happens without a yes");
+    await sdMenu(page);
+    await reset.click();
+    const ask = page.locator("dialog[open], [role=dialog], [role=alertdialog]");
+    await ask.getByText("Seine SD-Karte bleibt, wie sie ist.").waitFor();
+    await ask.getByRole("button", { name: "Zurücksetzen" }).click();
+    await page.getByText("Der Emulator ist zurückgesetzt.").first().waitFor();
+    assert.deepEqual(fake.seen.reset, { hardware: "red" });
+    assert.deepEqual(page.errors, []);
+  });
+
   test("emulator: a wrong file size is refused before anything is sent, and a missing service is named", async () => {
     const page = await h.page();
     await page.goto(`${h.url}#emu=1:${TOKEN}`);

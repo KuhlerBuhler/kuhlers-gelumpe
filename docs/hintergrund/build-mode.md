@@ -49,7 +49,7 @@ Der Arbeitsbereich ist kein Pattern des Speichers: CHAIN TO und Program Change �
 - **Oberfläche:** `script_build.s`, `script_build_take.s` und `script_build_preset.s` in der Laufzeit. Die Tasten nimmt `build_input` an, alles andere tut
   `build_frame`, einmal je Bild.
 - **Sample-Speicher:** Nur der Schritt des [Sample-Swap](sample-swap.md) fasst ihn an. Die Oberfläche schreibt dafür einen Auftrag
-  in den Block bei `0xC018FCD0`, `build_orders.py` führt ihn aus: lesen, einsetzen, löschen, speichern, entladen, Speicher leihen
+  in den Block bei `0xC01F2F00`, `build_orders.py` führt ihn aus: lesen, einsetzen, löschen, speichern, entladen, Speicher leihen
   und zurückgeben, freien Platz suchen.
 - **Zwischenschritte:** `0xC27A0000..0xC3FFD000`, ein Teil des oberen Caches, den der Swap für die Zeit in Build Mode abgibt. Dort
   liegen das vorige Pattern, je Schritt ein Pattern und ein Ergebnis und eine Tabelle dazu. Die Karte bekommt nur das Sample, das

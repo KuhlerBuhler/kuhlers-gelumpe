@@ -46,7 +46,7 @@ The workspace is no pattern of the memory: CHAIN TO and a MIDI program change do
 - **Surface:** `script_build.s`, `script_build_take.s` and `script_build_preset.s` in the runtime. `build_input` takes the keys, `build_frame` does
   everything else, once per frame.
 - **Sample memory:** only the step of the [sample swap](sample-swap.md) touches it. The surface writes an order into the block at
-  `0xC018FCD0`, `build_orders.py` carries it out: read, install, delete, save, unload, lend memory and give it back, find a free slot.
+  `0xC01F2F00`, `build_orders.py` carries it out: read, install, delete, save, unload, lend memory and give it back, find a free slot.
 - **Steps in between:** `0xC27A0000..0xC3FFD000`, a part of the upper cache that the swap gives up while Build Mode is on. It holds
   the previous pattern, a pattern and a result per step, and a table of them. The card only gets the sample that is saved.
 - **Hearing the result:** `bld_hear` takes Korg's way from SAMPLE EDIT, like the preview in [IMPORT SAMPLE](sample-swap.md): `0xC007F2B4`

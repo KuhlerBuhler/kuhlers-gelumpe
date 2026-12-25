@@ -314,12 +314,12 @@
         "hacktribe"
       ],
       "code": {
-        "at": "0xC018FDCC",
+        "at": "0xC01F2FFC",
         "length": 4,
         "size": 4
       },
       "state_words": {
-        "at": "0xC018FCD0",
+        "at": "0xC01F2F00",
         "length": 252,
         "size": 252
       }
@@ -1187,7 +1187,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114804,
+        "length": 115264,
         "size": 130304
       },
       "more4": {
@@ -1197,8 +1197,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 17404,
-        "size": 17404
+        "length": 20984,
+        "size": 20984
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1327,23 +1327,23 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 12,
-        "size": 12
-      },
-      "state_more17": {
-        "at": "0xC018FDD0",
-        "length": 132,
-        "size": 132
+        "length": 136,
+        "size": 136
       },
       "state_code_end": {
-        "at": "0xC01EF3FC",
-        "length": 15364,
-        "size": 15364
+        "at": "0xC01F01F8",
+        "length": 11528,
+        "size": 11528
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
+      },
+      "state_more17": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1417,7 +1417,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 106492,
+        "length": 106952,
         "size": 130304
       },
       "more4": {
@@ -1547,20 +1547,25 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 1828,
-        "size": 1828
+        "length": 1564,
+        "size": 1564
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
       },
+      "state_more16": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
+      },
       "state_card_lock": {
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
       },
-      "state_more16": {
+      "state_more17": {
         "at": "0xC018FE54",
         "length": 160,
         "size": 160
@@ -1637,7 +1642,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114804,
+        "length": 115264,
         "size": 130304
       },
       "more4": {
@@ -1647,8 +1652,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 17404,
-        "size": 17404
+        "length": 20984,
+        "size": 20984
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1777,23 +1782,23 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 12,
-        "size": 12
-      },
-      "state_more17": {
-        "at": "0xC018FDD0",
-        "length": 132,
-        "size": 132
+        "length": 136,
+        "size": 136
       },
       "state_code_end": {
-        "at": "0xC01EF3FC",
-        "length": 15364,
-        "size": 15364
+        "at": "0xC01F01F8",
+        "length": 11528,
+        "size": 11528
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
         "length": 4,
         "size": 4
+      },
+      "state_more17": {
+        "at": "0xC018FD4C",
+        "length": 264,
+        "size": 264
       },
       "state_card_lock": {
         "at": "0xC018FEF8",

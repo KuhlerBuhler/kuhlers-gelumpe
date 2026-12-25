@@ -8,7 +8,7 @@ import { PATCH_FORMAT, fromHex } from "../src/patch.mjs";
 const text = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const PATCH = JSON.parse(text("data/patches/build-mode.json"));
 const SET = JSON.parse(text("data/patches/blech.json"));
-const BLOCK = 0xc018fcd0;
+const BLOCK = 0xc01f2f00;
 const FILE = address => address - 0xc0000000 + 0x100;
 
 test("the build-mode patch writes its mark and nothing else, on both red builds", () => {

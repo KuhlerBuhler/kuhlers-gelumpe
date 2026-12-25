@@ -9,7 +9,7 @@
  ],
  "changes": [
   {
-   "file": 1638092,
+   "file": 2044156,
    "bytes": "36314d42",
    "expect": "ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e",
    "note": "the mark the menu looks for: with it, the sample swap and the pattern switch in the set the page BUILD MODE is there"
@@ -17,7 +17,7 @@
  ],
  "ram": [
   {
-   "at": "0xC018FCD0",
+   "at": "0xC01F2F00",
    "length": 252,
    "what": "Build Mode: whether it is open, its page and options, the steps, the order to the sample swap, the keys counted for the UI task",
    "source": "tools/patch/build_mode.py:WORDS"

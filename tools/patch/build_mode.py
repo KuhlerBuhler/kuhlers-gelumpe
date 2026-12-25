@@ -18,14 +18,14 @@ from pathlib import Path
 HEADER = 0x100
 RAM = 0xC0000000
 
-BLOCK = 0xC018FCD0              # free (FF) in both red images, the front of the runtime's reserve behind DRAW WAVE's state
+BLOCK = 0xC01F2F00              # free (FF) in both red images, the end of the 32 KiB of CODE
 BLOCK_BYTES = 0xFC
 MAGIC_AT = BLOCK + BLOCK_BYTES  # outside the declared RAM: src/ramspans.mjs refuses a written byte inside it
 MAGIC = 0x424D3136
 BLOCK_END = MAGIC_AT + 4
 
 CODE = 0xC01EB000               # tools/patch/script_build.s, in the 128 KiB kept for code; the blue's A/B table is there, and Build Mode is not on it
-CODE_END = 0xC01F3000
+CODE_END = BLOCK
 ORDERS_CODE = 0xC01E9000        # tools/patch/build_orders.py, assembled with the sample swap
 ORDERS_CODE_END = CODE
 

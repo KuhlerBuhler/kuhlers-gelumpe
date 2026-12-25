@@ -37,6 +37,7 @@ import sysex_cases  # noqa: E402
 import unicorn  # noqa: E402
 import usbfile  # noqa: E402
 from sysex_cases import Link, frame  # noqa: E402
+from tools.patch import script_hooks  # noqa: E402
 from usb_link import Line  # noqa: E402
 
 IMAGE = 0xC0000000
@@ -50,6 +51,8 @@ TRANSPORT_PTR = 0xC03405BC                 # -> the transport object: +0x308 its
 GLOBAL_PTR = 0xC033E6A0                    # -> the global settings: +44 the clock mode (3 external MIDI)
 START_TAKE = 0xC0082F1C                    # (transport object, 0): RESAMPLING starts a take, state 11
 CLOCK_MODE_CHANGED = 0xC009A860            # (mode), what the GLOBAL menu calls after a change; no address known for the blue
+RING_PUT, USB_RING = 0xC0024BF4, 0xC034040C   # the firmware's put into an output ring, (ring, bytes, count), and the ring of USB
+RING_FILL, NOTE_FILL = 0xC0027E3C, 0xC005B434   # how full the rings are, (MIDI object, port), port 0 the fuller one; the note start's call: over 80 percent no note
 OK = 0
 png_dir = None
 
@@ -649,7 +652,122 @@ def case_read_playing(payload, flash):
     return out
 
 
-READ_GROUPS = (case_read, case_read_unannounced, case_read_abort, case_read_names, case_read_playing)
+class Playing:
+    """A pattern with a note on every step at 120 BPM and what comes out of it from `start` on: the sequencer's ticks and notes, the
+    MIDI on DIN and, `raw`, every byte that goes to the computer over USB."""
+
+    def __init__(self, dev, synth):
+        self.dev, self.m, self.ticks, self.notes, self.raw = dev, dev.m, [], [], bytearray()
+        place = synthaddr.tr if synth else int
+        timing.write_pattern(dev, 48, 0, 0, live=place(timing.PATTERN_OBJ) + 4)
+        uc, unit = dev.m.uc, dev.m.A.UC_ARM_REG_R0
+        for at, to in ((timing.SEQ_TICK, self.ticks), (timing.NOTE_ON, self.notes)):
+            uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, at, n, user, to=to: to.append((self.m.time_ns, uc.reg_read(unit))), begin=place(at), end=place(at))
+        uc.ctl_flush_tb()
+        feed = dev.m.usb_sysex.feed
+
+        def keep(data):
+            self.raw += data
+            return feed(data)
+        dev.m.usb_sysex.feed = keep
+        dev.press(PLAY, 0.4)
+
+    def start(self):
+        self.ticks.clear()
+        self.notes.clear()
+        self.m.usb_midi_out()
+        self.raw.clear()
+        self.sent, self.t0 = len(self.m.uart[machine.UART1]["tx"]), self.m.time_ns
+
+    def din(self):
+        return bytes(self.m.uart[machine.UART1]["tx"][self.sent:])
+
+    def row(self):
+        """`lost ms`: how far the sequencer fell behind the time that passed."""
+        took = self.m.time_ns - self.t0
+        ticks = once(self.ticks)
+        behind = (ticks[-1][0] - ticks[0][0]) / 1e6 - sum(units for _, units in ticks[1:]) / UNITS_A_MS
+        return {"MIDI clocks a second": round(self.din().count(0xF8) * 1e9 / took, 1), "tick ms": spread(self.ticks), "note ms": spread(self.notes), "lost ms": round(behind, 1)}
+
+
+UNITS_A_MS = 2304 * 120 / 60000             # the sequencer's units at 120 BPM, 2304 a quarter
+
+
+def once(calls):
+    """The calls [(ns, ...)] without the second sight of one: the hook of unicorn may see a call twice."""
+    return [c for i, c in enumerate(calls) if not i or c[0] - calls[i - 1][0] > 20000]
+
+
+def spread(calls):
+    """Milliseconds between the calls [(ns, ...)]: how many, the mean, the shortest and the longest."""
+    times = [c[0] for c in once(calls)]
+    ms = [(b - a) / 1e6 for a, b in zip(times, times[1:], strict=False)]
+    return {"n": len(ms), "mean": round(sum(ms) / len(ms), 3), "min": round(min(ms), 3), "max": round(max(ms), 3)} if ms else None
+
+
+def messages(data):
+    """(the SysEx messages, the messages of a channel, the rest) in a run of MIDI bytes without running status; a SysEx ends at any status byte."""
+    sysex, channel, rest, i = [], [], [], 0
+    while i < len(data):
+        end = i + 1
+        while end < len(data) and data[end] < 0x80:
+            end += 1
+        if data[i] == 0xF0:
+            end += data[end:end + 1] == b"\xf7"
+            sysex.append(bytes(data[i:end]))
+        else:
+            (channel if 0x80 <= data[i] < 0xF0 else rest).append(bytes(data[i:end]))
+        i = end
+    return sysex, channel, rest
+
+
+def case_read_in_time(payload, flash):
+    """While blocks of 32 KiB go to the computer the sequencer keeps its time, no note of the pattern is missing, the MIDI clock on DIN runs
+    on, and the notes for USB come behind each answer, in order, none inside it. A note that starts during an answer asks for the fill of
+    the DIN ring only: the USB ring is full then, and Korg's note start drops the note. With the queue of script_usb_reply.s full the
+    sender waits, and USB still gets every note that DIN gets."""
+    folder, synth, out = cardstore.card_folder(payload), synthaddr.is_synth(payload), []
+    data = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(0x20000))
+    rig = Rig(payload, flash, line=False, files={f"/KORG/{folder}/System/SYSTEM.VSB": data})
+    dev, playing = rig.dev, Playing(rig.dev, synth)
+    line = Line(dev, "usb")
+    link = usbfile.Link(line.ask, line.pipe())
+    ring_put, usb_ring, ring_fill, note_fill = (synthaddr.tr(at) if synth else at for at in (RING_PUT, USB_RING, RING_FILL, NOTE_FILL))
+    filler = [bytes((0xBF, 0x77, i)) for i in range(script_hooks.UR_MAX)]
+    fill, asked, reg = [], [], dev.m.A.UC_ARM_REG_R0
+
+    def fill_queue(uc, at, n, user):
+        if fill and uc.reg_read(reg) == usb_ring and uc.reg_read(reg + 2) > 1000:
+            fill.clear()
+            uc.mem_write(script_hooks.USB_REPLY + 4, struct.pack("<I", len(filler)) + b"".join(m + b"\3" for m in filler))
+
+    def fill_asked(uc, at, n, user):
+        if uc.reg_read(dev.m.A.UC_ARM_REG_LR) == note_fill + 4 and struct.unpack("<I", uc.mem_read(script_hooks.USB_REPLY, 4))[0] == usb_ring:
+            asked.append(uc.reg_read(reg + 1))
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, fill_queue, begin=ring_put, end=ring_put)
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, fill_asked, begin=ring_fill, end=ring_fill)
+    dev.m.uc.ctl_flush_tb()
+    for name, full in (("read_in_time", False), ("read_full_queue", True)):
+        if full:
+            fill.append(True)
+        playing.start()
+        same = usbfile.read_plain(link, 0, len(data)) == data
+        row = playing.row()
+        dev.run(0.2)
+        dev.m.usb_midi_out()
+        din, (sysex, usb, rest) = messages(playing.din())[1], messages(playing.raw)
+        extra = [m for m in usb if m in filler]
+        usb = [m for m in usb if m not in filler]
+        whole = same and all(m[-1] == 0xF7 for m in sysex) and len(sysex) >= 3 and all(len(m) == 1 for m in rest)
+        notes = len(usb) >= 6 and usb == din
+        in_time = set(asked) == {1} and row["tick ms"]["max"] < 10 and abs(row["lost ms"]) < 3 and row["note ms"]["max"] < 140 and 46 <= row["MIDI clocks a second"] <= 50
+        out.append(entry(name, whole and notes and (extra == filler if full else in_time and not extra) and not dev.m.asserts,
+                         f"build {rig.build}: {row}, the file right and every answer whole: {whole}, {len(usb)} notes on USB as the {len(din)} on DIN: {usb == din}, ring asked for during an answer: {asked}"
+                         + (f", {len(extra)} of {len(filler)} messages of the full queue came" if full else "")))
+    return out
+
+
+READ_GROUPS = (case_read, case_read_unannounced, case_read_abort, case_read_names, case_read_playing, case_read_in_time)
 GROUPS = (case_progress, case_abort, case_old_host, case_names, case_keys, case_power, case_over_menu, case_kill_switch, case_playing, case_midi_start, case_resampling, *READ_GROUPS)
 
 
@@ -683,15 +801,9 @@ def speed(payload, size=0x60000):
     return rows
 
 
-def spread(times):
-    """Milliseconds between the calls in `times` (ns): how many, the mean, the shortest and the longest. The hook of unicorn may see one call twice."""
-    ms = [(b - a) / 1e6 for a, b in zip(times, times[1:], strict=False) if b - a > 20000]
-    return {"n": len(ms), "mean": round(sum(ms) / len(ms), 3), "min": round(min(ms), 3), "max": round(max(ms), 3)} if ms else None
-
-
 def read_speed(payload, block=None, only=None, size=0x40000):
     """Device ms a 32 KiB block of usbfile.py's read takes over USB, stopped and playing, with and without the announcement, and while it
-    plays the time between the sequencer's ticks and between its notes. `idle` is the same without a read. `block`: bytes a block instead of the device's largest,
+    plays the MIDI clocks on DIN, the time between the sequencer's ticks and between its notes and the time it lost. `idle` is the same without a read. `block`: bytes a block instead of the device's largest,
     `only`: one row, for several of them side by side."""
     folder, synth = cardstore.card_folder(payload), synthaddr.is_synth(payload)
     data = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(size))
@@ -702,22 +814,15 @@ def read_speed(payload, block=None, only=None, size=0x40000):
             if only and only != row_name:
                 continue
             rig = Rig(payload, line=False, files={f"/KORG/{folder}/System/SYSTEM.VSB": data})
-            dev, ticks, notes = rig.dev, [], []
-            if playing and not synth:        # the blue's addresses of the sequencer are not known
-                timing.write_pattern(dev, 48, 0, 0)
-                for at, to in ((timing.SEQ_TICK, ticks), (timing.NOTE_ON, notes)):
-                    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, at, n, user, m=dev.m, to=to: to.append(m.time_ns), begin=at, end=at)
-                dev.m.uc.ctl_flush_tb()
-            if playing:
-                dev.press(PLAY, 0.4)
+            dev = rig.dev
+            pattern = Playing(dev, synth) if playing else None
             line = Line(dev, "usb")
             link = usbfile.Link(line.ask, line.pipe())
             link.block = min(link.block, block or link.block)
             if how == "box":
                 link.call(usbfile.TRANSFER, struct.pack("<I", size | spec.TRANSFER_READ), usbfile.R_TRANSFER)
-            ticks.clear()
-            notes.clear()
-            sent = len(dev.m.uart[machine.UART1]["tx"])
+            if pattern:
+                pattern.start()
             t0 = dev.m.time_ns
             if how == "idle":
                 dev.run(3.0)
@@ -725,9 +830,8 @@ def read_speed(payload, block=None, only=None, size=0x40000):
                 assert usbfile.read_plain(link, 0, size) == data
             took = dev.m.time_ns - t0
             row = {"ms per block": round(took / 1e6 / (size / 0x8000), 2)} if how != "idle" else {}
-            if playing:
-                clocks = bytes(dev.m.uart[machine.UART1]["tx"][sent:]).count(0xF8)
-                row |= {"MIDI clocks a second": round(clocks * 1e9 / took, 1), "tick ms": spread(ticks), "note ms": spread(notes)}
+            if pattern:
+                row |= pattern.row()
             rows[row_name] = row
     return rows
 
