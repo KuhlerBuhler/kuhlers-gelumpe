@@ -385,7 +385,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   async function newScript() {
     const suggestion = workspace.freeName("plugin");
-    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion }, suggestion);
+    const chosen = await ask({ title: t("plugins.new"), label: t("mod.field.name"), value: suggestion, confirmLabel: t("patcher.next") }, suggestion);
     if (chosen === null || chosen === undefined) return;
     if (!validName(chosen)) { say(t("plugins.badName", { name: chosen, max: LIMITS.nameLength }), "error"); return; }
     if (workspace.get(chosen)) { say(t("plugins.exists", { name: chosen }), "error"); return; }

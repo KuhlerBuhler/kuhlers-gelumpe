@@ -187,13 +187,14 @@
         });
     }
 
+    // api.cancelLabel: das Wort fuer Abbrechen in der Sprache der App.
     // Ersatz fuer confirm(): liefert true nur bei Bestaetigen, false bei Abbrechen, Escape, Hintergrund.
     api.confirm = (opts = {}) => ask({
         title: opts.title || 'Sicher?',
         text: opts.text,
         danger: !!opts.danger,
         confirmLabel: opts.confirmLabel || (opts.danger ? 'Löschen' : 'Bestätigen'),
-        cancelLabel: opts.cancelLabel || 'Abbrechen',
+        cancelLabel: opts.cancelLabel || api.cancelLabel || 'Abbrechen',
     }, (d) => d.returnValue === 'ok');
 
     // Ersatz fuer prompt(): liefert den Text bei Bestaetigen, sonst null.
@@ -201,7 +202,7 @@
         title: opts.title || 'Eingabe',
         text: opts.text,
         confirmLabel: opts.confirmLabel || 'Übernehmen',
-        cancelLabel: opts.cancelLabel || 'Abbrechen',
+        cancelLabel: opts.cancelLabel || api.cancelLabel || 'Abbrechen',
         field: { label: opts.label, value: opts.value ?? '', placeholder: opts.placeholder ?? '' },
     }, (d) => (d.returnValue === 'ok' ? d.querySelector('input').value : null));
 
