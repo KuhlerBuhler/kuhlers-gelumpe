@@ -780,6 +780,12 @@ fn webview2_message(error: &str) -> String {
 }
 
 pub fn main() {
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if let Some(code) = kuhlers_gelumpe::nearby::terminal::command(&args) {
+        std::process::exit(code);
+    }
     // WebKitGTK's DMA-BUF renderer leaves the window black or aborts on NVIDIA and some Wayland setups.
     #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
@@ -834,7 +840,10 @@ pub fn main() {
             kuhlers_gelumpe::nearby::commands::nearby_show
         ])
         // A second launch focuses the window of the first and leaves.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if kuhlers_gelumpe::nearby::terminal::take(app, &args) {
+                return;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -843,7 +852,7 @@ pub fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(kuhlers_gelumpe::update::BeforeUpdateExit(shut_down))
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
             if let Err(message) = open_app(app) {
@@ -870,7 +879,9 @@ pub fn main() {
                     .title("Kuhler's GELUMPE")
                     .kind(MessageDialogKind::Error)
                     .show(move |_| handle.exit(1));
+                return Ok(());
             }
+            kuhlers_gelumpe::nearby::terminal::take(app.handle(), &args);
             Ok(())
         })
         .build(tauri::generate_context!());
