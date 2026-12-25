@@ -41,6 +41,7 @@ const KEYED = [
   "src/usb-sample-file.mjs",
   "src/usb-update.mjs",
   "src/card-files.mjs",
+  "src/backup.mjs",
   "src/firmware.mjs",
   "data/script/presets.mjs",
   "data/script/describe.mjs",

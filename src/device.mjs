@@ -32,7 +32,7 @@ const SAMPLE_TABLES = ["sampleName", "samplePlayback", "sampleMeta"].map(name =>
 
 /** RAM outside the image that the map declares (the display buffer, the LED table, the sample tables) or the editor uses (the stub buffer), modelled as plain memory. */
 const WORK_RAM = [
-  ...[BLOCKS.get("display")].map(b => ({ start: b.meta.ram, size: b.size })),
+  ...[BLOCKS.get("display")].flatMap(b => [b.meta.ram, b.meta.sent].map(start => ({ start, size: b.size }))),
   ...SAMPLE_TABLES.map(t => ({ start: t.ram, size: t.count * t.stride })),
   { start: EXEC.stubAt, size: EXEC.stubSize },
   { start: LED.meta.pointer.at, size: 4 },
@@ -46,6 +46,7 @@ export const CMD = {
   SEARCH: 0x50,
   PATTERN_REQUEST: 0x10,
   PATTERN_DUMP: 0x40,
+  STORED_PATTERN_REQUEST: 0x1c,
   GLOBAL_REQUEST: 0x0e,
   GLOBAL_DUMP: 0x51,
   READ_RAM: 0x52,
@@ -110,16 +111,18 @@ export class SimDevice {
    * @param {boolean} [opts.mediaFiles] start images and loading animations (FLAG_MEDIA_FILES): PLUGIN BEGIN with bit 30 writes "Media/<name>.bmp" (bit 29: .blla) of the card map, FOLDER LIST with LIST_MEDIA lists them; off, a BLECHTRIBE from before them
    * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.transfer] TRANSFER takes the total of a file write for the display (FLAG_TRANSFER), kept in `transfers`; off, a BLECHTRIBE from before it
+   * @param {boolean} [opts.transferRead] TRANSFER also announces a file read (FLAG_TRANSFER_READ); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
    * @param {import("./card-sim.mjs").SimCard} [opts.cardFiles] the whole card for CARD (FLAG_CARD); without it, a BLECHTRIBE from before the command
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, cardFiles = null, model = 0x24 } = {}) {
+  constructor({ transfer = true, transferRead = transfer, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, fxRead = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, cardFiles = null, model = 0x24 } = {}) {
     this.cardFiles = cardFiles;
     this.model = model;
     this.stub = stub || model !== 0x23;
     this.fxSlot = fxSlot;
     this.transfer = transfer;
+    this.transferRead = transferRead;
     this.transfers = [];
     this.bootFiles = bootFiles && model !== 0x23;
     this.mediaFiles = mediaFiles;
@@ -140,6 +143,8 @@ export class SimDevice {
     this.faults = [];
     this.pendingWrite = null;
     this.work = WORK_RAM.map(w => ({ ...w, bytes: new Uint8Array(w.size) }));
+    const { ram: drawn, sent } = BLOCKS.get("display").meta;       // the stand-in shows at once what is drawn
+    this.work.find(w => w.start === sent).bytes = this.work.find(w => w.start === drawn).bytes;
     // The blue Electribe 2 reaches the same LED table through its own pointer (data/map/screen.mjs).
     const ledPointer = model === 0x23 ? LED.meta.synth.pointer.at : LED.meta.pointer.at;
     this.work.find(w => w.start === ledPointer).bytes.set(u32le(LED_TABLE - LED.meta.offset));
@@ -150,6 +155,10 @@ export class SimDevice {
     queue[0x0c] = PANEL_QUEUE.meta.entry;
     queue.set(u32le(PANEL_QUEUE.meta.entry * PANEL_QUEUE.meta.entries - 1).slice(0, 2), 0x18);
     this.pattern = pattern ? Uint8Array.from(pattern) : blankPattern();
+    /** The stored patterns by their number from 0; the others are blank. */
+    this.bank = new Map();
+    /** The sequencer runs: neither the current nor a stored pattern is sent. */
+    this.playing = false;
     this.global = global ? Uint8Array.from(global) : blankGlobal(channel);
   }
 
@@ -225,7 +234,11 @@ export class SimDevice {
     }
 
     switch (cmd) {
-      case CMD.PATTERN_REQUEST: return [0xf0, ...this.head, CMD.PATTERN_DUMP, ...syxEnc(this.pattern), 0xf7];
+      case CMD.STORED_PATTERN_REQUEST: {
+        const n = body[6] | (body[7] << 7);
+        return this.playing || !(n < 250) ? null : [0xf0, ...this.head, 0x4c, body[6], body[7], ...syxEnc(this.bank.get(n) ?? blankPattern()), 0xf7];
+      }
+      case CMD.PATTERN_REQUEST: return this.playing ? null : [0xf0, ...this.head, CMD.PATTERN_DUMP, ...syxEnc(this.pattern), 0xf7];
       case CMD.PATTERN_DUMP: return this.loadPattern(payload);
       case CMD.GLOBAL_REQUEST: return [0xf0, ...this.head, CMD.GLOBAL_DUMP, ...syxEnc(this.global), 0xf7];
       case CMD.GLOBAL_DUMP: return this.loadGlobal(payload);
@@ -272,7 +285,7 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0) | (this.cardFiles ? BLECH.FLAG_CARD : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.fxRead ? BLECH.FLAG_FX_READ : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.transferRead ? BLECH.FLAG_TRANSFER_READ : 0) | (this.stub ? BLECH.FLAG_STUB : 0) | (this.cardFiles ? BLECH.FLAG_CARD : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.CARD) {

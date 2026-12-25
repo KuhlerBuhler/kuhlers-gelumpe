@@ -42,6 +42,7 @@ import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
+import { backupsPage } from "./backups.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -727,6 +728,7 @@ function boot() {
   let sampleset = null;
   let loops = null;
   let card = null;
+  let backups = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -740,7 +742,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); backups?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -805,6 +807,7 @@ function boot() {
       if (id === "account") void account.opened();
       if (id === "start") start?.opened();
       card?.select(id === "card");
+      backups?.select(id === "backups");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -944,6 +947,8 @@ function boot() {
     openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
   });
   card.select(areas?.current === "card");
+  backups = backupsPage($("#cee-backups"), { session: cabled });
+  backups.select(areas?.current === "backups");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

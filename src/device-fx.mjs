@@ -80,7 +80,7 @@ export async function readCollectionFile(sender, model, info) {
   if (size < HEADER_SIZE || size > FILE_MAX) return null;
   const head = await sender.fxFileRead(0, HEADER_SIZE, model);
   if (new DataView(head.buffer, head.byteOffset).getUint32(0, true) !== COLLECTION_MAGIC) return null;
-  return { bytes: await sender.fxFileRead(0, size, model) };
+  return { bytes: await sender.fxFileReadWhole(size, model) };
 }
 
 /**

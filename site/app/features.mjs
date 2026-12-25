@@ -132,6 +132,9 @@ export const FEATURES = [
   { group: "features.group.safe", id: "backup", title: "features.backup.title", where: BOTH, image: "img/features/backup.svg",
     text: "features.backup.text",
     how: "features.backup.how" },
+  { group: "features.group.safe", id: "app-backup", title: "features.appBackup.title", where: BOTH, image: "img/features/app-backup.svg",
+    text: "features.appBackup.text",
+    how: "features.appBackup.how" },
   ...[
     // from docs/ideen.md: what is planned or still being worked out, so people know what comes
     ["sample-editor", "features.sampleEditor.title", "features.sampleEditor.text"],

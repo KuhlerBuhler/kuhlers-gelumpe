@@ -259,4 +259,51 @@ describe("TRANSFER, the total for the box on the device's display", () => {
     await sender.fileWrite(data, undefined, () => {});
     assert.deepEqual(sim.card.get("SYSTEM.VSB"), data);
   });
+
+  /** A rig whose device also shows reads, with `data` as the update file and the effect file. */
+  const reading = data => {
+    const r = announced({ card: new Map([["SYSTEM.VSB", data], ["e2sFx.all", data]]) });
+    r.sender.blech.transferRead = true;
+    return r;
+  };
+
+  test("a whole file that is read is announced with TRANSFER_READ, and only to a device with FLAG_TRANSFER_READ", async () => {
+    const flags = options => parseBlechInfo(new SimDevice({ blech: true, card: new Map(), ...options }).handle(blechInfo(9)), 9).flags;
+    assert.ok(flags({}) & BLECH.FLAG_TRANSFER_READ);
+    assert.equal(flags({ transferRead: false }) & BLECH.FLAG_TRANSFER_READ, 0);
+    const data = bytesOf(4096 * 3 + 5);
+    const total = data.length + BLECH.TRANSFER_READ;
+    const now = reading(data);
+    assert.deepEqual(await now.sender.fileRead(data.length), data);
+    assert.deepEqual(now.sim.transfers, [total]);
+    assert.equal(now.functions()[0], BLECH.TRANSFER);
+    assert.deepEqual(await now.sender.fxFileReadWhole(data.length), data);
+    assert.deepEqual(now.sim.transfers, [total, total]);
+    const before = reading(data);
+    before.sender.blech.transferRead = false;
+    await before.sender.fileRead(data.length);
+    assert.ok(!before.functions().includes(BLECH.TRANSFER));
+  });
+
+  test("a size, a piece of a file and a file of one block are not announced", async () => {
+    const { sim, sender } = reading(bytesOf(4096));
+    await sender.fxFileSize();
+    await sender.fxFileRead(0, 100);
+    await sender.fileRead(4096);
+    assert.deepEqual(sim.transfers, []);
+  });
+
+  test("a read that is stopped or fails says 0, one inside a transfer announces nothing of its own", async () => {
+    const data = bytesOf(4096 * 20);
+    const { sim, sender } = reading(data);
+    const total = data.length + BLECH.TRANSFER_READ;
+    await assert.rejects(() => sender.fileRead(data.length, undefined, () => { throw new Error("stop"); }), /stop/);
+    assert.deepEqual(sim.transfers, [total, 0]);
+    sim.transfers.length = 0;
+    await assert.rejects(() => sender.fileRead(data.length + 4096));
+    assert.deepEqual(sim.transfers, [total + 4096, 0]);
+    sim.transfers.length = 0;
+    await sender.transferRead(data.length, undefined, () => sender.fileRead(data.length));
+    assert.deepEqual(sim.transfers, [total]);
+  });
 });

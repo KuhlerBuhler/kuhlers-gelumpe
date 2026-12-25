@@ -144,6 +144,28 @@ class UsbFile(unittest.TestCase):
             u.write(link(device), 0, self.data, block=4096)
         self.assertEqual(device.totals, [len(self.data), 0])
 
+    def test_a_whole_read_is_announced_where_the_firmware_shows_it(self):
+        device = Device(self.data, flags=0x221BFF)
+        self.assertEqual(u.read(link(device), 0, len(self.data)), self.data)
+        self.assertEqual(device.totals, [len(self.data) | u.TRANSFER_READ])
+        old = Device(self.data, flags=0x21BFF)
+        self.assertEqual(u.read(link(old), 0, len(self.data)), self.data)
+        self.assertEqual(old.totals, [])
+
+    def test_a_read_of_one_block_and_the_size_are_not_announced(self):
+        device = Device(self.data, flags=0x221BFF)
+        at = link(device)
+        u.size(at, 0)
+        u.read(at, 0, at.block)
+        self.assertEqual(device.totals, [])
+
+    def test_a_read_that_stops_announces_the_end(self):
+        device = Device(self.data, flags=0x221BFF)
+        at = link(device)
+        with self.assertRaises(SystemExit):
+            u.read(at, 0, len(self.data) + 2 * at.block)
+        self.assertEqual(device.totals, [len(self.data) + 2 * at.block | u.TRANSFER_READ, 0])
+
 
 class Put(unittest.TestCase):
     """put: written, read back whole and compared by SHA-256; SYSTEM.VSB and ORIGINAL.BIN are made VOID when that fails."""

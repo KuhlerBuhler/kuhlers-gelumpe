@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Emulator cases of the TRANSFER box (tools/patch/script_transfer.s, command 0x77 of tools/patch/blech_sysex.py): while a computer
 writes a file onto the card over USB, a box over the whole display shows "TRANSFER:", the file's name, a bar and the percent. The whole
-display is compared with a picture drawn here from the same rules and the firmware's font.
+display is compared with a picture drawn here from the same rules and the firmware's font. A read shows the same box with "READING:",
+but only when the computer announced it, and the pattern plays on.
 
     tools/emu/.venv/bin/python tools/emu/transfer_cases.py --vsb PATCHED.VSB [--only N] [--png DIR]
     tools/emu/.venv/bin/python tools/emu/transfer_cases.py --vsb PATCHED.VSB --speed      # device ms a 32 KiB block over USB, stopped and playing
+    tools/emu/.venv/bin/python tools/emu/transfer_cases.py --vsb PATCHED.VSB --read-speed # the same for reads, with and without the box, and how far apart the sequencer's ticks and notes come
 """
 
 import argparse
@@ -22,13 +24,17 @@ sys.path.insert(0, str(ROOT / "tools" / "device"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import blech_sysex as spec  # noqa: E402
+import card_files as cf  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import lifetime  # noqa: E402
+import machine  # noqa: E402
 import menu_cases as mc  # noqa: E402
 import parallel  # noqa: E402
+import seq_timing_probe as timing  # noqa: E402
 import synthaddr  # noqa: E402
 import sysex_cases  # noqa: E402
+import unicorn  # noqa: E402
 import usbfile  # noqa: E402
 from sysex_cases import Link, frame  # noqa: E402
 from usb_link import Line  # noqa: E402
@@ -74,7 +80,7 @@ def text_columns(font, text):
     return out[:-1]
 
 
-def picture(font, name, percent, piece=None):
+def picture(font, name, percent, piece=None, title="TRANSFER:"):
     """The frame buffer's lit points {(x, y)} for `percent`, or with the running piece (first, end) when no total is known."""
     lit = {(x, y) for x in range(128) for y in (0, 63)} | {(x, y) for x in (0, 127) for y in range(64)}
 
@@ -83,7 +89,7 @@ def picture(font, name, percent, piece=None):
         for i, column in enumerate(columns):
             lit.update((x0 + i, y + bit) for bit in range(8) if column >> bit & 1)
 
-    put(text_columns(font, "TRANSFER:"), 7)
+    put(text_columns(font, title), 7)
     put(text_columns(font, name)[:TEXT_MAX], 19)
     first, end = piece if piece else (0, percent * BAR_W // 100)
     for i in range(BAR_W):
@@ -107,11 +113,11 @@ def points(fb):
 # ------------------------------------------------------------------------------------------------- the device
 
 class Rig:
-    def __init__(self, payload, flash=None, held=0, line=True):
+    def __init__(self, payload, flash=None, held=0, line=True, files=None):
         mc.for_build(payload)
         self.font = font_of(payload)
         self.build = "synth" if synthaddr.is_synth(payload) else mc.firmware.build_of(payload)
-        self.dev = mc.boot(payload, flash, held=held, files=mc.CARD_FOLDER, adapter=True, seconds=10.0 if synthaddr.is_synth(payload) else 2.0)
+        self.dev = mc.boot(payload, flash, held=held, files=mc.CARD_FOLDER | (files or {}), adapter=True, seconds=10.0 if synthaddr.is_synth(payload) else 2.0)
         if line:                             # DIN; without it the caller connects USB
             sysex_cases.MODEL = 0x23 if self.build == "synth" else 0x24
             self.link = Link(self.dev)
@@ -121,17 +127,27 @@ class Rig:
         r, _ = self.link.ask(spec.FUNC_TRANSFER, struct.pack("<I", total), reply=spec.REPLY_TRANSFER, wait=2.0)
         return r and struct.unpack_from("<2I", r["words"])
 
+    def announce_read(self, total):
+        return self.announce(total | spec.TRANSFER_READ)
+
+    def card_ask(self, op, path="", a=0, b=0, c=0):
+        r, _ = self.link.ask(cf.FUNC_CARD, struct.pack("<4I", op, a, b, c) + path.encode("cp932").ljust(cf.CARD_TEXT, b"\0"), reply=cf.REPLY_CARD, wait=60.0)
+        return r and struct.unpack_from("<I", r["words"])[0] == OK
+
     def shown(self):
         return self.dev.read(SHOWN, 1)[0] == 1
 
     def settle(self, seconds=0.1):
         self.dev.run(seconds)
 
-    def is_box(self, name, percent):
-        return self.shown() and self.covers(name, percent)
+    def is_box(self, name, percent, title="TRANSFER:"):
+        return self.shown() and self.covers(name, percent, title)
 
-    def covers(self, name, percent):
-        lit = picture(self.font, name, percent)
+    def is_read_box(self, name, percent):
+        return self.is_box(name, percent, "READING:")
+
+    def covers(self, name, percent, title="TRANSFER:"):
+        lit = picture(self.font, name, percent, title=title)
         return points(self.dev.fb()) == (lit if self.build == "synth" else with_look(lit))
 
     def block(self, offset, data, name=None):
@@ -458,7 +474,183 @@ def case_kill_switch(payload, flash):
     return [entry("kill_switch", said is None and r.dev.fb() == before and not r.dev.m.asserts, f"build {r.build}: TRANSFER answered {said}, the picture unchanged: {r.dev.fb() == before}")]
 
 
-GROUPS = (case_progress, case_abort, case_old_host, case_names, case_keys, case_power, case_over_menu, case_kill_switch, case_playing, case_midi_start, case_resampling)
+READ_DATA = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(4096))
+LONG_NAME = "A sample with a long name.wav"
+
+
+def read_rig(payload, flash, **more):
+    """A device whose card has files to read, each as large as READ_DATA."""
+    folder = cardstore.card_folder(payload)
+    return Rig(payload, flash, files={f"/KORG/{folder}/System/SYSTEM.VSB": READ_DATA, f"/KORG/{folder}/System/ORIGINAL.BIN": READ_DATA,
+                                      "/KORG/blechtribe/upload.tmp": READ_DATA, f"/Loops/{LONG_NAME}": READ_DATA, "/top.txt": READ_DATA}, **more)
+
+
+def case_read(payload, flash):
+    """An announced read: "READING:", the name and the percent from the first block on, a block read twice counts once, the box goes by
+    itself, and what is read behind the announced file shows nothing."""
+    r, out = read_rig(payload, flash), []
+    dev = r.dev
+    info, before = r.link.info(), dev.fb()
+    said = r.announce_read(4096)
+    r.settle()
+    size = r.link.file_read(0, 0)
+    listed = r.card_ask(cf.OP_LIST)
+    r.settle()
+    out.append(entry("read_flag", info and info["flags"] & spec.FLAG_TRANSFER_READ and said and said[0] == OK and size and size["size"] == 4096 and listed
+                     and not r.shown() and dev.fb() == before,
+                     f"build {r.build}: INFO flags {info and hex(info['flags'])}, announced {said}, then the size {size and size['size']} and a folder list {listed}: no box {not r.shown()}"))
+    steps = []
+    for at, want in ((0, 25), (1024, 50), (1024, 50), (2048, 75)):
+        got = r.link.file_read(at, 1024)
+        r.settle()
+        steps.append((want, bool(got and got["data"] == READ_DATA[at:at + 1024]), r.is_read_box("SYSTEM.VSB", want)))
+        r.png(f"read-{want}")
+    r.link.send(frame(r.link.channel, spec.FUNC_FREAD, struct.pack("<II", 3072, 1024)))     # its answer takes longer on the line than the box stays
+    dev.run(0.2)
+    steps.append((100, True, r.is_read_box("SYSTEM.VSB", 100)))
+    r.png("read-100")
+    gone = r.gone_after(3)
+    answer = r.link.next_reply(wait=5.0)
+    steps.append(("last block", bool(answer and answer[1][20:1044] == READ_DATA[3072:]), True))
+    r.settle(0.3)
+    out.append(entry("read_progress", all(a and b for _, a, b in steps), f"build {r.build}: (percent, bytes right, box as drawn here) {steps}"))
+    out.append(entry("read_end", gone is not None and 0.1 <= gone <= 0.7 and dev.fb() == before and not dev.m.asserts,
+                     f"build {r.build}: the box went {gone} s after 100%, the screen is the one before: {dev.fb() == before}"))
+    r.announce_read(1024)
+    r.link.file_read(0, 1024)
+    r.gone_after(3)
+    r.link.file_read(0, 1024)
+    r.settle()
+    out.append(entry("read_behind_it", not r.shown(), f"build {r.build}: a read after the announced one is through shows the box: {r.shown()}"))
+    r.announce_read(4096)
+    blocks = sysex_cases.read_stream(r.link, 0, 1024, 3)
+    r.settle()
+    out.append(entry("read_stream", len(blocks) == 3 and r.is_read_box("SYSTEM.VSB", 75), f"build {r.build}: a stream of {len(blocks)} blocks, the box says 75%: {r.is_read_box('SYSTEM.VSB', 75)}"))
+    return out
+
+
+def case_read_unannounced(payload, flash):
+    """What an app does that announces nothing: size, single blocks, a stream, a folder list and a file through CARD, none shows a box."""
+    r = read_rig(payload, flash)
+    dev, before, seen = r.dev, r.dev.fb(), {}
+
+    def note(what, good):
+        r.settle()
+        seen[what] = bool(good), r.shown(), dev.fb() == before
+    note("INFO", r.link.info())
+    note("size", r.link.file_read(0, 0))
+    note("small block", r.link.file_read(0, 64))
+    note("block", r.link.file_read(0, 1024))
+    note("whole file", all(r.link.file_read(at, 1024) for at in range(0, 4096, 1024)))
+    note("stream", len(sysex_cases.read_stream(r.link, 0, 1024, 3)) == 3)
+    note("CARD LIST", r.card_ask(cf.OP_LIST))
+    note("CARD READ", r.card_ask(cf.OP_READ, "top.txt", 0, 1024, 1))
+    return [entry("read_unannounced", all(v == (True, False, True) for v in seen.values()) and not dev.m.asserts, f"build {r.build}: (answered, box, screen unchanged) {seen}")]
+
+
+def case_read_abort(payload, flash):
+    """The host gives up, or goes away: gone at once, or after 6 s, 20 s over DIN, where one block may be 12 s on the line."""
+    r, out = read_rig(payload, flash), []
+    dev, before = r.dev, r.dev.fb()
+    r.announce_read(4096)
+    r.link.file_read(0, 1024)
+    r.settle()
+    had = r.is_read_box("SYSTEM.VSB", 25)
+    r.announce(0)
+    r.settle(0.3)
+    out.append(entry("read_abort", had and not r.shown() and dev.fb() == before, f"build {r.build}: 25% {had}, after TRANSFER 0 gone, the screen as before: {dev.fb() == before}"))
+    r.link.file_read(1024, 1024)
+    r.settle()
+    out.append(entry("read_after_abort", not r.shown(), f"build {r.build}: a block that comes after it shows the box: {r.shown()}"))
+    r.announce_read(4096)
+    r.link.file_read(0, 1024)
+    dev.run(15.0)
+    waits = r.is_read_box("SYSTEM.VSB", 25)
+    gone = r.gone_after(8)
+    r.settle(0.3)
+    out.append(entry("read_host_gone_din", waits and gone is not None and dev.fb() == before, f"build {r.build}: still there after 15 s: {waits}, gone after {gone and round(gone + 15, 2)} s"))
+    line = Line(dev, "usb")
+    link = usbfile.Link(line.ask, line.pipe())
+    link.call(usbfile.TRANSFER, struct.pack("<I", 4096 | spec.TRANSFER_READ), usbfile.R_TRANSFER)
+    usbfile.read_block(link, 0, 0, 1024)
+    dev.run(4.0)
+    waits = r.is_read_box("SYSTEM.VSB", 25)
+    gone = r.gone_after(4)
+    r.settle(0.3)
+    out.append(entry("read_host_gone_usb", waits and gone is not None and dev.fb() == before and not dev.m.asserts, f"build {r.build}: over USB still there after 4 s: {waits}, gone after {gone and round(gone + 4, 2)} s"))
+    return out
+
+
+def case_read_names(payload, flash):
+    """Every way to read a file shows the file's own name, a long one cut; the check of an upload keeps the name of the upload."""
+    r, shown = read_rig(payload, flash), []
+    for want, ask in (("ORIGINAL.BIN", lambda: r.link.file_read(spec.FILE_OTHER, 1024)),
+                      ("top.txt", lambda: r.card_ask(cf.OP_READ, "top.txt", 0, 1024, 1)),
+                      (LONG_NAME[:23], lambda: r.card_ask(cf.OP_READ, "Loops/" + LONG_NAME, 0, 1024, 1)),
+                      ("upload.tmp", lambda: r.card_ask(cf.OP_READ, "KORG/blechtribe/upload.tmp", 0, 1024, 1))):
+        r.announce_read(4096)
+        good = ask()
+        r.settle()
+        shown.append((want, bool(good), r.is_read_box(want, 25)))
+        r.png("read-name-" + want.replace(".", "-").replace(" ", "-"))
+    out = [entry("read_names", all(a and b for _, a, b in shown), f"build {r.build}: (name, answered, box as drawn here) {shown}")]
+    words = struct.pack("<4I", cf.OP_BEGIN, 0, 256, zlib.crc32(READ_DATA[:256])) + b"Kick.wav".ljust(cf.CARD_TEXT, b"\0")
+    r.announce(256)
+    begun, _ = r.link.ask(cf.FUNC_CARD, words, reply=spec.REPLY_FBEGIN)
+    written, _ = r.link.ask(spec.FUNC_DATA, READ_DATA[:256])
+    r.settle()
+    as_write = r.is_box("Kick.wav", 100)
+    r.announce_read(512)
+    read = r.card_ask(cf.OP_READ, "KORG/blechtribe/upload.tmp", 0, 256, 1)
+    r.settle()
+    as_read = r.is_read_box("Kick.wav", 50)
+    out.append(entry("read_back_of_an_upload", begun and written and as_write and read and as_read and not r.dev.m.asserts,
+                     f"build {r.build}: written as Kick.wav {as_write}, read back under the same name {as_read}"))
+    return out
+
+
+def case_read_playing(payload, flash):
+    """A pattern plays on while a file is read, PLAY and STOP work, every other key waits, and a write behind it takes over: it stops
+    the pattern, and the read that follows a write gives the transport free again."""
+    r, out = read_rig(payload, flash), []
+    dev, synth = r.dev, r.build == "synth"
+    home = dev.screen()
+    dev.press(PLAY, 0.4)
+    ran = transport(dev, synth)
+    r.announce_read(4096)
+    r.link.file_read(0, 1024)
+    r.settle()
+    with_box = r.is_read_box("SYSTEM.VSB", 25), transport(dev, synth)
+    dev.press(MENU, 0.4)
+    r.link.file_read(1024, 1024)
+    r.settle()
+    menu = r.is_read_box("SYSTEM.VSB", 50), dev.screen() == home
+    dev.press(STOP, 0.4)
+    stopped = transport(dev, synth)
+    dev.press(PLAY, 0.4)
+    again = r.is_read_box("SYSTEM.VSB", 50), transport(dev, synth)
+    out.append(entry("read_plays_on", ran == (1, 0) and with_box == (True, (1, 0)) and menu == (True, True) and stopped == (0, 0) and again == (True, (1, 0)) and not dev.m.asserts,
+                     f"build {r.build}: (state, lock) before {ran}, with the box {with_box}, MENU (box, screen unchanged) {menu}, STOP {stopped}, PLAY {again}"))
+    begun = r.begin(0, READ_DATA[:256])
+    r.settle()
+    write = begun, r.shown(), dev.u32(spec.TR_AT + 4), transport(dev, synth)
+    r.block(0, READ_DATA[:256])
+    r.announce_read(1024)
+    r.link.file_read(0, 256)
+    r.settle()
+    read = r.is_read_box("SYSTEM.VSB", 25), transport(dev, synth)
+    dev.press(PLAY, 0.4)
+    plays = transport(dev, synth)
+    r.announce(0)
+    r.settle(0.3)
+    dev.press(MENU, 0.5)
+    out.append(entry("read_and_write_in_turn", write == (True, True, 0, (0, 1)) and read == (True, (0, 0)) and plays == (1, 0) and dev.screen() != home and not dev.m.asserts,
+                     f"build {r.build}: a BEGIN in the read (answered, box, total, transport) {write}, the read behind it {read}, PLAY {plays}, MENU works after it: {dev.screen() != home}"))
+    return out
+
+
+READ_GROUPS = (case_read, case_read_unannounced, case_read_abort, case_read_names, case_read_playing)
+GROUPS = (case_progress, case_abort, case_old_host, case_names, case_keys, case_power, case_over_menu, case_kill_switch, case_playing, case_midi_start, case_resampling, *READ_GROUPS)
 
 
 def group_entries(payload, flash, i):
@@ -491,6 +683,55 @@ def speed(payload, size=0x60000):
     return rows
 
 
+def spread(times):
+    """Milliseconds between the calls in `times` (ns): how many, the mean, the shortest and the longest. The hook of unicorn may see one call twice."""
+    ms = [(b - a) / 1e6 for a, b in zip(times, times[1:], strict=False) if b - a > 20000]
+    return {"n": len(ms), "mean": round(sum(ms) / len(ms), 3), "min": round(min(ms), 3), "max": round(max(ms), 3)} if ms else None
+
+
+def read_speed(payload, block=None, only=None, size=0x40000):
+    """Device ms a 32 KiB block of usbfile.py's read takes over USB, stopped and playing, with and without the announcement, and while it
+    plays the time between the sequencer's ticks and between its notes. `idle` is the same without a read. `block`: bytes a block instead of the device's largest,
+    `only`: one row, for several of them side by side."""
+    folder, synth = cardstore.card_folder(payload), synthaddr.is_synth(payload)
+    data = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(size))
+    rows = {}
+    for playing in (False, True):
+        for how in ("idle", "plain", "box") if playing else ("plain", "box"):
+            row_name = ("playing " if playing else "stopped ") + how
+            if only and only != row_name:
+                continue
+            rig = Rig(payload, line=False, files={f"/KORG/{folder}/System/SYSTEM.VSB": data})
+            dev, ticks, notes = rig.dev, [], []
+            if playing and not synth:        # the blue's addresses of the sequencer are not known
+                timing.write_pattern(dev, 48, 0, 0)
+                for at, to in ((timing.SEQ_TICK, ticks), (timing.NOTE_ON, notes)):
+                    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, at, n, user, m=dev.m, to=to: to.append(m.time_ns), begin=at, end=at)
+                dev.m.uc.ctl_flush_tb()
+            if playing:
+                dev.press(PLAY, 0.4)
+            line = Line(dev, "usb")
+            link = usbfile.Link(line.ask, line.pipe())
+            link.block = min(link.block, block or link.block)
+            if how == "box":
+                link.call(usbfile.TRANSFER, struct.pack("<I", size | spec.TRANSFER_READ), usbfile.R_TRANSFER)
+            ticks.clear()
+            notes.clear()
+            sent = len(dev.m.uart[machine.UART1]["tx"])
+            t0 = dev.m.time_ns
+            if how == "idle":
+                dev.run(3.0)
+            else:
+                assert usbfile.read_plain(link, 0, size) == data
+            took = dev.m.time_ns - t0
+            row = {"ms per block": round(took / 1e6 / (size / 0x8000), 2)} if how != "idle" else {}
+            if playing:
+                clocks = bytes(dev.m.uart[machine.UART1]["tx"][sent:]).count(0xF8)
+                row |= {"MIDI clocks a second": round(clocks * 1e9 / took, 1), "tick ms": spread(ticks), "note ms": spread(notes)}
+            rows[row_name] = row
+    return rows
+
+
 def main():
     global png_dir
     lifetime.load_gate()
@@ -499,12 +740,18 @@ def main():
     p.add_argument("--only", type=int)
     p.add_argument("--png", type=Path)
     p.add_argument("--speed", action="store_true")
+    p.add_argument("--read-speed", action="store_true")
+    p.add_argument("--block", type=int, help="with --read-speed: bytes a block")
+    p.add_argument("--row", help="with --read-speed: only this row, as 'playing box'")
     a = p.parse_args()
     png_dir = a.png
     raw = a.vsb.read_bytes()
     payload = raw[0x100:] if len(raw) == 0x200100 else raw
     if a.speed:
         print(json.dumps(speed(payload), indent=1))
+        return
+    if a.read_speed:
+        print(json.dumps(read_speed(payload, a.block, a.row), indent=1))
         return
     if not has_hooks(payload):
         raise SystemExit("this copy does not carry the TRANSFER box")

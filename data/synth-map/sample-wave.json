@@ -19,6 +19,12 @@
    "why": "the value the window of the knobs shows: the only word that is 8, 1, 6, 7, 8 after DECAY, OSC EDIT, CUTOFF, RESONANCE and DECAY were turned in the emulator, on both; written at 0xC0078DAC / 0xC006B4F0"
   },
   {
+   "from": "0xC0078744",
+   "to": "0xC006B404",
+   "kind": "code",
+   "why": "title of the knobs' value window: reads the value at +0x318 of the window's object and returns the text from the table of titles; called at 0xC008A1C8 / 0xC0079AD8 before the title is drawn; the synth's has no other title for a sample or a gate, read"
+  },
+  {
    "from": "0xC0096704",
    "to": "0xC0083FAC",
    "kind": "code",

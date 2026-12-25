@@ -96,6 +96,10 @@ Seiten im Menü Part: 0 LAST STEP, 1 GROOVE TYPE, 2 GROOVE DEPTH,
   stehen beim nächsten Zeitschritt auf dem Display und bleiben dort (nach
   3 s unverändert), bis die Firmware selbst neu zeichnet (nach MENU war es
   weg). Dieselben Bytes ab `0xC031B710` ändern das Display nicht.
+- **Gemessen im Emulator, 25.12.:** Ab `0xC031B310` zeichnet die Firmware, ab `0xC031B710` liegt die Kopie des zuletzt gesendeten
+  Bilds (rot und blau dieselben Adressen). Beim Drehen eines Reglers steht bei `0xC031B310` in 7 bis 12 von 100 Momenten ein halb
+  gezeichnetes Bild, auch auf der Hacktribe ohne BLECHTRIBE. Die App liest für die Anzeige des Geräts deshalb die Kopie. Mit DISPLAY INVERT
+  dreht erst das Display die Pixel um, die Kopie bleibt wie gezeichnet.
 
 ## Gegenprobe am Gerät
 

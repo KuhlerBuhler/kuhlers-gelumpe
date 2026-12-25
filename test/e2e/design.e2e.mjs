@@ -27,6 +27,7 @@ const PAGES = [
   ["console", page => go(page, "console")],
   ["features", page => page.click("#cee-tab-features")],
   ["card", page => page.click("#cee-tab-card")],
+  ["backups", page => page.click("#cee-tab-backups")],
   ["accessories", page => page.click("#cee-tab-accessories")],
   ["rescue", page => page.click("#cee-tab-rescue")],
   ["patcher", page => page.click("#cee-tab-patcher")],

@@ -99,6 +99,18 @@ Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md), **
 - **Das Datum ist immer der 01.01.2014**, die Electribe hat keine Uhr. Ein Export mit demselben Namen ersetzt die Datei,
   am Rechner sieht der Ordner gleich aus.
 
+## Wie sichere ich meine Patterns und Samples?
+
+In der App unter `Gerät -> Backups`, ein Klick auf "Backup machen". Die App liest nur, sie schreibt nichts auf das Gerät und nichts
+auf die Karte.
+
+- **Patterns:** alle 250 Plätze, so wie du sie mit WRITE gespeichert hast, dazu die Global-Einstellungen. Es ist dieselbe Datei wie bei
+  EXPORT ALL PATTERN. Das geht mit jeder Firmware, auch ohne BLECHTRIBE. Der Sequencer muss stehen (**gemessen** im Emulator).
+- **Samples:** `e2sSample.all` von der Karte im Gerät, mit BLECHTRIBE auf der Electribe. Ab 1.5 ist sie immer aktuell. Mit einer
+  älteren Version ist sie auf dem Stand vom letzten EXPORT ALL SAMPLE.
+- **Zurückspielen:** Das Backup ist eine Zip-Datei. Pack sie aus und kopier die Pattern-Datei auf die Karte, dann am Gerät DATA
+  UTILITY > IMPORT ALL PATTERN. `e2sSample.all` gehört in `KORG/blechtribe/Sample/` und lädt beim nächsten Start.
+
 ## Lädt der Start die Sicherung in `Patterns/`?
 
 Nein. Der Start lädt keine Pattern-Datei von der Karte, auch nicht

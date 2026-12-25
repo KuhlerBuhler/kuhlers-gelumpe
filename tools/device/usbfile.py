@@ -11,6 +11,7 @@ or the effect collection KORG/blechtribe/Presets/e2sFx.all.
     python3 usbfile.py boot delete NAME               # deletes KORG/blechtribe/System/NAME.VSB
 
 While `put` and `boot put` write, the device shows the file's name and, from a firmware with FLAG_TRANSFER, the percent.
+From a firmware with FLAG_TRANSFER_READ it shows the same for `get` and for the read back of `put`, with READING: as the title.
 
 With INFO's FLAG_PIPELINE (bit 12) `get` asks for up to eight blocks per request (FILE READ STREAM, 0x74) and `put` sends the BEGIN of the
 next block right behind the DATA of this one; without it, or when an answer goes missing, both go block by block as before.
@@ -47,6 +48,8 @@ FLAG_FX_WRITE = 0x800            # INFO: FILE BEGIN takes e2sFx.all
 FLAG_PIPELINE = 0x1000           # INFO: FILE READ STREAM, and a request right behind the one being answered is queued
 FLAG_BOOT_FILES = 0x2000         # INFO: PLUGIN BEGIN with BOOT writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST lists that folder
 FLAG_TRANSFER = 0x20000          # INFO: TRANSFER takes the total of a write, for the percent on the device's display
+FLAG_TRANSFER_READ = 0x200000    # INFO: TRANSFER with TRANSFER_READ in the total announces a read, which the display then shows
+TRANSFER_READ = 0x80000000
 BOOT = 0x80000000                # bit 31 of a PLUGIN BEGIN offset: a firmware file of the boot menu instead of a plugin file
 NAME_MAX = 16                    # bytes of the name behind the three words of PLUGIN BEGIN
 LIST_NAME = 64                   # bytes of the name behind the four words of a FOLDER LIST answer
@@ -164,6 +167,20 @@ def read_stream(link, select, at, n, count):
 
 
 def read(link, select, total):
+    """The first `total` bytes of the file. More than one block is announced, so the device's display shows the read; the end is
+    announced when it stops early."""
+    announced = total > link.block and link.flags & FLAG_TRANSFER_READ
+    if announced:
+        announce(link, total | TRANSFER_READ)
+    try:
+        return read_plain(link, select, total)
+    except BaseException:
+        if announced:
+            announce(link, 0)
+        raise
+
+
+def read_plain(link, select, total):
     out = bytearray()
     while len(out) < total:
         whole = (total - len(out)) // link.block
@@ -182,8 +199,8 @@ def read(link, select, total):
 
 
 def announce(link, total):
-    """TRANSFER: tells the device how many bytes come, for the percent on its display, or 0 when the write ends early. Only the display
-    uses it, so a firmware without it gets none and a wrong answer stops nothing."""
+    """TRANSFER: tells the device how many bytes come (or go, with TRANSFER_READ), for the percent on its display, or 0 when it ends
+    early. Only the display uses it, so a firmware without it gets none and a wrong answer stops nothing."""
     if link.flags & FLAG_TRANSFER:
         try:
             link.call(TRANSFER, struct.pack("<I", total), R_TRANSFER)

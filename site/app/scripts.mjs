@@ -199,8 +199,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   exportAll.title = t("plugins.saveAll.title", { file: ARCHIVE.file });
   const open = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-script-open", accept: ".blech" });
   const openLabel = el("label", { className: "btn sm", htmlFor: "cee-script-open" }, [t("common.open")]);
-  // Speichern in the navbar: the plugin in the editor.
-  const saveNav = button("cee-script-save", t("common.save"), () => exportOne(), "sm cee-primary");
   const inputsInfo = el("p", { className: "muted", id: "cee-script-inputs" });
   const probeInfo = el("p", { id: "cee-script-probe-info", role: "status" });
 
@@ -318,10 +316,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     probeInfo.replaceChildren(...(gate ? [gate.ok ? stateText(gate.confirm ? "warn" : "ok", gate.confirm ? t("plugins.linesOpen") : t("console.passed")) : stateText("neutral", t("plugins.notProbedTag")), ` ${gate.reason ?? t("plugins.allRan")}`] : []));
     exportButton.disabled = !ok || !gate?.ok;
     usbButton.disabled = exportButton.disabled;
-    // Speichern in the navbar is the same export: a plugin of the catalog is read only, an own one needs its probe first
-    saveNav.hidden = !current;
-    saveNav.disabled = !isOwn || exportButton.disabled;
-    saveNav.title = !isOwn ? t("plugins.readOnlyHint") : exportButton.disabled ? t("plugins.probeFirst") : "";
+    exportButton.title = exportButton.disabled ? t("plugins.probeFirst") : "";
   }
 
   function select(kind, id) {
@@ -942,10 +937,10 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     subPages?.select(id === "detail" ? "catalog" : id);
     reading = null;
     trail(id === "editor" ? [t("plugins.page.editor"), ...(current ? [current.id] : [])] : [PAGES.find(p => p.id === id).title]);
-    // Meine Plugins and the editor keep their file actions in the navbar; the file input goes along, so Öffnen works on both.
+    // Meine Plugins keeps its file actions in the navbar; the file input goes along in the editor too, so Öffnen works on both.
     // In the editor a button of the empty page clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
-    navbar(id === "editor" ? [saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
+    navbar(id === "editor" ? [open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
     if (id === "docs") loadDocs();
   }
 

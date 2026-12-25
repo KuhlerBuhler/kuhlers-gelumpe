@@ -812,6 +812,8 @@ pub fn main() {
             kuhlers_gelumpe::save::save_pick,
             kuhlers_gelumpe::blech_card::blech_cards,
             kuhlers_gelumpe::blech_card::blech_card_write,
+            kuhlers_gelumpe::blech_card::blech_card_exports,
+            kuhlers_gelumpe::blech_card::blech_card_read,
             kuhlers_gelumpe::open_file::file_open,
             kuhlers_gelumpe::open_file::file_open_state,
             kuhlers_gelumpe::open_file::file_open_read

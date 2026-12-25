@@ -248,6 +248,7 @@ export function scriptsSuite(index, parts) {
     await setSource(page, KLICKER);
     await page.locator("#cee-script-status", { hasText: "Block" }).waitFor();
     assert.equal(await page.locator("#cee-script-export").isDisabled(), true, "no probe yet");
+    assert.match(await page.locator("#cee-script-export").getAttribute("title"), /Probe bestehen/, "the button says what is missing");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /nicht geprobt/);
     await onRun(page);
     await page.click("#cee-script-probe");
@@ -256,6 +257,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(await page.locator("#cee-script-editor .cee-script-gutter [data-state=missing]").count() > 0, "the key handler never ran");
     assert.match(await page.locator("#cee-script-probe-info").textContent(), /Zeilen offen/);
     assert.equal(await page.locator("#cee-script-export").isDisabled(), false);
+    assert.equal(await page.locator("#cee-script-export").getAttribute("title"), "");
 
     await page.click("#cee-script-export");
     const dialog = page.locator("dialog.ui-dialog[open]");
@@ -732,7 +734,7 @@ export function scriptsSuite(index, parts) {
     assert.ok(box.y + box.height > view.height - 200, `the editor reaches down the page: bottom ${box.y + box.height} of ${view.height}`);
     const area = await page.locator("#cee-area-scripts").boundingBox();
     assert.ok(Math.abs(box.width - area.width) < 2, `nothing beside the editor: ${box.width} of ${area.width}`);
-    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), ["Speichern"], "only what belongs to the open plugin sits in the navbar");
+    assert.deepEqual(await page.locator("#cee-nav-state").getByRole("button").evaluateAll(all => all.map(b => b.getAttribute("aria-label") ?? b.textContent)), [], "the editor has its actions below the text, none in the navbar");
     assert.deepEqual(page.errors, []);
   });
 

@@ -368,6 +368,15 @@ const ART = {
     p.text("  PLUGINS", 4, 39);
     p.text("  EFFECTS", 4, 52);
   },
+  "app-backup": p => {
+    p.text("BACKUP", 4, 3, { s: 2 });
+    p.fill(0, 19, W, 1);
+    p.text("250 PATTERNS", 4, 27);
+    p.text("SAMPLES", 4, 41);
+    arrow(p, 74, 36);
+    p.frame(94, 24, 30, 26, 2);
+    p.text("ZIP", 109, 33, { align: "center" });
+  },
 };
 
 // Run as a script it draws the Features pictures; tools/plugin-art.mjs imports the drawing from here.
