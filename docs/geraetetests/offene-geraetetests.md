@@ -603,3 +603,16 @@ liest dabei nur. Rot und blau, jeweils mit der App am USB-Kabel, Seite `Gerät -
     Electribe die Dateien von einer Karte am Handy auswählen.
 
 Quelle: Emulator 2026-12-25
+
+## 13. Spettro: alles zusammen, Hz und freie Tasten
+
+Rote Electribe, Spettro aus dem Katalog auf der Karte, ein Pattern mit mindestens vier Parts läuft:
+
+1. BLECH > TOOLS > Spettro: `PART` und die Nummer des gewählten Parts, Balken im Takt. MENU: `ALL`, die Balken zeigen alle Parts zusammen.
+2. Einen Part mit einem reinen Ton spielen (Sinus-Welle, tiefe und hohe Note): Die Zahl über dem Balken stimmt auf 1 Hz mit einem
+   Stimmgerät am Rechner überein, ab 1 kHz auf die gezeigte Stelle.
+3. Mit offener App: Pads spielen, SEQUENCER und einen Step setzen, PART MUTE, CUTOFF drehen, BAR drücken. Alles wirkt wie ohne App.
+4. Fünf Minuten laufen lassen, dabei zehnmal MENU drücken: kein Aussetzer im Klang, die App bleibt offen, im Menü BLECH steht kein Fehler.
+5. EXIT, dann sofort eine Aufnahme mit RESAMPLING: Sie klingt wie sonst.
+
+Quelle: Emulator 2026-12-26 mit ausgeführtem DSP-Code, Klang am Gerät hergeleitet
