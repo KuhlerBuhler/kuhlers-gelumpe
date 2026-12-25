@@ -1033,7 +1033,7 @@ class CardServiceTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 400, "not while it is in")
         with m.card.medium.lock:
             v = Volume(m.card.medium.data, on_change=m.card.medium.touch)
-            v.write("/KORG/blechtribe/settings.bin", b"SETTINGS", overwrite=True)
+            v.write("/KORG/blechtribe/settings.bin", b"SETTINGS 2", overwrite=True)
             v.write("/KORG/set.txt", b"same", overwrite=True)
             v.write("/KORG/blechtribe/Sample/kick.wav", b"RIFF")
             v.delete("/KORG/blechtribe/old.txt")
@@ -1041,7 +1041,7 @@ class CardServiceTest(unittest.TestCase):
         self.request("POST", "/sd/eject")
         self.assertEqual(self.changes(), {"added": ["KORG/blechtribe/Sample/kick.wav"], "changed": ["KORG/blechtribe/settings.bin"], "deleted": ["KORG/blechtribe/old.txt"]},
                          "a file written with the same bytes is no change, and no folder is made for the firmware")
-        self.assertEqual(self.read("KORG/blechtribe/settings.bin"), b"SETTINGS")
+        self.assertEqual(self.read("KORG/blechtribe/settings.bin"), b"SETTINGS 2")
         self.assertEqual([p.name for p in (self.card / "KORG").iterdir() if p.is_file()], ["mine.txt"])
 
         self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 200)

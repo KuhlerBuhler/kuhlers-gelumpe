@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The card folder: inserting it, protecting it, mirroring the firmware's writes back, and the firmware picking the folder name."""
 
+import gc
 import os
 import sys
 import tempfile
@@ -41,6 +42,29 @@ class StoreTest(unittest.TestCase):
     @property
     def card(self):
         return self.root / "card"
+
+    def test_a_card_that_is_out_leaves_no_image_in_memory(self):
+        s = self.store()
+        s.ensure_layout("blechtribe")
+        gc.disable()                        # the collector may run much later; until then each card out and in kept 1 GiB more
+        self.addCleanup(gc.enable)
+        s.insert()
+        image, other = s.image.data, bytearray(1)
+        s.eject()
+        self.assertEqual(sys.getrefcount(image), sys.getrefcount(other), "only this test holds it")
+
+    def test_a_file_written_over_in_place_is_mirrored_though_its_size_and_date_stay(self):
+        s = self.store()
+        s.ensure_layout("blechtribe")
+        (self.card / "KORG" / "set.bin").write_bytes(b"old" + bytes(40000))
+        (self.card / "KORG" / "other.bin").write_bytes(b"other")
+        s.insert()
+        other = (self.card / "KORG" / "other.bin").stat().st_ino
+        lba = s.image.data.find(b"old") // 512
+        s.image.write(lba, b"new" + bytes(509))
+        self.assertTrue(s.flush())
+        self.assertEqual((self.card / "KORG" / "set.bin").read_bytes(), b"new" + bytes(40000))
+        self.assertEqual((self.card / "KORG" / "other.bin").stat().st_ino, other, "a file nobody wrote to is left alone")
 
     def firmware_writes(self, s, path, data=None, delete=False):
         """What the firmware does to the card: through the volume, on the medium it holds."""

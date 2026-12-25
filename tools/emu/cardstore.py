@@ -16,6 +16,7 @@ writes the changes back (site/app/card-copy.mjs). As long as it is there it take
 
 import hashlib
 import json
+import mmap
 import os
 import re
 import shutil
@@ -105,6 +106,7 @@ class CardImage:
         self.saving = threading.Lock()
         self.on_saved = on_saved
         self.dirty = False
+        self.written = set()        # the sectors the firmware wrote since the last mirroring
         self.generation = 0
         self.dirty_since = 0.0
         self.last_write = 0.0       # monotonic time of the last change, 0 if none since loading
@@ -120,6 +122,7 @@ class CardImage:
     def write(self, lba, block):
         with self.lock:
             self.data[lba * 512:(lba + 1) * 512] = block
+            self.written.add(lba)
             self.touch()
 
     def touch(self):
@@ -604,7 +607,8 @@ class CardStore:
             cluster = fat32.geometry(size)[0] * 512
             if folder_size(self.dir, cluster) > size:
                 raise CardError(f"Der Kartenordner ist größer als die Karte ({CARD_MB} MiB). Nimm Dateien heraus.")
-            img = fat32.format_image(size)
+            # A map takes memory only for the pages in use and gives it back at once; a bytearray is a whole GiB, too much for a phone.
+            img = fat32.format_image(size, img=mmap.mmap(-1, size))
             origins = {}
             vol = Volume(img)
             try:
@@ -636,22 +640,29 @@ class CardStore:
         with self.sync:
             if image is not self.image:
                 return
+            written = set()
             try:
                 with image.lock:
+                    written, image.written = image.written, set()
                     vol = open_volume(image.data)
                     try:
                         now, fresh = {}, {}
+                        # A file written over in place can keep its size, its first cluster and, within two seconds, its date.
+                        clusters = {(lba * 512 - vol.data) // vol.csz + 2 for lba in written}
                         for path, e in vol.walk("/"):
                             now[path] = (_signature(e), e.is_dir, e.mtime)
-                            if not e.is_dir and self.manifest.get(path, (None,))[0] != _signature(e):
+                            if not e.is_dir and (self.manifest.get(path, (None,))[0] != _signature(e)
+                                                 or clusters and e.cluster and not clusters.isdisjoint(vol.chain(e.cluster))):
                                 fresh[path] = vol.read(path)
                     finally:
                         vol.close()
                 self._apply(now, fresh)
                 self.sync_error = None
             except fat32.FatError as error:
+                image.written |= written
                 self.sync_error = str(error)
             except Exception as error:                     # a card the firmware is formatting right now reads as nonsense
+                image.written |= written
                 self.sync_error = f"Die Karte ließ sich nicht in den Ordner übernehmen: {getattr(error, 'strerror', None) or error}"
 
     def _apply(self, now, fresh):
@@ -660,7 +671,7 @@ class CardStore:
             manifest = self.manifest
             for path in sorted(now, key=lambda p: p.count("/")):
                 signature, is_dir, mtime = now[path]
-                if path in manifest and manifest[path][0] == signature and manifest[path][2] == is_dir:
+                if path not in fresh and path in manifest and manifest[path][0] == signature and manifest[path][2] == is_dir:
                     continue
                 known = manifest.get(path)
                 rel = known[1] if known else path.lstrip("/")

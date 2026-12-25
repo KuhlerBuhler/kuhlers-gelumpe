@@ -253,11 +253,12 @@ Samples, die beim Start geladen werden, liegen in
 **Einlegen.** `POST /sd/insert` kopiert den Ordner in ein FAT32-Abbild im
 Speicher (1 GiB, so groß, dass CARD FORMAT der Firmware die Karte annimmt) und
 schützt den Ordner vor Schreiben (Dateien 0444, Ordner 0555), solange die Karte
-drin ist. Das Abbild ist das Medium der Firmware. Was sie darauf ändert, wird
+drin ist. Speicher belegen nur die Teile des Abbilds, in denen etwas steht: Mit einer kleinen Karte wächst der Dienst um etwa 1 MB
+(gemessen am 25.12.2026 auf dem Mac). Das Abbild ist das Medium der Firmware. Was sie darauf ändert, wird
 eine Sekunde nach dem letzten Schreiben (spätestens nach einer Minute
 Dauerschreiben), beim Anhalten und beim Ziehen in den Ordner übernommen: neue
 und geänderte Dateien werden geschrieben, Dateien, die die Firmware gelöscht hat,
-verschwinden. Gelöscht wird nur, was beim Einlegen auf der Karte war; versteckte
+verschwinden. Welche Dateien geändert sind, sagen Größe, Datum und die Sektoren, die die Firmware beschrieben hat. Gelöscht wird nur, was beim Einlegen auf der Karte war; versteckte
 Dateien, Verknüpfungen und Dateien über 4 GiB werden nicht kopiert und bleiben
 unberührt. Unzulässige Zeichen im Namen werden auf der Karte zu `_`, der Ordner
 behält den Namen. Passt der Ordner nicht in 1 GiB, wird das Einlegen abgelehnt.
