@@ -23,9 +23,10 @@ class ToneTest(unittest.TestCase):
     def test_gap_and_wrong_frame_are_counted(self):
         tone = usb_audio_read.Tone()
         tone.feed(frames(range(0, 128)))
-        tone.feed(frames(range(256, 384)))
+        tone.feed(frames(range(256, 384)), "second transfer")
         tone.feed(struct.pack("<hH", 1, 384))
         self.assertEqual((tone.gaps, tone.missing, tone.wrong), (1, 128, 1))
+        self.assertEqual(tone.where, ["second transfer"])
 
 
 if __name__ == "__main__":

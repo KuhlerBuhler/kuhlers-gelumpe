@@ -23,17 +23,20 @@ LIBUSB_TIMEOUT = -7
 
 
 class Tone:
-    """Checks the bytes of the test tone as they come: `frames`, `gaps`, `missing` frames in them, `wrong` frames of another left side."""
+    """Checks the bytes of the test tone as they come: `frames`, `gaps`, `missing` frames in them, `wrong` frames of another left side.
+    `where` holds what `feed` was told about the transfer of each gap."""
 
     def __init__(self):
         self.frames = self.gaps = self.missing = self.wrong = 0
         self.next = None
+        self.where = []
 
-    def feed(self, data):
+    def feed(self, data, about=None):
         for left, right in struct.iter_unpack("<hH", data):
             if self.next is not None and right != self.next:
                 self.gaps += 1
                 self.missing += (right - self.next) & 0xFFFF
+                self.where.append(about)
             step = right * 601 & 0xFFFF
             if left != (step - 0x10000 if step & 0x8000 else step) >> 3:
                 self.wrong += 1
@@ -102,21 +105,27 @@ class Usb:
         return rows
 
     def read(self, seconds, feed):
-        """Reads EP2 for `seconds`, gives the bytes to `feed`. Returns (seconds measured, timeouts)."""
+        """Reads EP2 for `seconds`, gives the bytes to `feed`, with them the times of this transfer and the one before:
+        (seconds since the start, [(ms the computer was away before it, ms it took), ...]). Returns (seconds measured, timeouts)."""
         self.check(self.lib.libusb_claim_interface(self.handle, INTERFACE), "claim interface 1")
         try:
             buffer, got, timeouts = (ctypes.c_ubyte * TRANSFER)(), ctypes.c_int(), 0
             # What waited in the device before the first read is older than the measurement.
             for _ in range(4):
                 self.lib.libusb_bulk_transfer(self.handle, ENDPOINT, buffer, TRANSFER, ctypes.byref(got), TIMEOUT_MS)
-            begun = time.monotonic()
+            begun = came = time.monotonic()
+            last = (0.0, 0.0)
             while time.monotonic() - begun < seconds:
+                asked = time.monotonic()
                 code = self.lib.libusb_bulk_transfer(self.handle, ENDPOINT, buffer, TRANSFER, ctypes.byref(got), TIMEOUT_MS)
                 if code == LIBUSB_TIMEOUT:
                     timeouts += 1
                 else:
                     self.check(code, "read endpoint 2")
-                feed(bytes(buffer[:got.value]))
+                away, came = asked - came, time.monotonic()
+                this = (round(away * 1000, 1), round((came - asked) * 1000, 1))
+                feed(bytes(buffer[:got.value]), (round(came - begun, 2), [last, this]))
+                last = this
             return time.monotonic() - begun, timeouts
         finally:
             self.lib.libusb_release_interface(self.handle, INTERFACE)
@@ -145,6 +154,8 @@ def main():
         rate = tone.frames / took
         print(f"{tone.frames} frames in {took:.1f} s: {rate:.0f} a second; {tone.gaps} gaps with {tone.missing} frames missing, "
               f"{tone.wrong} wrong frames, {timeouts} timeouts")
+        for at, transfers in tone.where[:20]:
+            print(f"  gap at {at} s: " + ", then ".join(f"away {away} ms, transfer {took} ms" for away, took in transfers))
         return 0 if tone.gaps == tone.wrong == timeouts == 0 and abs(rate / RATE - 1) < 0.01 else 1
     finally:
         usb.close()
