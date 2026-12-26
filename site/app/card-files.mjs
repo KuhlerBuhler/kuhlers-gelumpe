@@ -9,6 +9,7 @@ import { toastFor } from "./toast.mjs";
 import { choose } from "./choose.mjs";
 import { EmulatorCard } from "./emulator-card.mjs";
 import { saveFile } from "./save-file.mjs";
+import { openNearby } from "./nearby.mjs";
 import { canOpen, openedState, openFile, readOpened } from "./open-file.mjs";
 import { DOWNLOAD } from "./emulator.mjs";
 import { locale, t } from "./i18n.mjs";
@@ -65,6 +66,8 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   let finding = null;
   const opened = [];                 // the copies a program has open: { id, from, target, bytes, last, done }
   let looking = false;
+  let nearby = null;                 // sends a file to another app, where this one can
+  openNearby().then(api => { nearby = api; });
 
   const cabled = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   const sources = () => [cabled(), ...cards].filter(cardUsable);
@@ -249,6 +252,11 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     if (bytes) saveFile(bytes, row.name);
   }
 
+  async function sendRow(row) {
+    const bytes = await run((s, step, signal) => readCardFile(s, path.entry(row), { onProgress: step, signal }), t("card.reading", { name: row.name }));
+    if (bytes) nearby.send(bytes, row.name);
+  }
+
   async function openRow(row) {
     const target = path.entry(row);
     const from = session();
@@ -399,6 +407,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
         : TEXT.test(row.name) && row.size <= TEXT_MAX && ["edit", "fileText", t("common.edit"), () => editRow(row)],
       page ? ["page", "popout", t("card.openPage", { page: t(page[2]) }), () => go(page[1])] : null,
       row.folder ? null : ["download", "download", t("card.download"), () => downloadRow(row)],
+      row.folder || !nearby ? null : ["send", "bluetooth", t("nearby.button"), () => sendRow(row)],
       fixed ? null : ["rename", "pencil", t("card.rename.confirm"), () => renameRow(row)],
       fixed ? null : ["delete", "trash", t("card.delete.confirm"), () => deleteRow(row), true],
     ]);

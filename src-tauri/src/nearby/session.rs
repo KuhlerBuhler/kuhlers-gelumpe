@@ -1,15 +1,18 @@
 //! One file from one app to another over any two-way line (secure.rs makes it private). Both sides say who they are; apps
 //! that do not know each other yet show the same six digits. The sender confirms them, then the offer goes out with name
-//! and size; accepting it confirms the digits on the other side. Only then the bytes follow, and the SHA-256 at the end
-//! decides whether the file is kept.
+//! and size; accepting it confirms the digits on the other side. Only then the bytes follow, over the local network if both
+//! are in the same one (lan.rs) and over this line otherwise. The SHA-256 at the end decides whether the file is kept.
 //!
 //! Every call blocks and belongs on a thread of its own. The person answers through `Remote`, from any thread.
 
 use std::fs;
 use std::io::{self, Read};
+use std::net::SocketAddrV4;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::mpsc::{
+    channel, sync_channel, Receiver, RecvTimeoutError, SyncSender, TryRecvError,
+};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,10 +21,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::inbox::{clean_label, clean_name, Incoming};
-use super::secure::{self, Closer, Identity, Link, Share, Tx, FRAME};
+use super::lan::{self, Bond, End, Lan, Lane};
+use super::secure::{self, Closer, Cut, Identity, Link, Rx, Share, Tx, FRAME};
 
 /// Larger files are refused; the largest the app knows is a full e2sSample.all.
 pub const LARGEST: u64 = 1 << 30;
+/// How far the sender may be ahead of what the other side has written. A radio holds half a megabyte in its buffers;
+/// without a limit the bar would be full long before the file is there, and a cancel would come late.
+const RADIO_WINDOW: u64 = 128 * 1024;
+const LAN_WINDOW: u64 = 8 * 1024 * 1024;
 const CONTROL: u8 = b'C';
 const DATA: u8 = b'D';
 
@@ -33,6 +41,8 @@ enum Control {
         name: String,
         platform: String,
         known: bool,
+        /// This side can use the local network.
+        lan: bool,
     },
     Commit {
         sum: [u8; 32],
@@ -46,6 +56,18 @@ enum Control {
     },
     Accept,
     Decline,
+    /// Where the listening side waits; empty if it cannot.
+    Lane {
+        at: Vec<SocketAddrV4>,
+    },
+    /// The sender's decision: the bytes and the end come over the lane, or over this line.
+    Via {
+        lan: bool,
+    },
+    /// So many bytes are written.
+    Got {
+        done: u64,
+    },
     End {
         sum: [u8; 32],
     },
@@ -163,6 +185,8 @@ pub struct Patience {
     pub step: Duration,
     /// A question to a person.
     pub person: Duration,
+    /// To find a way over the local network.
+    pub lane: Duration,
     /// Until a last message has left.
     pub farewell: Duration,
 }
@@ -172,6 +196,7 @@ impl Default for Patience {
         Self {
             step: Duration::from_secs(30),
             person: Duration::from_secs(180),
+            lane: Duration::from_secs(3),
             farewell: Duration::from_secs(3),
         }
     }
@@ -183,6 +208,8 @@ pub struct Me<'a> {
     pub name: &'a str,
     pub platform: &'a str,
     pub book: &'a Book,
+    /// None: everything stays on the line.
+    pub lan: Option<Lan>,
     pub patience: Patience,
 }
 
@@ -225,13 +252,13 @@ impl Remote {
 }
 
 /// Cuts the line when the deadline passes; that ends a read or write that would block for ever.
-struct Watch {
+pub(super) struct Watch {
     at: Arc<(Mutex<Option<Instant>>, Condvar)>,
     late: Arc<AtomicBool>,
 }
 
 impl Watch {
-    fn new(close: Closer, first: Duration) -> Self {
+    pub(super) fn new(close: Closer, first: Duration) -> Self {
         let at = Arc::new((Mutex::new(Some(Instant::now() + first)), Condvar::new()));
         let late = Arc::new(AtomicBool::new(false));
         let (shared, flag) = (at.clone(), late.clone());
@@ -248,6 +275,13 @@ impl Watch {
             }
         });
         Self { at, late }
+    }
+
+    /// Ends the watch; false if it has cut the line.
+    pub(super) fn in_time(self) -> bool {
+        let late = self.late.clone();
+        drop(self);
+        !late.load(Ordering::SeqCst)
     }
 
     /// The thread wakes at the old deadline and reads the new one; only a sooner one has to wake it.
@@ -272,6 +306,7 @@ impl Drop for Watch {
 /// A connection that is ready to be used.
 pub struct Line {
     link: Link,
+    cut: Cut,
     inbox: Receiver<In>,
     remote: Remote,
 }
@@ -280,14 +315,17 @@ impl Line {
     /// The line, and the remote for whoever sits in front of it.
     pub fn new(link: Link, patience: &Patience) -> (Self, Remote) {
         let (tx, inbox) = sync_channel(64);
+        let cut = Cut::default();
+        cut.add(link.close.clone());
         let remote = Remote {
             inbox: tx,
             stop: Arc::default(),
-            close: link.close.clone(),
+            close: cut.closer(),
             farewell: patience.farewell,
         };
         let line = Self {
             link,
+            cut,
             inbox,
             remote: remote.clone(),
         };
@@ -295,21 +333,59 @@ impl Line {
     }
 }
 
+/// Brings what arrives into the session's inbox until the line ends.
+fn pump(mut rx: Rx, inbox: SyncSender<In>) {
+    thread::spawn(move || loop {
+        let next = match rx.recv() {
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => In::Broken,
+            Err(_) => In::Gone,
+            Ok(mut text) => match text.first() {
+                Some(&DATA) => {
+                    text.remove(0);
+                    In::Data(text)
+                }
+                Some(&CONTROL) => serde_json::from_slice(&text[1..])
+                    .map(In::Control)
+                    .unwrap_or(In::Broken),
+                _ => In::Broken,
+            },
+        };
+        let last = matches!(next, In::Gone | In::Broken);
+        if inbox.send(next).is_err() || last {
+            return;
+        }
+    });
+}
+
+/// Who listens for the lane, the smaller number: a phone never has a firewall in front, Windows asks the person.
+fn rank(platform: &str) -> u8 {
+    match platform {
+        "android" => 0,
+        "linux" => 1,
+        "macos" => 2,
+        _ => 3,
+    }
+}
+
 struct Session<'a> {
     me: &'a Me<'a>,
     tx: Tx,
     inbox: Receiver<In>,
+    feed: SyncSender<In>,
     stop: Arc<AtomicBool>,
-    close: Closer,
+    cut: Cut,
     watch: Watch,
     peer: Peer,
+    hash: Vec<u8>,
+    /// Both sides can use the local network.
+    lan: Option<Lan>,
     /// The digits to compare; None between apps that know each other.
     code: Option<String>,
 }
 
 impl Drop for Session<'_> {
     fn drop(&mut self) {
-        (self.close)();
+        self.cut.closer()();
     }
 }
 
@@ -318,16 +394,18 @@ impl<'a> Session<'a> {
     fn open(line: Line, me: &'a Me<'a>, first: bool) -> Result<Self, Error> {
         let Line {
             link,
+            cut,
             inbox,
             remote,
         } = line;
         let Link {
             reader,
             writer,
-            close,
+            close: _,
         } = link;
+        let close = cut.closer();
         let watch = Watch::new(close.clone(), me.patience.step);
-        let secured = secure::handshake(reader, writer, me.identity, first).map_err(|e| {
+        let secured = secure::handshake(reader, writer, me.identity, &[], first).map_err(|e| {
             close();
             if remote.stop.load(Ordering::SeqCst) {
                 Error::Cancelled
@@ -339,40 +417,22 @@ impl<'a> Session<'a> {
                 Error::Lost
             }
         })?;
-        let mut rx = secured.rx;
-        let feed = remote.inbox.clone();
-        thread::spawn(move || loop {
-            let next = match rx.recv() {
-                Err(e) if e.kind() == io::ErrorKind::InvalidData => In::Broken,
-                Err(_) => In::Gone,
-                Ok(mut text) => match text.first() {
-                    Some(&DATA) => {
-                        text.remove(0);
-                        In::Data(text)
-                    }
-                    Some(&CONTROL) => serde_json::from_slice(&text[1..])
-                        .map(In::Control)
-                        .unwrap_or(In::Broken),
-                    _ => In::Broken,
-                },
-            };
-            let last = matches!(next, In::Gone | In::Broken);
-            if feed.send(next).is_err() || last {
-                return;
-            }
-        });
+        pump(secured.rx, remote.inbox.clone());
         let mut session = Session {
             me,
             tx: secured.tx,
             inbox,
+            feed: remote.inbox,
             stop: remote.stop,
-            close,
+            cut,
             watch,
             peer: Peer {
                 key: secured.peer,
                 name: String::new(),
                 platform: String::new(),
             },
+            hash: secured.hash,
+            lan: None,
             code: None,
         };
         let mine = me.book.knows(&secured.peer);
@@ -380,25 +440,28 @@ impl<'a> Session<'a> {
             name: me.name.into(),
             platform: me.platform.into(),
             known: mine,
+            lan: me.lan.is_some(),
         })?;
         let Control::Hello {
             name,
             platform,
             known,
+            lan,
         } = session.hear()?
         else {
             return Err(Error::Protocol);
         };
         session.peer.name = clean_label(&name);
         session.peer.platform = clean_label(&platform);
+        session.lan = me.lan.filter(|_| lan);
         if !(mine && known) {
-            session.code = Some(session.compare(&secured.hash, first)?);
+            session.code = Some(session.compare(first)?);
         }
         Ok(session)
     }
 
     /// Both shares, the opener's fixed before the answerer's is known.
-    fn compare(&mut self, hash: &[u8], first: bool) -> Result<String, Error> {
+    fn compare(&mut self, first: bool) -> Result<String, Error> {
         let mine = secure::share().map_err(|_| Error::Protocol)?;
         if first {
             self.say(&Control::Commit {
@@ -408,7 +471,7 @@ impl<'a> Session<'a> {
                 return Err(Error::Protocol);
             };
             self.say(&Control::Share { share: mine })?;
-            return Ok(secure::code(hash, &mine, &share));
+            return Ok(secure::code(&self.hash, &mine, &share));
         }
         let Control::Commit { sum } = self.hear()? else {
             return Err(Error::Protocol);
@@ -420,7 +483,7 @@ impl<'a> Session<'a> {
         if secure::commitment(&share) != sum {
             return Err(Error::Protocol);
         }
-        Ok(secure::code(hash, &share, &mine))
+        Ok(secure::code(&self.hash, &share, &mine))
     }
 
     /// Why the line ended.
@@ -503,6 +566,88 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// What has happened already, without waiting.
+    fn glance(&mut self) -> Result<Option<In>, Error> {
+        let got = if self.stop.load(Ordering::SeqCst) {
+            In::Stop
+        } else {
+            match self.inbox.try_recv() {
+                Ok(got) => got,
+                Err(TryRecvError::Empty) => return Ok(None),
+                Err(TryRecvError::Disconnected) => In::Gone,
+            }
+        };
+        self.sort(got).map(Some)
+    }
+
+    /// This side's end of the lane, once both know where to meet.
+    fn meet(&mut self, sends: bool) -> Result<Option<End>, Error> {
+        let Some(lan) = self.lan else {
+            return Ok(None);
+        };
+        let (mine, theirs) = (rank(self.me.platform), rank(&self.peer.platform));
+        if mine < theirs || (mine == theirs && !sends) {
+            let (listener, at) = lan.listen().map_or((None, vec![]), |(l, at)| (Some(l), at));
+            self.say(&Control::Lane { at })?;
+            return Ok(listener.map(End::Listen));
+        }
+        match self.hear()? {
+            Control::Lane { at } => Ok(lan.dial(&at)),
+            _ => Err(Error::Protocol),
+        }
+    }
+
+    fn bond(&self, sends: bool) -> Bond {
+        Bond {
+            identity: self.me.identity.clone(),
+            peer: self.peer.key,
+            hash: self.hash.clone(),
+            sends,
+        }
+    }
+
+    /// The sender tries the lane and tells which way it takes; returns its window.
+    fn choose_way(&mut self) -> Result<u64, Error> {
+        let end = self.meet(true)?;
+        let wait = self.me.patience.lane;
+        self.watch.set(wait + self.me.patience.step);
+        let lane =
+            end.and_then(|end| lan::join(end, &self.bond(true), Instant::now() + wait, &self.stop));
+        self.say(&Control::Via {
+            lan: lane.is_some(),
+        })?;
+        let Some(Lane { tx, close, .. }) = lane else {
+            return Ok(RADIO_WINDOW);
+        };
+        self.cut.add(close);
+        self.tx = tx;
+        Ok(LAN_WINDOW)
+    }
+
+    /// The receiver tries the lane and does what the sender decides; returns the sender's window.
+    fn follow_way(&mut self) -> Result<u64, Error> {
+        let (tx, joined) = channel();
+        let dropped = Arc::new(AtomicBool::new(false));
+        if let Some(end) = self.meet(false)? {
+            let (bond, stop) = (self.bond(false), dropped.clone());
+            let until = Instant::now() + self.me.patience.lane;
+            thread::spawn(move || tx.send(lan::join(end, &bond, until, &stop)));
+        }
+        let heard = self.hear();
+        dropped.store(true, Ordering::SeqCst);
+        match heard? {
+            Control::Via { lan: false } => Ok(RADIO_WINDOW),
+            Control::Via { lan: true } => {
+                let lane = joined.recv_timeout(self.me.patience.lane).ok().flatten();
+                let Lane { rx, close, .. } = lane.ok_or(Error::Protocol)?;
+                self.cut.add(close);
+                pump(rx, self.feed.clone());
+                Ok(LAN_WINDOW)
+            }
+            _ => Err(Error::Protocol),
+        }
+    }
+
     fn remember(&self) {
         // A book that cannot be written only means that the digits show up again next time.
         let _ = self.me.book.remember(&self.peer);
@@ -572,13 +717,31 @@ pub fn send(
         }
     }
     s.remember();
+    let window = s.choose_way()?;
     let mut sum = Sha256::new();
     let mut buf = vec![0; FRAME - 1];
-    let mut done = 0;
+    let (mut sent, mut written) = (0, 0);
     screen.progress(0, file.size);
-    while done < file.size {
-        let left = usize::try_from(file.size - done).unwrap_or(usize::MAX);
-        let want = buf.len().min(left);
+    while written < file.size {
+        let room = file.size.min(written + window) - sent;
+        // Listens before every frame, so a cancel or a full disk on the other side ends it at once.
+        let heard = if room > 0 {
+            s.glance()?
+        } else {
+            Some(s.next(me.patience.step)?)
+        };
+        match heard {
+            None => {}
+            Some(In::Control(Control::Got { done })) if done > written && done <= sent => {
+                written = done;
+                screen.progress(written, file.size);
+                continue;
+            }
+            Some(In::Control(Control::Failed { why })) => return Err(failed(&why)),
+            Some(In::Answer(_)) => continue,
+            Some(_) => return Err(Error::Protocol),
+        }
+        let want = buf.len().min(usize::try_from(room).unwrap_or(usize::MAX));
         let n = match file.bytes.read(&mut buf[..want]) {
             Ok(n) if n > 0 => n,
             other => {
@@ -588,21 +751,8 @@ pub fn send(
             }
         };
         sum.update(&buf[..n]);
-        // Heard before every frame, so a cancel or a full disk on the other side ends it at once.
-        if s.stop.load(Ordering::SeqCst) {
-            s.sort(In::Stop)?;
-        }
-        match s.inbox.try_recv() {
-            Ok(In::Control(Control::Failed { why })) => return Err(failed(&why)),
-            Ok(got) => {
-                s.sort(got)?;
-            }
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return Err(s.ended()),
-        }
         s.put(DATA, &buf[..n])?;
-        done += n as u64;
-        screen.progress(done, file.size);
+        sent += n as u64;
     }
     s.say(&Control::End {
         sum: sum.finalize().into(),
@@ -669,11 +819,19 @@ pub fn receive(
     };
     s.remember();
     s.say(&Control::Accept)?;
+    let window = s.follow_way()?;
     screen.progress(0, size);
+    let mut told = 0;
     let sum = loop {
         match s.next(me.patience.step)? {
             In::Data(bytes) => match file.write(&bytes) {
-                Ok(done) => screen.progress(done, size),
+                Ok(done) => {
+                    screen.progress(done, size);
+                    if done == size || done - told >= window / 4 {
+                        s.say(&Control::Got { done })?;
+                        told = done;
+                    }
+                }
                 Err(e) if e.kind() == io::ErrorKind::InvalidData => return Err(Error::Protocol),
                 Err(e) => return Err(no_room(&mut s, e)),
             },

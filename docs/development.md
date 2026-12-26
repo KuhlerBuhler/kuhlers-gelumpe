@@ -585,6 +585,35 @@ Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows 
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
 Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
+### Von App zu App
+
+Die Seite "Dateien senden" (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Der Rust-Teil liegt in
+`src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
+
+| Datei | Aufgabe |
+|---|---|
+| `radio.rs`, `radio/` | Finden und Verbinden über Bluetooth Low Energy (L2CAP). macOS und Linux über `blew`, Android über `NearbyPlugin.kt` |
+| `secure.rs` | Verschlüsselung (Noise XX, `snow`) und die sechs Ziffern |
+| `session.rs` | Ablauf: Vorstellen, Ziffern, Angebot, Übertragung, SHA-256 |
+| `lan.rs` | Zweiter Weg für die Bytes im gemeinsamen WLAN, an die Bluetooth-Verbindung gebunden |
+| `inbox.rs` | Namen von der Gegenseite säubern, Teildatei, nichts überschreiben |
+| `commands.rs` | Befehle für die Seite |
+
+Wer empfängt, meldet einen Dienst; wer sendet, liest dort die Kanalnummer und öffnet den Kanal. Eine Kopplung im System gibt es nicht.
+Wer sich einmal mit den Ziffern bestätigt hat, steht in `nearby.json` im Datenordner der App, der eigene Schlüssel in `nearby.key`.
+Windows gibt Programmen kein L2CAP; dort meldet `nearby_state` `supported: false`, und die Seite fehlt.
+
+Gemessen am 25.12.2026, MacBook und Galaxy S26 Ultra (Android 17). Mit der App, 2 MB, ein Lauf je Weg, der Sender öffnet die
+Verbindung: Mac zum Handy etwa 50 KB/s, Handy zum Mac 54 KB/s. Im gemeinsamen WLAN 20 MB vom Mac zum Handy in 6 s,
+etwa 3 MB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je Weg:
+
+| Verbindung öffnet | Mac zum Handy | Handy zum Mac |
+|---|---|---|
+| Mac | 29 KB/s | 25 KB/s |
+| Handy (hohe Priorität, 2M PHY) | 56 KB/s | 45 KB/s |
+
+Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`.
+
 ### Stem Extractor und Sample AI
 
 Beide Seiten gibt es nur in der Desktop-App (`canOpen()` in `site/app/open-file.mjs`). Der Installer enthält weder ein Modell noch

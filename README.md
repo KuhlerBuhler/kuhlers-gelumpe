@@ -142,6 +142,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **Samples in der App:** Die Seite Samples zeigt die Samples deiner Electribe als Tabelle mit Wellenform, per Kartenleser oder direkt über das USB-Kabel. Du hörst sie an, änderst Name, Kategorie, Tune, Pegel und One Shot in der Zeile, ziehst sie auf einen anderen Platz, fügst WAV-Dateien hinzu, ersetzt oder entfernst Samples und speicherst sie als WAV.
 - **SD-Karte in der App (neu in 1.5):** Auf der Seite SD-Karte siehst du alle Ordner und Dateien auf der Karte in deiner Electribe und kannst sie über das USB-Kabel herunterladen, hochladen, bearbeiten, umbenennen und löschen. Nur in der App, nicht auf der Website. Nur im Emulator geprüft.
 - **Backup mit einem Klick (neu in 1.5):** Die Seite Backups holt alle 250 Patterns und deine Samples über das USB-Kabel und legt sie als eine Datei mit Datum im Namen auf deinen Rechner oder dein Handy, rot und blau. Ohne Kabel nimmt die App am Rechner die SD-Karte im Kartenleser. Nur im Emulator geprüft.
+- **Dateien an andere Geräte schicken:** Eine Firmware, ein Backup oder jede andere Datei geht ohne Kabel vom Computer aufs Handy und zurück, auf beiden Seiten mit GELUMPE. Unter "Dateien senden" schaltest du am anderen Gerät den Empfang ein, tippst es hier an und vergleichst beim ersten Mal sechs Ziffern. Nichts landet ohne dein Ja auf dem Gerät. Für macOS, Linux und Android, nicht auf der Website.
 
 **Patterns**
 

@@ -47,6 +47,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
+import { nearbyPage, openNearby } from "./nearby.mjs";
 import { recordingsPage } from "./recordings.mjs";
 import { usbSound } from "./usb-sound.mjs";
 import { baukastenPage } from "./baukasten.mjs";
@@ -977,6 +978,12 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
+  openNearby().then(nearby => {
+    if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
+    nearbyPage($("#cee-nearby"), nearby);
+    $("#cee-tab-nearby").hidden = false;
+    nearby.start();
+  });
   if (usbSound()) {
     recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
     nav.usbSound(recordings.listenSwitch);

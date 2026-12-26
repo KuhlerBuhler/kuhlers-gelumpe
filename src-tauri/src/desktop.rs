@@ -790,6 +790,7 @@ pub fn main() {
         ))
         .manage(kuhlers_gelumpe::card::CardRoot::default())
         .manage(kuhlers_gelumpe::open_file::Opened::default())
+        .manage(kuhlers_gelumpe::nearby::commands::Nearby::default())
         .manage(kuhlers_gelumpe::ai::Ai::default())
         .invoke_handler(tauri::generate_handler![
             kuhlers_gelumpe::account::account_session_read,
@@ -825,6 +826,13 @@ pub fn main() {
             kuhlers_gelumpe::open_file::file_open,
             kuhlers_gelumpe::open_file::file_open_state,
             kuhlers_gelumpe::open_file::file_open_read,
+            kuhlers_gelumpe::nearby::commands::nearby_state,
+            kuhlers_gelumpe::nearby::commands::nearby_look,
+            kuhlers_gelumpe::nearby::commands::nearby_receive,
+            kuhlers_gelumpe::nearby::commands::nearby_send,
+            kuhlers_gelumpe::nearby::commands::nearby_answer,
+            kuhlers_gelumpe::nearby::commands::nearby_close,
+            kuhlers_gelumpe::nearby::commands::nearby_show,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             kuhlers_gelumpe::sound::sound_state,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
