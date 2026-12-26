@@ -17,6 +17,10 @@ import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
 import { loopPage } from "./loop-page.mjs";
+import { aiClient } from "./ai-client.mjs";
+import { stemsPage } from "./stems-page.mjs";
+import { sampleAiPage } from "./sample-ai-page.mjs";
+import { canOpen } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -731,6 +735,8 @@ function boot() {
   let sd = null;
   let sampleset = null;
   let loops = null;
+  let stems = null;
+  let sampleAi = null;
   let card = null;
   let backups = null;
   let splash = null;
@@ -765,6 +771,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
+  // Their models run on a computer only, so the website and the phone do not list them.
+  if (!canOpen()) for (const tab of document.querySelectorAll("#cee-areas [data-desktop]")) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -806,6 +814,8 @@ function boot() {
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id !== "loop") loops?.stop();
+      stems?.select(id === "stems");
+      sampleAi?.select(id === "sample-ai");
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -876,7 +886,16 @@ function boot() {
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  loops = loopPage($("#cee-loop"), { toSamples: file => { areas?.select("sampleset"); sampleset.addFromLoop(file); } });
+  const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
+  loops = loopPage($("#cee-loop"), { toSamples });
+  if (canOpen()) {
+    const client = aiClient();
+    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    // The tabs have opened their page already.
+    stems.select(areas?.current === "stems");
+    sampleAi.select(areas?.current === "sample-ai");
+  }
   let fxFirmware = null;
   let modFirmware = null;
   let plainFor = null;
@@ -950,6 +969,7 @@ function boot() {
     web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
     go: id => areas?.select(id),
     openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
+    emulatorCard: () => sd.card(),
   });
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });

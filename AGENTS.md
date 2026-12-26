@@ -156,8 +156,8 @@ Where things live: [docs/README.md](docs/README.md) is the index, [docs/glossary
 terms. Both have English twins, [docs/README.en.md](docs/README.en.md) and [docs/glossary.en.md](docs/glossary.en.md). The knowledge itself stays in `docs/`, do not copy it into this file.
 
 The docs are written in the author's own voice, in German. README, `docs/README.md`, `docs/glossary.md`, `docs/plugins.md`,
-`docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both. `docs/plugins.fr.md` is a
-French twin of the plugins page that no test pins; keep it in line when you change the plugins page.
+every page in `docs/plugins/`, `docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both.
+`docs/plugins.fr.md` is only a French start page that leads to the English pages.
 Link a technical term to the glossary on its first use in a page (`[VSB](glossary.md#vsb)`; an English page links
 `glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
 languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
@@ -166,7 +166,7 @@ The privacy and provider-notice drafts may contain the explicitly approved publi
 Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
-`korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
+`korg.*` call that a German plugin page names but its English twin does not.
 Mark facts as measured, derived or open, and keep measurement files at their paths, because
 `data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README, under its topic.
 Docs state what holds now; before and after belong in commits and release notes. Ideas that are not built go to
@@ -240,8 +240,14 @@ Docs state what holds now; before and after belong in commits and release notes.
   for `sample`, `modType`, `ifxType` and `filterType`, and the part panel message for the filter LEDs, as the
   control does. A twin probe compares these calls, not only pattern RAM, screen, LEDs and MIDI
   ([docs/messungen/2026-11-09-plugin-part-dsp.md](docs/messungen/2026-11-09-plugin-part-dsp.md)).
-- Document every new call in [docs/plugins.md](docs/plugins.md) and
-  [docs/plugins.en.md](docs/plugins.en.md); their examples are compiled by `test/script-app.test.mjs`.
+- Document every new call, property, event and setting in `data/plugin-docs/reference.mjs`: one entry with a short example in
+  the recommended way of writing (state is a property, `korg.tempo = 1200`; actions are calls), on the page it belongs to
+  (`data/plugin-docs/pages.mjs`). Sentence and ranges come from the contract and its texts. Then run
+  `node tools/plugin-reference.mjs` and `node tools/plugin-coverage.mjs`; they write the parts between
+  `<!-- reference -->` and similar marks in [docs/plugins/](docs/plugins/), the text around them is written by hand.
+  `test/plugin-reference.test.mjs` fails on a missing entry, an example that does not run, or a page that is out of date.
+- An older way of writing stands only on [docs/plugins/old-calls.md](docs/plugins/old-calls.md) (`OLD_CALLS`). How the runtime
+  works inside is in [docs/hintergrund/plugin-technik.md](docs/hintergrund/plugin-technik.md).
 
 ## Branches, pull requests and releases
 

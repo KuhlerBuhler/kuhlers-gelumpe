@@ -5,10 +5,15 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
-use tauri::{ipc::Response, AppHandle, Manager, WebviewWindow, Wry};
+use tauri::{
+    ipc::{Request, Response},
+    AppHandle, Manager, WebviewWindow, Wry,
+};
 
 use crate::card::{allow, Entry};
-use crate::card_tree::{self as tree, Item, Tree};
+use crate::card_folder::{self as folder, Folders, Item, Row, Tree};
+use crate::card_tree as tree;
+use crate::open_file::sent_to_card;
 use crate::save::{folder_of, sized, Candidate};
 
 /// A card of the phone: `root` is the address of the opened folder.
@@ -111,6 +116,17 @@ impl Tree for PhoneCard<'_> {
 
     fn remove(&self, path: &str) -> Result<(), String> {
         self.copy("remove", path, std::path::Path::new(""))
+    }
+}
+
+impl Folders for PhoneCard<'_> {
+    fn make_folder(&self, path: &str) -> Result<(), String> {
+        self.copy("folder", path, std::path::Path::new(""))
+    }
+
+    /// The new name goes where the other commands name the app's own file.
+    fn rename(&self, path: &str, name: &str) -> Result<(), String> {
+        self.copy("rename", path, std::path::Path::new(name))
     }
 }
 
@@ -350,6 +366,92 @@ pub async fn card_write(
 ) -> Result<(), String> {
     on_card(&window, app, move |phone| {
         tree::write_media(&phone.tree(&phone.picked()?), &path, &bytes)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn card_folder_list(
+    window: WebviewWindow,
+    app: AppHandle,
+    root: String,
+    path: String,
+) -> Result<Vec<Row>, String> {
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&root)?;
+        folder::list(&phone.tree(&card), &path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn card_folder_make(
+    window: WebviewWindow,
+    app: AppHandle,
+    root: String,
+    path: String,
+) -> Result<(), String> {
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&root)?;
+        folder::make_folder(&phone.tree(&card), &path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn card_file_read(
+    window: WebviewWindow,
+    app: AppHandle,
+    root: String,
+    path: String,
+) -> Result<Response, String> {
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&root)?;
+        folder::read(&phone.tree(&card), &path)
+    })
+    .await
+    .map(Response::new)
+}
+
+#[tauri::command]
+pub async fn card_file_write(
+    window: WebviewWindow,
+    app: AppHandle,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let sent = sent_to_card(&request)?;
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&sent.root)?;
+        folder::write(&phone.tree(&card), &sent.path, &sent.bytes, sent.replace)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn card_rename(
+    window: WebviewWindow,
+    app: AppHandle,
+    root: String,
+    path: String,
+    name: String,
+) -> Result<(), String> {
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&root)?;
+        folder::rename(&phone.tree(&card), &path, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn card_delete(
+    window: WebviewWindow,
+    app: AppHandle,
+    root: String,
+    path: String,
+) -> Result<(), String> {
+    on_card(&window, app, move |phone| {
+        let card = phone.card(&root)?;
+        folder::delete(&phone.tree(&card), &path)
     })
     .await
 }

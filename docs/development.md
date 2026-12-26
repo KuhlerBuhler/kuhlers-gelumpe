@@ -284,6 +284,14 @@ eingecheckt: nach jeder Änderung dort neu bauen
 (`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
 `test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
+Verschiebt eine Änderung den Code der Laufzeit, können in `tools/emu/dev_mode_cases.py` die Fälle
+`hot_text_on` und `hot_text_off_refused` rot werden, oft nur auf Korg rot: ein Menütext liegt dann in einem
+Bereich, den `data/dev-closed.mjs` sperrt. Die Liste kommt aus aufgezeichneten Spuren eines älteren Baus, und
+`sysex_trace.py closed --check` vergleicht sie nur mit diesen Spuren, nicht mit dem neuen Bau. Vor dem Push
+`dev_mode_cases.py cases --patched <VSB> --only 2` auf Korg rot und Hacktribe laufen lassen. Ist es rot, mit
+`tools/emu/sysex_trace.py` die Spuren `sysex` und `flash` für beide neu aufnehmen, dann `sysex_trace.py closed`,
+die `blech-sysex`-Patches neu bauen und `node tools/patch-layout.mjs --write`.
+
 ### Prozesse und Ordner eines Testlaufs
 
 Nach einem Testlauf bleibt nichts zurück, auch wenn er abgebrochen wird. Die Tests tragen
@@ -606,6 +614,16 @@ etwa 3 MB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je We
 
 Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`.
 
+### Stem Extractor und Sample AI
+
+Beide Seiten gibt es nur in der Desktop-App (`canOpen()` in `site/app/open-file.mjs`). Der Installer enthält weder ein Modell noch
+Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in
+den Datenordner der App und startet für jeden Auftrag `tools/ai/worker.py`. Die Datei schreibt `node tools/ai/lock.mjs`; nach einer
+neuen Version dort einmal ausführen. Was zu einem Rechner passt, entscheidet `src/ai-fit.mjs`. `tools/ai/requirements.txt` braucht
+nur `test/ai-worker.test.mjs`. Die Browser-Tests (`test/e2e/ai.e2e.mjs`) laden kein Modell: `test/e2e/support/ai-app.mjs` spielt die
+App. Den ganzen Weg mit einem echten Modell geht der Rust-Test `a_real_model_works` in `src-tauri/src/ai/job.rs`; er ist ausgenommen und
+wird von Hand gestartet, der Aufruf steht darüber. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
+
 ### Android (Beta)
 
 Dieselbe Seite als APK. Den Emulator startet die Ein-Taste des gezeichneten Geräts über `emulator_start`
@@ -623,7 +641,8 @@ WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch n
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
 keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
 findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
-`card_android.rs` heißen wie die der Desktop-App. Das Android-Projekt
+`card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
+ändert `src-tauri/src/card_folder.rs`, am Rechner und am Handy. Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,
@@ -741,7 +760,7 @@ ein Test schlägt fehl, wenn es fehlt.
 | Neuigkeiten nach dem Update (`data/news.mjs`, Schlüssel `news.vXYZ.*` in allen Sprachen) | von Hand, nur bei Versionen mit Neuem für Nutzer | nein |
 | Funktionslisten in `README.md` und `README.en.md` (Plugins, Fallstricke, Rettung) | von Hand | nein |
 | [Fahrplan](fahrplan.md): zuletzt erschienene Version und "In Arbeit" nachziehen | von Hand | nein |
-| Plugin-API-Version und neue Funktionen in [plugins.md](plugins.md) und `plugins.en.md` | mit dem Feature-PR | nein |
+| Neue Plugin-Funktionen in `data/plugin-docs/reference.mjs`, dann `node tools/plugin-reference.mjs` | mit dem Feature-PR | nein, ein Test hält es fest |
 
 **Format der Notizen** (`release-notes/X.Y.Z.md`): eine Datei, erst Deutsch, dann eine Zeile `## English` und darunter
 dieselben Notizen auf Englisch. Die Datei enthält nur die Notizen, keinen Download-Abschnitt und keine "Ohne App

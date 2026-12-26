@@ -16,7 +16,7 @@
  *   callbacks, and the compiler adds the handler of the internal event `timer` that calls the function with that number.
  *   A callback is a declared function or an arrow without parameters; it sees the globals only, like any function.
  * - A plugin with a screen of its own is an app: `korg.app("Name", "GAMES")` at the
- *   top level, once. Only an open app draws on the display (see docs/plugins.md).
+ *   top level, once. Only an open app draws on the display (see docs/plugins/display.md).
  */
 import {
   LIMITS, BUDGET, EVENT_BY_NAME, EVENTS, API_BY_NAME, QUEUED_EVENTS, APP_EVENTS, INTERNAL_EVENTS, SCRIPT_APPS, ARRAY_HANDLE, EVENT_ARG_SINCE, EVENT_SINCE,

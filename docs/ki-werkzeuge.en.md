@@ -1,0 +1,71 @@
+# Stem Extractor and Sample AI
+
+[Deutsche Version](ki-werkzeuge.md) | English version
+
+Two pages of the desktop app in the Sample Manager section. The Stem Extractor splits a song into its tracks, Sample AI turns a
+description into a sound. Both work on your computer: songs, descriptions and results do not leave it.
+
+## Download a model
+
+When you first open a page it shows your computer and the models for it. One is marked as the best fit. The download needs the
+internet, after that everything works offline. A download that was interrupted goes on where it stopped. Under "Models" you can
+download others later or delete one.
+
+| Model | For | Download | Memory |
+|---|---|---|---|
+| 2 tracks | vocals and accompaniment | 70 MB | from 4 GB |
+| 4 tracks | vocals, drums, bass, rest | 140 MB | from 4 GB |
+| 5 tracks | like 4 tracks, plus piano | 174 MB | from 8 GB |
+| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Music | melodies, chords, loops | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
+
+For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all others. The first model of each page
+brings another 50 to 80 MB for Python and the programs that run it.
+
+| System | Stem Extractor | Sample AI |
+|---|---|---|
+| Mac with Apple chip | from macOS 14 | from macOS 12 |
+| Mac with Intel | from macOS 13 | no |
+| Windows (64 bit) | yes | yes |
+| Linux (64 bit, x86) | yes | yes |
+
+## Stem Extractor
+
+Drop a song on the page, up to 10 minutes long. The tracks then lie below each other with level, mute and waveform. "Save mix" saves
+what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors hand a track to BPM & Loops, where you
+cut a loop and add it to your samples.
+
+Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
+
+| Model | Time | Memory |
+|---|---|---|
+| 2 tracks | 4.9 s | 1.0 GB |
+| 4 tracks | 9.6 s | 1.6 GB |
+| 5 tracks | 10.8 s | 1.9 GB |
+
+## Sample AI
+
+Describe the sound, best in English, and choose its length. Silence at the start and the end is cut off, so a sound can be shorter
+than the length you chose. Every sound stays in the history: listen, save as WAV, edit, or add it to your samples, from where it gets
+onto the Electribe.
+
+Measured on a Mac with M5 and 32 GB:
+
+| Model | Length of the sound | Time | Memory |
+|---|---|---|---|
+| Effects | 5 s | 1.0 s | 1.8 GB |
+| Music | 10 s | 1.3 s | 1.9 GB |
+| Large | 30 s | 4.6 s | 4.7 GB |
+
+## Where everything is
+
+In the app's data folder under `ai`: the models in `files`, Python in `runtime`, songs and sounds in `results`. On the Mac that is
+`~/Library/Application Support/`, on Windows `%LOCALAPPDATA%`, on Linux `~/.local/share/`, each in the app's folder.
+
+## Licences
+
+The Stem Extractor uses Spleeter by Deezer (MIT licence). Sample AI uses Stable Audio 3 by Stability AI: the Stability AI Community
+License allows use free of charge up to a yearly revenue of 1 million US dollars. Whoever earns money with the sounds registers with
+[Stability AI](https://stability.ai/community-license) first. The app shows the licence before the first download. All sources are in
+[NOTICE](../NOTICE).

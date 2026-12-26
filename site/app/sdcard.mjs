@@ -8,6 +8,8 @@
  * While the card is in, the folder is write-protected and only the emulated Electribe changes
  * it. The card goes in and out also while the Electribe runs.
  *
+ * With an SD card in the computer or the phone the person chooses which one goes in; theirs goes in as a copy (card-copy.mjs).
+ *
  * The ESX-1's emulator has a SmartMedia card in the same way, a folder too (tools/esx/emu/server.py, the same /sd
  * routes): while the emulator shows the ESX-1 (`emulator.model`), the panel talks to its service and names its card.
  *
@@ -18,6 +20,8 @@
  *   const sd = sdcardPanel(node, emulator, { bar: true });
  *   sd.connect(found.link);       // when the link changes later
  */
+import { chooseCard, settleCopy } from "./card-copy.mjs";
+import { EmulatorCard } from "./emulator-card.mjs";
 import { el } from "./fields.mjs";
 import { toast } from "./toast.mjs";
 import { appLog, emuBase, phoneEmulator } from "./emu-link.mjs";
@@ -51,6 +55,8 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   let working = false;
   let events = null;
   let refreshTimer = null;
+  let asked = false;                         // about a copy an earlier run left in the emulator
+  let card = null;                           // the card as the page SD-Karte shows it
 
   /** The emulated device whose card this is: "e2" or "esx". */
   const model = () => emulator?.model ?? "e2";
@@ -60,17 +66,19 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     return to && emuBase(to) ? to : null;
   };
 
-  const api = async (method, path) => {
+  /** Asks the service: `body` is JSON text or bytes; the answer is an object, or bytes for a file. */
+  const api = async (method, path, body = "{}") => {
     const l = link();
     if (!l) throw new Error(window.__GELUMPE_MOBILE ? t("emu.notStarted") : window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
     let res;
     try {
       res = await fetch(`${emuBase(l)}${path}`, {
-        method, body: method === "POST" ? "{}" : undefined, headers: { "X-Emu-Token": l.token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
+        method, body: method === "POST" ? body : undefined, headers: { "X-Emu-Token": l.token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
       });
     } catch {
       throw new Error(window.__GELUMPE_MOBILE ? t("emu.lost.mobile") : window.__GELUMPE_APP ? t("sd.appEmuSilent", { log: appLog(model()) }) : t("sd.emuSilent", { port: l.port }));
     }
+    if (res.headers.get("content-type") === "application/octet-stream") return new Uint8Array(await res.arrayBuffer());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || t("sd.emuStatus", { status: res.status })), { status: res.status });
     return data;
@@ -117,6 +125,8 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     state = await api("GET", "/sd").catch(e => { if (e.status === 404) return { available: false }; throw e; });
     toldProblem = "";
     render();
+    if (state.copy && !state.inserted && !asked && !working) void run(() => settleCopy(api));
+    asked ||= model() !== "esx";
   }
 
   /** One action at a time: the controls stay off until it is done, errors go to the toast. */
@@ -162,7 +172,14 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   // ---- controls ------------------------------------------------------------------
   inserted.addEventListener("change", () => {
     const want = inserted.checked;
-    run(() => api("POST", want ? "/sd/insert" : "/sd/eject"));
+    run(async () => {
+      const waiting = state.copy;
+      if (want && !await chooseCard(api, state)) return;
+      state = await api("POST", want ? "/sd/insert" : "/sd/eject");
+      render();
+      if (!want && state.copy) await settleCopy(api);
+      else if (waiting) toast(t("sd.copy.in", { volume: waiting.volume }), "info");     // it went in without a question
+    });
   });
 
   open.addEventListener("click", () => run(async () => {
@@ -196,6 +213,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     /** Use another link to the service, e.g. after the page found it; null once it has ended. */
     connect(next) {
       explicit = next;
+      asked = false;
       listen();
       if (!link()) {
         state = { available: false };
@@ -206,5 +224,14 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
       load().catch(e => say(e.message));
     },
     refresh: () => load(),
+    /** The Electribe 2's card as one of the cards of the page SD-Karte, the same object as long as it is the same card; null without a service. */
+    async card() {
+      if (model() === "esx" || !link()) return null;
+      const now = await api("GET", "/sd").catch(() => null);
+      if (!now?.available) return null;
+      const root = now.copy ? `emulator:${now.copy.root}` : "emulator";
+      if (card?.root !== root) card = new EmulatorCard(api, root);
+      return card;
+    },
   };
 }

@@ -80,7 +80,7 @@ export function storePlugin(session, id, bytes, onProgress) {
     try {
       await session.sender.pluginWrite(bytes, name, model, onProgress);
     } catch (e) {
-      // the firmware does not make the folder itself (docs/plugins.md); a card error at the first block is most likely that
+      // the firmware does not make the folder itself (docs/plugins/card.md); a card error at the first block is most likely that
       if (e.status === BLECH.STATUS.FILE) throw new TextError("usbupdate.noPluginFolder");
       throw e;
     }

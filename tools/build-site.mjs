@@ -25,7 +25,7 @@ const FORBIDDEN = /\.(vsb|syx|e2sallpat|e2spat|all|wav|aif|aiff)$/i;
 // the editor must not publish. Of assets/blechy only the patch and the picture go out, not the sounds.
 // data/egg holds the egg's sample, which only the firmware build reads and which stays exclusive to the firmware.
 const SKIP = new Set(["src/node.mjs", "src/webmidi.mjs"]);
-const SKIP_PATTERN = /^(site\/design\/.*\.md|assets\/blechy\/.*\.(mp3|bin)|data\/egg\/.*|docs\/(?!plugins(?:\.(?:en|fr))?\.md$).+)$/;
+const SKIP_PATTERN = /^(site\/design\/.*\.md|assets\/blechy\/.*\.(mp3|bin)|data\/egg\/.*|docs\/(?!plugins(?:\.(?:en|fr))?\.md$|plugins\/[\w-]+(?:\.en)?\.md$).+)$/;
 
 // data/patches goes out with the page, and the set lists the runtime patches: build what is missing first.
 ensureRuntimePatches({ log: message => console.log(message) });

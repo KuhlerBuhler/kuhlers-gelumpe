@@ -3242,17 +3242,17 @@ select,
 
 /* Farben der Wörter: nur Tokens, in beiden Themen mit Kontrast für Text. */
 /* Token colours of the editor, and of a plugin's code on its page (src/script/highlight.mjs). */
-:is(.cee-script-editor, .cee-detail-code) .tok-keyword { color: var(--color-accent-primary); }
-:is(.cee-script-editor, .cee-detail-code) .tok-string { color: var(--color-text-success); }
-:is(.cee-script-editor, .cee-detail-code) .tok-number,
-:is(.cee-script-editor, .cee-detail-code) .tok-bool,
-:is(.cee-script-editor, .cee-detail-code) .tok-null { color: var(--color-text-warning); }
-:is(.cee-script-editor, .cee-detail-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
-:is(.cee-script-editor, .cee-detail-code) .tok-namespace { color: var(--color-text-accent-soft); }
-:is(.cee-script-editor, .cee-detail-code) .tok-atom { color: var(--color-chart-blue); }
-:is(.cee-script-editor, .cee-detail-code) .tok-definition { font-weight: 700; }
-:is(.cee-script-editor, .cee-detail-code) .tok-operator,
-:is(.cee-script-editor, .cee-detail-code) .tok-punctuation { color: var(--color-text-secondary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-keyword { color: var(--color-accent-primary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-string { color: var(--color-text-success); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-number,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-bool,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-null { color: var(--color-text-warning); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-namespace { color: var(--color-text-accent-soft); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-atom { color: var(--color-chart-blue); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-definition { font-weight: 700; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-operator,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-punctuation { color: var(--color-text-secondary); }
 
 .cee-script-editor .cm-lintRange-error {
   background-image: none;
@@ -3983,13 +3983,12 @@ html[data-motion="reduce"] *::after {
 
 .cee-bg[hidden] { display: none; }
 
-/* The documentation page (scripts.mjs, markdown.mjs). */
+/* The documentation page (plugin-docs.mjs, markdown.mjs). */
 .cee-docs-head { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
 .cee-docs-head .input { width: 24rem; max-width: 100%; }
 .cee-docs { line-height: 1.7; color: var(--color-text-secondary); }
 .cee-docs-body { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--space-8); align-items: start; }
 .cee-docs-toc { position: sticky; top: 0; max-height: calc(100dvh - 12rem); overflow-y: auto; }
-.cee-docs-toc > summary { display: none; }
 .cee-docs-text { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .cee-docs-article { display: flex; flex-direction: column; gap: var(--space-8); }
 .cee-doc-section { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -4013,13 +4012,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 @media (max-width: 60rem) {
   .cee-docs-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .cee-docs-toc { position: static; max-height: none; }
-  .cee-docs-toc > summary { display: revert; }
+}
+@media (min-width: 60rem) {
+  .cee-docs-toc > summary { display: none; }
 }
 .cee-doc-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-6); }
 .cee-doc-code { margin: 0; padding: var(--space-3); overflow-x: auto; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.5; }
 .cee-docs code { font-family: var(--font-mono); }
 .cee-doc-code code { font-size: var(--text-sm); }
 .cee-doc-table { overflow-x: auto; }
+.cee-doc-table td { vertical-align: top; }
 .cee-doc-quote { margin: 0; padding-inline-start: var(--space-4); border-inline-start: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
 .cee-doc-jump { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .cee-doc-toc { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
@@ -4029,6 +4031,20 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 .cee-doc-toc .cee-text-link { color: var(--color-text-secondary); text-decoration: none; }
 .cee-doc-toc .cee-text-link:hover { color: var(--color-text-primary); }
 .cee-doc-toc .cee-text-link[aria-current] { color: var(--color-accent-primary); text-decoration: underline; }
+.cee-docs-toc > .ui-details-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.cee-docs-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-docs p.cee-docs-group-title { font-size: var(--text-xs); color: var(--color-text-muted); }
+.cee-doc-toc > li > .cee-doc-toc { margin-block: var(--space-1); padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+.cee-docs-article[hidden] { display: none; }
+/* The code scrolls beside the copy button, never below it. */
+.cee-doc-example { display: flex; align-items: flex-start; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); }
+.cee-doc-example > .cee-doc-code { flex: 1; min-width: 0; border: 0; background: none; }
+.cee-doc-copy { flex: none; margin: var(--space-1); }
+.cee-docs-hits { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.cee-docs-hits[hidden] { display: none; }
+.cee-docs-hit { display: flex; flex-direction: column; max-width: 68ch; }
+.cee-docs-hit-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.cee-docs-hit-head .cee-text-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-align: start; }
 
 /* The device area above the drawing: with the switch in the navbar as the connection it is often empty (hidden fields,
    empty notes, an actions row whose buttons are all hidden). Then it takes no room, so the drawing sits where
@@ -4101,7 +4117,55 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-text-primary);
 }
 
-/* Zubehör (accessories.mjs): what to look out for, set like the line above. */
+/* Zubehör (accessories.mjs): the picture of the product. Its height is fixed, so a card without one is as high as the rest:
+   there the tile with the icon also takes the line of the source. */
+.cee-accessory-media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  aspect-ratio: 3 / 2;
+}
+
+.cee-accessory-picture {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-item-muted);
+  color: var(--color-text-secondary);
+}
+
+.cee-accessory-picture .cee-icon {
+  width: var(--space-12);
+  height: var(--space-12);
+}
+
+/* The shop's pictures have a white ground: the tile is the same white, so the product stands on one even surface. */
+.cee-accessory-picture img {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  object-fit: contain;
+  background: var(--color-print-paper);
+  opacity: 0;
+}
+
+.cee-accessory-loaded img {
+  opacity: 1;
+}
+
+.cee-accessory-media figcaption {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* What to look out for, set like the line above. */
 .ui-card .cee-accessory-care {
   color: var(--color-text-primary);
 }
@@ -5251,7 +5315,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-nearby-body > p { margin: 0; }
 .cee-nearby-code { font-family: var(--font-mono); font-size: var(--text-4xl); line-height: 1.2; text-align: center; }
 .cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
-.cee-card-view[hidden] { display: none; }
+.cee-card-view[hidden], .cee-card-bar[hidden] { display: none; }
 .cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
 .cee-card-bar { display: flex; align-items: center; gap: var(--space-2); }
 .cee-card-where { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -5264,7 +5328,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-card-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-16) * 2.25)), 1fr)); gap: var(--space-3); }
 .cee-card-tiles:focus { outline: none; }
 .cee-card-icon svg { display: block; width: var(--space-8); height: var(--space-8); color: var(--color-text-secondary); }
-.cee-card-tile[data-kind="folder"] .cee-card-icon svg { color: var(--color-accent-primary); }
+.cee-card-tile:is([data-kind="folder"], [data-kind="card"]) .cee-card-icon svg { color: var(--color-accent-primary); }
 .cee-card-where p { margin: 0; padding: 0; }
 .cee-card-tile button.ui-card-title { justify-content: flex-start; color: var(--color-text-primary); font-size: var(--text-md); overflow-wrap: anywhere; }
 .cee-card-meta { color: var(--color-text-secondary); font-size: var(--text-sm); }
@@ -5289,3 +5353,65 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-loop-key { display: flex; align-items: center; min-height: var(--space-10); font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text-primary); }
 .cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
+
+/* Stem Extractor and Sample AI: the models with their load, the song on its mixer, the sounds made. */
+.cee-ai-model .actions,
+.cee-sample-ai-card .actions { margin-top: auto; }
+.cee-ai-model[data-best] { border-color: var(--color-border-accent-strong); }
+.cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
+/* The card is the frame already. */
+.cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+.cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
+.cee-two-click > svg { pointer-events: none; }
+.cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
+button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
+
+.cee-stems-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+.cee-stems-head .btn { flex: none; }
+.cee-stems-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-titles > * { margin: 0; }
+.cee-stems-mixer { overflow: hidden; border: 1px solid var(--color-border-muted); border-radius: var(--radius-xl); background: var(--color-surface-panel-alt); }
+.cee-stems-track {
+  --stem: var(--chart-2);
+  display: grid;
+  grid-template: "name wave acts" auto "channel wave acts" 1fr / calc(var(--space-12) * 2) minmax(0, 1fr) var(--control-target-min);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+}
+.cee-stems-track + .cee-stems-track { border-top: 1px solid var(--color-border-faint); }
+.cee-stems-track[data-stem="vocals"] { --stem: var(--chart-1); }
+.cee-stems-track[data-stem="drums"] { --stem: var(--chart-4); }
+.cee-stems-track[data-stem="bass"] { --stem: var(--chart-3); }
+.cee-stems-track[data-stem="piano"] { --stem: var(--color-chart-blue); }
+.cee-stems-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--color-text-primary); }
+.cee-stems-channel { grid-area: channel; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* A level slider turned upright; the page sets its length to the height it stands in. */
+.cee-stems-fader { --color-accent-primary: var(--stem); position: relative; flex: 1; width: var(--control-target-min); min-height: var(--space-16); border: 1px solid var(--color-border-muted); border-radius: var(--radius-xs); background: var(--color-surface-soft); }
+.cee-stems-fader .ui-range { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
+.cee-stems-acts { grid-area: acts; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-track .btn.icon { border-color: transparent; background: none; }
+.cee-stems-channel .btn[aria-pressed="true"] { color: var(--color-text-danger); }
+.cee-stems-wave { grid-area: wave; position: relative; min-height: calc(var(--space-12) * 3); color: var(--stem); cursor: pointer; touch-action: pan-y; }
+.cee-stems-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cee-stems-wave .ui-skeleton { position: absolute; inset: var(--space-2) 0; }
+.cee-stems-playhead { position: absolute; inset-block: calc(var(--space-4) * -1); width: 2px; margin-left: -1px; background: var(--color-text-primary); pointer-events: none; }
+.cee-stems-track[data-silent] :is(.cee-stems-name, .cee-stems-wave) { color: var(--color-text-muted); }
+.cee-stems-track[data-silent] :is(canvas, .cee-stems-fader) { opacity: .5; }
+.cee-stems-transport { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border-muted); background: var(--color-bg-page); }
+.cee-stems-play { min-width: calc(var(--space-12) * 2); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+
+.cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
+.cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
+.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+
+@media (max-width: 720px) {
+  .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }
+  .cee-stems-name { align-self: center; overflow: visible; }
+  .cee-stems-acts { flex-direction: row; justify-content: flex-end; }
+  .cee-stems-playhead { inset-block: 0; }
+  .cee-stems-transport { flex-wrap: wrap; }
+  .cee-stems-transport .cee-primary { flex: 1 1 100%; }
+}
