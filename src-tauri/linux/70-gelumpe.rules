@@ -1,0 +1,2 @@
+# The Electribe's sound over USB: whoever sits at the computer may open the device.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0944", TAG+="uaccess"

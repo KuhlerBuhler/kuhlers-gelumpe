@@ -48,6 +48,8 @@ import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
 import { nearbyPage, openNearby } from "./nearby.mjs";
+import { recordingsPage } from "./recordings.mjs";
+import { usbSound } from "./usb-sound.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -495,6 +497,8 @@ function navbar({ onMode }) {
     emulates(id) { emulated = id; renderRows(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
     card(node) { cardButton = node; placeRows(); },
+    /** The switch for the real device's sound over USB. */
+    usbSound(node) { $("#cee-sound-row").replaceChildren(node); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
     plugins(nodes) { pluginActions = nodes; render(); },
     /** Exportieren of the Baukasten while its export page is open. */
@@ -626,8 +630,9 @@ function boot() {
   const pickMode = id => {
     mode = want = id;
     if (id === "device") return device.chosen();
-    // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
-    else device.leaveReal();
+    // The panel shows and drives the emulator only: a real device's mirror, inputs and sound belong to "Echtes Gerät".
+    void recordings?.mute();
+    device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
   const onReal = on => {
@@ -706,6 +711,7 @@ function boot() {
   settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
   usb.start();
   sidebarFold();
+  if (!usbSound()) for (const id of ["tab", "area"]) $(`#cee-${id}-recordings`).remove();
   const options = subnav();
   options.owns("start", ["about"]);
   options.owns("emu", ["device"]);
@@ -738,6 +744,7 @@ function boot() {
   let sampleAi = null;
   let card = null;
   let backups = null;
+  let recordings = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -819,6 +826,7 @@ function boot() {
       if (id === "start") start?.opened();
       card?.select(id === "card");
       backups?.select(id === "backups");
+      recordings?.select(id === "recordings");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -976,6 +984,11 @@ function boot() {
     $("#cee-tab-nearby").hidden = false;
     nearby.start();
   });
+  if (usbSound()) {
+    recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
+    nav.usbSound(recordings.listenSwitch);
+  }
+  recordings?.select(areas?.current === "recordings");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

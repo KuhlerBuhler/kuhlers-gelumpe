@@ -5119,6 +5119,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-push { flex: 1; }
 .cee-sf-undo { display: inline-flex; gap: var(--space-2); }
 
+/* Recordings page: the buttons of a row of cards on one line, and the browser's own player in the colours of the app. */
+#cee-rec-list p:last-of-type { flex: 1; }
+.cee-rec-player { color-scheme: dark; }
+
 .cee-sf-table, .cee-sf-table :is(thead, tbody) { display: block; }
 .cee-sf-table { font-size: var(--text-sm); }
 .cee-sf-table tr {

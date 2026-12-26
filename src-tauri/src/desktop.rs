@@ -686,6 +686,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     ];
     app.manage(Services(services));
     let native_midi = cfg!(any(target_os = "macos", target_os = "linux"));
+    let usb_sound = cfg!(any(target_os = "macos", target_os = "linux"));
     let saved = load_placement(app.handle());
     app.manage(Placed(Mutex::new(saved)));
     let handle = app.handle().clone();
@@ -696,7 +697,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     )
     // The page shows "Neue Version verfügbar" only when it knows its version.
     .initialization_script(format!(
-        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi} }};"
+        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi}, usbSound: {usb_sound} }};"
     ))
     // A link to the release page or the donate page opens in the browser, not in this window.
     .on_navigation(|url| {
@@ -832,6 +833,22 @@ pub fn main() {
             kuhlers_gelumpe::nearby::commands::nearby_answer,
             kuhlers_gelumpe::nearby::commands::nearby_close,
             kuhlers_gelumpe::nearby::commands::nearby_show,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_state,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_listen,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_record,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::sound_record_stop,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_list,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_read,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_open,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            kuhlers_gelumpe::sound::recordings_delete,
             kuhlers_gelumpe::ai::ai_status,
             kuhlers_gelumpe::ai::ai_install,
             kuhlers_gelumpe::ai::ai_install_stop,
@@ -856,6 +873,8 @@ pub fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            app.manage(kuhlers_gelumpe::sound::SoundService::default());
             if let Err(message) = open_app(app) {
                 let handle = app.handle().clone();
                 if webview2_failed(&message) {
@@ -916,6 +935,10 @@ fn stop_listening(handle: &AppHandle) {
 /// The last work before the process ends: on `RunEvent::Exit`, and before the updater quits for the Windows installer.
 fn shut_down(handle: &AppHandle) {
     stop_listening(handle);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if let Some(sound) = handle.try_state::<kuhlers_gelumpe::sound::SoundService>() {
+        sound.stop();
+    }
     if let Some(ai) = handle.try_state::<kuhlers_gelumpe::ai::Ai>() {
         ai.shut_down();
     }
