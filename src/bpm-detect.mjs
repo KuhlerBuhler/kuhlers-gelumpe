@@ -161,11 +161,12 @@ function fineOnsets(mono, rate) {
 /**
  * Tempo and beat grid. `beats` are the times (seconds) of every beat of the grid from the first one in the track; `phase` is
  * the first. The tempo is folded into 60 to 200 BPM, the result has one decimal. bpm is null when there is no pulse.
+ * With `known`, the tempo is that one and only the place of the beats is searched.
  * @param {Float32Array} mono
  * @param {number} rate
  * @returns {Generator<number, { bpm: number|null, confidence: number, beats: number[], phase: number }>}
  */
-export function* detectBpmSteps(mono, rate, { min = BPM_MIN, max = BPM_MAX } = {}) {
+export function* detectBpmSteps(mono, rate, { min = BPM_MIN, max = BPM_MAX, known = null } = {}) {
   const none = { bpm: null, confidence: 0, beats: [], phase: 0 };
   if (!mono?.length) return none;
   const fps = rate / HOP;
@@ -207,14 +208,14 @@ export function* detectBpmSteps(mono, rate, { min = BPM_MIN, max = BPM_MAX } = {
   const y2 = acf[L + 1] || 0;
   const denom = y0 - 2 * y1 + y2;
   const delta = denom < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (y0 - y2)) / denom)) : 0;
-  const coarse = (60 * fps) / (L + delta);
+  const coarse = known ?? (60 * fps) / (L + delta);
   const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
   const confidence = mean > 0 ? Math.min(1, best.score / (mean * 4)) : 0;
 
   // Fine search: the tempo near the estimate at which the onsets fold most sharply onto one phase.
   const hist = new Float64Array(Math.ceil(fps * 60 / min) + 16);
   let top = { score: -1, bpm: coarse, phase: 0 };
-  const span = coarse * 0.02;
+  const span = known ? 0 : coarse * 0.02;
   const steps = Math.round((2 * span) / 0.05);
   for (let s = 0; s <= steps; s++) {
     const bpm = coarse - span + s * 0.05;

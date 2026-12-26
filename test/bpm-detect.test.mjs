@@ -17,6 +17,18 @@ test("the beat grid sits on the clicks to a few milliseconds, also with an offse
   assert.ok(Math.abs(d) < 0.006, `grid is ${d * 1000} ms off`);
 });
 
+test("a known tempo is kept, and the grid still finds the first beat", () => {
+  const played = clickTrack(160, 30, 0.1);
+  assert.ok(Math.abs(detectBpm(played, RATE).bpm - 120) > 1);
+  const r = detectBpm(played, RATE, { known: 120 });
+  assert.equal(r.bpm, 120);
+  assert.ok(Math.abs(r.beats[3] - r.beats[0] - 1.5) < 1e-9);
+  // Every third beat of 120 meets a click of 160.
+  const step = 60 / 160;
+  const off = Math.min(...r.beats.slice(0, 3).map(at => Math.abs((at - 0.1) / step - Math.round((at - 0.1) / step)) * step));
+  assert.ok(off < 0.006, `grid is ${off * 1000} ms off`);
+});
+
 test("noise without a pulse has a low confidence", () => {
   const rand = rng(3);
   const x = Float32Array.from({ length: RATE * 20 }, () => rand() * 0.3);

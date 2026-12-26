@@ -125,10 +125,15 @@ test("tNodes() puts nodes where the text names them", () => {
   assert.deepEqual(tNodes("{a}.", { a: [node, "y"] }), [node, "y", "."]);
 });
 
-// Literals that pass the heuristic but are no UI text: KeyboardEvent.key names, HTTP headers, and per file with the reason.
-const KEYS = ["Escape", "Enter", "Home", "End", "Backspace", "Delete", "Content-Type"];
+// Literals that pass the heuristic but are no UI text: KeyboardEvent.key and .code names, HTTP headers, and per file with the reason.
+const KEYS = ["Escape", "Enter", "Space", "Home", "End", "Backspace", "Delete", "Content-Type"];
 const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Continue", "Func", "Ident", "Index", "Logical", "Member", "Program", "Return", "Unary", "While"];
 const ALLOWED = {
+  // The notice and the names Stability AI's licence asks for, word for word.
+  "ai-models.mjs": [
+    "This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved",
+    "Powered by Stability AI. ", "Stability AI Community License", "Stability AI Acceptable Use Policy", "Gemma Terms of Use",
+  ],
   // HTTP authorization scheme, never rendered in the page.
   "account-client.mjs": ["Bearer {}"],
   // The text of the firmware's own windows while loading and at power-off, drawn as it is on the device.

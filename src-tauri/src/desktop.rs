@@ -790,6 +790,7 @@ pub fn main() {
         ))
         .manage(kuhlers_gelumpe::card::CardRoot::default())
         .manage(kuhlers_gelumpe::open_file::Opened::default())
+        .manage(kuhlers_gelumpe::ai::Ai::default())
         .invoke_handler(tauri::generate_handler![
             kuhlers_gelumpe::account::account_session_read,
             kuhlers_gelumpe::account::account_session_write,
@@ -839,7 +840,17 @@ pub fn main() {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             kuhlers_gelumpe::sound::recordings_open,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
-            kuhlers_gelumpe::sound::recordings_delete
+            kuhlers_gelumpe::sound::recordings_delete,
+            kuhlers_gelumpe::ai::ai_status,
+            kuhlers_gelumpe::ai::ai_install,
+            kuhlers_gelumpe::ai::ai_install_stop,
+            kuhlers_gelumpe::ai::ai_remove,
+            kuhlers_gelumpe::ai::ai_song,
+            kuhlers_gelumpe::ai::ai_start,
+            kuhlers_gelumpe::ai::ai_stop,
+            kuhlers_gelumpe::ai::ai_results,
+            kuhlers_gelumpe::ai::ai_result_read,
+            kuhlers_gelumpe::ai::ai_result_remove
         ])
         // A second launch focuses the window of the first and leaves.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -919,6 +930,9 @@ fn shut_down(handle: &AppHandle) {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     if let Some(sound) = handle.try_state::<kuhlers_gelumpe::sound::SoundService>() {
         sound.stop();
+    }
+    if let Some(ai) = handle.try_state::<kuhlers_gelumpe::ai::Ai>() {
+        ai.shut_down();
     }
     // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
     save_placement(handle);
