@@ -5190,7 +5190,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-origin > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its fields keep the distance the window gives them. */
 #cee-tempo-form { display: contents; }
-.cee-cat-name { padding-inline: var(--space-2); font-weight: 500; }
+.cee-cat-name { display: block; padding-inline: var(--space-2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cee-cat-broken { display: flex; flex-direction: column; gap: var(--space-1); max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-sm); }
 
 .cee-sf-batch {

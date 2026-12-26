@@ -100,7 +100,7 @@ export async function pickSounds({ catalogs, others, made, present, toEditor, on
     const from = [...sound.from].map(c => c.name).join(", ");
     const row = line("cee-sf-row", [
       cell("pick", cut ?? el("label", { className: "cee-sf-check" }, pick)), cell("hear", button), cell("wave", canvas),
-      cell("name", [el("span", { className: "cee-cat-name", textContent: titleOf(sound) }), el("div", { className: "cee-sf-note cee-pick-brief", textContent: [...factsOf(sound), from].join(", ") })]),
+      cell("name", [el("span", { className: "cee-cat-name", textContent: titleOf(sound), title: titleOf(sound) }), el("div", { className: "cee-sf-note cee-pick-brief", textContent: [...factsOf(sound), from].join(", ") })]),
       cell("facts", factsOf(sound).join(", ")), cell("origin", el("span", { textContent: from, title: from })),
     ]);
     row.toggleAttribute("data-selected", selected.has(sound.id));
