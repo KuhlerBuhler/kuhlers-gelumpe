@@ -53,6 +53,7 @@
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-scripts" data-tab="scripts" aria-controls="cee-area-scripts" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7l9-4 9 4-9 4Z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span data-i18n="nav.scripts">Plugins</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-baukasten" data-tab="baukasten" aria-controls="cee-area-baukasten" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 13h8v8H3Z"/><path d="M13 13h8v8h-8Z"/><path d="M8 3h8v8H8Z"/></svg><span data-i18n="nav.baukasten">Studio</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-card" data-tab="card" aria-controls="cee-area-card" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 2h7a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7Z"/><path d="M10 6v3"/><path d="M13 6v3"/><path d="M16 6v3"/></svg><span data-i18n="nav.card">SD-Karte</span></button>
+          <button type="button" class="cee-nav-item" role="tab" id="cee-tab-recordings" data-tab="recordings" aria-controls="cee-area-recordings" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg><span data-i18n="nav.recordings">Recordings</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-backups" data-tab="backups" aria-controls="cee-area-backups" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 3h20v5H2Z"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg><span data-i18n="nav.backups">Backups</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-accessories" data-tab="accessories" aria-controls="cee-area-accessories" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0Z"/><path d="M12 17v5"/></svg><span data-i18n="nav.accessories">Zubehör</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-splash" hidden data-tab="splash" aria-controls="cee-area-splash" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3Z"/><path d="m3 16 5-5 4 4 3-3 6 6"/><path d="M15 9h.01"/></svg><span data-i18n="nav.splash">Splash Screen</span></button>
@@ -101,6 +102,7 @@
             <div class="cee-menu-page" id="cee-menu-emu" hidden>
               <fieldset class="cee-menu-row" id="cee-emu-model-row" data-modes="emu esx"></fieldset>
               <fieldset class="cee-menu-row" data-modes="emu device"><label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label></fieldset>
+              <fieldset class="cee-menu-row" id="cee-sound-row" data-modes="device"></fieldset>
               <fieldset class="cee-menu-row" id="cee-steer-row" data-modes="emu device"></fieldset>
               <fieldset class="cee-menu-row cee-emu-rows" id="cee-emu-rows" data-modes="emu esx"></fieldset>
             </div>
@@ -340,6 +342,10 @@
 
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-card" aria-labelledby="cee-tab-card" tabindex="0" hidden>
         <section class="ui-section" id="cee-card" data-no-reveal></section>
+      </div>
+
+      <div class="ui-tabpanel" role="tabpanel" id="cee-area-recordings" aria-labelledby="cee-tab-recordings" tabindex="0" hidden>
+        <section class="ui-section" id="cee-recordings" data-no-reveal></section>
       </div>
 
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-backups" aria-labelledby="cee-tab-backups" tabindex="0" hidden>

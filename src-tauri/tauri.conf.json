@@ -25,7 +25,8 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libasound2"]
+        "depends": ["libasound2"],
+        "files": { "/usr/lib/udev/rules.d/70-gelumpe.rules": "linux/70-gelumpe.rules" }
       }
     },
     "macOS": {

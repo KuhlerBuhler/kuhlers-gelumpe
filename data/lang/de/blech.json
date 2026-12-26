@@ -881,6 +881,9 @@
   "str_upper_folder": {
    "keep": "Korgs Browser sagt es so, auch in der deutschen Firmware"
   },
+  "str_usb_audio": {
+   "keep": "Gerätefunktion"
+  },
   "str_us_bad": {
    "text": "Sample-Datei defekt"
   },
