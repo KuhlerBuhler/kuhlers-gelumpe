@@ -114,7 +114,7 @@ impl Song {
             .seek(SeekFrom::Start(from as u64 * 4))
             .and_then(|_| self.file.read_exact(&mut bytes))
             .map_err(|_| "missing")?;
-        for (sample, raw) in piece[offset..].iter_mut().zip(bytes.chunks_exact(4)) {
+        for (sample, raw) in piece[offset..].iter_mut().zip(bytes.as_chunks::<4>().0) {
             *sample = [
                 f32::from(i16::from_le_bytes([raw[0], raw[1]])) / 32768.0,
                 f32::from(i16::from_le_bytes([raw[2], raw[3]])) / 32768.0,
