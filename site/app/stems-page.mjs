@@ -4,15 +4,13 @@
  */
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
-import { iconButton, loadMore } from "./controls.mjs";
+import { fill, growing, iconButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
-import { showJob, size } from "./job.mjs";
 import { aiError, aiResults } from "./ai-client.mjs";
-import { modelPanel } from "./ai-models.mjs";
+import { progressSlot, toolModel } from "./ai-models.mjs";
 import { clock, decodeSound, dragPosition, playback, showPlaying } from "./playback.mjs";
-import { modelFor } from "../../src/ai-fit.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 
@@ -23,7 +21,6 @@ const MAX_SECONDS = 600;
 /** The song goes to the app in pieces of this many seconds. */
 const PIECE = 20;
 const JUMP = 5;
-const PICKED = "cee.ai.stems";
 const STEMS = { vocals: "stems.vocals", drums: "stems.drums", bass: "stems.bass", other: "stems.other", piano: "stems.piano", accompaniment: "stems.accompaniment" };
 const MODELS = {
   "stems-2": { title: "stems.model2", text: "stems.model2.text" },
@@ -59,39 +56,36 @@ function piece([left, right], from, to) {
  */
 export function stemsPage(root, { client, toLoop }) {
   let shown = false;
-  /** The song that is being read; a newer one or a stop makes the older run end. */
+  /** The song that is being read; a stop makes its run end. */
   let reading = null;
-  let step = null;
   /** The song on the mixer: its entry and its tracks. */
   let open = null;
-  let picked = null;
-  try { picked = localStorage.getItem(PICKED); } catch {}
 
   // ---- Songs ----------------------------------------------------------------------------
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-stems-file", accept: "audio/*,video/*" });
   const zone = el("label", { className: "ui-dropzone" }, [
     pick,
-    el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("stems.drop.drag") }), t("common.pick")]),
+    el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("stems.drop.drag") }), t("stems.drop.pick")]),
     el("span", { className: "ui-dropzone-hint", textContent: t("stems.drop.hint") }),
     el("span", { className: "ui-dropzone-files" }),
   ]);
-  const kinds = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-stems-kind", ariaLabel: t("stems.kind") });
-  const kindField = el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("stems.kind") }), kinds]);
+  const model = toolModel(client, { tool: "stems", words: MODELS, toast, onChange: work });
+  const song = el("div", { className: "ui-field" }, [zone, model.note]);
+  const go = el("button", { type: "button", className: "btn cee-primary", id: "cee-stems-go" }, [icon("layers"), el("span", { textContent: t("stems.go") })]);
+  const actions = el("div", { className: "actions" }, [go, model.change]);
   const job = el("div", { className: "ui-job", id: "cee-stems-job", hidden: true });
-  const work = el("div", { className: "cee-sec", id: "cee-stems-work", hidden: true }, [kindField, zone, job]);
-  const panel = modelPanel(client, { tool: "stems", toast, words: Object.fromEntries(Object.entries(MODELS).map(([id, { title, text }]) => [id, { title: t(title), text: t(text) }])) });
-  const used = el("span", { className: "ui-section-meta" });
-  const list = el("ul", { className: "ui-list", id: "cee-stems-list" });
-  const more = loadMore(list, () => showSongs(results.list));
-  const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list, more.node]);
-  const home = el("div", { className: "cee-home" }, [
-    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), work]),
-    panel.node, past,
+  const progress = progressSlot("stems", job, actions);
+  const list = el("ul", { className: "ui-list ui-list-plain", id: "cee-stems-list" });
+  const more = growing(list, () => showSongs(results.list));
+  const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("h2", { className: "cee-subtitle", textContent: t("stems.past") }), list]);
+  const home = el("div", { className: "cee-home cee-ai" }, [
+    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
+    past,
   ]);
 
   const songMeta = song => [clock(song.seconds), song.bpm ? `${Math.round(song.bpm)} BPM` : null].filter(Boolean).join(" · ");
   function row(song) {
-    const link = el("button", { type: "button", className: "ui-row-link cee-stems-open", onclick: () => void show(song) }, [
+    const link = el("button", { type: "button", className: "ui-row-link cee-row-button cee-stems-open", onclick: () => void show(song) }, [
       el("span", { className: "ui-row-icon" }, icon("layers")),
       el("span", { className: "ui-row-text" }, [el("span", { className: "ui-row-title", textContent: song.title }), el("span", { className: "ui-row-meta", textContent: `${day(song.created)} · ${songMeta(song)}` })]),
     ]);
@@ -103,10 +97,10 @@ export function stemsPage(root, { client, toLoop }) {
     return el("li", { className: "ui-row" }, [link, drop]);
   }
 
+  const rows = new Map();
   function showSongs(songs) {
     past.hidden = !songs.length;
-    used.textContent = size(songs.reduce((all, song) => all + song.bytes, 0));
-    list.replaceChildren(...more.cut(songs).map(row));
+    fill(list, more.cut(songs).map(song => rows.get(song.id) ?? rows.set(song.id, row(song)).get(song.id)));
   }
   const results = aiResults(client, "stems", {
     show: showSongs,
@@ -119,41 +113,22 @@ export function stemsPage(root, { client, toLoop }) {
     failed: ({ error }) => toast(aiError(error), "error"),
   });
 
-  function choose(models) {
-    const there = models.filter(m => m.installed);
-    kindField.hidden = there.length < 2;
-    const now = modelFor("stems", client.status, picked);
-    const key = there.map(m => m.id).join();
-    if (kinds.dataset.of !== key) {
-      kinds.dataset.of = key;
-      kinds.replaceChildren(...there.map(({ id, stems }) => el("label", { className: "ui-segmented-option" }, [
-        el("input", { type: "radio", name: "cee-stems-kind", value: id, onchange: () => { picked = id; try { localStorage.setItem(PICKED, id); } catch {} } }),
-        el("span", { textContent: String(stems.length) }),
-      ])));
-    }
-    for (const input of kinds.querySelectorAll("input")) input.checked = input.value === now;
+  function work() {
+    const running = client.working() && client.status.job.tool === "stems" ? client.status.job : null;
+    go.disabled = !model.fits;
+    pick.disabled = !!running || !!reading;
+    progress(model.load ?? (running ? {
+      key: "job", name: running.title, done: running.progress, total: 1, cancel: () => void client.run("ai_stop"),
+      line: t("stems.splitting", { percent: Math.round(running.progress * 100), time: clock((Date.now() - running.started) / 1000) }),
+    } : reading && { key: "read", name: reading.title, done: 0, total: 1, line: t("stems.reading"), cancel: () => { reading = null; work(); } }));
   }
 
-  client.listen(status => {
-    if (!status) return;
-    choose(status.models.filter(m => m.tool === "stems"));
-    work.hidden = !status.models.some(m => m.tool === "stems" && m.installed);
-    const running = client.working() && status.job.tool === "stems" ? status.job : null;
-    zone.hidden = !!running || !!reading;
-    if (running) {
-      step ??= showJob(job, running.title, { id: "cee-stems-stop", cancel: () => void client.run("ai_stop") });
-      step(running.progress, 1, t("stems.splitting", { percent: Math.round(running.progress * 100), time: clock((Date.now() - running.started) / 1000) }));
-    } else if (!reading) { step = null; job.hidden = true; }
-  });
-
   /** Reads the song, hands it to the app and starts the job. */
-  async function split(file) {
+  async function split(file, id) {
     if (client.working()) { toast(aiError("busy"), "error"); return; }
-    const mine = (reading = {});
     const title = plainName(file.name);
-    const say = showJob(job, title, { id: "cee-stems-stop", cancel: () => { reading = null; void client.refresh(); } });
-    zone.hidden = true;
-    say(0, 1, t("stems.reading"));
+    const mine = (reading = { title });
+    work();
     try {
       const song = await decode(file).catch(() => { throw new Error(t("loop.unreadable", { name: file.name })); });
       if (reading !== mine) return;
@@ -165,18 +140,21 @@ export function stemsPage(root, { client, toLoop }) {
         await client.read("ai_song", piece(song, from, Math.min(length, from + PIECE * RATE)), { headers: from ? {} : { "x-first": "1" } });
       }
       if (reading !== mine) return;
-      const model = modelFor("stems", client.status, picked);
-      await client.read("ai_start", { order: { model, title, notes: tempo.bpm ? { bpm: tempo.bpm } : {} } });
+      await client.read("ai_start", { order: { model: id, title, notes: tempo.bpm ? { bpm: tempo.bpm } : {} } });
+      pick.value = "";
+      window.ui?.dropzoneFiles(pick, []);
     } catch (error) {
       if (reading === mine) toast(error instanceof Error ? error.message : aiError(error), "error");
     } finally {
-      if (reading === mine) { reading = null; step = null; await client.refresh(); }
+      if (reading === mine) { reading = null; await client.refresh(); }
     }
   }
-  pick.addEventListener("change", () => {
+  pick.addEventListener("change", () => window.ui?.setFieldError(pick, null));
+  go.addEventListener("click", () => {
     const file = pick.files?.[0];
-    pick.value = "";
-    if (file) void split(file);
+    window.ui?.setFieldError(pick, file ? null : t("stems.missing"));
+    if (!file) { pick.focus(); return; }
+    void model.use(id => void split(file, id));
   });
 
   // ---- Mixer ----------------------------------------------------------------------------

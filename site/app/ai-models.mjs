@@ -1,34 +1,52 @@
 /**
- * The models of a tool on its page: what computer this is, which model fits it, and the load of each one. The sound
- * models ask for the licence of Stability AI first.
+ * The model of a tool: a line on what is chosen and still to load, the dialog to change it, and the question before a
+ * load. The sound models ask for the licence of Stability AI in that question.
  */
 import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
+import { twoClickDelete } from "./controls.mjs";
+import { icon } from "./icons.mjs";
 import { showJob, size } from "./job.mjs";
 import { aiError } from "./ai-client.mjs";
-import { fitOf, memoryGb, recommended } from "../../src/ai-fit.mjs";
+import { fitOf, memoryGb, modelFor, recommended } from "../../src/ai-fit.mjs";
 
 const AGREED = "cee.ai.stability";
 const PAPERS = "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/main";
 const NOTICE = "This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved";
 
+const kept = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const keep = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch {} };
 const link = (text, href) => el("a", { className: "cee-text-link", href, target: "_blank", rel: "noopener noreferrer", textContent: text });
 
 /** "Powered by Stability AI" and the licence: the licence asks for both on the page. */
-export const stabilityLine = () => el("p", { className: "muted cee-ai-credit", id: "cee-ai-credit" }, ["Powered by Stability AI. ", link(t("ai.licence"), `${PAPERS}/LICENSE.md`)]);
+export const stabilityLine = more => el("p", { className: "muted cee-ai-credit", id: "cee-ai-credit" }, ["Powered by Stability AI. ", link(t("ai.licence"), `${PAPERS}/LICENSE.md`), more]);
 
-/** The licence before the first load of a sound model; resolves to whether the user agrees. */
-function agree() {
-  let known = false;
-  try { known = localStorage.getItem(AGREED) === "1"; } catch {}
-  if (known) return Promise.resolve(true);
+function openDialog(id, title, body, foot = null) {
+  const close = el("button", { type: "button", className: "btn icon ui-dialog-close", title: t("common.close"), ariaLabel: t("common.close") }, icon("x"));
+  close.setAttribute("data-ui-dialog-close", "");
+  const dialog = el("dialog", { className: "ui-dialog", id }, el("form", { method: "dialog", className: "ui-dialog-box" }, [
+    el("header", { className: "ui-dialog-head" }, [el("h2", { className: "ui-dialog-title", id: `${id}-title`, textContent: title }), close]),
+    el("div", { className: "ui-dialog-body" }, body),
+    foot ? el("footer", { className: "ui-dialog-foot" }, foot) : null,
+  ]));
+  dialog.setAttribute("aria-labelledby", `${id}-title`);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  window.ui.openDialog(dialog);
+  return dialog;
+}
+
+/** The question before the load of a model; resolves to whether it may start. */
+function askLoad(model, stability) {
+  const licence = stability && kept(AGREED) !== "1";
+  const text = value => el("p", { className: "ui-dialog-text", textContent: value });
+  const bytes = { size: size(model.missing) };
+  const label = licence ? t("ai.licence.agree", bytes) : t(model.missing < model.size ? "ai.resume" : "ai.get", bytes);
   return new Promise(resolve => {
-    const no = el("button", { type: "button", className: "btn", textContent: t("common.cancel"), onclick: () => dialog.close() });
-    const yes = el("button", { type: "button", className: "btn cee-primary", id: "cee-ai-agree", textContent: t("ai.licence.agree"), onclick: () => dialog.close("yes") });
-    const dialog = el("dialog", { className: "ui-dialog", id: "cee-ai-licence", ariaLabel: t("ai.licence.title") }, el("div", { className: "ui-dialog-box" }, [
-      el("header", { className: "ui-dialog-head" }, el("h2", { className: "ui-dialog-title", textContent: t("ai.licence.title") })),
-      el("div", { className: "ui-dialog-body cee-sec" }, [
-        el("p", { className: "ui-dialog-text", textContent: t("ai.licence.text") }),
+    const dialog = openDialog("cee-ai-load", t("ai.load.title"), [
+      text(t("ai.load.text")),
+      ...(licence ? [
+        text(t("ai.licence.text")),
         el("ul", { className: "cee-ai-papers" }, [
           el("li", {}, link("Stability AI Community License", `${PAPERS}/LICENSE.md`)),
           el("li", {}, link("Stability AI Acceptable Use Policy", "https://stability.ai/use-policy")),
@@ -36,119 +54,150 @@ function agree() {
           el("li", {}, link(t("ai.licence.register"), "https://stability.ai/community-license")),
         ]),
         el("p", { className: "muted cee-ai-credit", lang: "en", textContent: NOTICE }),
-      ]),
-      el("footer", { className: "ui-dialog-foot" }, el("div", { className: "actions" }, [no, yes])),
-    ]));
+      ] : []),
+    ], [
+      el("button", { type: "submit", className: "btn", value: "cancel", textContent: t("common.cancel") }),
+      el("button", { type: "submit", className: "btn cee-primary", id: "cee-ai-load-go", value: "yes", textContent: label }),
+    ]);
     dialog.addEventListener("close", () => {
-      const agreed = dialog.returnValue === "yes";
-      if (agreed) try { localStorage.setItem(AGREED, "1"); } catch {}
-      dialog.remove();
-      resolve(agreed);
+      const yes = dialog.returnValue === "yes";
+      if (yes && licence) keep(AGREED, "1");
+      resolve(yes);
     }, { once: true });
-    document.body.append(dialog);
-    dialog.showModal();
   });
 }
 
-function computer({ hardware, free }) {
-  const card = hardware.graphics?.memory ? t("ai.computer.graphics", { name: hardware.graphics.name, size: size(hardware.graphics.memory) }) : null;
-  return [t("ai.computer", { chip: hardware.chip, ram: memoryGb(hardware.memory), system: hardware.system, free: size(free) }), card].filter(Boolean).join(" ");
+/**
+ * What runs for a tool, in the place of its buttons. The function it returns takes `{ key, name, done, total, line, cancel }`
+ * (see showJob), or null when nothing runs and the buttons come back.
+ */
+export function progressSlot(tool, job, actions) {
+  let shown = null;
+  let step = null;
+  return what => {
+    const from = actions.hidden ? job : actions;
+    const focused = !from.hidden && from.contains(document.activeElement);
+    if (what && shown !== what.key) step = showJob(job, what.name, { id: `cee-${tool}-stop`, cancel: what.cancel });
+    shown = what?.key ?? null;
+    job.hidden = !what;
+    actions.hidden = !!what;
+    if (what) step(what.done, what.total, what.line);
+    // The button that was pressed is gone; the keyboard goes on in what stands in its place.
+    if (focused && (from.hidden || !from.contains(document.activeElement))) (what ? job : actions).querySelector("button:not([hidden], :disabled)")?.focus({ preventScroll: true });
+  };
 }
 
 /**
  * @param {ReturnType<import("./ai-client.mjs").aiClient>} client
- * @param {{ tool: string, words: Record<string, { title: string, text: string }>, toast: Function, stability?: boolean }} options words: each model's name and what it gives
+ * @param {{ tool: string, words: Record<string, { title: string, text: string }>, toast: Function, stability?: boolean, onChange: () => void }} options words: the keys of each model's name and what it gives; onChange runs with every new status and choice
  */
-export function modelPanel(client, { tool, words, toast, stability = false }) {
-  const about = el("p", { id: `cee-${tool}-computer` });
-  const list = el("ul", { className: "ui-list ui-list-plain", id: `cee-${tool}-models` });
-  const body = el("div", { className: "cee-sec" }, [about, list]);
-  const title = el("h2", { className: "ui-section-title", textContent: t("ai.models") });
-  const folded = el("details", { className: "ui-details", id: `cee-${tool}-model-panel` }, el("summary", { textContent: t("ai.models") }));
-  const node = el("div", { className: "cee-sec", hidden: true });
-  const rows = new Map();
-  let ready = null;
-  /** The model whose load was started here and has not ended yet. */
-  let asked = null;
+export function toolModel(client, { tool, words, toast, stability = false, onChange }) {
+  const PICKED = `cee.ai.${tool}`;
+  let picked = kept(PICKED);
+  /** What goes on once the model it asked for is there. */
+  let waiting = null;
+  /** Draws the open dialog again. */
+  let redraw = null;
 
-  const attempt = work => work.catch(code => { toast(aiError(code), "error"); });
-  async function install(id) {
-    if (stability && !await agree()) return;
-    asked = id;
-    await attempt(client.run("ai_install", { model: id }));
-  }
-  async function remove(id) {
-    const { title } = words[id];
-    if (!await window.ui.confirm({ title: t("ai.remove.title", { name: title }), text: t("ai.remove.text"), danger: true, confirmLabel: t("ai.remove") })) return;
-    await attempt(client.run("ai_remove", { model: id }));
-  }
+  const mine = () => client.status?.models.filter(m => m.tool === tool) ?? [];
+  const now = () => mine().find(m => m.id === modelFor(tool, client.status, picked)) ?? null;
+  const usable = model => ["ok", "installed"].includes(fitOf(model, client.status));
 
-  /** Why a model does or does not fit, in one line. */
-  function verdict(model, fit, best) {
+  /** Why a model cannot run here, or what is still to load; empty for one that is ready. */
+  function state(model) {
+    const fit = fitOf(model, client.status);
     if (fit === "system") return t("ai.fit.system");
     if (fit === "memory") return t("ai.fit.memory", { need: model.ram, have: memoryGb(client.status.hardware.memory) });
     if (fit === "space") return t("ai.fit.space", { need: size(model.missing), free: size(client.status.free) });
-    if (fit === "installed") return t("ai.fit.installed", { size: size(model.size) });
-    return t(best ? "ai.fit.best" : "ai.fit.ok");
+    return fit === "installed" ? "" : t("ai.missing", { size: size(model.missing) });
+  }
+  function pick(id) { picked = id; keep(PICKED, id); update(); }
+  async function remove(id) {
+    if (picked === id) pick(null);
+    await client.run("ai_remove", { model: id }).catch(code => toast(aiError(code), "error"));
   }
 
-  function row(model) {
-    const facts = el("span", { className: "cee-ai-facts" });
-    const job = el("div", { className: "ui-job", hidden: true });
-    const get = el("button", { type: "button", className: "btn", id: `cee-ai-get-${model.id}`, onclick: () => void install(model.id) });
-    const drop = el("button", { type: "button", className: "btn", id: `cee-ai-drop-${model.id}`, textContent: t("ai.remove"), onclick: () => void remove(model.id) });
-    const actions = el("div", { className: "ui-row-actions" }, [get, drop]);
-    const item = el("li", { className: "ui-row cee-ai-model", id: `cee-ai-model-${model.id}` }, [
-      el("div", { className: "ui-row-text" }, [el("span", { className: "ui-row-title", textContent: words[model.id].title }), el("span", { textContent: words[model.id].text }), facts]),
-      actions, job,
-    ]);
-    let step = null;
-    return { item, update(now, best) {
-      const verdictOf = fitOf(now, client.status);
-      const load = client.status.install?.model === now.id ? client.status.install : null;
-      const loading = !!load && !load.error;
-      facts.textContent = [now.engine && verdictOf !== "memory" ? t("ai.facts", { ram: now.ram }) : null, verdict(now, verdictOf, best)].filter(Boolean).join(" · ");
-      const begun = now.missing < now.size;
-      get.hidden = loading || now.installed || verdictOf === "system";
-      get.disabled = verdictOf !== "ok" || (!!client.status.install && !client.status.install.error);
-      get.textContent = t(load?.error && begun ? "ai.resume" : "ai.get", { size: size(now.missing) });
-      get.classList.toggle("cee-primary", best);
-      drop.hidden = !now.installed;
-      actions.hidden = get.hidden && drop.hidden;
-      if (loading) {
-        step ??= showJob(job, t("ai.loading"), { id: `cee-ai-stop-${now.id}`, cancel: () => void attempt(client.run("ai_install_stop")) });
-        if (load.unpacking) step(1, 1, t("ai.unpacking")); else step(load.done, load.total);
-      } else {
-        if (asked === now.id && (now.installed || load?.error)) {
-          asked = null;
-          if (now.installed) toast(t("ai.ready", { name: words[now.id].title }), "ok");
-          else if (load.error !== "cancelled") toast(aiError(load.error), "error");
-        }
-        step = null;
-        job.hidden = true;
-      }
-    } };
+  const note = el("p", { className: "ui-field-help", id: `cee-${tool}-model`, hidden: true });
+  const change = el("button", { type: "button", className: "btn", id: `cee-${tool}-change`, hidden: true, textContent: t("ai.change"), onclick: () => choose() });
+  const erase = el("button", { type: "button", className: "cee-text-link cee-link-button", id: `cee-${tool}-drop`, textContent: t("ai.drop"), onclick: async () => {
+    const { id } = now();
+    if (await window.ui.confirm({ title: t("ai.drop.title"), text: t("ai.remove.text"), danger: true, confirmLabel: t("ai.remove") })) await remove(id);
+  } });
+  const drop = el("span", { hidden: true }, [" · ", erase]);
+
+  function choose() {
+    const list = el("ul", { className: "ui-list ui-list-plain", id: `cee-${tool}-models` });
+    const dialog = openDialog("cee-ai-change", t("ai.change"), list);
+    redraw = () => {
+      const chosen = now()?.id;
+      const best = recommended(tool, client.status);
+      const held = document.activeElement.closest("li");
+      const at = [...list.children].indexOf(held);
+      list.replaceChildren(...mine().map(model => {
+        const name = t(words[model.id].title);
+        const fit = fitOf(model, client.status);
+        const facts = [model.id === best ? t("ai.fit.best") : null, fit === "ok" ? size(model.missing) : state(model) || t("ai.fit.installed", { size: size(model.size) })].filter(Boolean).join(" ");
+        const row = el("button", { type: "button", className: "ui-row-link cee-row-button", id: `cee-ai-pick-${model.id}`, disabled: !usable(model), onclick: () => { pick(model.id); dialog.close(); } }, [
+          el("span", { className: "ui-row-text" }, [el("span", { className: "ui-row-title", textContent: name }), el("span", { textContent: t(words[model.id].text) }), el("span", { className: "cee-ai-facts", textContent: facts })]),
+          model.id === chosen ? icon("check") : null,
+        ]);
+        row.ariaPressed = String(model.id === chosen);
+        return el("li", { className: "ui-row" }, [row, model.installed ? twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), () => void remove(model.id)) : null]);
+      }));
+      list.children[at]?.querySelector("button").focus({ preventScroll: true });
+    };
+    dialog.addEventListener("close", () => { redraw = null; }, { once: true });
+    redraw();
+  }
+
+  function update() {
+    const model = now();
+    if (!model) return;
+    const several = mine().filter(m => m.engine).length > 1;
+    const { title, text } = words[model.id];
+    const loading = client.status.install?.model === model.id && !client.status.install.error;
+    note.textContent = [several ? `${t(title)}: ${t(text)}.` : null, loading ? null : state(model)].filter(Boolean).join(" ");
+    note.hidden = !note.textContent;
+    change.hidden = !several;
+    drop.hidden = several || !model.installed;
+    redraw?.();
+    onChange();
   }
 
   client.listen(status => {
     if (!status) return;
-    const models = status.models.filter(m => m.tool === tool);
-    if (!rows.size) {
-      for (const model of models) rows.set(model.id, row(model));
-      list.append(...[...rows.values()].map(r => r.item));
+    if (waiting) {
+      const { id, run } = waiting;
+      const error = status.install?.model === id ? status.install.error : null;
+      if (mine().find(m => m.id === id)?.installed) { waiting = null; run(id); }
+      else if (error) { waiting = null; if (error !== "cancelled") toast(aiError(error), "error"); }
     }
-    about.textContent = computer(status);
-    const best = recommended(tool, status);
-    for (const model of models) rows.get(model.id).update(model, model.id === best && !model.installed);
-    // A section of the page until the first model is there, then one line that opens on demand.
-    const there = models.some(m => m.installed);
-    if (there !== ready) {
-      folded.open = false;
-      body.classList.toggle("ui-details-body", there);
-      if (there) { folded.append(body); node.replaceChildren(folded); } else node.replaceChildren(title, body);
-    }
-    ready = there;
-    node.hidden = false;
+    update();
   });
-  return { node };
+
+  return {
+    note, change, drop,
+    /** Whether the chosen model can run here. */
+    get fits() { const model = now(); return !!model && usable(model); },
+    /** The load that runs for this tool as progressSlot takes it, null when none does. */
+    get load() {
+      const load = client.status?.install;
+      if (!load || load.error || !mine().some(m => m.id === load.model)) return null;
+      const ready = load.unpacking;
+      return { key: "load", name: t("ai.loading"), done: ready ? 1 : load.done, total: ready ? 1 : load.total, line: ready ? t("ai.unpacking") : undefined, cancel: () => void client.run("ai_install_stop").catch(code => toast(aiError(code), "error")) };
+    },
+    /** Runs `run(id)` with the chosen model; one that is not here yet is asked for and loaded first. */
+    async use(run) {
+      const model = now();
+      if (!model) return;
+      if (model.installed) { run(model.id); return; }
+      if (!await askLoad(model, stability)) return;
+      try {
+        await client.read("ai_install", { model: model.id });
+        // Only now: before this the status still tells how the load before ended.
+        waiting = { id: model.id, run };
+      } catch (code) { toast(aiError(code), "error"); }
+      await client.refresh();
+    },
+  };
 }

@@ -8,9 +8,10 @@ do not leave it.
 
 ## Download a model
 
-When you first open a page it shows your device and the models for it. One is marked as the best fit. The download needs the
-internet, after that everything works offline. A download that was interrupted goes on where it stopped. Under "Models" you can
-download others later or delete one.
+The app takes the model that fits your device best. When it is not there yet, the first "Extract" or "Generate" asks whether to
+download it and goes straight on afterwards. From then on everything works offline. A download that was interrupted goes on where it
+stopped. "Change model" lets you take another one or delete one. Sample AI on a phone has only one model, there "Delete model" stands
+at the bottom of the page.
 
 | Model | For | Download | Memory |
 |---|---|---|---|
@@ -35,7 +36,7 @@ brings another 50 to 80 MB on a computer for Python and the programs that run it
 
 ## Stem Extractor
 
-Drop a song on the page or choose one, up to 10 minutes long. The tracks then lie below each other with level, mute and waveform. "Save mix" saves
+Drop a song on the page or choose one, up to 10 minutes long, and press "Extract". The tracks then lie below each other with level, mute and waveform. "Save mix" saves
 what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors hand a track to BPM & Loops, where you
 cut a loop and add it to your samples.
 
@@ -50,8 +51,9 @@ Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
 ## Sample AI
 
 Describe the sound, best in English, and choose its length. Silence at the start and the end is cut off, so a sound can be shorter
-than the length you chose. Every sound stays in the history: listen, save as WAV, edit, or add it to your samples, from where it gets
-onto the Electribe.
+than the length you chose. The newest sound stands right below, "Show all" opens the page "Generated samples" with all of
+them and a search. There you listen, save them as WAV, take over their description or delete them. Add the WAV to your samples on
+the page "Files".
 
 Measured on a Mac with M5 and 32 GB:
 

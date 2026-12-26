@@ -1,7 +1,6 @@
 /** Small controls several pages build the same way. */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
-import { t } from "./i18n.mjs";
 
 /** A ui-segmented choice; `options` as [value, text, icon?], the first one is chosen. */
 export function segmented(name, options, label) {
@@ -72,22 +71,29 @@ export function trashButton(label, onclick) {
 }
 
 /**
- * A history in `list` that shows five at a time. `cut` gives the rows to show,
- * `render` is called when more are asked for.
+ * A long `list` that grows while it is scrolled. `cut` gives the rows to show and is called by `render`, which runs again
+ * shortly before the last row comes into view; `reset` goes back to the first rows.
  */
-export function loadMore(list, render) {
-  const STEP = 5;
+export function growing(list, render) {
+  const STEP = 12;
   let shown = STEP;
-  const node = el("button", { type: "button", className: "btn sm cee-load-more", hidden: true, onclick: () => {
-    const next = list.children.length;
+  const watch = new IntersectionObserver(entries => {
+    if (!entries.at(-1).isIntersecting) return;
     shown += STEP;
     render();
-    // The button is gone with the last rows; the keyboard goes on in the first new one.
-    if (node.hidden) list.children[next]?.querySelector("button")?.focus({ preventScroll: true });
-  } });
-  return { node, cut(rows) {
-    node.hidden = rows.length <= shown;
-    node.textContent = t("sampleset.more", { count: rows.length - shown });
-    return rows.slice(0, shown);
-  } };
+  }, { rootMargin: "600px" });
+  return {
+    reset() { shown = STEP; },
+    cut(rows) {
+      watch.disconnect();
+      if (rows.length > shown) queueMicrotask(() => { if (list.lastElementChild) watch.observe(list.lastElementChild); });
+      return rows.slice(0, shown);
+    },
+  };
+}
+
+/** Puts `nodes` into `host` in this order. What is there already stays in place, so it keeps the focus. */
+export function fill(host, nodes) {
+  for (const node of [...host.children]) if (!nodes.includes(node)) node.remove();
+  nodes.forEach((node, i) => { if (host.children[i] !== node) host.insertBefore(node, host.children[i] ?? null); });
 }

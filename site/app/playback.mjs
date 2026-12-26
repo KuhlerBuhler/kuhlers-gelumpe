@@ -144,7 +144,7 @@ export const showPlaying = (button, playing) => {
 /**
  * One sound with its button, waveform and time (ui-player). `load` gives the bytes; they are read when the player comes
  * into view. `seconds` is shown until then. With `title` the name stands above it, with `meta` below the name and
- * `actions` beside the waveform.
+ * `actions` beside it; the time goes below the waveform.
  */
 export function soundPlayer({ name, title, meta, actions = [], seconds, load, onError }) {
   const button = iconButton("", "play", t("loop.play"));
@@ -154,12 +154,12 @@ export function soundPlayer({ name, title, meta, actions = [], seconds, load, on
   const wave = el("div", { className: "ui-player-wave", tabIndex: 0, role: "slider", ariaLabel: t("ai.position", { name }) }, [canvas, head]);
   const time = el("span", { className: "ui-player-time" });
   const node = title
-    ? el("div", { className: "ui-player ui-player-titled" }, [
+    ? el("div", { className: "ui-player ui-player-titled ui-player-stacked" }, [
       el("div", { className: "ui-player-top" }, [
         el("div", { className: "ui-player-heading" }, [el("span", { className: "ui-player-title", title, textContent: title }), el("span", { className: "ui-player-meta", textContent: meta })]),
-        el("div", { className: "ui-player-top-end" }, time),
+        el("div", { className: "ui-player-top-end" }, actions),
       ]),
-      button, wave, el("div", { className: "ui-player-actions" }, actions),
+      button, wave, time,
     ])
     : el("div", { className: "ui-player" }, [button, wave, time]);
   let peaks = null;

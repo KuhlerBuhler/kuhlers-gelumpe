@@ -722,7 +722,9 @@ function boot() {
   const ownedPages = [
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
+    ...(inApp() ? [single("sample-ai", { id: "generated", title: t("nav.generated"), icon: "list" })] : []),
   ];
+  nav.under("sample-ai", ["generated"]);
   const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
@@ -814,7 +816,7 @@ function boot() {
       if (id === "console") terminal?.update();
       if (id !== "loop") loops?.stop();
       stems?.select(id === "stems");
-      sampleAi?.select(id === "sample-ai");
+      sampleAi?.select(["sample-ai", "generated"].includes(id) ? id : null);
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -890,10 +892,10 @@ function boot() {
   if (inApp()) {
     const client = aiClient();
     stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id) });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
-    sampleAi.select(areas?.current === "sample-ai");
+    sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);
   }
   let fxFirmware = null;
   let modFirmware = null;

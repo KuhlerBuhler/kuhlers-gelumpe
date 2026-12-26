@@ -8,9 +8,10 @@ Beschreibungen und Ergebnisse verlassen es nicht.
 
 ## Ein Modell laden
 
-Beim ersten Öffnen zeigt die Seite dein Gerät und die Modelle dafür. Eines ist als passend markiert. "Laden" holt es aus dem
-Internet, danach geht alles ohne Verbindung. Ein abgebrochener Download geht dort weiter, wo er aufgehört hat. Unter "Modelle" kannst
-du später andere laden oder eines löschen.
+Die App nimmt das Modell, das am besten zu deinem Gerät passt. Ist es noch nicht da, fragt sie beim ersten "Extrahieren" oder
+"Generieren", ob sie es herunterladen soll, und macht danach gleich weiter. Ab dann geht alles ohne Verbindung. Ein abgebrochener
+Download geht dort weiter, wo er aufgehört hat. Mit "Modell wechseln" nimmst du ein anderes oder löschst eines. Bei Sample AI auf dem
+Handy gibt es nur ein Modell, dort steht "Modell löschen" unten auf der Seite.
 
 | Modell | Wofür | Download | Arbeitsspeicher |
 |---|---|---|---|
@@ -35,7 +36,7 @@ kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rech
 
 ## Stem Extractor
 
-Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang. Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
+Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang, und drück "Extrahieren". Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
 Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
 
@@ -50,8 +51,9 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 ## Sample AI
 
 Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Stille am Anfang und am Ende wird
-abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern,
-bearbeiten oder "Zu den Samples", von dort kommt er auf die Electribe.
+abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Der neueste Sound steht direkt
+darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite "Generierte Samples", mit Suche. Dort hörst du sie an, speicherst
+sie als WAV, übernimmst ihre Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
 
 Gemessen auf einem Mac mit M5 und 32 GB:
 

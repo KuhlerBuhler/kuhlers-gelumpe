@@ -46,8 +46,15 @@ export function recommended(tool, status) {
   return pick?.id ?? null;
 }
 
-/** The model a job runs with: the one picked last while it is there, else the recommended one, else any that is there. */
+/**
+ * The model a tool works with: the picked one, else one that is on this computer, else the recommended one. When none
+ * runs here it is the smallest, so the page can say what is in the way.
+ */
 export function modelFor(tool, status, picked) {
-  const there = status.models.filter(m => m.tool === tool && m.installed).map(m => m.id);
-  return [picked, recommended(tool, status)].find(id => there.includes(id)) ?? there[0] ?? null;
+  const mine = status.models.filter(m => m.tool === tool);
+  const usable = mine.filter(m => ["ok", "installed"].includes(fitOf(m, status)));
+  const there = usable.filter(m => m.installed);
+  const best = recommended(tool, status);
+  const smallest = [...mine].sort((a, b) => !a.engine - !b.engine || a.missing - b.missing)[0];
+  return (usable.find(m => m.id === picked) ?? there.find(m => m.id === best) ?? there[0] ?? usable.find(m => m.id === best) ?? smallest)?.id ?? null;
 }
