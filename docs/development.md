@@ -599,9 +599,21 @@ steht dazu das Steuern vom Handy: am Computer der Schalter, am Handy der Knopf. 
 | `steer.rs` | Steuern vom Handy: einmal erlauben, dann Texte in beide Richtungen, Lebenszeichen alle 2 s |
 | `inbox.rs` | Namen von der Gegenseite säubern, Teildatei, nichts überschreiben |
 | `commands.rs` | Befehle für die Seite |
+| `terminal.rs` | Eine Datei vom Terminal aus senden |
 
 Wer empfängt, meldet einen Dienst; wer sendet, liest dort die Kanalnummer und öffnet den Kanal. Eine Kopplung im System gibt es nicht.
 Wer sich einmal mit den Ziffern bestätigt hat, steht in `nearby.json` im Datenordner der App, der eigene Schlüssel in `nearby.key`.
+
+Vom Terminal aus geht es ohne Klick, auf dem Mac so:
+
+```bash
+"/Applications/Kuhlers GELUMPE.app/Contents/MacOS/kuhlers-gelumpe" senden SYSTEM.VSB "Galaxy"
+```
+
+Der Name des Geräts darf ein Teil davon sein und fehlt, wenn nur eines in Reichweite ist. Das Gerät muss sich schon einmal mit den
+Ziffern bestätigt haben, und die Frage dort bleibt. Der Befehl endet mit 0, wenn die Datei angekommen ist. Das Senden übernimmt die
+App, denn das Recht für Bluetooth hat sie und nicht das Terminal; läuft sie nicht, startet der Befehl sie.
+
 Windows gibt Programmen kein L2CAP; dort meldet `nearby_state` `supported: false`, und die Seite fehlt.
 
 Gemessen am 25.12.2026, MacBook und Galaxy S26 Ultra (Android 17). Mit der App, 2 MB, ein Lauf je Weg, der Sender öffnet die

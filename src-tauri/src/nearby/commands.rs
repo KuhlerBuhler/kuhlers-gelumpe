@@ -92,9 +92,9 @@ pub struct Shown {
 
 /// The running or last transfer.
 #[derive(Default)]
-struct Desk {
-    transfer: Mutex<(u64, Option<Transfer>)>,
-    remote: Mutex<Option<Remote>>,
+pub(super) struct Desk {
+    pub(super) transfer: Mutex<(u64, Option<Transfer>)>,
+    pub(super) remote: Mutex<Option<Remote>>,
     /// The page's ear for what the other side's page says.
     page: Mutex<Option<Channel<String>>>,
 }
@@ -178,6 +178,15 @@ impl Run {
 }
 
 impl Desk {
+    /// Takes transfer `number` from the screen.
+    #[cfg(desktop)]
+    pub(super) fn clear(&self, number: u64) {
+        let mut now = self.transfer.lock().expect("transfer");
+        if now.0 == number {
+            now.1 = None;
+        }
+    }
+
     /// What a steering session gives to the page. A page that is gone hears nothing.
     fn deliver(&self, text: String) {
         if let Some(page) = &*self.page.lock().expect("page") {
@@ -297,13 +306,13 @@ fn device_name() -> String {
 pub struct Nearby {
     own: OnceLock<Arc<Own>>,
     /// Held while the radio starts, which can take as long as a person needs for a permission. The state never waits for it.
-    radio: Mutex<()>,
-    look: Mutex<Option<Arc<Look>>>,
+    pub(super) radio: Mutex<()>,
+    pub(super) look: Mutex<Option<Arc<Look>>>,
     door: Mutex<Option<Door>>,
     /// What others may do at the open door.
     files: Arc<AtomicBool>,
     steering: Arc<AtomicBool>,
-    desk: Arc<Desk>,
+    pub(super) desk: Arc<Desk>,
     /// The last received file.
     kept: Arc<Mutex<Option<PathBuf>>>,
 }
@@ -317,9 +326,42 @@ impl Nearby {
         let own = Own::load(&dir).map_err(|e| e.to_string())?;
         Ok(self.own.get_or_init(|| Arc::new(own)).clone())
     }
+
+    /// Starts sending and gives the number the transfer has on the desk.
+    pub(super) fn send_to(
+        &self,
+        app: &AppHandle,
+        look: Arc<Look>,
+        id: String,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<u64, String> {
+        let own = self.own(app)?;
+        let transfer = Transfer::new(true, &name, bytes.len() as u64);
+        let run = Run::begin(&self.desk, transfer).ok_or("busy")?;
+        let number = run.number;
+        thread::spawn(move || {
+            let link = match look.dial(&id) {
+                Ok(link) => link,
+                Err(trouble) => return run.end(Err(word(&trouble))),
+            };
+            let me = own.me();
+            let Some(line) = run.connected(link, &me.patience) else {
+                return;
+            };
+            let file = Outgoing {
+                name: &name,
+                size: bytes.len() as u64,
+                bytes: &mut &bytes[..],
+            };
+            let sent = send(line, &me, true, file, &Screen(&run));
+            run.end(sent.map(|_| name.clone()).map_err(|e| e.word()));
+        });
+        Ok(number)
+    }
 }
 
-fn word(trouble: &Trouble) -> &'static str {
+pub(super) fn word(trouble: &Trouble) -> &'static str {
     match trouble {
         Trouble::Off => "off",
         Trouble::Gone => "gone",
@@ -532,28 +574,8 @@ pub async fn nearby_send(
     let id = id.and_then(|v| v.to_str().ok()).unwrap_or_default();
     let id = id.to_string();
     blocking(app, move |app, nearby| {
-        let own = nearby.own(app)?;
         let look = nearby.look.lock().expect("look").clone().ok_or("gone")?;
-        let transfer = Transfer::new(true, &name, bytes.len() as u64);
-        let run = Run::begin(&nearby.desk, transfer).ok_or("busy")?;
-        thread::spawn(move || {
-            let link = match look.dial(&id) {
-                Ok(link) => link,
-                Err(trouble) => return run.end(Err(word(&trouble))),
-            };
-            let me = own.me();
-            let Some(line) = run.connected(link, &me.patience) else {
-                return;
-            };
-            let file = Outgoing {
-                name: &name,
-                size: bytes.len() as u64,
-                bytes: &mut &bytes[..],
-            };
-            let sent = send(line, &me, true, file, &Screen(&run));
-            run.end(sent.map(|_| name.clone()).map_err(|e| e.word()));
-        });
-        Ok(())
+        nearby.send_to(app, look, id, name, bytes).map(|_| ())
     })
     .await
 }
