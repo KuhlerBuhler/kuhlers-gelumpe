@@ -401,7 +401,7 @@ async function startAfterDisconnect(device, emulator) {
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
 const MODES = { emu: true, device: true };
 
-/** Navbar: the title of the open page and the controls the pages put into it. */
+/** Navbar: the title of the open page, the controls the pages put into it, and the settings menu with the open page's rows. */
 function navbar({ onMode }) {
   let page = "start";
   let emuAction = null;
@@ -409,9 +409,9 @@ function navbar({ onMode }) {
   let emulated = "e2";
   let cardButton = null;
   let cardStatus = null;
-  let consoleAction = null;
   let pluginActions = [];
   let baukastenActions = [];
+  const settings = {};
   const trails = {};
   const homes = {};
   const parents = {};
@@ -419,23 +419,33 @@ function navbar({ onMode }) {
   const modeSwitch = $("#cee-mode-switch");
   const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
-    menu.close(true);
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
   });
-  /** The ESX-1 has no USB port and is not steered from a phone: while it is shown, none of these controls is for it. */
-  function renderUsb() {
-    const esx = page === "emu" && emulated === "esx";
-    $("#cee-mode-switch-row").hidden = esx;
-    $("#cee-usb").hidden = esx;
-    $("#cee-steer-row").hidden = esx;
+  /** The emulator's part of the menu always holds the same rows; a row is off in the modes its data-modes leaves out. */
+  function renderRows() {
+    const shown = page === "device" ? "device" : emulated === "esx" ? "esx" : "emu";
+    for (const row of $("#cee-menu-emu").children) {
+      row.disabled = !row.dataset.modes.split(" ").includes(shown);
+      // A row that goes off takes the focus with it, and Escape would no longer reach the menu.
+      if (row.disabled && row.contains(document.activeElement)) $("#cee-sd-menu-button").focus({ preventScroll: true });
+    }
+    // The ESX-1 has no USB port, so the bar shows no USB state for it.
+    $("#cee-usb").hidden = page === "emu" && emulated === "esx";
   }
+  // Under the two choices: the card's switch, its folder, the emulator's own window and its reset.
+  const placeRows = () => {
+    $("#cee-emu-rows").replaceChildren(...[cardButton, emuAction, resetAction].filter(Boolean));
+    render();
+  };
   function render() {
     const mode = page in MODES;
     // The start page carries its own big title, so the bar names no page there.
     $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
-    $("#cee-sd-menu-box").hidden = !mode;
-    if (!mode) menu.close();
+    $("#cee-menu-emu").hidden = !mode;
+    const own = settings[page] ?? [];
+    $("#cee-menu-page").hidden = !own.length;
+    $("#cee-menu-page").replaceChildren(...own);
     if (mode) {
       modeSwitch.checked = page === "device";
       const title = $("#cee-mode-title");
@@ -460,29 +470,31 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    renderUsb();
-    $("#cee-emu-model-row").hidden = page !== "emu";
-    // Under them the card's switch, its folder, the emulator's own window and its reset.
-    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction].filter(Boolean) : []));
+    renderRows();
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
-    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
+    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
     $("#cee-nav-state").replaceChildren(...state);
   }
   return {
-    page(id) { page = id; render(); },
+    page(id) {
+      // Between the emulator and the real device the menu stays open: its own switch leads there.
+      if (!(page in MODES && id in MODES)) menu.close();
+      page = id;
+      render();
+    },
+    /** The rows of the page `id` in the settings menu, between the account and the link to the settings page. */
+    settings(id, nodes) { settings[id] = nodes; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
-    emu(node) { emuAction = node; render(); },
+    emu(node) { emuAction = node; placeRows(); },
     /** The emulator's reset, last in the menu. */
-    reset(node) { resetAction = node; render(); },
+    reset(node) { resetAction = node; placeRows(); },
     /** The choice of the emulated device: Electribe 2 or ESX-1. */
     model(node) { $("#cee-emu-model-row").replaceChildren(node); },
     /** Which device the emulator shows, "e2" or "esx". */
-    emulates(id) { emulated = id; renderUsb(); },
+    emulates(id) { emulated = id; renderRows(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
-    card(node) { cardButton = node; render(); },
-    /** The console's switch that lets scripts go on to the real device. */
-    console(node) { consoleAction = node; render(); },
+    card(node) { cardButton = node; placeRows(); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
     plugins(nodes) { pluginActions = nodes; render(); },
     /** Exportieren of the Baukasten while its export page is open. */
@@ -495,12 +507,11 @@ function navbar({ onMode }) {
 }
 
 /**
- * A navbar button with a panel under it: the emulator's settings, the account.
+ * A navbar button with a panel under it.
  * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
  * button row closes it after it ran.
  */
-function disclosureMenu(button, panel, { chevron = true } = {}) {
-  if (chevron) button.append(icon("chevronDown"));
+function disclosureMenu(button, panel) {
   const close = (refocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -511,7 +522,7 @@ function disclosureMenu(button, panel, { chevron = true } = {}) {
     if (!panel.hidden) { close(); return; }
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button:not(:disabled)")].find(n => n.getClientRects().length)?.focus({ preventScroll: true });
+    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button")].find(n => n.getClientRects().length && !n.matches(":disabled"))?.focus({ preventScroll: true });
   });
   for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
@@ -635,45 +646,34 @@ function boot() {
   };
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
-  const accountButton = $("#cee-account-button");
-  const accountMenu = disclosureMenu(accountButton, $("#cee-account-menu"), { chevron: false });
-  const accountManage = $("#cee-account-menu-manage");
-  const accountLogin = $("#cee-account-menu-login");
-  const accountLogout = $("#cee-account-menu-logout");
-  const accountAvatar = $("#cee-account-avatar");
-  const accountSettings = $("#cee-account-menu-settings");
-  const accountOwn = [accountManage, $("#cee-account-menu-plugins"), $("#cee-account-menu-effects"), $("#cee-account-menu-customizations"), accountLogout];
-  $("#cee-account-menu-customizations").title = t("nav.soon");
+  const menuAccount = $("#cee-menu-account");
+  const menuSettings = $("#cee-menu-settings");
+  menuAccount.append(icon("arrowUpRight"));
+  menuSettings.prepend(icon("slidersHorizontal"));
+  menuSettings.append(icon("arrowUpRight"));
   let profileDialog, profileUser, loadingProfile = false;
   const account = accountPage($("#cee-account"), {
     onDelete: forgetProfileDraft,
     onProfile: openProfile,
     onSettings: () => areas?.select("settings"),
-    onState({ user, busy }) {
-      $("#cee-account-identity").hidden = !user;
-      $("#cee-account-menu-name").textContent = user?.display_name ?? "";
-      accountAvatar.hidden = !user?.avatar_url;
-      if (user?.avatar_url) accountAvatar.src = user.avatar_url;
-      else accountAvatar.removeAttribute("src");
-      accountLogin.hidden = accountSettings.hidden = !!user;
-      for (const item of accountOwn) item.hidden = !user;
+    onState({ user }) {
+      const avatar = $("#cee-menu-account-avatar");
+      $("#cee-menu-account-name").textContent = user?.display_name ?? t("account.none");
+      avatar.hidden = !user?.avatar_url;
+      $("#cee-menu-account-icon").toggleAttribute("hidden", !avatar.hidden);
+      if (user?.avatar_url) avatar.src = user.avatar_url;
+      else avatar.removeAttribute("src");
       if (profileDialog?.open && profileUser !== user?.id) profileDialog.close();
-      accountLogin.disabled = accountLogout.disabled = busy;
     },
   });
-  const openAccount = () => {
-    accountMenu.close();
-    areas?.select("account");
-    drawer.close();
-    $("#cee-area-account").focus({ preventScroll: true });
+  $("#cee-sd-menu-button").addEventListener("click", () => drawer.close());
+  const openFromMenu = tab => { areas?.select(tab); $(`#cee-area-${tab}`).focus({ preventScroll: true }); };
+  menuAccount.addEventListener("click", () => openFromMenu("account"));
+  menuSettings.addEventListener("click", () => openFromMenu("settings"));
+  const markMenu = id => {
+    menuAccount.setAttribute("aria-current", id === "account" ? "page" : "false");
+    menuSettings.setAttribute("aria-current", id === "settings" ? "page" : "false");
   };
-  accountButton.addEventListener("click", () => drawer.close());
-  accountManage.addEventListener("click", openAccount);
-  /** Opens a page from the account menu. */
-  const openFromMenu = (tab, page) => { accountMenu.close(); areas?.select(tab); page?.(); drawer.close(); };
-  accountSettings.addEventListener("click", () => openFromMenu("settings"));
-  $("#cee-account-menu-plugins").addEventListener("click", () => openFromMenu("scripts", () => scripts?.page("mine")));
-  $("#cee-account-menu-effects").addEventListener("click", () => openFromMenu("baukasten", () => baukasten?.mine()));
   async function openProfile() {
     const user = account.user();
     if (!user || loadingProfile || profileDialog?.open) return;
@@ -692,12 +692,10 @@ function boot() {
       loadingProfile = false;
     }
   }
-  accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
-  accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-sd-menu-box"), $("#cee-account-box"));
+  $("#cee-nav-end").append($("#cee-sd-menu-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   // On a phone held sideways the bar can be folded away (app.css): the drawn Electribe then gets its height.
@@ -804,9 +802,7 @@ function boot() {
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
       options.page(id);
-      accountMenu.close();
-      accountManage.setAttribute("aria-current", id === "account" ? "page" : "false");
-      accountSettings.setAttribute("aria-current", id === "settings" ? "page" : "false");
+      markMenu(id);
       for (const pages of ownedPages) pages.select(id);
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
@@ -832,9 +828,8 @@ function boot() {
   $("#cee-tab-baukasten").addEventListener("click", () => baukasten?.page("home"));
   if (areas) {
     nav.page(areas.current);
-    accountManage.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
+    markMenu(areas.current);
     options.page(areas.current);
-    accountSettings.setAttribute("aria-current", areas.current === "settings" ? "page" : "false");
     for (const pages of ownedPages) pages.select(areas.current);
     if (areas.current === "discord") discord.opened();
     if (areas.current === "account") void account.opened();
@@ -989,7 +984,7 @@ function boot() {
     endSteering = () => nearby.leave();
     nearby.start(emulator, async now => {
       bar.hidden = !now;
-      control.hidden = !!now;
+      control.disabled = !!now;
       if (!now) return null;
       await device.leaveReal();
       areas?.select("emu", { focus: false });
@@ -1002,9 +997,9 @@ function boot() {
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
-  // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.
+  // The console always talks to the emulator; this switch in the settings menu lets a script go on to a connected Electribe.
   const forward = el("input", { type: "checkbox", role: "switch", id: "cee-term-forward" });
-  nav.console(el("label", { className: "ui-switch cee-term-forward" }, [forward, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("app.forward")]));
+  nav.settings("console", [el("label", { className: "ui-switch cee-emu-row cee-term-forward" }, [forward, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("app.forward")])]);
   terminal = terminalPanel($("#cee-terminal"), {
     terminal: new Terminal({ device, emulator, probe, forward: () => forward.checked, refusal: () => t("console.direct.writes") }),
     device, scripts, forward,

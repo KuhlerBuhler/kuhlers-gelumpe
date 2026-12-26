@@ -54,6 +54,7 @@ class Swap:
         self.uc.reg_write(R.UC_ARM_REG_CPSR, 0x13)
         self.uc.mem_write(p.sample_owner.STARTED, word(1))
         self.uc.mem_write(p.FILE_OWNER, bytes(20))
+        self.uc.mem_write(p.build_mode.BLOCK, b"\xff" * p.build_mode.BLOCK_BYTES)   # as in the image: Build Mode is off
         self.uc.mem_write(p.FIL, word(MOUNT))          # a file object points at its mount
         self.set_state("MODE", 1)
         self.set_state("GEN", 7)

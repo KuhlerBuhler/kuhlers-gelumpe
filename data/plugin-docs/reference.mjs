@@ -491,8 +491,8 @@ korg.onEvent("buttonPress", (key) => {
       example: `korg.app("Mixer", "TOOLS");
 korg.onEvent("open", () => { korg.passKeys(korg.key.PART_MUTE, 1); });`,
       note: {
-        de: "Das Plugin bekommt die Taste in beiden Fällen. EXIT schließt die App immer.",
-        en: "The plugin gets the key in both cases. EXIT always closes the app.",
+        de: "Das Plugin bekommt die Taste in beiden Fällen. EXIT schließt die App immer. In Build Mode erreichen MENU und WRITE die Firmware nie.",
+        en: "The plugin gets the key in both cases. EXIT always closes the app. In Build Mode MENU and WRITE never reach the firmware.",
       },
     },
     {
@@ -1057,8 +1057,8 @@ korg.onEvent("open", () => { status = korg.audio.capture(1); });
 korg.onEvent("frame", () => { status = korg.audio.capture(1); });
 korg.onEvent("close", () => { korg.audio.capture(0); });`,
       note: {
-        de: "17 ist das Paar aus Part 1 und 2, 24 das aus Part 15 und 16. Auch `korg.audio.spectrum` und `korg.audio.wave` halten die Aufnahme am Laufen.",
-        en: "17 is the pair of parts 1 and 2, 24 that of parts 15 and 16. `korg.audio.spectrum` and `korg.audio.wave` keep the capture running too.",
+        de: "17 ist das Paar aus Part 1 und 2, 24 das aus Part 15 und 16. 25 ist alles zusammen, so wie RESAMPLING es aufnimmt (ab API Version 42). Auch `korg.audio.spectrum` und `korg.audio.wave` halten die Aufnahme am Laufen.",
+        en: "17 is the pair of parts 1 and 2, 24 that of parts 15 and 16. 25 is everything together, as RESAMPLING records it (from API version 42). `korg.audio.spectrum` and `korg.audio.wave` keep the capture running too.",
       },
     },
     {
@@ -1075,6 +1075,26 @@ korg.onEvent("close", () => { korg.audio.capture(0); });`,
       note: {
         de: "Die Bänder sind logarithmisch geteilt, 96 ist ein Sinus mit voller Aussteuerung. Weniger `bins` fassen je das lauteste Band zusammen.",
         en: "The bands are spaced logarithmically, 96 is a sine at full level. Fewer `bins` each take the loudest band.",
+      },
+    },
+    {
+      call: "korg.audio.frequency",
+      example: `const bands = new Array(32);
+const hz = new Array(32);
+korg.app("Loudest", "TOOLS");
+korg.onEvent("open", () => { korg.audio.capture(25); });
+korg.onEvent("frame", () => {
+  if (korg.audio.spectrum(bands, 32, 0) != 0) return;
+  korg.audio.frequency(hz, 32, 0);
+  let top = 0;
+  for (let i = 1; i < 32; i++) if (bands[i] > bands[top]) top = i;
+  korg.display.clear();
+  korg.display.textNumber("Hz ", hz[top], 4, 2);
+});
+korg.onEvent("close", () => { korg.audio.capture(0); });`,
+      note: {
+        de: "Nimmt dieselben Bänder wie `korg.audio.spectrum`. Ein einzelner Ton kommt im Emulator auf 1 Hz genau heraus.",
+        en: "Takes the same bands as `korg.audio.spectrum`. A single tone comes out to within 1 Hz in the emulator.",
       },
     },
     {

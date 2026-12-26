@@ -3626,6 +3626,8 @@ menu_texts_clear:
     cmp r0, #43
     cmpne r0, #75
     beq menu_text_export
+    cmp r0, #76
+    beq menu_text_build
     cmp r0, #45
     beq menu_text_lp
     cmp r0, #44
@@ -3815,6 +3817,11 @@ menu_text_group:
     ldr r1, =group_names
     ldr r1, [r1, r7, lsl #2]
     add r0, r5, #M_TITLE
+    bl menu_copy
+    b menu_text_press
+menu_text_build:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_build_title
     bl menu_copy
 menu_text_press:
     add r0, r5, #M_LINE3
@@ -5079,7 +5086,7 @@ menu_confirm_add:
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
 ; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
-; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
+; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM, 76 BUILD MODE; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
     push {r4, r5, lr}
     ldr r4, =MENU_STATE
@@ -5190,8 +5197,17 @@ menu_kind_sub:
     mov r1, #0
     b menu_kind_done
 menu_kind_features:
-    bl menu_page_count          ; KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH are the last pages, behind LAST PATTERN and STEREO 1 PAD where the set has them, and TUBE, TUBE DRIVE and TUBE ASYM right before them where it has tube-curve
+    bl menu_page_count          ; BUILD MODE, where the set has it, is the last page, before it KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, behind LAST PATTERN and STEREO 1 PAD where the set has them, and TUBE, TUBE DRIVE and TUBE ASYM right before them where it has tube-curve
     mov r1, #0
+    mov r2, r0
+    bl bld_present
+    mov r0, r2
+    bne menu_kind_ft_last
+    sub r0, r0, #1
+    cmp r5, r0
+    moveq r0, #76
+    beq menu_kind_done
+menu_kind_ft_last:
     sub r0, r0, #1
     cmp r5, r0
     moveq r0, #62
@@ -5528,10 +5544,12 @@ menu_count_led:
 menu_count_list:
     cmp r1, #3
     bls menu_count_apps
-    mov r0, #9                  ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve
+    mov r0, #9                  ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve, BUILD MODE where it has build-mode
     mov r1, r0
     bl tube_patched
     addeq r1, r1, #3
+    bl bld_present
+    addeq r1, r1, #1
     mov r0, r1
     ldr r1, =LP_CODE
     ldr r1, [r1]
@@ -8406,6 +8424,8 @@ menu_slot_keys:
     beq menu_keys_rs
     cmp r0, #23
     beq menu_keys_splash_draw
+    cmp r0, #76
+    beq menu_keys_build
     cmp r0, #35
     beq menu_keys_splash_reset
     cmp r0, #38
@@ -8686,6 +8706,9 @@ menu_keys_splash_reset:
     movne r0, #0x43             ; else the flash write failed (or the editor is off), said as the write error
     ldr r1, =MENU_STATE
     str r0, [r1, #M_STATUS]
+    b menu_keys_done
+menu_keys_build:
+    bl bld_enter
     b menu_keys_done
 menu_keys_splash_draw:
     cmp r6, #0x09
