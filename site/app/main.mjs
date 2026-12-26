@@ -24,6 +24,7 @@ import { catalogKeeper, soundSaver } from "./sound-save.mjs";
 import { samplePlaces } from "./sample-places.mjs";
 import { catalogStore } from "./catalogs.mjs";
 import { aiClient } from "./ai-client.mjs";
+import { aiSounds } from "./ai-sounds.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
 import { canOpen } from "./open-file.mjs";
@@ -905,7 +906,8 @@ function boot() {
   const places = () => samplePlaces({ session: cabled(), emulator: inEmulator, toast });
   const restart = () => (emulator.port.running ? () => emulator.restart() : null);
   const openSamples = () => areas?.select("sample-catalog");
-  const add = catalogAdd({ catalogs, places });
+  const ai = canOpen() ? aiClient() : null;
+  const add = catalogAdd({ catalogs, places, made: ai ? aiSounds(ai) : async () => [], toEditor });
   const write = chosen => writer(chosen);
   sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write, toEditor });
   const writer = catalogWriter({ catalogs, places, samples: sampleset, restart });
@@ -919,10 +921,9 @@ function boot() {
   // The tabs have opened their page already.
   editor.select(areas?.current === "sample-editor");
   catalog.select(areas?.current === "sample-catalog");
-  if (canOpen()) {
-    const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toEditor, toCatalog: keeper.ask });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toEditor, toCatalog: keeper.ask });
+  if (ai) {
+    stems = stemsPage($("#cee-stems"), { client: ai, toEditor, toCatalog: keeper.ask });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client: ai, toEditor, toCatalog: keeper.ask });
     stems.select(areas?.current === "stems");
     sampleAi.select(areas?.current === "sample-ai");
   }

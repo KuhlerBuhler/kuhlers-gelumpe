@@ -5128,6 +5128,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-table input[type="number"]::-webkit-inner-spin-button { display: none; }
 .cee-sf-table .btn.icon { border-color: transparent; background: none; }
 .cee-sf-pick { grid-area: pick; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.cee-pick-list .cee-sf-pick .btn { margin-inline-end: calc(-1 * var(--space-2)); }
 .cee-sf-grip { display: inline-flex; color: var(--color-text-muted); cursor: grab; touch-action: none; }
 .cee-sf-hear { grid-area: hear; }
 .cee-sf-wave { grid-area: wave; }
@@ -5312,6 +5313,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-catalogs tbody tr { grid-template: "name more" auto / minmax(0, 1fr) var(--space-10); }
   .cee-pick-list tbody tr { grid-template: "pick hear name" auto / var(--space-10) var(--space-10) minmax(0, 1fr); }
   .cee-pick-list:not([data-selecting]) .cee-sf-pick .cee-sf-check { display: flex; }
+  .cee-pick-list .cee-sf-pick .btn { margin-inline-end: 0; }
   :is(.cee-catalogs, .cee-pick-list) .cee-sf-facts { display: none; }
   .cee-catalogs .cee-sf-row > .cee-sf-menu-cell { display: block; }
   .cee-catalogs-open .cee-sf-brief, .cee-pick-brief { display: block; }

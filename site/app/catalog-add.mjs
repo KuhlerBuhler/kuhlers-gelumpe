@@ -33,8 +33,11 @@ export function freeName(list, name) {
   return free;
 }
 
-/** @param {{ catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, places: () => Promise<import("./sample-places.mjs").SamplePlace[]> }} options */
-export function catalogAdd({ catalogs, places }) {
+/**
+ * @param {{ catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, places: () => Promise<import("./sample-places.mjs").SamplePlace[]>,
+ *   made: () => Promise<import("./ai-sounds.mjs").MadeSounds[]>, toEditor: (file: File, bpm?: number|null) => void }} options made: the sounds of Sample AI and the Stem Extractor
+ */
+export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
   const unnamed = async () => freeName(await catalogs.list(), t("catalogs.unnamed"));
 
   /**
@@ -102,13 +105,14 @@ export function catalogAdd({ catalogs, places }) {
   }
 
   /**
-   * More sounds for the open list, from files or from other catalogs.
+   * More sounds for the open list, from files, from other catalogs or from what Sample AI and the Stem Extractor made.
    * @param {{ present: (keys: Set<string>) => Promise<Set<string>>, id?: number, only?: Set<number>, files?: File[]|null }} options present: which of these audio keys the list
    *   has; id: the open catalog; only: the slots that are wanted, for the gaps of the patterns; files: takes these without asking where from
    * @returns {Promise<import("./sound-files.mjs").Sound[]>}
    */
   async function more({ present, id, only = null, files = null }) {
     const others = (await catalogs.list()).filter(c => c.id !== id && c.samples.some(s => s.audio && (!only || only.has(s.slot))));
+    const made = only ? [] : await madeSounds();
     const job = jobDialog({ id: "cee-add", title: only ? t("sounds.gaps.fill") : t("sounds.add"), toast });
     let sounds = [];
     async function fromFiles(list) {
@@ -144,7 +148,7 @@ export function catalogAdd({ catalogs, places }) {
       ["files", "file", only ? t("sounds.add.all") : t("sounds.add.files"), () => pick.click()],
       ...(only ? [] : [["folder", "folder", t("sounds.add.folder"), () => folder.click()]]),
       ...(only ? others.map(c => ["catalog", "archive", t("catalogs.gaps.from", { name: c.name, count: c.samples.filter(s => s.audio && only.has(s.slot)).length, total: only.size }), () => void fromCatalog(c)])
-        : others.length ? [["catalogs", "archive", t("catalogs.others"), () => { picked = pickSounds({ catalogs, others, present, onError: e => toast(e?.message ?? String(e), "error") }); job.dialog.close(); }]] : []),
+        : others.length || made.length ? [["catalogs", "archive", t("catalogs.others"), () => { picked = pickSounds({ catalogs, others, made, present, toEditor, onError: e => toast(e?.message ?? String(e), "error") }); job.dialog.close(); }]] : []),
     ])]);
     job.dialog.append(pick, folder);
     if (!files) show();

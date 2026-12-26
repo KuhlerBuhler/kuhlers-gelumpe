@@ -2,6 +2,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { connectReal, setUp } from "./harness.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
+import { aiApp } from "./support/ai-app.mjs";
+import { aiStatus } from "../support/ai-status.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { makeFirmware, makePatternFile } from "../helpers.mjs";
 import { esxFile } from "../support/esx-file.mjs";
@@ -122,6 +124,46 @@ test("a broken sample is named, the others are in the catalogue", async () => {
   assert.match(await page.locator("#cee-add .ui-dialog-text").first().textContent(), /Schon im Katalog: 1/);
   await page.getByRole("dialog").locator("footer").getByRole("button", { name: "Schließen" }).click();
   assert.deepEqual(await names(page), ["Good", "Cut", "Kick"]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("the sounds of Sample AI and the tracks of the Stem Extractor are offered beside the other catalogues, one too long for a sample goes to the editor", async () => {
+  const page = await h.page();
+  const song = { created: 1700000000000, took: 1, model: "stems-4", bytes: 1 };
+  await aiApp(page, aiStatus({ installed: ["stems-4"] }), {
+    samples: [{ id: "1", title: "Warmer Bass mit Hall", seconds: 1, created: 1700000000000, took: 1, bytes: 1 }],
+    stems: [{ ...song, id: "2", title: "Kurz", seconds: 2, bpm: 125, stems: ["vocals", "drums"] }, { ...song, id: "3", title: "Lang", seconds: 200, stems: ["bass"] }],
+  });
+  await page.goto(`${h.url}#sample-catalog`);
+  await create(page, ["Live.all", fileOf([[500, "Kick", 100]])]);
+  await page.click("#cee-sf-add");
+  await page.click('#cee-add [data-way="catalogs"]');
+  const offered = page.locator("#cee-pick-list .cee-cat-name");
+  await offered.first().waitFor();
+  assert.deepEqual((await offered.allTextContents()).sort(), ["Bass Lang", "Gesang Kurz", "Schlagzeug Kurz", "Warmer Bass mit Hall"]);
+  assert.deepEqual(await page.locator("#cee-pick-origin option").allTextContents(), ["Alle Kataloge", "Sample AI", "Stem Extractor"]);
+  assert.deepEqual(await severeViolations(page), []);
+  await page.selectOption("#cee-pick-origin", { label: "Stem Extractor" });
+  assert.equal(await offered.count(), 3);
+  await page.check("#cee-pick-all");
+  await page.getByRole("button", { name: "2 hinzufügen" }).waitFor();
+  await page.selectOption("#cee-pick-origin", { label: "Sample AI" });
+  await page.check("#cee-pick-all");
+  await page.getByRole("button", { name: "3 hinzufügen" }).click();
+  await rows(page).nth(3).waitFor();
+  assert.deepEqual((await names(page)).sort(), ["Gesang Kurz", "Kick", "Schlagzeug Kurz", "Warmer Bass mit"]);
+
+  await page.click("#cee-sf-add");
+  await page.click('#cee-add [data-way="catalogs"]');
+  await page.getByRole("checkbox", { name: "Warmer Bass mit Hall auswählen" }).check();
+  await page.getByRole("button", { name: "1 hinzufügen" }).click();
+  await toast(page, "Schon im Katalog: 1");
+  assert.equal(await rows(page).count(), 4);
+
+  await page.click("#cee-sf-add");
+  await page.click('#cee-add [data-way="catalogs"]');
+  await page.locator("#cee-pick-list tr", { hasText: "Bass Lang" }).getByRole("button", { name: "Im Editor öffnen" }).click();
+  await page.locator("#cee-area-sample-editor", { hasText: "Bass Lang" }).waitFor();
   assert.deepEqual(page.errors, []);
 });
 

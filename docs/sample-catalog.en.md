@@ -27,6 +27,9 @@ duplicate it, save it as a sample file, add a pattern file or delete it.
 A click on a catalogue opens its samples. "Add" takes files, a folder or samples from your other catalogues. Those show only samples that
 are missing here, each once. The app recognises a sample by its audio, under another name too.
 
+In the desktop app the sounds of Sample AI and the tracks of the Stem Extractor are there as well. A track that is too long for a sample
+(about 2.5 minutes in stereo) has scissors instead of the checkbox: with them you cut a piece out of it in the editor.
+
 You change name, slot, category, tune, +12 dB and one shot right in the list. The search finds names, slot, tempo and key, for example
 "kick" or "125 bpm". Behind the three dots of a sample you replace it, open it in the [editor](sample-editor.en.md) or save it as a WAV.
 For several samples at once set the checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue.

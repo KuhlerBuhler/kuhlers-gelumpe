@@ -18,13 +18,13 @@ import { toWav16 } from "../../src/loop-cut.mjs";
 
 const toast = toastFor("h:wavs");
 /** What the models work with. */
-const RATE = 44100;
+export const RATE = 44100;
 const MAX_SECONDS = 600;
 /** The song goes to the app in pieces of this many seconds. */
 const PIECE = 20;
 const JUMP = 5;
 const PICKED = "cee.ai.stems";
-const STEMS = { vocals: "stems.vocals", drums: "stems.drums", bass: "stems.bass", other: "stems.other", piano: "stems.piano", accompaniment: "stems.accompaniment" };
+export const STEMS = { vocals: "stems.vocals", drums: "stems.drums", bass: "stems.bass", other: "stems.other", piano: "stems.piano", accompaniment: "stems.accompaniment" };
 const MODELS = {
   "stems-2": { title: "stems.model2", text: "stems.model2.text" },
   "stems-4": { title: "stems.model4", text: "stems.model4.text" },
@@ -32,6 +32,8 @@ const MODELS = {
 };
 
 const day = when => new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(when);
+/** The name of a track as a sample: the track first, for a sample keeps only the start. */
+export const stemTitle = (stem, song) => `${t(STEMS[stem])} ${song.title}`;
 const plainName = name => name.replace(/\.[^.]+$/, "");
 
 /** The file as two channels at the models' rate, null when it is too long. */
@@ -228,7 +230,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
     cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
     const keep = iconButton("", "archive", t("catalog.put", { name: label }));
-    keep.addEventListener("click", () => void attempt(async () => toCatalog({ name: `${label} ${open.song.title}`, wav: new Uint8Array(await bytesOf(name)), bpm: open.song.bpm })));
+    keep.addEventListener("click", () => void attempt(async () => toCatalog({ name: stemTitle(name, open.song), wav: new Uint8Array(await bytesOf(name)), bpm: open.song.bpm })));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,

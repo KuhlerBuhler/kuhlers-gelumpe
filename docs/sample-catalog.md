@@ -27,6 +27,9 @@ benennst du ihn um, duplizierst ihn, speicherst ihn als Sample-Datei, legst eine
 Ein Klick auf einen Katalog öffnet seine Samples. "Hinzufügen" nimmt Dateien, einen Ordner oder Samples aus deinen anderen Katalogen.
 Dort stehen nur Samples, die hier noch fehlen, jedes einmal. Ein Sample erkennt die App am Ton, auch unter einem anderen Namen.
 
+In der Desktop-App stehen dort auch die Sounds aus Sample AI und die Spuren aus dem Stem Extractor. Ist eine Spur zu lang für ein Sample
+(in Stereo rund 2,5 Minuten), hat sie statt des Hakens eine Schere: damit schneidest du dir im Editor ein Stück heraus.
+
 Name, Platz, Kategorie, Tune, +12 dB und One Shot änderst du direkt in der Liste. Die Suche findet Namen, Platz, Tempo und Tonart, zum
 Beispiel "kick" oder "125 bpm". Hinter den drei Punkten eines Samples ersetzt du es, öffnest es im [Editor](sample-editor.md) oder
 speicherst es als WAV. Für mehrere Samples zugleich setzt du die Haken, auf dem Handy mit langem Druck. "Speichern" übernimmt die

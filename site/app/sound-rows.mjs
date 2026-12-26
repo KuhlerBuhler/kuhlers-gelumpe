@@ -43,7 +43,7 @@ export function soundVoice({ read, onError }) {
   const player = samplePlayer();
   const parts = new Map();
   let playing = null;
-  const draw = (sound, progress) => { const canvas = parts.get(sound.id)?.canvas; if (canvas?.offsetParent) window.ui?.drawWave(canvas, sound.peaks, { progress }); };
+  const draw = (sound, progress) => { const canvas = parts.get(sound.id)?.canvas; if (canvas?.offsetParent && sound.peaks) window.ui?.drawWave(canvas, sound.peaks, { progress }); };
   function show(sound) {
     const button = parts.get(sound.id)?.button;
     if (!button) return;
