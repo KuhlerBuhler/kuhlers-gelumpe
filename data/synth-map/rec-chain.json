@@ -37,6 +37,12 @@
    "why": "sets the transport's state and tells the display: 30 instructions equal (synthfind, ratio 1.00)"
   },
   {
+   "from": "0xC0082BE8",
+   "to": "0xC00734EC",
+   "kind": "code",
+   "why": "the end of a motion recording's pass sets the transport to playing, bl 0xC0082A20 / 0xC0073288; the same function 0xC0082BCC / 0xC00734D0, 11 instructions equal"
+  },
+  {
    "from": "0xC005D918",
    "to": "0xC005441C",
    "kind": "code",

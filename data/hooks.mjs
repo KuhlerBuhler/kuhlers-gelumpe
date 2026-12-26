@@ -167,12 +167,14 @@ export const CHAINS = {
   "part-mute-pad": [{ id: "setter-call", sites: [0xC0060D34] }],
   "part-mute-shift": [{ id: "shift-read", sites: [0xC007042C] }],
   "stopped-sync": [{ id: "load-chosen", sites: [0xC0081E18] }],
-  // pattern-switch (tools/patch/rec_chain.py): the chain step at the end of a sequence, and the switch of the engine's recording
+  // pattern-switch (tools/patch/rec_chain.py): the chain step at the end of a sequence, the switch of the engine's recording,
+  // and the end of a motion recording's pass
   "chain-step": [
     { id: "entry", sites: [0xC00799A4, 0xC006C330] },                  // the second is the synth build's
     { id: "switch-chosen", sites: [0xC0079A78, 0xC006C404] },
   ],
   "record-switch": [{ id: "engine-flag", sites: [0xC005D938, 0xC005443C] }],
+  "motion-pass-end": [{ id: "set-playing", sites: [0xC0082BE8, 0xC00734EC] }],
   "record-step": [
     { id: "step-end", sites: [0xC005EC58, 0xC0055718] },
     { id: "note-written", sites: [0xC005C540, 0xC0053044] },
