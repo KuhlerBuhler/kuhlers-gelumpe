@@ -10,14 +10,20 @@
 //! words for them in every language.
 
 mod download;
+#[cfg(any(target_os = "android", test))]
+mod generator;
 mod hardware;
 mod job;
+#[cfg(any(target_os = "android", test))]
+mod litert;
 mod lock;
 mod runtime;
 #[cfg(any(target_os = "android", test))]
 mod spleeter;
 #[cfg(any(target_os = "android", test))]
 mod splitter;
+#[cfg(any(target_os = "android", test))]
+mod tokenizer;
 
 use std::fs;
 use std::path::{Path, PathBuf};

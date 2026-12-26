@@ -2534,6 +2534,7 @@ dependencies = [
  "getrandom 0.4.3",
  "keyring-core",
  "libc",
+ "libloading 0.9.1",
  "midir",
  "ort",
  "rustfft",
