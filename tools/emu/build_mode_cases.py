@@ -21,6 +21,8 @@ import menu_cases
 import node_json
 import parallel
 import script_cases
+import sysex_cases  # noqa: F401 - before usb_audio_cases, the two import each other
+import usb_audio_cases as usb
 from tools.patch import build_mode as spec
 from tools.patch import build_orders as orders
 from tools.patch import sample_swap as swap
@@ -1126,10 +1128,78 @@ def case_chain(payload):
     return checks
 
 
+class RecordingDsp(usb.CaptureModel):
+    """The capture ring that stands still while the DSP records (mailbox command 0x3B). `orders`: what the recording and the capture were told."""
+
+    def __init__(self, machine):
+        super().__init__(machine)
+        self.orders = []
+
+    def answers(self, addr):
+        self.advance()
+        return any(start <= addr < start + size for start, size in ((self.at["state"], 44), (self.at["ring"], self.BYTES)))
+
+    def message(self, words):
+        super().message(words)
+        if words[1] == 0x3B:
+            self.sampling(bool(words[2]))
+        if words[1] in (0x37, 0x3B):
+            self.orders.append((words[1], bool(words[2])))
+
+
+def case_usb_sound(payload):
+    """A computer listens over USB: the take is the same, the sound pauses for it and goes on by itself, also when the listening begins during the take."""
+    box = booted(payload, record_dsp=True, extra={usb.BLECH_FILE: "31", menu_cases.SETTINGS_PATHS[0]: usb.settings_file(7).hex()})
+    dsp = box.m.dsp_model = RecordingDsp(box.m)
+    line = box.m.usb
+    box.m.usb_connect()
+    box.run(0.6)
+    checks = dict(sound_interface=len(usb.interfaces(line.config_desc)) == 2)
+
+    def take(name, number, listen_first):
+        """One take, dropped with EXIT; the computer listens from before it, or from its first moments on."""
+        if listen_first:
+            line.read_sound(True, box.m.time_ns)
+            box.run(0.5)
+            checks[f"{name}_heard_before"] = usb.status(box.dev)[0] == usb.SOUND
+        box.tap("write", 0.0)
+        checks[f"{name}_records"] = box.recording() or box.word("NOTE")
+        written = len(dsp.uploads)
+        if not listen_first:
+            line.read_sound(True, box.m.time_ns)
+        box.run(0.1)                            # what was read before the take is on its way until here
+        line.sound.clear()
+        box.run(0.1)
+        checks[f"{name}_sound_waits"] = usb.status(box.dev)[0] == usb.BLOCKED and len(line.sound) > 10000 and not any(line.sound)
+        at = dsp.at["state"]
+        checks[f"{name}_dsp_untouched"] = (box.tword() == rig.RECORDS and dsp.orders[-1] == (0x3B, True)
+                                           and not [w for w in dsp.uploads[written:] if at <= w[1] < at + 44]) or (box.tword(), dsp.orders)
+        pcm = box.feed_recording(number)
+        checks[f"{name}_ends"] = box.idle(20.0)
+        frames, result = box.word("FRAMES"), box.result(1)
+        checks[f"{name}_same"] = frames == 24000 and result is not None and close_to(result[LEAD * 2:], shaped(pcm[LEAD * 2:], frames))
+        box.run(0.2)
+        line.sound.clear()
+        box.run(0.3)
+        silent, count, same = usb.heard(box.dev, bytes(line.sound)[4096:])
+        checks[f"{name}_goes_on"] = (usb.status(box.dev)[0], silent, same) == (usb.SOUND, 0, True) and count > 10000 or (usb.status(box.dev), silent, count, same)
+        box.tap("exit", 0.0)
+        checks[f"{name}_dropped"] = box.idle()
+        line.read_sound(False, box.m.time_ns)
+        box.run(2.5)
+        checks[f"{name}_capture_ends"] = not dsp.on
+
+    checks["entered"] = box.enter()
+    take("listening", 0, True)
+    take("joining", 1, False)
+    checks["clean"] = not (box.m.asserts or dsp.faults or line.faults) or (box.m.asserts, dsp.faults, line.faults)
+    return checks
+
+
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
           case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_take_waits_samples, case_outside_clock,
-          case_chain, case_copy_part, case_presets, case_plugins)
+          case_chain, case_copy_part, case_presets, case_plugins, case_usb_sound)
 
 
 def group_entries(payload, i):

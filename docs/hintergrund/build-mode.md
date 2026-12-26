@@ -90,6 +90,9 @@ Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs R
 
 ## Anfang und Metronom
 
+- **Gemessen im Emulator** (Korgs DSP-Code ausgeführt, Hacktribe, 17 Aufnahmen): Hört ein Rechner über USB mit
+  ([USB AUDIO](usb.md#usb-audio-ton)), pausiert sein Ton während der Aufnahme. Die Aufnahme unterscheidet sich dann nicht stärker als zwei
+  Aufnahmen ohne USB: Bis Frame 823 schwankt der Tonanfang je nach Startzeitpunkt, danach sind alle gleich.
 - **Gemessen im Emulator** (beide Firmwares): Der erste Step klingt 54 bis 106 Frames nach dem Start der Aufnahme. Build Mode
   schneidet vorn 48 Frames ab (`TAKE_LEAD`), davor bleiben also höchstens 58 Frames Stille, gut 1 ms.
 - **Gemessen im Emulator** (beide Firmwares): Der Klick des Metronoms ist am Ausgang zu hören, die Aufnahme eines stillen Patterns
