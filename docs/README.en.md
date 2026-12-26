@@ -72,6 +72,7 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md) | Sequencer resolution, MIDI clock, tempo |
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Confirming a pattern change and the gap that a change has |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: voices, DSP requests, eviction, waits, checks |
+| [hintergrund/build-mode.en.md](hintergrund/build-mode.en.md) | Build Mode: building a sound in layers, use, structure, the end of a recording |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample memory: upper RAM, import, PCM write paths and protection, file ownership, journal |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: descriptor, endpoints, drivers, SysEx bottleneck |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korg's own SysEx commands, where their data lands, no path to the card |

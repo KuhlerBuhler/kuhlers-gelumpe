@@ -116,9 +116,10 @@ korg.onEvent("beat", () => {
   - App öffnen: die Werte stehen auf dem Display, Netzteil und Batterie jede Sekunde neu
 - **VU Meter**: App in TOOLS: zwei Balken zeigen den Ausgangspegel wie die Pegel-LEDs, mit einer Marke, die die Spitze eine Sekunde hält.
   - App öffnen: Balken 1 und 2 sind die beiden Seiten der Pegelanzeige
-- **Spettro** (von Luigi (reflectiveboi)): App in TOOLS: das Spektrum des gewählten Parts als 64 Balken, aus dem Capture-Dienst der Firmware von Luigi (Spettro, PR #429). Nur Sampler.
-  - App öffnen: die Balken folgen dem gewählten Part
-  - BAR 1 hält das Bild, BAR 2 schaltet zwischen 20 kHz und 2 kHz
+- **Spettro** (von Luigi (reflectiveboi)): App in TOOLS: das Spektrum des gewählten Parts oder von allem zusammen als 64 Balken, mit den Hz der lautesten Spitzen. Aus dem Capture-Dienst der Firmware von Luigi (Spettro, PR #429). Nur Sampler.
+  - App öffnen: die Balken folgen dem gewählten Part, MENU schaltet zwischen PART und ALL (alles zusammen)
+  - EDIT< hält das Bild, EDIT> schaltet zwischen 20 kHz und 2 kHz
+  - Pads, Regler und alle anderen Tasten gehen weiter
 - **MIDI Echo**: Jeder Pad-Druck geht zusätzlich als MIDI-Note auf einem eigenen Kanal hinaus, Pad 1 als Note 36 bis Pad 16 als Note 51, mit der Velocity des Pads. So kann eine Drummachine oder eine DAW-Spur den Pads folgen.
   - Menü -> BLECH -> MIDI ECHO CH: Kanal 1 bis 16, 0 aus
   - Pads: Note an beim Drücken, Note aus beim Loslassen

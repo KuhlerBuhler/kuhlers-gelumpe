@@ -335,6 +335,9 @@ Eine Aufnahme (REC und PLAY) bleibt in ihrem Pattern. CHAIN TO wirkt erst wieder
 - **gemessen, Motion (Hacktribe und blau):** der erste Reglerdreh startet einen Durchgang (Transport 5). Nach einer Pattern-Länge schaltet
   die Firmware die Aufnahme selbst aus (Transport 1). Am nächsten Ende wechselt die Kette, und die Motion des alten Patterns ist
   verloren: sie stand nur im Live-Pattern.
+- **offline und gemessen, wann ein Durchgang endet:** am Ende des Steps, auf dem er begonnen hat, eine Pattern-Länge später (`0xC005F18C`).
+  Begann er gleich nach einem Wechsel, noch auf dem letzten Step, fällt sein Ende rund 30 ms hinter den nächsten Kettenschritt. Auf Korg
+  rot lagen zwischen dem Ende des Ladens und dem des Durchgangs nur 2 bis 4 ms.
 - **gemessen, Step-Aufnahme (Hacktribe und blau):** einen eigenen Zustand dafür gibt es nicht. REC allein macht bereit (3), der erste
   Pad-Druck startet die gewöhnliche Aufnahme (4).
 - **gemessen, Quantisierung (Hacktribe, 120 BPM):** ein Pad 110 bis 70 ms vor dem Ende landet auf dem letzten Step, 50 bis 10 ms vor dem
@@ -369,6 +372,9 @@ Sync Group sind (nicht OFF). Sonst, und mit dem [Notschalter](../glossary.md#not
    schreibt, kommt in den Platz des alten Patterns. Das neue bekommt seinen eigenen Step zurück. Eine gehaltene Note klingt im neuen
    Pattern weiter und steht in beiden.
 5. **Motion:** ein Durchgang endet mit dem Wechsel, die Aufnahme bleibt an (Zustand 4). Der nächste Reglerdreh beginnt einen neuen.
+   Das gilt auch, wenn der Durchgang von selbst endet, während das nächste Pattern noch lädt: `rec_pass_end` (am Aufruf `0xC0082BE8`, den
+   nur das Durchgangsende nimmt) lässt den Zustand vom Kettenschritt bis zum Ende des Ladens stehen, `rec_resume` setzt ihn dann auf 4.
+   REC und STOP während des Ladens gehen einen anderen Weg und schalten die Aufnahme aus (gemessen im Emulator, Hacktribe, Korg rot und blau).
 6. **Aufnahme schon aus** (REC noch einmal gedrückt, Motion-Durchgang fertig): auch dann bleibt das Aufgenommene im alten Pattern.
 
 Die Pattern-Bank im RAM teilt sich der Patch mit niemandem: der Sample Swap liest dort nur Sample-Nummern und schreibt nie hinein
@@ -388,7 +394,7 @@ fest, welche Patterns ohne WRITE beim Ausschalten verloren gehen. Sie steht nach
 
 Fälle: `tools/emu/rec_chain_cases.py`. Am Gerät nicht geprüft.
 
-Quelle: Messung im Emulator 2026-12-24
+Quelle: Messung im Emulator 2026-12-24 und 2026-12-26
 
 ---
 
