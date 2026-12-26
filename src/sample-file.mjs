@@ -11,6 +11,8 @@ export const HEADER = 4096;
 export const FIRST_USER = 500;                  // zero-based slots 500 to 998 are shown as 501 to 999
 export const LAST_USER = 998;
 export const ESLI = 1172;
+/** The firmware finds a sample through this number: two samples with the same one, and only one of them plays. */
+const importNumber = slot => slot + 50;
 /** The start of the esli record: the slot twice (bytes 0 and 78), the name, the import number (byte 20) and every field the page edits. */
 const RECORD_HEAD = 80;
 /** TUNE in the esli record: int8, one unit per semitone (hardtekkhub reference-data.js, sampleTune 0x04D; the emulator case in
@@ -164,7 +166,7 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
 
 /**
  * One sample entry out of a WAV: fmt, data and the "korg" chunk with its 1172-byte "esli" record. An esli the WAV
- * brings is kept and only gets the slot and the name; without one the record is the one tools/emu/sampleset.py builds.
+ * brings is kept and only gets the slot, its import number and the name; without one the record is the one tools/emu/sampleset.py builds.
  * `record` is used in place of either.
  * 24 bit becomes 16 bit: the red's loader keeps only 16 (docs/messungen/2026-10-15-sample-fehler.md), the blue's skips 24.
  */
@@ -187,7 +189,6 @@ export function entryFromWav(wav, slot, name, { tune, record: given = null } = {
     const frameBytes = d.channels * 2;
     const bytesOf16 = d.frames * frameBytes;
     put16(record, 18, 2);
-    put16(record, 20, 0x226 + slot % 100);
     record[25] = 0x7f; record[27] = 1;
     put16(record, 34, 0x42e6);
     put16(record, 36, 0xffff);
@@ -202,6 +203,7 @@ export function entryFromWav(wav, slot, name, { tune, record: given = null } = {
   }
   if (tune !== undefined) record[ESLI_TUNE] = tune & 255;
   put16(record, 0, slot);
+  put16(record, 20, importNumber(slot));
   put16(record, 78, slot);
   record.fill(0, 2, 18);
   for (let i = 0; i < Math.min(name.length, NAME_MAX); i++) record[2 + i] = name.charCodeAt(i);
@@ -230,7 +232,7 @@ export const recordFields = head => ({ category: u16(head, 18), tune: (head[ESLI
  */
 function editRecord(head, { slot, name, category, tune, level, oneShot }) {
   const out = Uint8Array.from(head);
-  if (slot !== undefined) { put16(out, 0, slot); put16(out, 20, slot + 50); put16(out, 78, slot); }
+  if (slot !== undefined) { put16(out, 0, slot); put16(out, 20, importNumber(slot)); put16(out, 78, slot); }
   if (name !== undefined) {
     out.fill(0, 2, 18);
     for (let i = 0; i < Math.min(name.length, NAME_MAX); i++) out[2 + i] = name.charCodeAt(i);
@@ -254,10 +256,18 @@ export function editEntry(entry, fields) {
   return out;
 }
 
+/** One entry with the import number of its slot, which a file made elsewhere may not have. */
+export function numberedEntry(entry, slot) {
+  const { korg } = wavChunks(entry);
+  const right = slot < FIRST_USER || !korg || korg.size < 8 + RECORD_HEAD || u16(entry, korg.at + 8 + 20) === importNumber(slot);
+  return right ? entry : editEntry(entry, { slot });
+}
+
 /**
  * What a change to the file comes to, as little as possible to move: the new header, the entries that stay and where they
  * go (compacted, in the order they lie in the file), and the new entries appended behind them. Removing leaves no gap. A sample
- * that gets another slot or other values keeps its place in the file: the header and the start of its record change (`patches`).
+ * that gets another slot or other values keeps its place in the file: the header and the start of its record change (`patches`),
+ * and so does the record of a user sample whose import number is not its slot's.
  * @param {Uint8Array} header the first 4096 bytes of the old file (or the whole file)
  * @param {{ samples: { slot: number, offset: number, length: number }[], size: number }} parsed
  * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[], anySlot?: boolean }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots. `anySlot`: new entries may lie below the user slots too
@@ -284,9 +294,11 @@ export function planChange(header, parsed, { remove = [], edit = [], add = [], a
   for (const s of [...parsed.samples].filter(x => !gone.has(x.slot)).sort((a, b) => a.offset - b.offset)) {
     const slot = target.get(s.slot) ?? s.slot;
     put32(out, 16 + 4 * slot, end);
-    if (edits.has(s.slot)) {
-      if (!s.record) throw new SampleFileError("samplefile.layout");
-      patches.push({ at: end + s.record.at, bytes: editRecord(s.record.bytes, edits.get(s.slot)) });
+    const edited = edits.get(s.slot);
+    if (edited && !s.record) throw new SampleFileError("samplefile.layout");
+    const user = slot >= FIRST_USER;
+    if (edited || (user && s.record && u16(s.record.bytes, 20) !== importNumber(slot))) {
+      patches.push({ at: end + s.record.at, bytes: editRecord(s.record.bytes, { ...(user && { slot }), ...edited }) });
     }
     keeps.push({ from: s.offset, to: end, length: s.length });
     if (s.offset !== end) moves.push({ from: s.offset, to: end, length: s.length });

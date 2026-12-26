@@ -32,7 +32,8 @@ def build_code(origin, *, fault):
     return code.bytes, code.symbols
 
 
-def source(fault, *, admit_import=False, protect_publication=False, card_slot=False):
+def source(fault, *, admit_import=False, protect_publication=False, card_slot=False, build_active=None, build_slot=None):
+    """`build_active` and `build_slot` are Build Mode's words: while they say a take of its own runs (2, 3), it gets its own slot."""
     start = 'b capture_start_admitted' if admit_import else 'push {r3-r7, lr}\n    b 0xc0082f20'
     publish = ('b capture_protect_publication' if protect_publication else
                'mul r8, r7, r8\n    b 0xc004f160')
@@ -43,7 +44,19 @@ def source(fault, *, admit_import=False, protect_publication=False, card_slot=Fa
     pop {r0-r3, r12, lr}
     cmn r5, #1
     b 0xc0082de4''' if card_slot else 'b 0xc0082ddc')
-    return (f'.equ CF_FAULT, {fault:#x}\n' + SOURCE.replace('@START@', start)
+    own_slot = '''ldr {at}, ={active:#x}
+    ldr {at}, [{at}]
+    sub {at}, {at}, #2
+    cmp {at}, #1
+    ldrls {at}, ={slot:#x}
+    ldrhls {to}, [{at}]
+    {instead}'''
+    record = 'bl 0xc004ef94'
+    if build_active is not None:
+        record = own_slot.format(active=build_active, slot=build_slot, at='r12', to='r0', instead='blhi 0xc004ef94')
+        stop = stop.replace('bl persist_capture_slot\n    mov r5, r0', own_slot.format(
+            active=build_active, slot=build_slot, at='r1', to='r0', instead='blhi persist_capture_slot') + '\n    mov r5, r0')
+    return (f'.equ CF_FAULT, {fault:#x}\n' + SOURCE.replace('@START@', start).replace('@RECORD_SLOT@', record)
             .replace('@PUBLISH@', publish).replace('@STOP_COMMAND@', stop))
 
 
@@ -98,7 +111,7 @@ capture_stop_record:
     cmpne r12, #1
     movne r0, #0
     bne 0xc0082f08
-    bl 0xc004ef94
+    @RECORD_SLOT@
     b 0xc0082dac
 
 capture_stop_command:

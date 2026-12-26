@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
 import { SAMPLE_FILE, SAMPLE_TEMP } from "../src/device.mjs";
-import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction } from "../src/usb-sample-file.mjs";
+import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction, SamplesChanged } from "../src/usb-sample-file.mjs";
 import { parseSampleFile, planChange, applyPlan, entryFromWav, HEADER } from "../src/sample-file.mjs";
 import { simPort } from "./helpers.mjs";
 import { BLECH } from "../src/protocol.mjs";
@@ -106,15 +106,22 @@ test("a new sample that was damaged on the card is found before the list names i
   assert.deepEqual(card.get(SAMPLE_FILE).subarray(0, old.length), old, "the list and the old samples are as they were");
 });
 
-test("a plan for an older state of the file is refused, what came in since stays", async () => {
-  const old = file({ 500: "Kick" });
+test("a file the Electribe changed since it was read is left as it is", async () => {
+  const old = file({ 500: "Kick", 501: "Snare" });
   const { session, card } = await device({ [SAMPLE_FILE]: old });
   const { parsed } = await readDeviceSamples(session);
-  const add = (slot, name) => planChange(parsed.header, parsed, { add: [{ slot, bytes: entryFromWav(wav({ frames: 300 }), slot, name) }] });
-  await writeDeviceChange(session, parsed, add(501, "Hat"));
-  const now = card.get(SAMPLE_FILE);
-  await assert.rejects(writeDeviceChange(session, parsed, add(502, "Clap")), /geändert/);
-  assert.deepEqual(card.get(SAMPLE_FILE), now);
+  const add = [{ slot: 700, bytes: entryFromWav(wav({ frames: 300 }), 700, "Hat") }];
+  const longer = applyPlan(old, planChange(old, parseSampleFile(old), { add: [{ slot: 502, bytes: entryFromWav(wav(), 502, "Recorded") }] }));
+  const sameSize = applyPlan(old, planChange(old, parseSampleFile(old), { edit: [[501, { slot: 503 }]] }));
+  for (const changed of [longer, sameSize]) {
+    for (const remove of [[], [500]]) {
+      Map.prototype.set.call(card, SAMPLE_FILE, changed);
+      card.log.length = 0;
+      await assert.rejects(writeDeviceChange(session, parsed, planChange(parsed.header, parsed, { add, remove })), SamplesChanged);
+      assert.deepEqual(card.log, [], "nothing is written or deleted");
+      assert.deepEqual(card.get(SAMPLE_FILE), changed);
+    }
+  }
 });
 
 test("removing builds the new file beside the old one, checks it, then swaps; the temp file is gone at the end", async () => {

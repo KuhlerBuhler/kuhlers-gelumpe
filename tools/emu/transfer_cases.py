@@ -672,6 +672,16 @@ class Playing:
         dev.m.usb_sysex.feed = keep
         dev.press(PLAY, 0.4)
 
+    def between_notes(self):
+        """On to 20 ms behind the start of a note's next message, so that a window neither begins nor ends inside one."""
+        tx = self.m.uart[machine.UART1]["tx"]
+        seen = len(tx)
+        for _ in range(200):
+            if any(0x80 <= b < 0xF0 for b in tx[seen:]):
+                break
+            self.dev.run(0.001)
+        self.dev.run(0.02)
+
     def start(self):
         self.ticks.clear()
         self.notes.clear()
@@ -750,10 +760,12 @@ def case_read_in_time(payload, flash):
     for name, full in (("read_in_time", False), ("read_full_queue", True)):
         if full:
             fill.append(True)
+        playing.between_notes()
         playing.start()
         same = usbfile.read_plain(link, 0, len(data)) == data
         row = playing.row()
         dev.run(0.2)
+        playing.between_notes()
         dev.m.usb_midi_out()
         din, (sysex, usb, rest) = messages(playing.din())[1], messages(playing.raw)
         extra = [m for m in usb if m in filler]

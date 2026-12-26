@@ -2265,19 +2265,26 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   cursor: pointer;
 }
 
-/* The SD card menu of the emulator: the card switch, its folder and the emulator's own window, one row each. */
+/* The settings menu: the account on top, the open page's rows, the way to the settings page at the end. */
 .cee-sd-menu-box {
   position: relative;
-}
-
-.cee-sd-menu-box[hidden] {
-  display: none;
 }
 
 .cee-sd-menu {
   left: auto;
   right: 0;
-  min-width: 15rem;
+  min-width: 18rem;
+  /* It ends above the toasts at the bottom of a low window and scrolls. */
+  box-sizing: border-box;
+  max-height: max(12rem, calc(100dvh - var(--cee-navbar-real, var(--cee-navbar-h)) - var(--toast-room, 0px) - var(--space-4)));
+  overflow-y: auto;
+}
+
+.cee-menu-row {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .cee-emu-rows,
@@ -2288,7 +2295,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: 0;
 }
 
-/* On a phone the SD card button sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
+/* On a phone the panel spans the width under the navbar. */
 @media (max-width: 40rem) {
   .cee-sd-menu {
     position: fixed;
@@ -2308,7 +2315,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: flex;
 }
 
-.cee-mode-switch[hidden],
 .cee-usb[hidden] {
   display: none;
 }
@@ -2331,7 +2337,47 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-2);
 }
 
-.cee-mode-item:hover {
+.cee-menu-account {
+  overflow-wrap: anywhere;
+}
+
+.cee-menu-account:not(:hover) {
+  color: var(--color-text-primary);
+}
+
+.cee-menu-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.cee-menu-avatar img {
+  border-radius: var(--radius-pill);
+}
+
+.cee-menu-avatar [hidden] {
+  display: none;
+}
+
+/* The arrow at the end of a row: it leads to another page. */
+.cee-menu-account > .cee-icon,
+.cee-menu-more > .cee-icon:last-child {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+.cee-menu-page {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-1);
+  padding-block: var(--space-1);
+  border-block: 1px solid var(--color-border-muted);
+}
+
+.cee-menu-page[hidden] {
+  display: none;
+}
+
+.cee-mode-item:hover:not(:disabled) {
   background: var(--color-surface-item-muted);
   color: var(--color-text-primary);
 }
@@ -4963,7 +5009,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB state, the mode switch and the SD card button together at the right edge. One auto margin for all three, since a
+/* The end of the navbar: the USB state and the settings menu together at the right edge. One auto margin for both, since a
    second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;
@@ -4972,36 +5018,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
-.cee-account-button {
+.cee-menu-gear {
   margin-block: calc(var(--space-1) * -1);
-}
-
-.cee-account-box {
-  position: relative;
-}
-
-.cee-account-menu {
-  left: auto;
-  right: 0;
-  min-width: min(13rem, calc(100vw - var(--space-6) * 2));
-}
-
-.cee-account-menu .cee-mode-item[hidden] {
-  display: none;
-}
-
-.cee-account-identity:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-muted);
-  overflow-wrap: anywhere;
-}
-
-.cee-account-identity img {
-  flex: none;
-  border-radius: var(--radius-pill);
 }
 
 .cee-visitor-profile {
@@ -5420,6 +5438,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
 /* The card is the frame already. */
 .cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+.cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
+.cee-two-click > svg { pointer-events: none; }
 .cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
 button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
@@ -5461,7 +5481,8 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 
 .cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
 .cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
-.cee-sample-ai-card .cee-sample-ai-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
+.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
 
 @media (max-width: 720px) {
   .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }

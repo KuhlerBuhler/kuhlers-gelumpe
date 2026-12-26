@@ -3,7 +3,7 @@
  * rest (the frame) puts the file together again byte for byte. Works on bytes only, the store is site/app/catalogs.mjs.
  */
 import { crc32 } from "./protocol.mjs";
-import { ESLI, FIRST_USER, LAST_USER, parseSampleFile, planChange, SampleFileError, recordFields, to16Bit, wavChunks } from "./sample-file.mjs";
+import { ESLI, FIRST_USER, LAST_USER, numberedEntry, parseSampleFile, planChange, SampleFileError, recordFields, to16Bit, wavChunks } from "./sample-file.mjs";
 import { detectBpm } from "./bpm-detect.mjs";
 import { detectKey } from "./key-detect.mjs";
 import { NO_SAMPLE, PARTS } from "./pattern-set.mjs";
@@ -163,9 +163,14 @@ export async function planReplace(header, parsed, catalog, crcOf) {
   for (const { slot, offset, length, name } of wanted) {
     const bytes = catalog.subarray(offset, offset + length);
     const old = there.get(slot);
-    if (old && !old.problem && old.length === length && old.name === name && await crcOf(old) === crc32(bytes)) continue;
+    const numbered = numberedEntry(bytes, slot);
+    if (old && !old.problem && old.length === length && old.name === name) {
+      const crc = await crcOf(old);
+      // One with the wrong import number stays too: planChange puts the right one into its record.
+      if (crc === crc32(numbered) || crc === crc32(bytes)) continue;
+    }
     if (old) remove.push(slot);
-    add.push({ slot, bytes });
+    add.push({ slot, bytes: numbered });
   }
   return planChange(header, parsed, { remove, add, anySlot: true });
 }

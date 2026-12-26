@@ -79,3 +79,22 @@ test("a catalog takes the place of a sample file; what is the same is not writte
   const entries = bytes => new Map(parseSampleFile(bytes).samples.map(s => [s.slot, bytes.slice(s.offset, s.offset + s.length)]));
   for (const [slot, entry] of entries(catalog)) assert.deepEqual(entries(now).get(slot), entry);
 });
+
+test("every user sample of a written catalog has the import number of its slot, and one that is there already is not sent again", async () => {
+  const number = (file, slot, value) => {
+    const { offset, record } = parseSampleFile(file).samples.find(s => s.slot === slot);
+    if (value !== undefined) file.set([value & 255, value >> 8], offset + record.at + 20);
+    return record.bytes[20] | (record.bytes[21] << 8);
+  };
+  const catalog = fileOf([one(11, "Factory", 20), one(500, "Kick", 60), one(600, "Hat", 80)]);
+  number(catalog, 11, 370);
+  number(catalog, 600, 550);
+  const write = there => planReplace(there, parseSampleFile(there), catalog, async ({ offset, length }) => crc32(there.subarray(offset, offset + length)));
+  const fresh = applyPlan(emptySampleFile(), await write(emptySampleFile()));
+  assert.deepEqual([11, 500, 600].map(slot => number(fresh, slot)), [370, 550, 650]);
+  for (const there of [fresh, catalog]) {
+    const plan = await write(there);
+    assert.equal(plan.appends.length, 0);
+    assert.equal(number(applyPlan(there, plan), 600), 650);
+  }
+});

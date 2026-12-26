@@ -74,8 +74,6 @@ def with_mlx(files, prompt, seconds, seed, threads, progress):
 
 
 def with_litert(files, prompt, seconds, seed, threads, progress):
-    from ai_edge_litert.interpreter import Interpreter
-
     pipeline = module(files["pipeline"])
     length = max(1, math.ceil(seconds * RATE / PER_LATENT))
     ids, mask = pipeline.Tokenizer(files["tokenizer"])(prompt)
@@ -83,37 +81,10 @@ def with_litert(files, prompt, seconds, seed, threads, progress):
     hidden = encoder(ids, mask)
     del encoder
     progress(0.2)
-    network = Interpreter(model_path=files["dit"], num_threads=threads)
-    # The inputs carry no names of their own, only shapes: two of one number, the time before the seconds.
-    inputs = network.get_input_details()
-
-    def find(fits):
-        return next(each["index"] for each in inputs if fits(list(each["shape"])))
-
-    noisy = find(lambda shape: len(shape) == 3 and shape[1] == 256 and shape[2] != 768)
-    extra = find(lambda shape: len(shape) == 3 and shape[1] == 257)
-    text = find(lambda shape: len(shape) == 3 and shape[2] == 768)
-    words = find(lambda shape: len(shape) == 2)
-    time, duration = (each["index"] for each in sorted((each for each in inputs if len(each["shape"]) == 1), key=lambda each: each["name"]))
-    for index, shape in ((noisy, [1, 256, length]), (extra, [1, 257, length]), (text, [1, TOKENS, 768]), (words, [1, TOKENS]), (time, [1]), (duration, [1])):
-        network.resize_tensor_input(index, shape, strict=False)
-    network.allocate_tensors()
-    output = network.get_output_details()[0]["index"]
-    # Inputs keep their values between the steps.
-    network.set_tensor(extra, np.zeros((1, 257, length), np.float32))
-    network.set_tensor(text, hidden.astype(np.float32))
-    network.set_tensor(words, mask.astype(np.float32))
-    network.set_tensor(duration, np.array([seconds], np.float32))
+    network = module(files["sampler"]).RungDiT(files["dit"], length, hidden, mask, seconds, threads=threads)
     progress(0.3)
-
-    def velocity(x, at, *_):
-        network.set_tensor(noisy, x.astype(np.float32))
-        network.set_tensor(time, np.array([at], np.float32))
-        network.invoke()
-        return network.get_tensor(output).copy()
-
     start, noise = pipeline.make_noise(length, STEPS, seed)
-    latents = pipeline.sample(velocity, start, noise, pipeline.build_pingpong_schedule(STEPS), None, None,
+    latents = pipeline.sample(network, start, noise, pipeline.build_pingpong_schedule(STEPS), None, None,
                               on_step=lambda step, total: progress(0.3 + 0.5 * step / total))
     del network
     small = "same-s" in files["same"].replace(os.sep, "/")

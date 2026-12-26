@@ -57,8 +57,11 @@ export function aiClient(invoke = (...args) => globalThis.__TAURI__.core.invoke(
 export function aiResults(client, tool, { show, done, failed }) {
   let list = [];
   const seen = new Set();
+  /** Deleted here; a list the app read before that may still name them. */
+  const removed = new Set();
   async function load() {
-    list = await client.read("ai_results", { tool }).catch(() => []);
+    const all = await client.read("ai_results", { tool }).catch(() => []);
+    list = all.filter(result => !removed.has(result.id));
     show(list);
   }
   client.listen(status => {
@@ -77,9 +80,17 @@ export function aiResults(client, tool, { show, done, failed }) {
   return {
     load,
     get list() { return list; },
+    /** Takes the result off the page at once; it comes back when the app could not delete it. */
     async remove(id) {
-      await client.read("ai_result_remove", { tool, id });
-      await load();
+      removed.add(id);
+      list = list.filter(result => result.id !== id);
+      show(list);
+      try { await client.read("ai_result_remove", { tool, id }); }
+      catch (code) {
+        removed.delete(id);
+        await load();
+        throw code;
+      }
     },
   };
 }

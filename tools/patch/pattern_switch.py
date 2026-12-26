@@ -57,6 +57,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import build_mode  # noqa: E402
 import mfx_switch  # noqa: E402
 import ramdecl  # noqa: E402
 import rec_chain  # noqa: E402
@@ -1415,6 +1416,18 @@ wrap_local:                     ; (value, 0, 249) like the firmware's, the range
 """
 
 
+# Build Mode's pattern belongs to no slot: neither a program change nor the chain step may leave it. It takes the pads itself (build_input).
+BUILD_LOCK = f"""    ldr r12, ={build_mode.at("ACTIVE"):#x}
+    ldr r12, [r12]
+    cmp r12, #4
+    bxls lr
+"""
+MIDI_GATE = f"""
+midi_gate:
+{BUILD_LOCK}    b @MIDI_NEXT@
+"""
+
+
 def source(rec=None):
     rec = rec or {name: rec_chain.CODE_AT for name in ("rec_keep", "rec_copy", "rec_unsaved")}
     text = SOURCE.replace("@CARD_CHECK@", card_gate.source("synth" if SYNTH else "hacktribe", "pa_no", STATE + card_gate.LATCH_OFFSET))
@@ -1443,12 +1456,13 @@ def build_code():
 
 
 def build_rec_code():
-    """tools/patch/rec_chain.py: a recording goes on over a chain. It reads sg_head_at, whose address does not depend on the targets of the calls."""
-    text = rec_chain.SOURCE
+    """tools/patch/rec_chain.py: a recording goes on over a chain. It uses sg_head_at and midi_hook, whose addresses do not depend on the targets of the calls."""
+    text = rec_chain.SOURCE.replace("@BUILD_LOCK@", "" if SYNTH else BUILD_LOCK).replace("\n.pool\n", ("" if SYNTH else MIDI_GATE) + "\n.pool\n")
+    switch = arm.assemble(source()).symbols
     if SYNTH:
         text = synthaddr.source(text)
     for key, value in {"RAM": rec_chain.RAM_AT, "CODE": rec_chain.CODE_AT, "KILL": KILL_SWITCH, "SGNUM": VIEW_W + V_SGNUM, "SG_BUF": SG_BUF,
-                       "SG_HEAD_AT": arm.assemble(source()).symbols["sg_head_at"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
+                       "SG_HEAD_AT": switch["sg_head_at"], "MIDI_NEXT": switch["midi_hook"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
                        "STEP_BACK": rec_chain.STEP_BACK, "TRANSPORT_SET": rec_chain.TRANSPORT_SET, "FLASH_WRITE": rec_chain.FLASH_WRITE, "PATTERN_WRITE": rec_chain.PATTERN_WRITE,
                        "MFX_STATE": mfx_switch.STATE}.items():
         text = text.replace(f"@{key}@", f"{value:#x}")
@@ -2345,7 +2359,8 @@ def build_patch(vsb, build="hacktribe"):
          (rec_chain.STEP_END_HOOK, rec_chain.STEP_END_WORD, "the sequencer's end of a step is not where the patch expects it"),
          (rec_chain.STEP_HOOK, branch_word(rec_chain.STEP_HOOK, rec_chain.STEP_BACK), "the write of a recorded note does not end in the branch the patch expects"),
          (rec_chain.SAVED_HOOK, branch_word(rec_chain.SAVED_HOOK, rec_chain.FLASH_WRITE), "the flash write of patterns does not end in the branch the patch expects"),
-         (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"))
+         (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"),
+         (rec_chain.PASS_END_HOOK, bl_word(rec_chain.PASS_END_HOOK, rec_chain.TRANSPORT_SET), "the end of a motion recording's pass does not set the transport where the patch expects it"))
     for addr, want, why in expected:
         if word(addr) != want:
             raise SystemExit(f"{why} in this VSB")
@@ -2389,6 +2404,7 @@ def build_patch(vsb, build="hacktribe"):
             hook(rec_chain.STEP_HOOK, "rec_step", False, "a note of the last step, written after the chain's load, goes into the pattern it was played in"),
             hook(rec_chain.SAVED_HOOK, "rec_saved", False, "the flash write of patterns clears the marks of the blocks it wrote"),
             hook(rec_chain.WRITE_HOOK, "rec_write", True, "WRITE also saves the patterns a recording over a chain left behind"),
+            hook(rec_chain.PASS_END_HOOK, "rec_pass_end", True, "a motion recording whose pass ends while the chain loads the next pattern stays on"),
             hook(TICK_HOOK, "view_tick", True, "the LED manager's tick runs the blink of the view's pads, then clears its counter as before"),
             hook(MUTE_GET, "view_mute", False, "first instruction of the part mute getter jumps to the view (the display's mutes of the viewed pattern)"),
             hook(MUTE_SET_CALL, "view_copy", True, "the main screen's PART MUTE pad: a part unmuted on the viewed pattern's pads is copied into the playing pattern (Copy Part) first"),
@@ -2404,7 +2420,7 @@ def build_patch(vsb, build="hacktribe"):
             hook(VOICE_RESET_CALL, "voice_reset", True, "skip the global reset only during a protected group load"),
             hook(WHEEL_HOOK, "wheel_hook", False, "the wheel's tail call into the selector goes through the hook"),
             hook(PAD_HOOK, "pad_hook", False, "first instruction of the pad selection jumps to the hook"),
-            hook(MIDI_HOOK, "midi_hook", False, "first instruction of the program change handler jumps to the hook"),
+            hook(MIDI_HOOK, "midi_hook" if SYNTH else "midi_gate", False, "first instruction of the program change handler jumps to the hook"),
             slot(MENU_SLOT, "menu_hook", "MENU of the main screen goes to the hook"),
             slot(EXIT_SLOT, "exit_hook", "EXIT of the main screen goes to the hook"),
             hook(SEQ_CALL, "seq_hook", True, "the sequence end asks the hook for the number to start"),
@@ -2425,6 +2441,7 @@ def build_patch(vsb, build="hacktribe"):
             declare(rec_chain.STEP_HOOK, "instruction", "record-step", "after", False, "at the end of the last step of a pattern the chain left, the note goes into that pattern's block of the bank in RAM"),
             declare(rec_chain.SAVED_HOOK, "instruction", "pattern-flash-write", "after", False, "a pattern written to the flash is no longer marked as only in RAM"),
             declare(rec_chain.WRITE_HOOK, "call", "pattern-write", "after", False, "the firmware's write runs first, then the same function writes every pattern that is only in RAM"),
+            declare(rec_chain.PASS_END_HOOK, "call", "motion-pass-end", "before", True, "while the chain loads the next pattern in a recording the end of a motion recording's pass does not switch the recording off; otherwise the firmware's call runs"),
             declare(TICK_HOOK, "instruction", "led-tick-body", "before", False, "every 40 ms the pads of the parts that are on in the viewed pattern go dark or lit in the half of the blink; without a preview only a state read"),
             declare(MUTE_ALL_HOOK, "instruction", "part-mute-shift", "replace", False, "SHIFT + PART MUTE while a pattern is viewed turns the pads between the viewed pattern and the playing one instead of unmuting all parts; without a view the firmware unmutes all as before"),
             declare(VOICE_BEGIN_CALL, "call", "pattern-load-voices", "replace", False, "same-group voice protection begins at the load"),
@@ -2492,6 +2509,9 @@ def build_patch(vsb, build="hacktribe"):
             ramdecl.area(SG_BUF, SG_SIZE, "sync group: the values carried into the new pattern during one pattern load", "tools/patch/pattern_switch.py:SG_BUF"),
             ramdecl.area(VIEW_W, VIEW_SIZE, "view: the accessor the display reads the browsed or confirmed pattern through, the number shown, the info line's index, the bank block of a sync group's carry, and the part mutes set on the viewed pattern's pads (pattern, touched, muted, taken at the switch, copy waiting, brought into the playing pattern, its own part waiting to come back), the side the pads are on (SHIFT + PART MUTE), the blink of its pads (timer, half, pads held dark) and the held back redraw of its pads (ticks, due), and the tempo the status bar's BPM shows while a pattern is browsed", "tools/patch/pattern_switch.py:VIEW_W"),
         ],
+        **({} if SYNTH else {"shares": [
+            ramdecl.share(build_mode.at("ACTIVE"), 4, "build-mode", "read only: whether Build Mode is open", "tools/patch/pattern_switch.py:BUILD_LOCK"),
+        ]}),
     }
 
 
