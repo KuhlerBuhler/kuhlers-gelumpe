@@ -787,7 +787,7 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1496,
+        "length": 1524,
         "size": 2048
       },
       "state_ram_size": {
@@ -838,7 +838,7 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1536,
+        "length": 1564,
         "size": 2048
       },
       "state_ram_size": {

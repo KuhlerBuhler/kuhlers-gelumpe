@@ -89,7 +89,7 @@ export const TABLE = [
   [/^tools\/emu\/tube_cases\.py$/, ["tube_cases", "remote_cases"]],   // remote_cases: plugin_api41_cases imports it
   [/^tools\/emu\/user_samples_cases\.py$/, ["user_samples_cases", "blue_resampling_cases"]],
   [/^tools\/emu\/loadbar_cases\.py$/, ["loadbar_cases", "loadbar_synth_cases", "power_off_cases"]],
-  [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases"]],   // through usb_audio_cases, groups of sysex_cases
+  [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "build_mode_cases"]],   // through usb_audio_cases, groups of sysex_cases
   [/^tools\/emu\/card_error_cases\.py$/, ["card_error_cases", "power_off_cases"]],
   [/^tools\/emu\/import_slots_cases\.py$/, ["import_slots_cases", "paint_osc_cases", "import_preview_cases", "build_mode_cases"]],
   [/^tools\/emu\/import_preview_cases\.py$/, ["import_preview_cases", "build_mode_cases"]],
