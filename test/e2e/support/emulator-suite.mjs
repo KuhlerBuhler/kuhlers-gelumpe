@@ -73,6 +73,8 @@ export function emulatorSuite(index, parts) {
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
     await page.locator("#cee-sd-status", { hasText: "Eingelegt" }).waitFor();
+    assert.equal(await page.locator("#cee-sd-menu").isVisible(), true, "the card's switch leaves the menu open");
+    await page.waitForFunction(() => document.activeElement.id === "cee-sd-inserted");
     await page.click("#cee-sd-open");
     await page.waitForFunction(() => !document.querySelector("#cee-sd-open").disabled);
     await sdMenu(page);
@@ -89,7 +91,7 @@ export function emulatorSuite(index, parts) {
     await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
     const reset = page.locator("#cee-emu-reset");
     await sdMenu(page);
-    assert.equal(await reset.isVisible(), false, "without a firmware there is nothing to reset");
+    assert.equal(await reset.isDisabled(), true, "without a firmware there is nothing to reset");
     await page.keyboard.press("Escape");
     await page.setInputFiles("#cee-emu-vsb", h.file("SYSTEM.VSB", new Uint8Array(0x200100)));
     await page.locator("#cee-emu-offer", { hasText: "Firmware geladen" }).waitFor();

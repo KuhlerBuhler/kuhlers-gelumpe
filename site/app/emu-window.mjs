@@ -49,7 +49,8 @@ export function emulatorWindow(emulator, { place }) {
   const render = () => {
     emulator.front.hidden = away && !real;
     note.hidden = !away || real;
-    open.hidden = away || !!window.__GELUMPE_MOBILE;       // a phone has no second window
+    open.hidden = !!window.__GELUMPE_MOBILE;       // a phone has no second window
+    open.disabled = away;
   };
   const leave = () => {
     away = true;
