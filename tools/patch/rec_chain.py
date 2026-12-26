@@ -14,6 +14,10 @@ when the next pattern is already loaded: rec_step moves what is written there in
 A recording that ended before the pattern did (the firmware ends a motion recording after one pass, REC can be pressed again) is kept
 the same way: RC_REC remembers that something was recorded since the pattern was loaded.
 
+A motion recording's pass can also end between the chain step and the end of the load. The recording is to go on in the next pattern
+then too, so rec_pass_end leaves the transport's state as it is and rec_resume ends the pass. REC and STOP set the state on their own
+way; rec_resume finds the recording off after them.
+
 tools/patch/pattern_switch.py assembles this source, sets the hooks and declares the RAM; it owns the sync group's state read here.
 """
 
@@ -39,11 +43,12 @@ STEP_BACK = 0xC005C54C
 SAVED_HOOK = 0xC002A0F4         # b 0xC0029AB8: the end of the flash write of patterns, (object, address, length, source)
 FLASH_WRITE = 0xC0029AB8
 WRITE_HOOK = 0xC00383E0         # bl 0xC004C28C in the WRITE command: only it saves the pattern in RAM
+PASS_END_HOOK = 0xC0082BE8      # bl TRANSPORT_SET, (transport object, 1, 0): only the end of a motion recording's pass comes here, REC and STOP do not
 PATTERN_WRITE = 0xC004C28C      # (any, pattern, source, 1 copy the source into the block): writes the block into the flash, 0 written
 REC_SET = 0xC005D918            # (on): turns the engine's recording on or off; off also ends the pass of a motion recording
 TRANSPORT_SET = 0xC0082A20      # (transport object, state, 0): sets the state and tells the display
 
-FIRMWARE_PLACES = ["GATE_HOOK", "GATE_BACK", "GATE_GO", "ARM_HOOK", "REC_HOOK", "STEP_END_HOOK", "STEP_HOOK", "STEP_BACK", "SAVED_HOOK", "FLASH_WRITE", "WRITE_HOOK", "PATTERN_WRITE", "REC_SET", "TRANSPORT_SET"]
+FIRMWARE_PLACES = ["GATE_HOOK", "GATE_BACK", "GATE_GO", "ARM_HOOK", "REC_HOOK", "STEP_END_HOOK", "STEP_HOOK", "STEP_BACK", "SAVED_HOOK", "FLASH_WRITE", "WRITE_HOOK", "PASS_END_HOOK", "PATTERN_WRITE", "REC_SET", "TRANSPORT_SET"]
 
 SOURCE = """
 .equ RC, @RAM@
@@ -218,10 +223,10 @@ rec_keep_go:
     push {r4-r11, lr}
     mov r10, r12
     mov r11, r0
+    mov r1, #1
+    str r1, [r10, #RC_TAKEN]    ; before RC_FROM goes: rec_pass_end can come in between, from the sequencer's task
     mvn r1, #0
     str r1, [r10, #RC_FROM]
-    mov r1, #1
-    str r1, [r10, #RC_TAKEN]
     ldr r6, =BANK
     add r6, r6, r0, lsl #14
     cmp r6, r5
@@ -384,17 +389,13 @@ ry_state:
     mov r0, #0
     cmp r1, #1
     strhi r0, [r4, #RC_REC]
-    ldr r2, [r4, #RC_TAKEN]
-    str r0, [r4, #RC_TAKEN]
-    pophi {r4, pc}
+    movhi r2, #0
+    ldrls r2, [r4, #RC_TAKEN]
     cmp r2, #1
-    popne {r4, pc}
-    ldr r3, =ENGINE_REC
-    ldrb r1, [r3]
-    cmp r1, #0
-    movne r1, #1
-    strbne r0, [r3]
-    strne r1, [r4, #RC_PAUSED]
+    ldreq r3, =ENGINE_REC       ; already 0 when the pass ended before this copy; the load is the recording's all the same
+    strbeq r0, [r3]
+    streq r2, [r4, #RC_PAUSED]
+    str r0, [r4, #RC_TAKEN]     ; after RC_PAUSED, for rec_pass_end
     pop {r4, pc}
 
 ; At the end of a load (voice_end): the recording goes on. A motion recording's pass ends and the recording stands ready for the next
@@ -412,25 +413,41 @@ rec_resume_go:
     push {r4, lr}
     ldr r1, =ENGINE_REC
     strb r0, [r1]
-    mov r0, #0
-    str r0, [r12, #RC_PAUSED]
     bl TRANSPORT
     mov r4, r0
     ldr r3, [r0, #0x308]
     cmp r3, #4
-    popeq {r4, pc}
+    beq re_out
     mov r0, #0
     bl @REC_SET@
     ldr r3, [r4, #0x308]
     cmp r3, #5
-    popne {r4, pc}
+    bne re_out
     mov r1, #0
     strb r1, [r4, #0x30D]
     mov r0, r4
     mov r1, #4
     mov r2, #0
     bl @TRANSPORT_SET@
+re_out:
+    ldr r12, =RC
+    mov r0, #0
+    str r0, [r12, #RC_PAUSED]   ; last: up to here rec_pass_end leaves the state alone
     pop {r4, pc}
+
+; In place of the call that sets the transport to playing at the end of a motion recording's pass (r0 to r2 are that call's). Not while
+; the chain switches in a recording, from its step to rec_resume. Clobbers r3 and r12.
+rec_pass_end:
+    ldr r12, =RC
+    ldr r3, [r12, #RC_FROM]
+    cmp r3, #PATTERNS
+    bxlo lr
+    ldr r3, [r12, #RC_TAKEN]
+    cmp r3, #1
+    ldrne r3, [r12, #RC_PAUSED]
+    cmpne r3, #1
+    bxeq lr
+    b @TRANSPORT_SET@
 
 ; The flash write of patterns (r1 = the address, r2 = the length, r3 = the source, a block of the bank) -> r0 as the firmware's, 1 when
 ; written: then the blocks are no longer newer than the flash.

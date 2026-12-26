@@ -2345,7 +2345,8 @@ def build_patch(vsb, build="hacktribe"):
          (rec_chain.STEP_END_HOOK, rec_chain.STEP_END_WORD, "the sequencer's end of a step is not where the patch expects it"),
          (rec_chain.STEP_HOOK, branch_word(rec_chain.STEP_HOOK, rec_chain.STEP_BACK), "the write of a recorded note does not end in the branch the patch expects"),
          (rec_chain.SAVED_HOOK, branch_word(rec_chain.SAVED_HOOK, rec_chain.FLASH_WRITE), "the flash write of patterns does not end in the branch the patch expects"),
-         (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"))
+         (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"),
+         (rec_chain.PASS_END_HOOK, bl_word(rec_chain.PASS_END_HOOK, rec_chain.TRANSPORT_SET), "the end of a motion recording's pass does not set the transport where the patch expects it"))
     for addr, want, why in expected:
         if word(addr) != want:
             raise SystemExit(f"{why} in this VSB")
@@ -2389,6 +2390,7 @@ def build_patch(vsb, build="hacktribe"):
             hook(rec_chain.STEP_HOOK, "rec_step", False, "a note of the last step, written after the chain's load, goes into the pattern it was played in"),
             hook(rec_chain.SAVED_HOOK, "rec_saved", False, "the flash write of patterns clears the marks of the blocks it wrote"),
             hook(rec_chain.WRITE_HOOK, "rec_write", True, "WRITE also saves the patterns a recording over a chain left behind"),
+            hook(rec_chain.PASS_END_HOOK, "rec_pass_end", True, "a motion recording whose pass ends while the chain loads the next pattern stays on"),
             hook(TICK_HOOK, "view_tick", True, "the LED manager's tick runs the blink of the view's pads, then clears its counter as before"),
             hook(MUTE_GET, "view_mute", False, "first instruction of the part mute getter jumps to the view (the display's mutes of the viewed pattern)"),
             hook(MUTE_SET_CALL, "view_copy", True, "the main screen's PART MUTE pad: a part unmuted on the viewed pattern's pads is copied into the playing pattern (Copy Part) first"),
@@ -2425,6 +2427,7 @@ def build_patch(vsb, build="hacktribe"):
             declare(rec_chain.STEP_HOOK, "instruction", "record-step", "after", False, "at the end of the last step of a pattern the chain left, the note goes into that pattern's block of the bank in RAM"),
             declare(rec_chain.SAVED_HOOK, "instruction", "pattern-flash-write", "after", False, "a pattern written to the flash is no longer marked as only in RAM"),
             declare(rec_chain.WRITE_HOOK, "call", "pattern-write", "after", False, "the firmware's write runs first, then the same function writes every pattern that is only in RAM"),
+            declare(rec_chain.PASS_END_HOOK, "call", "motion-pass-end", "before", True, "while the chain loads the next pattern in a recording the end of a motion recording's pass does not switch the recording off; otherwise the firmware's call runs"),
             declare(TICK_HOOK, "instruction", "led-tick-body", "before", False, "every 40 ms the pads of the parts that are on in the viewed pattern go dark or lit in the half of the blink; without a preview only a state read"),
             declare(MUTE_ALL_HOOK, "instruction", "part-mute-shift", "replace", False, "SHIFT + PART MUTE while a pattern is viewed turns the pads between the viewed pattern and the playing one instead of unmuting all parts; without a view the firmware unmutes all as before"),
             declare(VOICE_BEGIN_CALL, "call", "pattern-load-voices", "replace", False, "same-group voice protection begins at the load"),
