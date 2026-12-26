@@ -113,7 +113,7 @@ export async function pickPreset(page, slot, prefix = "cee") {
   { prefix, name });
 }
 
-/** Open the settings menu of the emulator in the navbar, unless it is open already. */
+/** Open the settings menu in the navbar, unless it is open already. */
 export async function sdMenu(page) {
   if (await page.locator("#cee-sd-menu").isHidden()) await page.click("#cee-sd-menu-button");
 }
@@ -136,7 +136,7 @@ export async function flipMode(page) {
 const WAYS = {
   console: ["#cee-tab-emu", "#cee-emu-page-console"],
   changelog: ["#cee-tab-patcher", "#cee-patcher-page-changelog"],
-  settings: ["#cee-account-button", "#cee-account-menu-settings"],
+  settings: ["#cee-sd-menu-button", "#cee-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
   "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-docs"],
   splash: ["#cee-tab-baukasten", "#cee-baukasten-page-splash"],
