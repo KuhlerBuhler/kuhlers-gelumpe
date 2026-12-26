@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go, flipMode } from "./harness.mjs";
+import { setUp, go, flipMode, sdMenu } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -118,6 +118,12 @@ test("a plugged-in Electribe connects with the switch; a pull turns the switch o
   await waitState(page, "absent");
   await page.locator("#cee-mode-switch:not(:checked)").waitFor({ state: "attached" });
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the emulator page is back");
+  await sdMenu(page);
+  await page.locator("#cee-mode-switch").click({ force: true });
+  await page.locator(".cee-toast .cee-toast-text", { hasText: "Keine Electribe verbunden." }).waitFor();
+  assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), true, "a refused switch leaves the menu open");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.__plug());
   await waitState(page, "connected");
   await page.locator("#cee-mode-switch:checked").waitFor({ state: "attached" });

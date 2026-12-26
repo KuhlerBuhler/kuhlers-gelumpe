@@ -177,7 +177,8 @@ test("Emulator: with the real device the menu has the sound over USB, one state 
   await page.waitForFunction(() => !window.__sound.listening);
   assert.equal((await calls(page)).some(([command]) => command === "sound_record_stop"), false, "a recording goes on");
   await sdMenu(page);
-  assert.equal(await inMenu(page).count(), 0, "the emulated device has no USB sound");
+  assert.equal(await inMenu(page).isDisabled(), true, "the emulated device has no USB sound");
+  assert.equal(await inMenu(page).isChecked(), false);
   assert.deepEqual(page.errors, []);
 });
 

@@ -111,9 +111,9 @@
         <div class="cee-sd-menu-box" id="cee-sd-menu-box" hidden>
           <button type="button" class="cee-mode-button cee-sd-menu-button" id="cee-sd-menu-button" aria-expanded="false" aria-controls="cee-sd-menu"><span data-i18n="nav.settings">Einstellungen</span></button>
           <div class="cee-mode-menu cee-sd-menu" id="cee-sd-menu" hidden>
-            <div id="cee-emu-model-row"></div>
-            <label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label>
-            <div class="cee-emu-rows" id="cee-emu-rows"></div>
+            <fieldset class="cee-menu-row" id="cee-emu-model-row" data-modes="emu esx"></fieldset>
+            <fieldset class="cee-menu-row" data-modes="emu device"><label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label></fieldset>
+            <fieldset class="cee-menu-row cee-emu-rows" id="cee-emu-rows" data-modes="emu esx"></fieldset>
           </div>
         </div>
       </header>
