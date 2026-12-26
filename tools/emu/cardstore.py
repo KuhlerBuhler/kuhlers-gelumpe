@@ -9,11 +9,17 @@ into a FAT32 image in memory, which is the medium the firmware reads and writes
 whatever the firmware changes in the image is mirrored into it: a second after
 the last write, and when the card is taken out. Nothing here deletes a file
 the card did not contain when it went in.
+
+Beside it, in copy/, lies the copy of a real card while the emulator works on one: the page brings it file by file and
+writes the changes back (site/app/card-copy.mjs). As long as it is there it takes the place of the emulator's own card.
 """
 
+import hashlib
 import json
+import mmap
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -36,6 +42,8 @@ DEFAULT_FOLDER = "hacktribe"
 LAYOUT = ("Sample", "System")  # folders the firmware keeps below KORG/<name>/; System is where SOFTWARE UPDATE looks
 FOLDER_OK = re.compile(r"(?=.{1,32}\Z)[A-Za-z0-9_.-]+(?: [A-Za-z0-9_.-]+)*")   # a folder name below KORG/, single spaces inside
 SYNTH_FOLDER_WORD = 0x325B4       # payload offset of the synth's pool word for the path of device type 0x123
+FILE_MAX = 256 * MIB          # the largest file that passes through the page (EXPORT_LIMIT in src-tauri/src/blech_card.rs)
+LEFTOVERS = ("Thumbs.db", "desktop.ini")     # what file managers leave behind, never on the card
 FOLDER_NAME = re.compile(rb"KORG/([A-Za-z0-9_. -]{1,32})/\x00")   # Korg's own build keeps its files in "electribe sampler", with a space
 
 
@@ -98,6 +106,7 @@ class CardImage:
         self.saving = threading.Lock()
         self.on_saved = on_saved
         self.dirty = False
+        self.written = set()        # the sectors the firmware wrote since the last mirroring
         self.generation = 0
         self.dirty_since = 0.0
         self.last_write = 0.0       # monotonic time of the last change, 0 if none since loading
@@ -113,6 +122,7 @@ class CardImage:
     def write(self, lba, block):
         with self.lock:
             self.data[lba * 512:(lba + 1) * 512] = block
+            self.written.add(lba)
             self.touch()
 
     def touch(self):
@@ -174,7 +184,7 @@ def clone_folder(volume, folder, origins=None):
         used = set()
         for raw in names:
             child = Path(host) / raw
-            if raw.startswith(".") or raw in ("Thumbs.db", "desktop.ini"):
+            if raw.startswith(".") or raw in LEFTOVERS:
                 continue                                   # hidden files and what file managers leave behind
             if child.is_symlink():
                 skip(child, "Verknüpfung, wird nicht verfolgt")
@@ -237,6 +247,140 @@ def _signature(entry):
     return (entry.size, entry.mtime, entry.cluster)
 
 
+# ---- the folder's files for the page SD-Karte. A path is the one on the card ("KORG/blechtribe/System"), names match in any
+# letters as on FAT, and nothing outside the folder is reached: plain names only, no links.
+def _children(folder):
+    """What of a host folder the card holds (clone_folder), as its paths."""
+    return [p for p in Path(folder).iterdir()
+            if not p.name.startswith(".") and p.name not in LEFTOVERS and not p.is_symlink() and (p.is_dir() or p.is_file())]
+
+
+def _named(folder, name):
+    """The file or folder `name` in `folder`: the exact name first, else the same in other letters; None when there is none."""
+    there = _children(folder)
+    return next((p for p in there if p.name == name), None) or next((p for p in there if p.name.casefold() == name.casefold()), None)
+
+
+def _plain(name):
+    if not name or name.startswith(".") or name in LEFTOVERS or any(c in "/\\:" or c < " " for c in name):
+        raise CardError(f'"{name}" ist kein Name für die Karte.')
+    return name
+
+
+def _place(root, path, make=False):
+    """The host folder `path` lies in and its last name. `make` makes the folders on the way."""
+    *folders, name = path.split("/")
+    at = Path(root)
+    for part in folders:
+        found = _named(at, _plain(part))
+        if found is None and make:
+            found = at / part
+            found.mkdir()
+        if found is None or not found.is_dir():
+            raise CardError(f"Den Ordner {'/'.join(folders)} gibt es nicht.")
+        at = found
+    return at, _plain(name)
+
+
+def _there(root, path):
+    folder, name = _place(root, path)
+    return _named(folder, name)
+
+
+def list_folder(root, path):
+    folder = _there(root, path) if path else Path(root)
+    if folder is None or not folder.is_dir():
+        raise CardError(f"Den Ordner {path} gibt es nicht.")
+    rows = []
+    for p in _children(folder):
+        info = p.stat()
+        rows.append({"name": p.name, "folder": p.is_dir(), "size": 0 if p.is_dir() else info.st_size, "modified": int(info.st_mtime * 1000)})
+    return rows
+
+
+def read_file(root, path):
+    file = _there(root, path)
+    if file is None or not file.is_file():
+        raise CardError(f"{path} gibt es nicht.")
+    if file.stat().st_size > FILE_MAX:
+        raise CardError(f"{path} ist zu groß.")
+    return file.read_bytes()
+
+
+def write_file(root, path, data, replace=False, make=False):
+    """The bytes as the file `path`; one that is there stays until the new one is whole."""
+    folder, name = _place(root, path, make)
+    old = _named(folder, name)
+    target = old or folder / name
+    if old is None and os.path.lexists(target) or old is not None and (old.is_dir() or not replace):
+        raise CardError(f"{path} gibt es schon.")
+    tmp = folder / f".{name}.gelumpe-tmp"
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def make_folder(root, path, make=False):
+    folder, name = _place(root, path, make)
+    if _named(folder, name) is not None:
+        if make:
+            return
+        raise CardError(f"{path} gibt es schon.")
+    (folder / name).mkdir()
+
+
+def rename_entry(root, path, name):
+    old = _there(root, path)
+    if old is None:
+        raise CardError(f"{path} gibt es nicht.")
+    taken = _named(old.parent, _plain(name))
+    if taken != old and os.path.lexists(taken or old.with_name(name)):
+        raise CardError(f"{name} gibt es schon.")
+    old.rename(old.with_name(name))
+
+
+def delete_entry(root, path):
+    """A file or an empty folder. One that is gone already is not an error."""
+    old = _there(root, path)
+    if old is None:
+        return
+    if not old.is_dir():
+        old.unlink()
+        return
+    if _children(old):
+        raise CardError(f"Der Ordner {path} ist nicht leer.")
+    for left in old.iterdir():
+        if left.is_file() and (left.name == ".DS_Store" or left.name.startswith("._") or left.name in LEFTOVERS):
+            left.unlink()
+    old.rmdir()
+
+
+def _tree(root):
+    """Card path -> host path of every folder and file below `root`, without the folder KORG itself."""
+    found = {}
+
+    def walk(folder, prefix):
+        for p in sorted(_children(folder)):
+            if prefix or p.name != "KORG":
+                found[prefix + p.name] = p
+            if p.is_dir():
+                walk(p, f"{prefix}{p.name}/")
+
+    walk(root, "")
+    return found
+
+
+def _digest(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(MIB):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 class CardStore:
     def __init__(self, root=None, flusher=True, opener=open_in_file_manager):
         self.root = Path(root) if root else default_dir()
@@ -246,7 +390,13 @@ class CardStore:
         except OSError:
             pass
         self._lockfile = self._claim()
-        self.dir = self.root / "card"
+        self.own = self.root / "card"
+        self.copy = self.root / "copy"
+        self.copying = self.root / "copy.part"       # a copy on its way in, or one that is given up
+        self.copy_note = self.root / "copy.json"
+        shutil.rmtree(self.copying, ignore_errors=True)
+        # the real card the copy was made of: {root, volume, files: what it held then, held: what the copy held then}
+        self.source = (self._read_json(self.copy_note) or {"root": "", "volume": "", "files": {}, "held": {}}) if self.copied else None
         self.opener = opener
         self.lock = threading.RLock()
         self.sync = threading.Lock()
@@ -291,6 +441,15 @@ class CardStore:
     def inserted(self):
         return self.image is not None
 
+    @property
+    def copied(self):
+        return self.copy.is_dir()
+
+    @property
+    def dir(self):
+        """The folder that is the card: the copy of a real card while there is one, else the emulator's own."""
+        return self.copy if self.copied else self.own
+
     # ---- the folder ---------------------------------------------------------------
     def _protect(self, on):
         """Write-protect the whole folder, or give it back. Best effort: the file manager honours it."""
@@ -311,8 +470,8 @@ class CardStore:
 
     def ensure_layout(self, name):
         """KORG/<name>/Sample and System, the folders this firmware looks in. An empty layout made for
-        another firmware is taken away again; anything with a file in it stays."""
-        if self.inserted:
+        another firmware is taken away again; anything with a file in it stays. A copy keeps the folders of its card."""
+        if self.inserted or self.copied:
             return
         if not FOLDER_OK.fullmatch(name or ""):
             name = DEFAULT_FOLDER
@@ -339,6 +498,7 @@ class CardStore:
         self.ensure_layout(name)
         target = self.dir / "KORG" / name / "System" / "SYSTEM.VSB"
         with self.lock:
+            target.parent.mkdir(parents=True, exist_ok=True)
             if name == "electribe":
                 other = [p.name for p in target.parent.iterdir()
                          if p.suffix.upper() == ".VSB" and p.name != "SYSTEM.VSB"]
@@ -373,6 +533,77 @@ class CardStore:
         self.opener(self.dir)
         return str(self.dir)
 
+    def space(self):
+        """All bytes of the card and what the folder leaves of them, a lower bound (folder_size)."""
+        size = CARD_MB * MIB
+        return {"total": size, "free": max(0, size - folder_size(self.dir, fat32.geometry(size)[0] * 512))}
+
+    # ---- the copy of a real card --------------------------------------------------
+    def _no_copy(self):
+        if self.inserted or self.copied:
+            raise CardError("Im Emulator ist schon eine Karte.")
+
+    def begin_copy(self):
+        with self.lock:
+            self._no_copy()
+            shutil.rmtree(self.copying, ignore_errors=True)
+            (self.copying / "KORG").mkdir(parents=True)
+
+    def use_copy(self, root, volume, files):
+        """The copy brought since begin_copy is whole and becomes the card. `files` is what the real card held, for the
+        page to see at the end whether it changed meanwhile."""
+        with self.lock:
+            self._no_copy()
+            held = {}
+            for path, p in _tree(self.copying).items():
+                info = p.stat()
+                held[path] = None if p.is_dir() else [info.st_size, info.st_mtime_ns, _digest(p)]
+            source = {"root": root, "volume": volume, "files": files, "held": held}
+            _write_json(self.copy_note, source)
+            os.replace(self.copying, self.copy)
+            self.source = source
+
+    def copy_changes(self):
+        """What the copy holds that the real card did not, by its content; the order of each list is by path. `state` names
+        what the copy holds now (drop_copy)."""
+        if not self.copied:
+            return None
+        state = self._copy_state()
+        held, now = self.source["held"], _tree(self.copy)
+        out = {"root": self.source["root"], "volume": self.source["volume"], "files": self.source["files"], "state": state, "added": [], "changed": [], "deleted": []}
+        for path, p in now.items():
+            folder = p.is_dir()
+            if path not in held or (held[path] is None) != folder:
+                out["added"].append({"path": path, "folder": folder})
+            elif not folder:
+                size, stamp, digest = held[path]
+                info = p.stat()
+                if info.st_size != size or (info.st_mtime_ns != stamp and _digest(p) != digest):
+                    out["changed"].append({"path": path, "folder": False})
+        out["deleted"] = [{"path": path, "folder": was is None} for path, was in sorted(held.items())
+                          if path not in now or (was is None) != now[path].is_dir()]
+        return out
+
+    def _copy_state(self):
+        rows = [(path, None if p.is_dir() else (p.stat().st_size, p.stat().st_mtime_ns)) for path, p in _tree(self.copy).items()]
+        return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+    def drop_copy(self, state=None):
+        """The copy goes, also one that is only half here, and the emulator's own card is the card again. With `state`
+        (copy_changes) only while it holds the same: its folder is open to the file manager."""
+        with self.lock:
+            if self.inserted:
+                raise CardError("Die Karte muss ausgelegt sein.")
+            if state is not None and self.copied and state != self._copy_state():
+                raise CardError("In der Kopie hat sich noch etwas geändert.")
+            if self.copied:
+                shutil.rmtree(self.copying, ignore_errors=True)
+                os.replace(self.copy, self.copying)
+                self.source = None
+                self.copy_note.unlink(missing_ok=True)
+                self.own.mkdir(exist_ok=True)
+            shutil.rmtree(self.copying, ignore_errors=True)
+
     # ---- inserting -----------------------------------------------------------------
     def insert(self, folder=None):
         """Copy the folder into a fresh image and write-protect it. Returns the clone report."""
@@ -385,7 +616,8 @@ class CardStore:
             cluster = fat32.geometry(size)[0] * 512
             if folder_size(self.dir, cluster) > size:
                 raise CardError(f"Der Kartenordner ist größer als die Karte ({CARD_MB} MiB). Nimm Dateien heraus.")
-            img = fat32.format_image(size)
+            # A map takes memory only for the pages in use and gives it back at once; a bytearray is a whole GiB, too much for a phone.
+            img = fat32.format_image(size, img=mmap.mmap(-1, size))
             origins = {}
             vol = Volume(img)
             try:
@@ -417,22 +649,29 @@ class CardStore:
         with self.sync:
             if image is not self.image:
                 return
+            written = set()
             try:
                 with image.lock:
+                    written, image.written = image.written, set()
                     vol = open_volume(image.data)
                     try:
                         now, fresh = {}, {}
+                        # A file written over in place can keep its size, its first cluster and, within two seconds, its date.
+                        clusters = {(lba * 512 - vol.data) // vol.csz + 2 for lba in written}
                         for path, e in vol.walk("/"):
                             now[path] = (_signature(e), e.is_dir, e.mtime)
-                            if not e.is_dir and self.manifest.get(path, (None,))[0] != _signature(e):
+                            if not e.is_dir and (self.manifest.get(path, (None,))[0] != _signature(e)
+                                                 or clusters and e.cluster and not clusters.isdisjoint(vol.chain(e.cluster))):
                                 fresh[path] = vol.read(path)
                     finally:
                         vol.close()
                 self._apply(now, fresh)
                 self.sync_error = None
             except fat32.FatError as error:
+                image.written |= written
                 self.sync_error = str(error)
             except Exception as error:                     # a card the firmware is formatting right now reads as nonsense
+                image.written |= written
                 self.sync_error = f"Die Karte ließ sich nicht in den Ordner übernehmen: {getattr(error, 'strerror', None) or error}"
 
     def _apply(self, now, fresh):
@@ -441,7 +680,7 @@ class CardStore:
             manifest = self.manifest
             for path in sorted(now, key=lambda p: p.count("/")):
                 signature, is_dir, mtime = now[path]
-                if path in manifest and manifest[path][0] == signature and manifest[path][2] == is_dir:
+                if path not in fresh and path in manifest and manifest[path][0] == signature and manifest[path][2] == is_dir:
                     continue
                 known = manifest.get(path)
                 rel = known[1] if known else path.lstrip("/")

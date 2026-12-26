@@ -28,8 +28,8 @@ nichts ins Netz. Ab welchem RAM E4B angeboten wird (Vorschlag: 16 GB mit GPU), w
 
 ## Ablauf im Chat
 
-1. Die Frage (bei Folgefragen mit dem aktuellen Code) wird eingebettet und sucht in der Doku: `docs/plugins.md` ab der
-   Sprachreferenz, dazu die Vorlagen und Katalog-Plugins als Beispielcode. Nach Überschriften geteilt, zur Bauzeit
+1. Die Frage (bei Folgefragen mit dem aktuellen Code) wird eingebettet und sucht in der Doku: die Seiten in
+   `docs/plugins/`, dazu die Vorlagen und Katalog-Plugins als Beispielcode. Nach Überschriften geteilt, zur Bauzeit
    eingebettet; ohne Embedding-Modell fällt die Suche auf eine Wortsuche (BM25) zurück.
 2. Das Modell bekommt Systemtext, Doku-Stücke (Budget rund 3000 Token), Code, Verlauf und Frage.
 3. Die Seite übersetzt den Code mit `compile` aus `src/script/compiler.mjs`. Fehler gehen mit den passenden Doku-Stücken

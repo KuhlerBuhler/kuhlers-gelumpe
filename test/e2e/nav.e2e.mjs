@@ -25,7 +25,7 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   assert.deepEqual(rows, [
     "Willkommen", "Startseite", "Features", "Blechy",
     "Gerät", "Firmware Patcher", "Emulator", "Plugins", "Studio", "SD-Karte", "(Recordings)", "Backups", "Zubehör",
-    "Sample Manager", "(Katalog)", "Dateien", "BPM & Loops", "(Stem Extractor)", "(Editor)", "(Sample AI)",
+    "Sample Manager", "(Katalog)", "Dateien", "BPM & Loops", "(Editor)",
     "Social", "Discord", "(Blech2Gether)", "(OnlyBlech)", "Support me",
   ]);
   assert.equal(await page.locator("#cee-soon-recordings").getAttribute("title"), "Kommt noch");

@@ -13,7 +13,7 @@ kommt aus dem vorhandenen Rahmenzähler. Die Seite ist eine Einstellhilfe, sie m
 
 - Das VALUE-Rad stellt weiter den Kontrast der Firmware ein. VALUE, WRITE und EXIT bleiben im Originalcode, es gibt keinen
   neuen Eingabe-, Speicher- oder Kontrastschreiber. Der Kontrast wird aus dem Global-Block gelesen: Byte 18 bis 42, auf dem
-  Display 1 bis 25 (wie `korg.global.lcdContrast` in der [Plugin-Referenz](../plugins.md)).
+  Display 1 bis 25 (wie `korg.global.lcdContrast` in der [Plugin-Referenz](../plugins/settings.md)).
 - Gezeichnet wird im vorhandenen [Rahmenhaken](../glossary.md#rahmenhaken) der Laufzeit (`tools/patch/script_calibrate.s`),
   nur auf dem Global-Bildschirm 9 mit Seitenindex 12 und ohne offenes Fenster, und nur in die mittleren sechs Seiten des
   Displaypuffers. Kopfzeile und unterste Zeile bleiben bei der Firmware, andere Bildschirme und Dialoge werden nicht

@@ -102,6 +102,8 @@ class CardPlugin(private val activity: Activity) : Plugin(activity) {
     return node
   }
 
+  private fun folderOf(path: String) = path.substringBeforeLast('/', "")
+
   private fun hasKorg(root: Uri) = top(root)?.let { isKorg(it) || child(root, it, "KORG")?.dir == true } == true
 
   private fun card(root: Uri): JSObject {
@@ -184,7 +186,7 @@ class CardPlugin(private val activity: Activity) : Plugin(activity) {
     run(invoke) {
       val root = Uri.parse(args.root)
       val name = args.path.substringAfterLast('/')
-      val folder = find(root, args.path.substringBeforeLast('/'), makeFolders = true)?.takeIf { it.dir }
+      val folder = find(root, folderOf(args.path), makeFolders = true)?.takeIf { it.dir }
         ?: throw IllegalStateException("${args.path} liegt nicht auf der Karte.")
       val there = child(root, folder, name)
       if (there?.dir == true) throw IllegalStateException("${args.path} ist keine Datei.")
@@ -202,11 +204,40 @@ class CardPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun folder(invoke: Invoke) {
+    val args = invoke.parseArgs(CardArgs::class.java)
+    run(invoke) {
+      val root = Uri.parse(args.root)
+      val into = find(root, folderOf(args.path))?.takeIf { it.dir } ?: throw IllegalStateException("${args.path} liegt nicht auf der Karte.")
+      make(root, into, args.path.substringAfterLast('/'), Document.MIME_TYPE_DIR)
+      JSObject()
+    }
+  }
+
+  /** Gives what is at `path` the name `file`. The provider makes up another one where that is taken; it goes back then. */
+  @Command
+  fun rename(invoke: Invoke) {
+    val args = invoke.parseArgs(CardArgs::class.java)
+    run(invoke) {
+      val root = Uri.parse(args.root)
+      val from = find(root, args.path) ?: throw IllegalStateException("${args.path} gibt es nicht.")
+      val renamed = DocumentsContract.renameDocument(files, document(root, from.id), args.file)
+        ?: throw IllegalStateException("${args.path} ließ sich nicht umbenennen.")
+      if (query(renamed)?.firstOrNull()?.name != args.file) {
+        DocumentsContract.renameDocument(files, renamed, from.name)
+        throw IllegalStateException("${args.path} ließ sich nicht in ${args.file} umbenennen.")
+      }
+      JSObject()
+    }
+  }
+
+  /** A folder goes with all that is in it; card_folder.rs asks only for an empty one. */
+  @Command
   fun remove(invoke: Invoke) {
     val args = invoke.parseArgs(CardArgs::class.java)
     run(invoke) {
       val root = Uri.parse(args.root)
-      val file = find(root, args.path)?.takeIf { !it.dir } ?: throw IllegalStateException("${args.path} gibt es nicht.")
+      val file = find(root, args.path) ?: throw IllegalStateException("${args.path} gibt es nicht.")
       if (!DocumentsContract.deleteDocument(files, document(root, file.id))) throw IllegalStateException("${args.path} ließ sich nicht löschen.")
       JSObject()
     }

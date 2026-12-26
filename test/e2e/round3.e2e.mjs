@@ -109,26 +109,35 @@ test("toasts: success goes by itself, an error stays until it is closed, live re
   await bad.waitFor({ state: "detached" });
 });
 
-test("the documentation page shows docs/plugins.md, is searchable and carries the names table", async () => {
+test("the documentation shows one page at a time, searches all of them and carries the names table", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
   await go(page, "plugin-docs");
-  await page.locator("#cee-docs-article h2", { hasText: "Plugins für die Electribe" }).waitFor();
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-section").count() > 10, "all the sections");
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-code").count() >= 3, "code blocks");
+  const heading = text => page.locator("#cee-docs-article h2", { hasText: text });
+  const contents = text => page.locator("#cee-docs-toc button", { hasText: text });
+  await heading("Plugins für die Electribe").waitFor();
+  assert.equal(await page.locator("#cee-docs-toc .cee-docs-group").count(), 4);
+  assert.equal(await page.locator("#cee-docs-toc").evaluate(n => n.open && getComputedStyle(n).position), "sticky", "on a wide window the contents stay open beside the text");
   assert.equal(await page.locator("#cee-docs-article a[href]:not([href^=http])").count(), 0, "no link out to files the page does not have");
-  assert.equal(await page.locator("#cee-names-body table").count(), 3, "the names table is one section, live: keys, LEDs, knobs");
+  assert.ok(await page.locator("#cee-docs-article kbd.cee-key", { hasText: "EXIT" }).count() > 0, "keys of the device stand out in the text");
+  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation"]);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator(".cee-doc-copy").first().click();
+  await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("korg.app("));
+
   await page.fill("#cee-docs-search", "korg.display.take");
-  const shown = await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").count();
-  assert.ok(shown >= 1 && shown < 10, `the search narrows the page, got ${shown}`);
+  await page.locator("#cee-docs-hits .cee-docs-hit").first().waitFor();
+  await page.locator("#cee-docs-hits button", { hasText: "korg.display.take" }).first().click();
+  await heading("Apps und das Display").waitFor();
+  assert.equal(await page.inputValue("#cee-docs-search"), "");
+  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation", "Apps und das Display"]);
   await page.fill("#cee-docs-search", "gibtesnirgends");
   await page.locator("#cee-docs-empty").waitFor();
   await page.fill("#cee-docs-search", "");
-  assert.ok(await page.locator("#cee-docs-article kbd.cee-key", { hasText: "EXIT" }).count() > 0, "keys of the device stand out in the text");
-  assert.equal(await page.locator("#cee-docs-toc").evaluate(n => n.open && getComputedStyle(n).position), "sticky", "on a wide window the contents stay open beside the text");
-  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation"]);
-  await page.locator("#cee-plugin-docs").evaluate(n => { n.scrollTop = n.scrollHeight / 2; n.dispatchEvent(new Event("scroll")); });
-  await page.waitForFunction(() => document.querySelectorAll("#cee-nav-title .cee-crumb").length === 2);
+
+  await contents("Alle Namen").click();
+  assert.equal(await page.locator("#cee-names-body table").count(), 3, "the names are live: keys, LEDs, knobs");
   assert.deepEqual(await severeViolations(page), [], "documentation");
 });
 

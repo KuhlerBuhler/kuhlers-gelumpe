@@ -140,10 +140,12 @@ async function listFolder(sender, model, path) {
   return rows;
 }
 
-/** The entries of a folder, folders first, then by name. `{ name, raw, size, folder, when }`. */
+/** Folders first, then by name. */
+export const inOrder = rows => rows.sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+
+/** The entries of a folder in order. `{ name, raw, size, folder, when }`. */
 export async function readFolder(session, path) {
-  const rows = await withCard(session, (sender, model) => listFolder(sender, model, path));
-  return rows.sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  return inOrder(await withCard(session, (sender, model) => listFolder(sender, model, path)));
 }
 
 /** Free and all bytes of the card; `free` is null when the card does not say it (it is counted only by a full search). */

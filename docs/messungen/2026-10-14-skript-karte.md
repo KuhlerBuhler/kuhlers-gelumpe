@@ -68,4 +68,4 @@ Gerätezeit; der Emulator ist 1,3 bis 1,6 mal schneller als das Gerät, siehe
   Repository liegen dürfen. Der Haken liegt an derselben Stelle, die der frühere Importprototyp mit einer echten
   Datei gemessen hat ([`../hintergrund/virtuelle-sd.md`](../hintergrund/virtuelle-sd.md)).
 - Wann ein Plugin geladen und ob es laufen darf (ON, OFF, WRITE=ALLOW), regelt das BLECH-Menü
-  ([`plugins.md`](../plugins.md), [`2026-10-14-blech-menue.md`](2026-10-14-blech-menue.md)).
+  ([`plugin-technik.md`](../hintergrund/plugin-technik.md#dateien-auf-der-karte), [`2026-10-14-blech-menue.md`](2026-10-14-blech-menue.md)).

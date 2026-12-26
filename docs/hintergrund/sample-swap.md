@@ -69,7 +69,7 @@ Verdrängt wird er nur, wenn seine Metadatenzeile ihm gehört (Feld `+22` der Ze
 
 Gemessen im Emulator, Korg rot und Hacktribe, Fall `swap:a_factory_sample_in_the_file_is_loaded_evicted_and_reloaded`: Werks-Plätze 330 und 331 in der Datei, das Startpattern nutzt sie nicht. Der Wechsel auf ihr Pattern lädt sie, zwei Patterns später sind sie verdrängt, beim nächsten Wechsel wieder geladen, PCM jedes Mal gleich, keine Asserts.
 
-Offen: Zeigen zwei Plätze mit derselben Importnummer auf eine Werkszeile, verliert der Alias beim Verdrängen des Besitzers sein Sample bis zum nächsten Start. Echte Dateien haben eindeutige Nummern; `src/sample-file.mjs` vergibt für WAVs ohne `esli` aber `0x226 + Platz % 100`.
+Offen: Zeigen zwei Plätze mit derselben Importnummer auf eine Werkszeile, verliert der Alias beim Verdrängen des Besitzers sein Sample bis zum nächsten Start. `src/sample-file.mjs` gibt jedem Nutzerplatz seine eigene Nummer (Platz + 50) und stellt eine abweichende beim nächsten Schreiben der Datei richtig. Am Gerät gesehen: 531 und 631 mit derselben Nummer 580, 631 spielte nicht und der OSC-Drehgeber übersprang den Platz.
 
 ## Stimmen und Belegung
 
@@ -521,7 +521,10 @@ Grenzen: 100 ms bei gültiger Timer-Konfiguration plus unabhängig eine Million 
 
 Der Baustein ist im Swap-Patch eingebunden: 35 native Paare aus Erwerb und Freigabe, fünf gemeinsame Statuslesestellen und sechs GPIO-Aufrufe benutzen die Timeout-Helfer. Der Zeiger auf den aktiven Aufruf liegt im freien Wort `STATE + 0x1E0`, kein zusätzlicher Sample-Puffer. Der kalte Bibliothekseinstieg initialisiert ihn atomar, gehaltenes EXIT lässt ihn bei `0xFFFFFFFF`. Ohne Sampledatei kann der Einstieg entfallen, dann ist der Schutz nicht aktiv. Ein Aufruf aus ungeeignetem, maskiertem Kontext beginnt keinen Transfer.
 
-Gemessen im Emulator (`native_dsp_scope_cases.py`): Die Frist von 100 ms gilt nur, solange MODE 1 ist und der Befehlsschritt des Swaps läuft (Statuswort `INSTEP`). Außerhalb läuft ein langer Status ohne Fehler durch. Der Statusport meldet dabei 1.200.000 Abfragen "beschäftigt", das dauert im Emulator rund 123 ms.
+Wann die Frist von 100 ms gilt, hängt vom Aufruf ab:
+
+- **Sample lesen (`0xC00141F8`) und Sample schreiben (`0xC0014284`):** immer, sobald der Swap initialisiert ist, auch außerhalb eines Swap-Schritts. Gelesen in `GATED_TAKE`. Gemessen im Emulator an einer Lesung der [Wellenform](../messungen/2026-12-24-sample-wellenform.md) in SAMPLE EDIT: Ist der Anschluss 50 ms beschäftigt, passiert nichts. Nach 150 ms ist der bleibende DSP-Fehler gesetzt und der Swap steht auf MODE 2, das Display läuft mit 25 Bildern je Sekunde weiter.
+- **Alle anderen DSP-Befehle:** nur solange MODE 1 ist und der Befehlsschritt des Swaps läuft (Statuswort `INSTEP`). Außerhalb läuft ein langer Status ohne Fehler durch. Gemessen im Emulator (`native_dsp_scope_cases.py`): Der Statusport meldet 1.200.000 Abfragen "beschäftigt", das dauert dort rund 123 ms.
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen, Messung 2026-10-29/sample-swap-wartepfade
 
