@@ -2265,19 +2265,19 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   cursor: pointer;
 }
 
-/* The SD card menu of the emulator: the card switch, its folder and the emulator's own window, one row each. */
+/* The settings menu: the account on top, the open page's rows, the way to the settings page at the end. */
 .cee-sd-menu-box {
   position: relative;
-}
-
-.cee-sd-menu-box[hidden] {
-  display: none;
 }
 
 .cee-sd-menu {
   left: auto;
   right: 0;
-  min-width: 15rem;
+  min-width: 18rem;
+  /* It ends above the toasts at the bottom of a low window and scrolls. */
+  box-sizing: border-box;
+  max-height: max(12rem, calc(100dvh - var(--cee-navbar-real, var(--cee-navbar-h)) - var(--toast-room, 0px) - var(--space-4)));
+  overflow-y: auto;
 }
 
 .cee-menu-row {
@@ -2295,7 +2295,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: 0;
 }
 
-/* On a phone the SD card button sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
+/* On a phone the panel spans the width under the navbar. */
 @media (max-width: 40rem) {
   .cee-sd-menu {
     position: fixed;
@@ -2335,6 +2335,46 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-sd-menu .cee-mode-item {
   justify-content: flex-start;
   gap: var(--space-2);
+}
+
+.cee-menu-account {
+  overflow-wrap: anywhere;
+}
+
+.cee-menu-account:not(:hover) {
+  color: var(--color-text-primary);
+}
+
+.cee-menu-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.cee-menu-avatar img {
+  border-radius: var(--radius-pill);
+}
+
+.cee-menu-avatar [hidden] {
+  display: none;
+}
+
+/* The arrow at the end of a row: it leads to another page. */
+.cee-menu-account > .cee-icon,
+.cee-menu-more > .cee-icon:last-child {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+.cee-menu-page {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-1);
+  padding-block: var(--space-1);
+  border-block: 1px solid var(--color-border-muted);
+}
+
+.cee-menu-page[hidden] {
+  display: none;
 }
 
 .cee-mode-item:hover:not(:disabled) {
@@ -4969,7 +5009,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB state, the mode switch and the SD card button together at the right edge. One auto margin for all three, since a
+/* The end of the navbar: the USB state and the settings menu together at the right edge. One auto margin for both, since a
    second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;
@@ -4978,36 +5018,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
-.cee-account-button {
+.cee-menu-gear {
   margin-block: calc(var(--space-1) * -1);
-}
-
-.cee-account-box {
-  position: relative;
-}
-
-.cee-account-menu {
-  left: auto;
-  right: 0;
-  min-width: min(13rem, calc(100vw - var(--space-6) * 2));
-}
-
-.cee-account-menu .cee-mode-item[hidden] {
-  display: none;
-}
-
-.cee-account-identity:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-muted);
-  overflow-wrap: anywhere;
-}
-
-.cee-account-identity img {
-  flex: none;
-  border-radius: var(--radius-pill);
 }
 
 .cee-visitor-profile {
@@ -5106,6 +5118,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-tool-row .select { flex: 0 1 auto; width: auto; }
 .cee-sf-push { flex: 1; }
 .cee-sf-undo { display: inline-flex; gap: var(--space-2); }
+
+/* Recordings page: the buttons of a row of cards on one line, and the browser's own player in the colours of the app. */
+#cee-rec-list p:last-of-type { flex: 1; }
+.cee-rec-player { color-scheme: dark; }
 
 .cee-sf-table, .cee-sf-table :is(thead, tbody) { display: block; }
 .cee-sf-table { font-size: var(--text-sm); }

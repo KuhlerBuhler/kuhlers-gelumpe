@@ -160,7 +160,7 @@ einem Sample-Import, bei Aufnahmen und beim Verwerfen einer SAMPLE-EDIT-Änderun
 Steuerregister `0x0005107D`). Das beweist keinen Besitz und keine Freigabe als Cache. Einzelheiten und Grenzen: [Sample-Speicher](hintergrund/sample-speicher.md).
 
 Belegung im BLECH-Satz: Sample-Swap `0xC274F000..0xC276F000` (Puffer, Index, Schutzdaten, LIST), Plugin-Pool der Laufzeit
-`0xC276F000..0xC278F000`, oberer Cache des Swaps `0xC278F000..0xC3FFD000`, Cluster je Slot `0xC3FFD000..0xC3FFF000`, Signaturen `0xC3FFF000..0xC4000000`.
+`0xC276F000..0xC278F000`, Tonpuffer von USB AUDIO `0xC278F000..0xC2797000`, oberer Cache des Swaps `0xC2797000..0xC3FFD000`, Cluster je Slot `0xC3FFD000..0xC3FFF000`, Signaturen `0xC3FFF000..0xC4000000`.
 Im Abbild ist `0xC01D7000..0xC01F7000` (128 KiB) für Code gedacht; `voice-refresh` belegt `0xC01D7000..0xC01D7B00` (Code, Zustand, Tabelle), `sample-wave` `0xC01D9000..0xC01DB000` (Code, rot und blau) und `0xC01E4000..0xC01E8000` (Zustand mit Spitzenwerten und Lesepuffer; auf der blauen nur bis `0xC01E4680`), `blech-sysex` `0xC01F3000..0xC01F4C00` (Befehle für die SD-Karte und ihr Arbeitsspeicher), der Sample-Swap das letzte Stück `0xC01F6000..0xC01F7000` (`SEEK_CODE`, Sprungtabelle der Slots).
 Build Mode (rot und Hacktribe) belegt `0xC01E9000..0xC01F3000` (Oberfläche und Aufträge, die letzten 256 Byte sind sein Zustand); solange es an ist, gehört ihm vom oberen Cache `0xC27A0000..0xC3FFD000`. Der Rest dazwischen ist frei. Auf der blauen liegt dort `0xC01E8000..0xC01F2B30`, die A/B-Tabelle je Part für alle Oszillatoren samt `[User]` (`user-samples`).
 

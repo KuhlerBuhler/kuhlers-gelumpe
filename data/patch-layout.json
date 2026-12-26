@@ -1135,9 +1135,9 @@
         "size": 131072
       },
       "state_arena_u": {
-        "at": "0xC278F000",
-        "length": 25628672,
-        "size": 25628672
+        "at": "0xC2797000",
+        "length": 25595904,
+        "size": 25595904
       },
       "state2": {
         "at": "0xC01889FC",
@@ -1187,7 +1187,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115724,
+        "length": 116056,
         "size": 130304
       },
       "more4": {
@@ -1197,8 +1197,13 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 21472,
-        "size": 21472
+        "length": 20496,
+        "size": 20496
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 5032,
+        "size": 5032
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1300,6 +1305,21 @@
         "length": 28,
         "size": 28
       },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF5A8",
+        "length": 1624,
+        "size": 1624
+      },
       "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
@@ -1331,9 +1351,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F03E0",
-        "length": 11040,
-        "size": 11040
+        "at": "0xC01F0010",
+        "length": 12016,
+        "size": 12016
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1417,13 +1437,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107024,
+        "length": 107356,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9816,
+        "length": 9048,
         "size": 14848
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 4848,
+        "size": 4848
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1524,6 +1549,21 @@
         "at": "0xC018E9B0",
         "length": 28,
         "size": 28
+      },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF4F0",
+        "length": 1808,
+        "size": 1808
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1642,7 +1682,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115724,
+        "length": 116056,
         "size": 130304
       },
       "more4": {
@@ -1652,8 +1692,13 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 21472,
-        "size": 21472
+        "length": 20496,
+        "size": 20496
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 5032,
+        "size": 5032
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1755,6 +1800,21 @@
         "length": 28,
         "size": 28
       },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF5A8",
+        "length": 1624,
+        "size": 1624
+      },
       "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
@@ -1786,9 +1846,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F03E0",
-        "length": 11040,
-        "size": 11040
+        "at": "0xC01F0010",
+        "length": 12016,
+        "size": 12016
       },
       "state_write_clock": {
         "at": "0xC018FEF4",

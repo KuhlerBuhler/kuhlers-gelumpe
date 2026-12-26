@@ -53,6 +53,7 @@
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-scripts" data-tab="scripts" aria-controls="cee-area-scripts" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7l9-4 9 4-9 4Z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span data-i18n="nav.scripts">Plugins</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-baukasten" data-tab="baukasten" aria-controls="cee-area-baukasten" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 13h8v8H3Z"/><path d="M13 13h8v8h-8Z"/><path d="M8 3h8v8H8Z"/></svg><span data-i18n="nav.baukasten">Studio</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-card" data-tab="card" aria-controls="cee-area-card" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 2h7a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7Z"/><path d="M10 6v3"/><path d="M13 6v3"/><path d="M16 6v3"/></svg><span data-i18n="nav.card">SD-Karte</span></button>
+          <button type="button" class="cee-nav-item" role="tab" id="cee-tab-recordings" data-tab="recordings" aria-controls="cee-area-recordings" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg><span data-i18n="nav.recordings">Recordings</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-backups" data-tab="backups" aria-controls="cee-area-backups" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 3h20v5H2Z"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg><span data-i18n="nav.backups">Backups</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-accessories" data-tab="accessories" aria-controls="cee-area-accessories" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0Z"/><path d="M12 17v5"/></svg><span data-i18n="nav.accessories">Zubehör</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-splash" hidden data-tab="splash" aria-controls="cee-area-splash" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3Z"/><path d="m3 16 5-5 4 4 3-3 6 6"/><path d="M15 9h.01"/></svg><span data-i18n="nav.splash">Splash Screen</span></button>
@@ -89,30 +90,23 @@
         </div>
         <div class="cee-nav-state" id="cee-nav-state" aria-live="polite"></div>
         <div class="cee-nav-end" id="cee-nav-end"></div>
-        <div class="cee-account-box" id="cee-account-box">
-          <button type="button" class="cee-mode-button cee-account-button" id="cee-account-button" aria-label="Mein Account" data-i18n-label="nav.account" aria-expanded="false" aria-controls="cee-account-menu">
-            <svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+        <div class="cee-sd-menu-box" id="cee-sd-menu-box">
+          <button type="button" class="cee-mode-button cee-menu-gear" id="cee-sd-menu-button" aria-label="Einstellungen" data-i18n-label="nav.settings" aria-expanded="false" aria-controls="cee-sd-menu">
+            <svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><path d="M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>
           </button>
-          <div class="cee-mode-menu cee-account-menu" id="cee-account-menu" hidden>
-            <div class="cee-account-identity" id="cee-account-identity" hidden>
-              <img id="cee-account-avatar" alt="" width="32" height="32" referrerpolicy="no-referrer" hidden>
-              <bdi id="cee-account-menu-name"></bdi>
-            </div>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-login" data-i18n="account.login" hidden>Login with Discord</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-settings" data-i18n="account.settings">Settings</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-manage" data-i18n="nav.account" hidden>Mein Account</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-plugins" data-i18n="plugins.page.mine" hidden>Meine Plugins</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-effects" data-i18n="bk.mine.fx" hidden>Meine Effekte</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-customizations" data-i18n="account.customizations" disabled hidden>Meine Customizations</button>
-            <button type="button" class="cee-mode-item" id="cee-account-menu-logout" data-i18n="account.logout" hidden>Abmelden</button>
-          </div>
-        </div>
-        <div class="cee-sd-menu-box" id="cee-sd-menu-box" hidden>
-          <button type="button" class="cee-mode-button cee-sd-menu-button" id="cee-sd-menu-button" aria-expanded="false" aria-controls="cee-sd-menu"><span data-i18n="nav.settings">Einstellungen</span></button>
           <div class="cee-mode-menu cee-sd-menu" id="cee-sd-menu" hidden>
-            <fieldset class="cee-menu-row" id="cee-emu-model-row" data-modes="emu esx"></fieldset>
-            <fieldset class="cee-menu-row" data-modes="emu device"><label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label></fieldset>
-            <fieldset class="cee-menu-row cee-emu-rows" id="cee-emu-rows" data-modes="emu esx"></fieldset>
+            <button type="button" class="cee-mode-item cee-menu-account" id="cee-menu-account">
+              <span class="cee-menu-avatar"><svg class="cee-icon" id="cee-menu-account-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><img id="cee-menu-account-avatar" alt="" width="32" height="32" referrerpolicy="no-referrer" hidden></span>
+              <bdi id="cee-menu-account-name"></bdi>
+            </button>
+            <div class="cee-menu-page" id="cee-menu-emu" hidden>
+              <fieldset class="cee-menu-row" id="cee-emu-model-row" data-modes="emu esx"></fieldset>
+              <fieldset class="cee-menu-row" data-modes="emu device"><label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label></fieldset>
+              <fieldset class="cee-menu-row" id="cee-sound-row" data-modes="device"></fieldset>
+              <fieldset class="cee-menu-row cee-emu-rows" id="cee-emu-rows" data-modes="emu esx"></fieldset>
+            </div>
+            <div class="cee-menu-page" id="cee-menu-page" hidden></div>
+            <button type="button" class="cee-mode-item cee-menu-more" id="cee-menu-settings"><span data-i18n="nav.moreSettings">Erweiterte Einstellungen</span></button>
           </div>
         </div>
       </header>
@@ -349,6 +343,10 @@
         <section class="ui-section" id="cee-card" data-no-reveal></section>
       </div>
 
+      <div class="ui-tabpanel" role="tabpanel" id="cee-area-recordings" aria-labelledby="cee-tab-recordings" tabindex="0" hidden>
+        <section class="ui-section" id="cee-recordings" data-no-reveal></section>
+      </div>
+
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-backups" aria-labelledby="cee-tab-backups" tabindex="0" hidden>
         <section class="ui-section" id="cee-backups" data-no-reveal></section>
       </div>
@@ -439,7 +437,7 @@
         <section class="ui-section" id="cee-scripts" data-no-reveal></section>
       </div>
 
-      <div class="ui-tabpanel" role="tabpanel" id="cee-area-account" aria-labelledby="cee-account-button" tabindex="0" hidden>
+      <div class="ui-tabpanel" role="tabpanel" id="cee-area-account" aria-labelledby="cee-tab-account" tabindex="0" hidden>
         <section class="ui-section" id="cee-account" data-no-reveal></section>
       </div>
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-discord" aria-labelledby="cee-tab-discord" tabindex="0" hidden>
