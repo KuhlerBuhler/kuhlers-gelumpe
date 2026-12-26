@@ -15,8 +15,13 @@ use super::lock::{File, Plan};
 
 /// Python and the packages take about this many times their download on the disk.
 const UNPACKED: u64 = 5;
-/// ONNX Runtime on the phone, in the folder of the engine's packages.
-pub const LIBRARY: &str = "libonnxruntime.so";
+/// The file of an engine without Python, in the folder of its packages.
+pub fn library_name(engine: &str) -> &'static str {
+    match engine {
+        "litert-app" => "libLiteRt.so",
+        _ => "libonnxruntime.so",
+    }
+}
 
 /// A command that opens no console window on Windows and takes nothing over from the app's own surroundings.
 pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -139,7 +144,7 @@ impl Plan<'_> {
         tell(there, total, false);
         let archives = self.archives(root);
         let unpacked: u64 = archives.iter().map(|f| f.size * UNPACKED).sum();
-        if free < self.missing(root) + unpacked {
+        if free < self.missing(root) + unpacked + self.room {
             return Err("space".into());
         }
         let agent = agent();
@@ -185,7 +190,7 @@ impl Plan<'_> {
                             .args(["-I", "-m", "zipfile", "-e"])
                             .arg(place(root, pack))
                             .arg(half)),
-                        None => inflate(&place(root, pack), &half.join(LIBRARY)),
+                        None => inflate(&place(root, pack), &half.join(library_name(self.engine))),
                     })
             })?;
         }
@@ -267,6 +272,8 @@ mod tests {
             python: Some(&interpreter),
             packs: &packs,
             files,
+            ram: 0,
+            room: 0,
         };
         let (first, second) = (plan(&first), plan(&second));
         let go = AtomicBool::new(false);
@@ -324,10 +331,12 @@ mod tests {
             python: None,
             packs: std::slice::from_ref(&pack),
             files: &files,
+            ram: 0,
+            room: 0,
         };
         let go = AtomicBool::new(false);
         plan.install(root, u64::MAX, &go, &|_, _, _| {}).unwrap();
-        let unpacked = plan.site(root).join(LIBRARY);
+        let unpacked = plan.site(root).join(library_name(plan.engine));
         assert!(plan.installed(root) && !place(root, &pack).exists());
         assert_eq!(fs::read(&unpacked).unwrap(), library);
         assert!(fs::metadata(&unpacked).unwrap().permissions().readonly());
@@ -346,6 +355,8 @@ mod tests {
             python: Some(&interpreter),
             packs: &[],
             files: &files,
+            ram: 0,
+            room: 0,
         };
         let result = plan.install(&folder.0, u64::MAX, &AtomicBool::new(false), &|_, _, _| {});
         assert_eq!(result, Err("unpack".into()));

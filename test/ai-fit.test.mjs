@@ -33,6 +33,13 @@ test("a nearly full disk leaves the large model out and takes the next one", () 
   assert.equal(fits(aiStatus({ ram: 32, free: 0, installed: ["sound-medium"] }))["sound-medium"], "installed");
 });
 
+test("a phone gets the one sound model that is made for phones, with room for the files it makes", () => {
+  const phone = aiStatus({ ram: 6, engine: "litert-app" });
+  assert.deepEqual(fits(phone), { "stems-2": "ok", "stems-4": "ok", "stems-5": "memory", "sound-sfx": "ok" });
+  assert.equal(recommended("samples", phone), "sound-sfx");
+  assert.equal(fits(aiStatus({ ram: 6, free: 2, engine: "litert-app" }))["sound-sfx"], "space");
+});
+
 test("memory counts as it is sold", () => {
   const { memory } = aiStatus({ ram: 15.6 }).hardware;
   assert.equal(memoryGb(memory), 16);

@@ -3673,7 +3673,7 @@ export default {
   "stems.save": "Uložit jako WAV: {name}",
   "stems.cut": "Vystřihnout smyčku: {name}",
   "stems.silent": "Všechny stopy jsou ztlumené.",
-  "soundai.intro": "Popiš zvuk a tvůj počítač ho vytvoří.",
+  "soundai.intro": "Popiš zvuk a aplikace ho vytvoří.",
   "soundai.prompt": "Popis",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "Nejlépe anglicky.",

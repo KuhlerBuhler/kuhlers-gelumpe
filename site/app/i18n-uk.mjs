@@ -3673,7 +3673,7 @@ export default {
   "stems.save": "Зберегти як WAV: {name}",
   "stems.cut": "Вирізати луп: {name}",
   "stems.silent": "Усі доріжки вимкнено.",
-  "soundai.intro": "Опиши звук, і твій комп'ютер його створить.",
+  "soundai.intro": "Опиши звук, і застосунок його створить.",
   "soundai.prompt": "Опис",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "Найкраще англійською.",

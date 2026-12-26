@@ -75,6 +75,8 @@ struct Offer {
     engine: Option<&'static str>,
     size: u64,
     missing: u64,
+    /// Storage the engine takes on top at the first run.
+    room: u64,
     installed: bool,
 }
 
@@ -125,7 +127,8 @@ fn offer(root: &Path, model: &'static Model, hardware: &Hardware) -> Offer {
         id: &model.id,
         tool: &model.tool,
         stems: &model.stems,
-        ram: model.ram,
+        ram: plan.map_or(model.ram, |p| p.ram),
+        room: plan.map_or(0, |p| p.room),
         engine: plan.map(|p| p.engine),
         size: plan.map_or(0, |p| p.size()),
         missing: plan.map_or(0, |p| p.missing(root)),
@@ -141,7 +144,11 @@ pub async fn ai_status(window: WebviewWindow, state: State<'_, Ai>) -> Result<St
         let models = lock().models.iter();
         Ok(Status {
             free: hardware::free_space(&root),
-            models: models.map(|m| offer(&root, m, &hardware)).collect(),
+            models: models
+                .map(|m| offer(&root, m, &hardware))
+                // A phone shows only what is made for phones.
+                .filter(|o| o.engine.is_some() || cfg!(desktop))
+                .collect(),
             hardware,
             install: held(&shared.install).clone(),
             job: held(&shared.job).clone(),

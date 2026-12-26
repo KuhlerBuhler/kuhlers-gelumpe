@@ -14,7 +14,7 @@ use rustfft::num_complex::Complex32;
 use rustfft::FftPlanner;
 use serde_json::{json, Value};
 
-use super::runtime::LIBRARY;
+use super::runtime::library_name;
 use super::spleeter::{networks, stems, BINS, FRAMES};
 
 pub const RATE: u32 = 44_100;
@@ -326,7 +326,11 @@ fn run(job: &Value, stopped: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Resu
     let out = path(&job["out"]);
     let threads = job["threads"].as_u64().unwrap_or(1) as usize;
     let files = networks(&path(&job["files"]["model"]), count)?;
-    let mut sessions = sessions(&path(&job["site"]).join(LIBRARY), &files, threads)?;
+    let mut sessions = sessions(
+        &path(&job["site"]).join(library_name("onnx")),
+        &files,
+        threads,
+    )?;
     let mut song = Song::open(&path(&job["input"]))?;
     let length = song.length;
     // The stems get one common gain, known only at the end, so their sum stays the song.
@@ -452,7 +456,7 @@ mod tests {
     }
 
     /// The real networks: two songs one after the other, to compare with tools/ai/splitter.py.
-    /// GELUMPE_AI_JOB=<job.json as job.rs writes it, "site" with LIBRARY in it> cargo test --lib a_real_song -- --ignored --nocapture
+    /// GELUMPE_AI_JOB=<job.json as job.rs writes it, "site" with the library in it> cargo test --lib a_real_song -- --ignored --nocapture
     #[test]
     #[ignore = "needs a real model"]
     fn a_real_song_is_split() {

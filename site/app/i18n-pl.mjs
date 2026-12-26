@@ -3673,7 +3673,7 @@ export default {
   "stems.save": "Zapisz jako WAV: {name}",
   "stems.cut": "Wytnij pętlę: {name}",
   "stems.silent": "Wszystkie ścieżki są wyciszone.",
-  "soundai.intro": "Opisz dźwięk, a twój komputer go stworzy.",
+  "soundai.intro": "Opisz dźwięk, a aplikacja go stworzy.",
   "soundai.prompt": "Opis",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "Najlepiej po angielsku.",

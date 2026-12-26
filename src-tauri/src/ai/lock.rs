@@ -28,6 +28,11 @@ pub struct Pack {
 #[derive(Deserialize)]
 pub struct Variant {
     pub engine: String,
+    /// Memory in GB, where it differs from the model's.
+    pub ram: Option<u64>,
+    /// Bytes of storage for what the engine makes from the files at the first run.
+    #[serde(default)]
+    pub room: u64,
     pub files: BTreeMap<String, File>,
 }
 
@@ -74,6 +79,8 @@ impl Model {
                 python,
                 packs: &pack.files,
                 files: &variant.files,
+                ram: variant.ram.unwrap_or(self.ram),
+                room: variant.room,
             })
         })
     }
@@ -87,6 +94,8 @@ pub struct Plan<'a> {
     pub python: Option<&'a File>,
     pub packs: &'a [File],
     pub files: &'a BTreeMap<String, File>,
+    pub ram: u64,
+    pub room: u64,
 }
 
 #[cfg(test)]
@@ -136,6 +145,10 @@ mod tests {
         assert_eq!(engine("stems-4", "linux-x86_64", 0), Some("onnx"));
         assert_eq!(engine("stems-4", "linux-aarch64", 0), None);
         assert_eq!(engine("stems-4", "android-aarch64", 0), Some("onnx"));
-        assert_eq!(engine("sound-sfx", "android-aarch64", 0), None);
+        assert_eq!(
+            engine("sound-sfx", "android-aarch64", 0),
+            Some("litert-app")
+        );
+        assert_eq!(engine("sound-music", "android-aarch64", 0), None);
     }
 }

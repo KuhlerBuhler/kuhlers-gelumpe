@@ -3673,7 +3673,7 @@ export default {
   "stems.save": "Guardar {name} como WAV",
   "stems.cut": "Cortar um loop de {name}",
   "stems.silent": "Todas as pistas estão em silêncio.",
-  "soundai.intro": "Descreve um som e o teu computador cria-o.",
+  "soundai.intro": "Descreve um som e a app cria-o.",
   "soundai.prompt": "Descrição",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "De preferência em inglês.",

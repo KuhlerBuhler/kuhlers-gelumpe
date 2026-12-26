@@ -8,14 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
 
-use super::litert::Network;
+use super::litert::{beside, Network};
+use super::runtime::library_name;
 use super::splitter::{storage, write_wav, RATE};
 use super::tokenizer::Tokenizer;
 
 type Result<T> = std::result::Result<T, String>;
-
-/// Google's library in the engine's folder.
-pub const LIBRARY: &str = "libLiteRt.so";
 
 const PER_LATENT: usize = 4096;
 const CHANNELS: usize = 256;
@@ -52,11 +50,11 @@ fn swap<const N: usize>(file: &mut File, at: u64, old: [u8; N], new: [u8; N]) ->
 
 /// The encoder's copy with a table of 256 words. The rest of the table is a hole in the file and takes no storage.
 fn short_encoder(whole: &Path) -> Result<PathBuf> {
-    let short = whole.with_extension("short.tflite");
+    let short = beside(whole, ".short");
     if short.exists() {
         return Ok(short);
     }
-    let half = whole.with_extension("short.part");
+    let half = beside(whole, ".part");
     let mut from = File::open(whole).map_err(|_| "missing")?;
     let mut to = File::options()
         .create(true)
@@ -297,7 +295,7 @@ fn make(
 ) -> Result<[Vec<f32>; 2]> {
     let path = |value: &Value| PathBuf::from(value.as_str().unwrap_or_default());
     let file = |name: &str| path(&job["files"][name]);
-    let library = path(&job["site"]).join(LIBRARY);
+    let library = path(&job["site"]).join(library_name("litert-app"));
     let task = Task {
         library: &library,
         threads: job["threads"].as_u64().unwrap_or(1) as usize,

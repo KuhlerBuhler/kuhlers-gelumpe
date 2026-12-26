@@ -11,7 +11,7 @@ import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
-import { canOpen, inApp } from "./open-file.mjs";
+import { inApp } from "./open-file.mjs";
 import { nameField, startCard, trashButton } from "./controls.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
@@ -128,7 +128,7 @@ const HOME = [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
     { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings", area: "loop" },
     { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", app: true },
-    { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", desktop: true },
+    { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", app: true },
     { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
   ] },
 ];
@@ -225,7 +225,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     ]);
   }
   const homePage = el("div", { className: "cee-home", id: "cee-bk-page-home" }, HOME.map(({ id, title, cards }) => el("section", { className: "cee-sec", id: `cee-studio-${id}` }, [
-    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.filter(card => (!card.app || inApp()) && (!card.desktop || canOpen())).map(homeCard)),
+    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.filter(card => !card.app || inApp()).map(homeCard)),
   ])));
 
   // ---- Presets ------------------------------------------------------------------------

@@ -3673,7 +3673,7 @@ export default {
   "stems.save": "{name} als WAV opslaan",
   "stems.cut": "Loop uit {name} knippen",
   "stems.silent": "Alle sporen zijn gedempt.",
-  "soundai.intro": "Beschrijf een geluid en je computer maakt het.",
+  "soundai.intro": "Beschrijf een geluid en de app maakt het.",
   "soundai.prompt": "Beschrijving",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "Het liefst in het Engels.",

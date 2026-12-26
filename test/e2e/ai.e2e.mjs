@@ -24,19 +24,24 @@ const toast = (page, text) => page.locator("#app-toasts .cee-toast", { hasText: 
 const song = () => h.file("Mein Track.wav", toWav16(drumTrack(125, 8, 1)));
 const wavShape = bytes => { const v = new DataView(bytes.buffer, bytes.byteOffset); return { channels: v.getUint16(22, true), seconds: v.getUint32(40, true) / v.getUint32(28, true) }; };
 
-test("the phone lists the Stem Extractor only and splits a song", async () => {
+test("the phone lists both pages, splits a song and makes a sample", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { window.__GELUMPE_MOBILE = { version: "0.0.0", platform: "android" }; });
-  await aiApp(page, aiStatus({ ram: 12, engine: null, installed: ["stems-4"] }));
+  await aiApp(page, aiStatus({ ram: 12, engine: "litert-app", installed: ["stems-4", "sound-sfx"] }));
   await page.goto(`${h.url}#stems`);
   await page.setInputFiles("#cee-stems-file", song());
   await page.locator("#cee-stems-play:enabled").waitFor();
   assert.equal(await page.locator("#cee-tab-stems").count(), 1);
-  assert.equal(await page.locator("#cee-tab-sample-ai").count(), 0);
+  await page.goto(`${h.url}#sample-ai`);
+  await page.locator("#cee-ai-model-sound-sfx").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#cee-ai-model-sound-music, #cee-ai-model-sound-medium").count(), 0);
+  await page.fill("#cee-sample-ai-prompt", "short kick");
+  await page.click("#cee-sample-ai-go");
+  await page.locator("#cee-sample-ai-new .cee-sample-ai-card").waitFor();
   await page.goto(`${h.url}#baukasten`);
   await page.locator("#cee-studio-card-stems").waitFor();
-  assert.equal(await page.locator("#cee-studio-card-sample-ai").count(), 0);
+  await page.locator("#cee-studio-card-sample-ai").waitFor();
 });
 
 test("the website lists neither page", async () => {

@@ -2,8 +2,8 @@
 
 [Deutsche Version](ki-werkzeuge.md) | English version
 
-Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks, on a computer and on an
-Android phone. Sample AI turns a description into a sound on a computer. Both work on your device: songs, descriptions and results
+Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks. Sample AI turns a
+description into a sound. Both run on a computer and on an Android phone and work on your device: songs, descriptions and results
 do not leave it.
 
 ## Download a model
@@ -17,12 +17,13 @@ download others later or delete one.
 | 2 tracks | vocals and accompaniment | 70 MB | from 4 GB |
 | 4 tracks | vocals, drums, bass, rest | 140 MB | from 4 GB |
 | 5 tracks | like 4 tracks, plus piano | 174 MB | from 8 GB |
-| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB, phone 1.1 GB | from 8 GB, phone from 4 GB |
 | Music | melodies, chords, loops | 1.6 GB, otherwise 2.3 GB | from 8 GB |
 | Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
-For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all others. The first model of each page
-brings another 50 to 80 MB on a computer for Python and the programs that run it, and 14 MB on a phone.
+For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all other computers.
+A phone has "Effects". With the first sound Sample AI adds 1 GB of working files there. The first model of each page
+brings another 50 to 80 MB on a computer for Python and the programs that run it, and 3 to 14 MB on a phone.
 
 | System | Stem Extractor | Sample AI |
 |---|---|---|
@@ -30,7 +31,7 @@ brings another 50 to 80 MB on a computer for Python and the programs that run it
 | Mac with Intel | from macOS 13 | no |
 | Windows (64 bit) | yes | yes |
 | Linux (64 bit, x86) | yes | yes |
-| Android (64 bit) | yes | no |
+| Android (64 bit) | yes | yes |
 
 ## Stem Extractor
 

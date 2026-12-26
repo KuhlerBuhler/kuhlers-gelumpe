@@ -3728,7 +3728,7 @@ export default {
   "stems.save": "{name} als WAV speichern",
   "stems.cut": "Loop aus {name} schneiden",
   "stems.silent": "Alle Spuren sind stumm.",
-  "soundai.intro": "Beschreib einen Sound und dein Computer macht ihn.",
+  "soundai.intro": "Beschreib einen Sound und die App macht ihn.",
   "soundai.prompt": "Beschreibung",
   "soundai.prompt.example": "short metallic hit in an empty hall",
   "soundai.prompt.hint": "Am besten auf Englisch.",

@@ -147,9 +147,14 @@ unsafe extern "C" fn free_text(text: *mut c_void) {
 
 /// Where LiteRT keeps the weights in the order in which it computes with them. It maps this file instead of holding a
 /// copy in memory.
-pub fn cache(model: &Path) -> PathBuf {
+fn cache(model: &Path) -> PathBuf {
+    beside(model, ".xnnwc")
+}
+
+/// A file made from `model`. Its name begins with the model's, so download.rs deletes both together.
+pub fn beside(model: &Path, ending: &str) -> PathBuf {
     let mut name = model.as_os_str().to_owned();
-    name.push(".xnnwc");
+    name.push(ending);
     name.into()
 }
 

@@ -31,7 +31,7 @@ export function fitOf(model, { hardware, free }) {
   if (!model.engine) return "system";
   if (model.installed) return "installed";
   if (memoryGb(hardware.memory) < model.ram) return "memory";
-  if (free < model.missing * ROOM) return "space";
+  if (free < model.missing * ROOM + (model.room ?? 0)) return "space";
   return "ok";
 }
 
