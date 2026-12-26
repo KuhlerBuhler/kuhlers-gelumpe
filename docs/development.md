@@ -658,7 +658,8 @@ erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die Sma
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
-über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
+über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Den Ton der Electribe über USB beschreibt
+[usb.md](hintergrund/usb.md#usb-audio-app). Zu einer echten SD-Karte im Handy gibt Android
 keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
 findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
 `card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
