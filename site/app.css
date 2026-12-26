@@ -2274,6 +2274,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   left: auto;
   right: 0;
   min-width: 18rem;
+  /* It ends above the toasts at the bottom of a low window and scrolls. */
+  box-sizing: border-box;
+  max-height: max(12rem, calc(100dvh - var(--cee-navbar-real, var(--cee-navbar-h)) - var(--toast-room, 0px) - var(--space-4)));
+  overflow-y: auto;
 }
 
 .cee-menu-row {
