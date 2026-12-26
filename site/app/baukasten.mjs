@@ -1355,8 +1355,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       if (units && shownFrom() !== factoryShown) renderExport();
     },
     page,
-    /** Opens the creator that holds own pieces, the first of them when several do. */
-    mine() { create(Object.keys(CREATORS).find(k => ownList().some(o => o.kind === k)) ?? "ifx"); },
     /** Opens the page of a catalog effect. */
     open(id) { const item = FX_CATALOG.find(x => x.id === id); if (item) openDetail(item); },
   };

@@ -113,7 +113,7 @@ export async function pickPreset(page, slot, prefix = "cee") {
   { prefix, name });
 }
 
-/** Open the settings menu of the emulator in the navbar, unless it is open already. */
+/** Open the settings menu in the navbar, unless it is open already. */
 export async function sdMenu(page) {
   if (await page.locator("#cee-sd-menu").isHidden()) await page.click("#cee-sd-menu-button");
 }
@@ -125,17 +125,18 @@ export async function pickModel(page, id) {
   await page.keyboard.press("Escape");
 }
 
-/** Click "Echtes Gerät" in the settings menu; the menu shuts itself after it. */
+/** Click "Echtes Gerät" in the settings menu, and shut the menu again. */
 export async function flipMode(page) {
   await sdMenu(page);
   await page.locator("#cee-mode-switch").click({ force: true });
+  await page.locator("#cee-mode-switch").press("Escape");
 }
 
 /** Pages without an entry of their own in the sidebar, and the clicks that lead to them. */
 const WAYS = {
   console: ["#cee-tab-emu", "#cee-emu-page-console"],
   changelog: ["#cee-tab-patcher", "#cee-patcher-page-changelog"],
-  settings: ["#cee-account-button", "#cee-account-menu-settings"],
+  settings: ["#cee-sd-menu-button", "#cee-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
   "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-docs"],
   splash: ["#cee-tab-baukasten", "#cee-baukasten-page-splash"],

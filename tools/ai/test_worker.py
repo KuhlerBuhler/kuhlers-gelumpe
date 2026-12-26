@@ -1,6 +1,10 @@
 """The parts of the worker that need no model: the checkpoint reader, the ONNX writer, the frames and the silence.
 test/ai-worker.test.mjs runs them.
 """
+import inspect
+import json
+import os
+import re
 import struct
 import unittest
 
@@ -98,6 +102,19 @@ class Frames(unittest.TestCase):
         _, stems = self.split(30000, lambda stem, mix: np.full_like(mix, 20.0 if stem == 3 else 0.0), 5, True)
         self.assertLess(np.abs(stems[0]).max(), 1e-3)
         self.assertGreater(np.abs(stems[3]).max(), 0.3)
+
+
+class Downloads(unittest.TestCase):
+    def test_every_file_the_generator_opens_is_loaded(self):
+        listing = os.path.join(os.path.dirname(__file__), "../../data/ai-models.json")
+        with open(listing, encoding="utf-8") as source:
+            models = json.load(source)["models"]
+        makers = {"mlx": generator.with_mlx, "litert": generator.with_litert}
+        variants = [each for model in models if model["tool"] == "samples" for each in model["variants"]]
+        self.assertEqual({each["engine"] for each in variants}, set(makers))
+        for each in variants:
+            opened = set(re.findall(r'files\["(\w+)"\]', inspect.getsource(makers[each["engine"]])))
+            self.assertLessEqual(opened, set(each["files"]))
 
 
 class Silence(unittest.TestCase):

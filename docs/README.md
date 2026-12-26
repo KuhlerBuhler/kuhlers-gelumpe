@@ -66,6 +66,7 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md) | Sequencer-Auflösung, MIDI-Clock, Tempo |
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Einen Pattern-Wechsel bestätigen und die Lücke, die ein Wechsel hat |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: Stimmen, DSP-Anfragen, Verdrängen, Warten, Prüfungen |
+| [hintergrund/build-mode.md](hintergrund/build-mode.md) | Build Mode: einen Klang in Schichten bauen, Bedienung, Aufbau, das Ende einer Aufnahme |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample-Speicher: oberes RAM, Import, PCM-Schreibwege und Schutz, Dateibesitz, Journal |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: Deskriptor, Endpoints, Treiber, Engpass SysEx |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korgs eigene SysEx-Befehle, wohin ihre Daten gehen, kein Weg auf die Karte |

@@ -105,7 +105,7 @@ korg.onEvent("open", () => { korg.passKeys(korg.key.PART_MUTE, 1); });
 
 In jedem Ereignis erlaubt, nicht im Rumpf und nicht in `save`. Ab API 14.
 
-Das Plugin bekommt die Taste in beiden Fällen. EXIT schließt die App immer.
+Das Plugin bekommt die Taste in beiden Fällen. EXIT schließt die App immer. In Build Mode erreichen MENU und WRITE die Firmware nie.
 
 ### `korg.padHold(on)`
 

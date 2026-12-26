@@ -1,5 +1,5 @@
-"""Emulator cases of plugin API 31: korg.audio.capture, korg.audio.spectrum and korg.audio.wave on the capture service from Spettro
-by Luigi (GitHub reflectiveboi, PR #429). The firmware, the runtime and the plugin are real; the DSP side of the native capture is
+"""Emulator cases of plugin API 31: korg.audio.capture, korg.audio.spectrum and korg.audio.wave, and of API 42: korg.audio.frequency
+and the whole mix as a source, on the capture service from Spettro by Luigi (GitHub reflectiveboi, PR #429). The firmware, the runtime and the plugin are real; the DSP side of the native capture is
 synthetic, as in Spettro's own case: a sine of known amplitude in the ring the capture reads.
 
     python3 tools/emu/plugin_api31_spectrum_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
@@ -30,20 +30,27 @@ from machine import load_flash  # noqa: E402
 import lifetime  # noqa: E402
 
 READ, BEGIN, END = 0xC00141F8, 0xC0014368, 0xC00143E4   # the native capture (Sampler builds only, docs/messungen/2026-11-07-spettro.md)
+WRITE = 0xC0014284
 DSP_STATE, RING, RING_BYTES = 0xFF9031D0, 0x01C722A0, 19200
+BEFORE = (0xFFC00F48, 0xFFC00F08, 0, 0)     # the words in front of DSP_STATE, as read in the executed DSP
+PART_1, MIX_WORD, MIX = 0xFF90197C, 0xFF802888, 25
 OS_TICKS = 0xC06A292C
 RATE = 48000
 
 PROGRAMS = {
-    "api31s": """const s = new Array(32); const w = new Array(64); let source = 1; let st = -9; let ss = -9; let sw = -9;
-let top = -1; let at = -1; let wmax = -999; let wmin = 999;
+    "api31s": """const s = new Array(32); const f = new Array(32); const w = new Array(64); let source = 1; let st = -9; let ss = -9; let sw = -9;
+let sf = -9; let hz = -1; let quiet = 0; let top = -1; let at = -1; let wmax = -999; let wmin = 999;
 korg.onEvent("frame", () => {
   st = korg.audio.capture(source);
   ss = korg.audio.spectrum(s, 32, 0);
+  sf = korg.audio.frequency(f, 32, 0);
   sw = korg.audio.wave(w);
-  if (ss == 0) { top = -1; for (let i = 0; i < 32; i++) { if (s[i] > top) { top = s[i]; at = i; } } }
+  if (ss == 0) { top = -1; for (let i = 0; i < 32; i++) { if (s[i] > top) { top = s[i]; at = i; } }
+    hz = f[at]; quiet = 0; for (let i = 0; i < 32; i++) if (s[i] == 0 && f[i] != 0) quiet = quiet + 1; }
   if (sw == 0) { wmax = -999; wmin = 999; for (let i = 0; i < 64; i++) { if (w[i] > wmax) wmax = w[i]; if (w[i] < wmin) wmin = w[i]; } }
 });""",
+    "mixer": """let st = -9;
+korg.onEvent("frame", () => { st = korg.audio.capture(25); });""",
     "quitter": """let st = -9; let n = 0;
 korg.onEvent("frame", () => { n = n + 1; if (n < 50) st = korg.audio.capture(3); });""",
 }
@@ -72,7 +79,7 @@ class World:
         self.ring = bytearray(RING_BYTES)
         self.tone(hz, amplitude)
         if self.build != "synth":
-            for at in (READ, BEGIN, END):
+            for at in (READ, WRITE, BEGIN, END):
                 self.dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, self.dsp, begin=at, end=at)
             self.dev.m.uc.ctl_flush_tb()
         self.at = script_cases.install(self.dev, self.built, self.request["programs"], [name])[name]
@@ -97,10 +104,17 @@ class World:
                     off = frame % 4800 * 4
                     self.ring[off:off + 4] = struct.pack("<hh", v, v)
                 payload = struct.pack("<11I", *self.state)
+            elif src == DSP_STATE - 16:
+                payload = struct.pack("<8I", *BEFORE, *self.state[:4])
             else:
                 off = src - RING
                 payload = self.ring[off:off + count * 2]
             uc.mem_write(dest, bytes(payload))
+        elif at == WRITE:
+            words = struct.unpack(f"<{args[2] // 2}I", uc.mem_read(args[1], args[2] * 2))
+            self.events.append(("write", args[0], words[:4] == BEFORE, words[4:]))
+            if args[0] == DSP_STATE - 16 and args[2] >= 16:       # DSP_WRITE drops fewer
+                self.state[:4] = words[4:8]
         elif at == BEGIN:
             selector = args[0]
             self.state[0], self.state[2], self.start = 1, RING, self.ticks()
@@ -113,6 +127,9 @@ class World:
 
     def leaves(self):
         return script_cases.variables(self.dev, self.at, self.program)
+
+    def take(self, source):
+        self.dev.m.uc.mem_write(self.dev.u32(self.at + 8) + self.program["symbols"]["source"]["slot"] * 4, struct.pack("<i", source))
 
     def service(self):
         at = self.dev.a(script_hooks.AUDIO_SERVICE)
@@ -130,8 +147,8 @@ def cases(vsb, flash=None):
     if w.build == "synth":
         w.dev.run(1.0)
         v = w.leaves()
-        return [entry("synth_has_no_capture", (v["st"], v["ss"], v["sw"]) == (6, 6, 6) and not w.dev.m.asserts,
-                      f"build {w.build}: capture, spectrum, wave {v['st'], v['ss'], v['sw']}")]
+        return [entry("synth_has_no_capture", (v["st"], v["ss"], v["sf"], v["sw"]) == (6, 6, 6, 6) and not w.dev.m.asserts,
+                      f"build {w.build}: capture, spectrum, frequency, wave {v['st'], v['ss'], v['sf'], v['sw']}")]
     out = []
     w.dev.run(1.5)
     v = w.leaves()
@@ -142,6 +159,8 @@ def cases(vsb, flash=None):
                      f"(-6 dB sine is 90), events {w.events}, service {[hex(x) for x in w.service()]}"))
     out.append(entry("wave_shows_the_sine", 56 <= v["wmax"] <= 64 and -64 <= v["wmin"] <= -56,
                      f"build {w.build}: wave max {v['wmax']}, min {v['wmin']} (16384 is 64 in the top 8 bits)"))
+    out.append(entry("frequency_names_the_tone", v["sf"] == 0 and abs(v["hz"] - 1000) <= 1 and v["quiet"] == 0,
+                     f"build {w.build}: status {v['sf']}, {v['hz']} Hz in the loudest slot (want 1000), silent slots with a frequency {v['quiet']}"))
     w.tone(100, 4096)
     w.dev.run(1.0)
     v = w.leaves()
@@ -149,6 +168,28 @@ def cases(vsb, flash=None):
     ok = v["ss"] == 0 and abs(v["at"] - want) <= 1 and 66 <= v["top"] <= 82
     out.append(entry("spectrum_follows_a_quieter_bass_tone", ok,
                      f"build {w.build}: loudest slot {v['at']} (want {want}) at {v['top']} dB (-18 dB sine is 78)"))
+    out.append(entry("frequency_between_two_bins", v["sf"] == 0 and abs(v["hz"] - 100) <= 1,
+                     f"build {w.build}: {v['hz']} Hz (want 100, the bins lie at 93.8 and 105.5)"))
+    w.events.clear()
+    w.take(MIX)
+    w.tone(440, 16384)
+    w.dev.run(1.0)
+    v = w.leaves()
+    writes = [e for e in w.events if e[0] == "write"]
+    kept = len(writes) == 1 and writes[0][2] and writes[0][3][0] == 1 and writes[0][3][3] == MIX_WORD
+    out.append(entry("mix_turns_the_open_capture", kept and v["st"] == 0 and abs(v["hz"] - 440) <= 1 and not w.dev.m.asserts,
+                     f"build {w.build}: status {v['st']}, {v['hz']} Hz (want 440), events {w.events}"))
+    w.events.clear()
+    w.take(2)
+    w.dev.run(1.0)
+    v = w.leaves()
+    out.append(entry("mix_back_to_a_part", w.events == [("end",), ("begin", 2)] and v["st"] == 0,
+                     f"build {w.build}: status {v['st']}, events {w.events}"))
+    m = World(vsb, flash, "mixer")
+    m.dev.run(1.2)
+    v = m.leaves()
+    out.append(entry("mix_from_the_start", [e[:2] for e in m.events] == [("begin", 1), ("write", DSP_STATE - 16)] and v["st"] == 0
+                     and m.state[3] == MIX_WORD and not m.dev.m.asserts, f"build {m.build}: status {v['st']}, events {m.events}"))
     q = World(vsb, flash, "quitter")
     q.dev.run(1.0)
     first = q.leaves()["st"]

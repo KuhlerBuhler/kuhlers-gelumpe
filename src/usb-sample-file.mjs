@@ -12,6 +12,9 @@ import { prepare } from "./usb-update.mjs";
 import { HEADER, SampleFileError, emptySampleFile, parseRemote, parseSampleFile, planChange } from "./sample-file.mjs";
 import { render, text, TextError } from "./text.mjs";
 
+/** The file on the card is no longer the one the list was read from; nothing was written. */
+export class SamplesChanged extends SampleFileError {}
+
 /** The error of a swap that went wrong after the old file was deleted: the temp file on the card holds the finished file. */
 export class SwapInterrupted extends TextError {}
 
@@ -104,15 +107,17 @@ function cutAtPatches(run, patches) {
 export const needsCompaction = (parsed, plan) => plan.moves.length > 0 || plan.size < parsed.size;
 
 /**
- * Puts a change on the card. `plan` is planChange(...). `onProgress({ phase, done, total })` says which part is running.
+ * Puts a change on the card. `parsed` is the list readDeviceSamples gave, `plan` is planChange(...). `onProgress({ phase, done, total })`
+ * says which part is running. The Electribe writes the file too (recording, TURN MONO, SAMPLE EDIT), so its size and header are
+ * compared first: a plan for an older file would undo that.
  * Returns when the card holds the new file and the temp file is gone.
  */
 export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) {
   return session.exclusive(async () => {
     const { model, sender } = await prepareSamples(session);
-    // A plan made for an older state of the file would write over what came in since.
     const size = await sender.sampleFileSize(model);
-    if (size !== parsed.size) throw new SampleFileError("usbsamples.stale");
+    const header = size ? await sender.sampleFileRead(0, HEADER, model) : emptySampleFile();
+    if (size !== parsed.size || header.some((byte, i) => byte !== parsed.header[i])) throw new SamplesChanged("usbsamples.changed");
     if (!needsCompaction(parsed, plan)) {
       // new samples behind the old ones first, the header last: a cut-off leaves samples nobody lists, never a list without its samples
       const sends = [...plan.appends, ...plan.patches];

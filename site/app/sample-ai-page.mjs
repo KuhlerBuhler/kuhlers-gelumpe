@@ -4,7 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
-import { iconButton } from "./controls.mjs";
+import { iconButton, twoClickDelete } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -65,11 +65,13 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
   const used = el("span", { className: "ui-section-meta" });
   const list = el("ul", { className: "ui-card-grid cee-sample-ai-list", id: "cee-sample-ai-list" });
   const past = el("div", { className: "cee-sec", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list]);
-  root.replaceChildren(el("div", { className: "cee-sec" }, [
+  const page = el("div", { className: "cee-sec" }, [
     el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }),
     el("p", { textContent: t("soundai.intro") }),
     work, panel.node, newPart, past, stabilityLine(),
-  ]));
+  ]);
+  page.addEventListener("pointermove", event => { if (!event.target.closest(".ui-card-grid")) page.style.minHeight = ""; });
+  root.replaceChildren(page);
   window.ui?.syncRange(length);
 
   function card(sound) {
@@ -82,11 +84,17 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
     save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
     const again = iconButton("", "pencil", t("soundai.again"));
     again.addEventListener("click", () => { prompt.value = sound.title; window.ui?.setFieldError(prompt, null); prompt.scrollIntoView({ block: "center" }); prompt.focus(); });
-    const drop = iconButton("", "trash", t("ai.delete", { name: t("soundai.sound") }));
-    drop.addEventListener("click", attempt(async () => {
-      if (!await window.ui.confirm({ title: t("ai.remove.title", { name: t("soundai.sound") }), text: sound.title, danger: true, confirmLabel: t("ai.remove") })) return;
-      player.stop();
-      await results.remove(sound.id);
+    const name = t("soundai.sound");
+    const drop = twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), attempt(async () => {
+      const order = () => [...newest.children, ...list.children];
+      const at = order().indexOf(node);
+      // The page keeps its height, so it does not scroll and the next trash can comes to lie under the mouse.
+      page.style.minHeight = `${page.offsetHeight}px`;
+      const removal = results.remove(sound.id);
+      const next = order()[at] ?? order().at(-1);
+      const target = [...cards.values()].find(entry => entry.node === next)?.drop ?? prompt;
+      target.focus({ preventScroll: true });
+      await removal;
     }));
     const pass = el("button", { type: "button", className: "btn", textContent: t("loop.toSamples"), onclick: attempt(async () => { const wav = new Uint8Array(await read()); player.stop(); toSamples({ wav, name: sound.title }); }) });
     const node = el("li", { className: "ui-card cee-sample-ai-card" }, [
@@ -95,7 +103,7 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
       el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
       el("div", { className: "actions" }, [pass, cut, save, again, drop]),
     ]);
-    return { node, stop: player.stop };
+    return { node, drop, stop: player.stop };
   }
 
   /** Cards that are there stay as they are, so a sound that plays goes on. */
@@ -164,7 +172,7 @@ export function sampleAiPage(root, { client, toSamples, toEditor }) {
     select(on) {
       if (on === shown) return;
       shown = on;
-      if (!on) { for (const { stop } of cards.values()) stop(); return; }
+      if (!on) { for (const { stop } of cards.values()) stop(); page.style.minHeight = ""; return; }
       void client.refresh();
       void results.load();
     },

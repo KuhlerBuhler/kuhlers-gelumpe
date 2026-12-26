@@ -590,11 +590,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   offer.addEventListener("click", () => (real() ? onBlocked() : vsbInput.click()));
   /** Clears what the shown device keeps inside (patterns, Globals; on the ESX-1 its samples too), for the settings menu. */
   const resetButton = el("button", { type: "button", className: "cee-mode-item", id: "cee-emu-reset" }, [icon("eraser"), t("emu.reset")]);
+  let resetting = false;
   resetButton.addEventListener("click", async () => {
     const which = model;
     const yes = await window.ui?.confirm({ title: t("emu.reset.title"), text: t(which === "esx" ? "emu.reset.text.esx" : "emu.reset.text"), confirmLabel: t("emu.reset.confirm"), danger: true });
     if (!yes || model !== which) return;
-    resetButton.disabled = true;
+    resetting = resetButton.disabled = true;
     try {
       await booting;
       await needed(which);
@@ -605,11 +606,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     } catch (e) {
       toast(e.message, "error");
     } finally {
-      resetButton.disabled = false;
+      resetting = false;
+      renderOffer();
     }
   });
   function renderOffer() {
-    resetButton.hidden = !(model === "esx" ? esx : vsb);
+    resetButton.disabled = resetting || !(model === "esx" ? esx : vsb);
     const off = lastState !== "running" && lastState !== "hung" && !fake && !real();
     const held = real() && !mirrored;
     offer.hidden = !off && !held;
@@ -1014,7 +1016,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     get model() { return model; },
     /** The choice between the two devices, for the settings menu in the navbar. */
     modelSwitch,
-    /** Empties the shown device's memory, for the same menu; hidden while there is no firmware. */
+    /** Empties the shown device's memory, for the same menu; off while there is no firmware. */
     resetButton,
     /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
     get esx() { return esx; },

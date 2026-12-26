@@ -41,7 +41,7 @@ describe("the ESX-1 service with the own firmware", { concurrency: slots }, () =
       assert.deepEqual(emu.lines(), ["        ", "A.01  "]);
       assert.equal(emu.seen.displays.at(-1).length, 8 + 6 + 64, "both lines, then the CGRAM");
       assert.ok(!emu.seen.displays.some(d => d.subarray(0, 8).toString("latin1") === "Recovery"), "no Recovery");
-      assert.ok(Object.keys(emu.seen.leds.at(-1)).length > 0, "LEDs are lit on the main screen");
+      await emu.until("the LEDs of the main screen", () => Object.keys(emu.seen.leds.at(-1) ?? {}).length > 0);   // sent after the display
 
       await emu.press(11, 4);                                         // GLOBAL
       await emu.until("the Global menu", () => emu.lines()?.[0] === "Metronom");

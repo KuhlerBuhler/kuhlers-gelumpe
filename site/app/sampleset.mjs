@@ -10,7 +10,7 @@ import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
 import { sampleEdits, itemFromWav } from "../../src/sample-edits.mjs";
-import { readDeviceEntry, downloadDeviceSamples, needsCompaction, SwapInterrupted } from "../../src/usb-sample-file.mjs";
+import { readDeviceEntry, downloadDeviceSamples, needsCompaction, SwapInterrupted, SamplesChanged } from "../../src/usb-sample-file.mjs";
 import { CATEGORIES } from "../../src/samples.mjs";
 import { zipFiles } from "../../src/zip.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -827,15 +827,17 @@ export function samplesFilePage(root, { device = null, toEditor = () => {} } = {
       confirmLabel: t("sampleset.device.confirm.label"),
     });
     if (!yes) { finish("cancelled"); return; }
+    let outdated = false;
     const ok = await busyWith(t("sampleset.device.write"), async p => {
-      await writeDeviceSamples(s, parsed, plan, p.step);
+      try { await writeDeviceSamples(s, parsed, plan, p.step); }
+      catch (e) { outdated = e instanceof SamplesChanged; throw e; }
       return true;
     });
     finish(ok ? "success" : "error");
     if (ok) {
       toast(t("sampleset.device.written", { restart: restart() }), "ok");
       await loadFromDevice();
-    } else if (session()) await loadFromDevice();
+    } else if (session() && !outdated) await loadFromDevice();
   }
 
   /** Writes the changed copy back to its place on the card. */
