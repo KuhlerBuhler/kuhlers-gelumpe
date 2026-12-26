@@ -98,12 +98,22 @@ fn names(dir: &Path) -> Vec<String> {
     all
 }
 
+/// Only for a line that goes quiet on purpose. Everything else runs with the app's own times: a step includes the
+/// receiver's `sync_all`, which can take seconds on a busy disk.
 const QUICK: Patience = Patience {
     step: Duration::from_millis(1500),
     person: Duration::from_millis(1500),
     lane: Duration::from_millis(600),
     farewell: Duration::from_millis(200),
 };
+
+/// For a question nobody answers.
+fn unanswered() -> Patience {
+    Patience {
+        person: Duration::from_millis(300),
+        ..Patience::default()
+    }
+}
 
 /// What a person does with a question.
 #[derive(Clone, Copy, PartialEq)]
@@ -205,14 +215,14 @@ impl App {
         }
     }
 
-    fn me(&self) -> Me<'_> {
+    fn me(&self, patience: Patience) -> Me<'_> {
         Me {
             identity: &self.identity,
             name: self.name,
             platform: self.platform,
             book: &self.book,
             lan: self.lan,
-            patience: QUICK,
+            patience,
         }
     }
 }
@@ -234,6 +244,7 @@ struct Run<'a> {
     acts: (Do, Do),
     dir: &'a Path,
     sender_opens: bool,
+    patience: Patience,
 }
 
 impl<'a> Run<'a> {
@@ -244,12 +255,18 @@ impl<'a> Run<'a> {
             acts,
             dir,
             sender_opens: true,
+            patience: Patience::default(),
         }
     }
 
+    fn patience(mut self, patience: Patience) -> Self {
+        self.patience = patience;
+        self
+    }
+
     fn go(self, from: &App, to: &App) -> Outcome {
-        let (line_a, remote_a) = Line::new(self.links.0, &QUICK);
-        let (line_b, remote_b) = Line::new(self.links.1, &QUICK);
+        let (line_a, remote_a) = Line::new(self.links.0, &self.patience);
+        let (line_b, remote_b) = Line::new(self.links.1, &self.patience);
         let (seen_a, seen_b) = (Arc::default(), Arc::default());
         let written = Arc::new(AtomicU64::new(0));
         let left = Screen {
@@ -264,16 +281,16 @@ impl<'a> Run<'a> {
             seen: Arc::clone(&seen_b),
             written,
         };
-        let (first, dir) = (self.sender_opens, self.dir);
+        let (first, dir, patience) = (self.sender_opens, self.dir, self.patience);
         let (sent, got) = thread::scope(|scope| {
-            let get = scope.spawn(move || receive(line_b, &to.me(), !first, dir, &right));
+            let get = scope.spawn(move || receive(line_b, &to.me(patience), !first, dir, &right));
             let mut source = self.file.1;
             let file = Outgoing {
                 name: self.file.0,
                 size: source.len() as u64,
                 bytes: &mut source,
             };
-            let sent = send(line_a, &from.me(), first, file, &left);
+            let sent = send(line_a, &from.me(patience), first, file, &left);
             (sent, get.join().unwrap())
         });
         let sender = seen_a.lock().unwrap().clone();
@@ -354,8 +371,9 @@ fn whatever_goes_wrong_leaves_no_file_and_both_sides_know() {
 #[test]
 fn nobody_answers() {
     let dir = folder();
-    let end =
-        Run::new(("x.bin", b"x"), (Do::Yes, Do::Nothing), &dir).go(&App::new("a"), &App::new("b"));
+    let end = Run::new(("x.bin", b"x"), (Do::Yes, Do::Nothing), &dir)
+        .patience(unanswered())
+        .go(&App::new("a"), &App::new("b"));
     assert_eq!(end.got.err(), Some(Error::Silent));
     assert_eq!(end.sent.err(), Some(Error::PeerCancelled));
     assert_eq!(names(&dir), NONE);
@@ -394,9 +412,12 @@ impl Write for Tap {
 #[test]
 fn a_line_that_breaks_or_changes_a_bit_leaves_no_file() {
     let data = bytes(400_000);
-    for (flip, got) in [(false, Error::Lost), (true, Error::Protocol)] {
+    for (flip, patience, got) in [
+        (false, Patience::default(), Error::Lost),
+        (true, QUICK, Error::Protocol),
+    ] {
         let dir = folder();
-        let mut run = Run::new(("x.bin", &data), (Do::Yes, Do::Yes), &dir);
+        let mut run = Run::new(("x.bin", &data), (Do::Yes, Do::Yes), &dir).patience(patience);
         let a = run.links.0;
         run.links.0 = Link {
             reader: a.reader,
@@ -430,7 +451,7 @@ fn a_stranger_who_says_nothing_is_dropped() {
         seen: Arc::default(),
         written: Arc::default(),
     };
-    let end = receive(line, &App::new("a").me(), false, &folder(), &screen);
+    let end = receive(line, &App::new("a").me(QUICK), false, &folder(), &screen);
     assert_eq!(end.err(), Some(Error::Silent));
 }
 
@@ -457,9 +478,10 @@ fn somebody_in_the_middle_makes_the_digits_differ() {
     let (fake_mac, fake_phone) = (App::new("Mac"), App::new("Handy"));
     let (dir, trap) = (folder(), folder());
     let nothing = (Do::Nothing, Do::Nothing);
+    let run = |dir| Run::new(("x", b"y"), nothing, dir).patience(unanswered());
     let (left, right) = thread::scope(|s| {
-        let left = s.spawn(|| Run::new(("x", b"y"), nothing, &trap).go(&mac, &fake_phone));
-        let right = s.spawn(|| Run::new(("x", b"y"), nothing, &dir).go(&fake_mac, &phone));
+        let left = s.spawn(|| run(&trap).go(&mac, &fake_phone));
+        let right = s.spawn(|| run(&dir).go(&fake_mac, &phone));
         (left.join().unwrap(), right.join().unwrap())
     });
     assert_ne!(left.sender[0], right.receiver[0]);

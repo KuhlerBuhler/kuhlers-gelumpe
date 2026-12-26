@@ -102,7 +102,7 @@ korg.onEvent("open", () => { korg.passKeys(korg.key.PART_MUTE, 1); });
 
 Allowed in every event, not in the body and not in `save`. From API 14.
 
-The plugin gets the key in both cases. EXIT always closes the app.
+The plugin gets the key in both cases. EXIT always closes the app. In Build Mode MENU and WRITE never reach the firmware.
 
 ### `korg.padHold(on)`
 

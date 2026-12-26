@@ -74,12 +74,32 @@ Die Zahlentests aus #429 (FFT gegen Python) sind nicht übernommen. **Urteil:**
 Der Emulatorfall prüft denselben Code auf der echten Firmware mit bekannten
 Tönen, Platz und Pegel.
 
+## API 42: alles zusammen und die Hz je Band
+
+**Quelle 25** ist das Wort `0xFF802888`, das auch RESAMPLING aufnimmt: der Mix nach Master-Effekt und Soft-Clipper
+([Aufnahme](2026-11-17-native-aufnahme.md)). Der Dienst startet die Erfassung mit Part 1 und schreibt danach den Zeiger bei
+`0xFF9031DC` um. Der Blockschreiber `0xC0014284` nimmt nicht weniger als 16 Halbwörter. Mitgeschrieben werden deshalb die Wörter ab
+`0xFF9031C0`, so wie sie gelesen wurden, und nicht die dahinter, denn dort liegt bei `0xFF9031F8` die Marke einer laufenden Aufnahme.
+
+**Gemessen** (Korgs DSP-Code ausgeführt, Hacktribe, Pattern läuft): die Wörter `0xFF9031C0` bis `0xFF9031CF` und `0xFF9031E0` bis
+`0xFF9031EF` ändern sich beim Erfassen nicht. Zwei Parts mit verschiedenen Tönen: mit Quelle 1 und 2 steht je einer im Spektrum, mit 25
+stehen beide. Nach dem Schließen ist die Erfassung aus, und eine Aufnahme direkt danach läuft durch.
+
+**`korg.audio.frequency(array, bins, bereich)`** gibt je Band die Hz der lautesten der 128 Spalten. Ist deren lautester FFT-Platz
+eine Spitze, legt der Dienst eine Parabel durch die Log-Leistungen des Platzes und seiner Nachbarn.
+
+**Gemessen** (Fälle oben, erzeugter Ton): 1000 Hz, 440 Hz und 100 Hz kommen als 1000, 440 und 100 heraus, die FFT-Plätze liegen
+11,7 Hz auseinander.
+
+**Rechenzeit von Spettro** (gemessen: `maxTicks` des Plugins, Emulator im Gerätetempo mit ausgeführtem DSP-Code, Pattern läuft, Parts mit
+drei und fünf Teiltönen): höchstens 2,3 ms je Frame. Rechnen und Zeichnen in einem Frame dauerte bis zu 5,0 ms, die Grenze liegt bei 5 ms.
+Die App rechnet deshalb in einem Frame und zeichnet im nächsten.
+
 ## Offen
 
 - **Gerätetest:** noch nicht gemacht. Last mit vielen Stimmen, Latenz und der
   genaue Abgriff relativ zu den Effektstufen sind nur aus #429 übernommen.
-- **Quellen (Plan 6.5):** bekannt sind nur 1 bis 16 (Parts) und 17 bis 24
-  (Paare). Ein Abgriff für den Master-Ausgang oder AUDIO IN ist nicht gefunden.
+- **Quellen (Plan 6.5):** ein Abgriff für AUDIO IN ist nicht gebaut.
 - **Belegt oder Aufnahme:** Laut #429 übernimmt die Erfassung keine schon
   belegte Erfassung und keine laufende Aufnahme (Status 2). **Gelesen** in
   `capture.s`, nicht im Emulator geprüft.

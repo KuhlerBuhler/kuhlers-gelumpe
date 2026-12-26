@@ -514,6 +514,7 @@ def case_turning(payload, flash):
         if name == "start":
             e.key("edit_next")
     e.dev.call(SWITCH_SCREEN, 1, 0)
+    e.dev.run(0.1)                          # the switch is only posted: a dial turned before it still belongs to SAMPLE EDIT
     e.box.set_sample(503)
     e.dev.run(1)
 

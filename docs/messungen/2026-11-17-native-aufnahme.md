@@ -90,8 +90,9 @@ Erfassung über `0xC0014368` (Postfach `0x37`, `(1, Art)`) und beendet sie über
 
 **Hergeleitet:** startet die CPU die Erfassung mit einer gültigen Art und schreibt danach `0xFF802888` nach `0xFF9031DC`
 (Host-Port-Schreiben `0xAB`, wie beim Postfach), dann landet der Master im Ring. Pro Frame ein 32-Bit-Wort, im Speicher
-erst R, dann L (die Hälften werden in diesem Weg nicht getauscht). Das ist ein Wort Schreiben, kein DSP-Patch. Nicht im
-Emulator und nicht am Gerät geprüft.
+erst R, dann L (die Hälften werden in diesem Weg nicht getauscht). Das ist ein Wort Schreiben, kein DSP-Patch. So nimmt
+`korg.audio.capture(25)` den Mix ab, im Emulator mit ausgeführtem DSP-Code geprüft
+([API 42](2026-11-12-plugin-api31-spektrum.md#api-42-alles-zusammen-und-die-hz-je-band)), am Gerät nicht.
 
 **Gelesen:** Erfassung und Aufnahme teilen sich das Zwischenwort `0xFF80004C` und den DMA-Auftrag. Beide gleichzeitig
 gehen nicht; der Spettro-Dienst prüft das schon ([API 31](2026-11-12-plugin-api31-spektrum.md), Status 2). Aufnahme,

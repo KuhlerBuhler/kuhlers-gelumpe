@@ -232,6 +232,9 @@ script_save_hook_end:
 ; which runs here after the event write is posted, then continues at the second word.
 script_write_hook:
     push {r0-r3, r12, lr}
+    bl bld_state                ; Build Mode: the live pattern belongs to no slot
+    cmp r0, #0
+    bne write_refused
     ldr r0, =HOOK_RUNTIME
     ldr r1, [r0, #RT_ARMED]
     cmp r1, #1
@@ -253,5 +256,9 @@ write_pass:
     pop {r0-r3, r12, lr}
     push {r3-r7, lr}
     ldr pc, =0xC004C290
+write_refused:
+    pop {r0-r3, r12, lr}
+    mov r0, #1
+    bx lr
 .pool
 script_write_hook_end:

@@ -86,6 +86,10 @@ input_power_no:
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
+    bl build_input               ; Build Mode's keys, with the plugins off as well (script_build.s)
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     ldr r4, =HOOK_RUNTIME
     ldr r1, [r4, #RT_ARMED]
     cmp r1, #1
@@ -277,6 +281,7 @@ input_mask_held:
     bne input_mask_go
 input_mask_app:
     orr r1, r1, #1
+    bl bld_app_mask
     b input_mask_go
 input_mask_free:                ; no app open: a key the firmware gets is noted, so its release follows an app opened meanwhile
     cmp r6, #0
@@ -617,6 +622,7 @@ script_frame_run:
     mov r4, r0
     bl bootmenu_frame
     bl migrate_frame
+    bl build_frame
     mov r7, #0
     mov r8, #ERR_OK
     ldr r1, [r4, #RT_ARMED]
