@@ -24,7 +24,22 @@ const toast = (page, text) => page.locator("#app-toasts .cee-toast", { hasText: 
 const song = () => h.file("Mein Track.wav", toWav16(drumTrack(125, 8, 1)));
 const wavShape = bytes => { const v = new DataView(bytes.buffer, bytes.byteOffset); return { channels: v.getUint16(22, true), seconds: v.getUint32(40, true) / v.getUint32(28, true) }; };
 
-test("the website and the phone list neither page", async () => {
+test("the phone lists the Stem Extractor only and splits a song", async () => {
+  const page = await h.page();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { window.__GELUMPE_MOBILE = { version: "0.0.0", platform: "android" }; });
+  await aiApp(page, aiStatus({ ram: 12, engine: null, installed: ["stems-4"] }));
+  await page.goto(`${h.url}#stems`);
+  await page.setInputFiles("#cee-stems-file", song());
+  await page.locator("#cee-stems-play:enabled").waitFor();
+  assert.equal(await page.locator("#cee-tab-stems").count(), 1);
+  assert.equal(await page.locator("#cee-tab-sample-ai").count(), 0);
+  await page.goto(`${h.url}#baukasten`);
+  await page.locator("#cee-studio-card-stems").waitFor();
+  assert.equal(await page.locator("#cee-studio-card-sample-ai").count(), 0);
+});
+
+test("the website lists neither page", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#stems`);
   await page.locator("#cee-tab-loop").waitFor();
@@ -37,7 +52,7 @@ test("the website and the phone list neither page", async () => {
 test("the computer is named, the model that fits is recommended, and a load can be stopped, gone on with and deleted", async () => {
   const page = await open("stems", { ram: 32, free: 50 });
   await page.locator("#cee-stems-computer", { hasText: "Apple M4 mit 32 GB Arbeitsspeicher, macOS 27.0, 50 GB frei" }).waitFor();
-  await page.locator("#cee-ai-model-stems-4", { hasText: "Passt am besten zu deinem Computer." }).waitFor();
+  await page.locator("#cee-ai-model-stems-4", { hasText: "Passt am besten." }).waitFor();
   assert.equal(await page.locator("#cee-stems-work").isVisible(), false, "without a model there is nothing to drop a song on");
   assert.deepEqual(await severeViolations(page), []);
   await page.evaluate(() => { window.__ai.hold = true; });
@@ -70,7 +85,7 @@ test("a load that fails says why", async () => {
 
 test("a weak computer is told what is too large for it", async () => {
   const page = await open("sample-ai", { ram: 8, engine: "litert" });
-  await page.locator("#cee-ai-model-sound-medium", { hasText: "braucht 16 GB Arbeitsspeicher, er hat 8 GB" }).waitFor();
+  await page.locator("#cee-ai-model-sound-medium", { hasText: "braucht 16 GB Arbeitsspeicher, hier sind es 8 GB" }).waitFor();
   assert.equal(await page.locator("#cee-ai-get-sound-medium").isDisabled(), true);
   await page.locator("#cee-ai-model-sound-sfx", { hasText: "Passt am besten" }).waitFor();
 });

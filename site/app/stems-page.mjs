@@ -112,8 +112,8 @@ export function stemsPage(root, { client, toLoop }) {
     done(id) {
       const song = results.list.find(entry => entry.id === id);
       if (!song) return;
-      toast(t("stems.done", { name: song.title }), "ok");
       if (shown && !open) void show(song);
+      else toast(t("stems.done", { name: song.title }), "ok");
     },
     failed: ({ error }) => toast(aiError(error), "error"),
   });

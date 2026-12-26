@@ -4,8 +4,8 @@
 // below: node tools/ai/lock.mjs
 //
 // The numbers come from the publishers: PyPI's metadata for the wheels, the release's SHA256SUMS for Python, Spleeter's
-// checksum.json, the LFS hashes of the Hugging Face repository. Only the small source files of stable-audio-3 are read
-// and hashed here.
+// checksum.json, the LFS hashes of the Hugging Face repository. The small source files of stable-audio-3 and the part of
+// the Android package the phone loads are read and hashed here.
 
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -24,6 +24,9 @@ const PLATFORMS = {
   "windows-x86_64": { triple: "x86_64-pc-windows-msvc", wheel: /win_amd64\.whl$/ },
   "linux-x86_64": { triple: "x86_64-unknown-linux-gnu", wheel: /manylinux[^/]*_x86_64\.whl$/ },
 };
+
+// The phone runs the networks without Python (src-tauri/src/ai/splitter.rs) and needs this one library of the package.
+const ANDROID = { version: "1.32.0", library: "jni/arm64-v8a/libonnxruntime.so" };
 
 const NUMPY = ["numpy", "2.5.5"];
 const LITERT = [
@@ -78,6 +81,31 @@ async function python() {
   return files;
 }
 
+/** Bytes `from` to `to` (without it) of an address. */
+async function part(url, from, to) {
+  const answer = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` } });
+  if (answer.status !== 206) throw new Error(`${url}: ${answer.status} for a part`);
+  return Buffer.from(await answer.arrayBuffer());
+}
+
+/** Where ONNX Runtime for the phone lies in its package, a ZIP file: the packed bytes without the ZIP's own headers. */
+async function androidLibrary() {
+  const url = `https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/${ANDROID.version}/onnxruntime-android-${ANDROID.version}.aar`;
+  const head = await fetch(url, { method: "HEAD" });
+  const length = Number(head.headers.get("content-length"));
+  if (!head.ok || !length) throw new Error(`${url}: ${head.status}`);
+  const end = await part(url, Math.max(length - 65536, 0), length);
+  const name = end.indexOf(ANDROID.library, end.indexOf("PK\x01\x02", 0, "latin1"));
+  const entry = name - 46;
+  if (name < 0 || end.readUInt32LE(entry) !== 0x02014b50 || end.readUInt16LE(entry + 10) !== 8) throw new Error(`${ANDROID.library}: not in the package`);
+  const size = end.readUInt32LE(entry + 20);
+  const local = end.readUInt32LE(entry + 42);
+  const header = await part(url, local, local + 30);
+  const offset = local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+  const sha256 = createHash("sha256").update(await part(url, offset, offset + size)).digest("hex");
+  return { path: `packs/onnxruntime-${ANDROID.version}-android-arm64.deflate`, url, offset, size, sha256 };
+}
+
 async function engines() {
   const out = {};
   for (const [engine, platforms] of Object.entries(ENGINES)) {
@@ -89,6 +117,7 @@ async function engines() {
       out[engine][platform] = { ...mac, files };
     }
   }
+  out.onnx["android-aarch64"] = { files: [await androidLibrary()] };
   return out;
 }
 

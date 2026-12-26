@@ -4,7 +4,9 @@
  */
 const invoke = (...args) => globalThis.__TAURI__.core.invoke(...args);
 
-export const canOpen = () => !!globalThis.__TAURI__?.core?.invoke && !globalThis.__GELUMPE_MOBILE;
+/** The page runs in the app, on a computer or the phone. */
+export const inApp = () => !!globalThis.__TAURI__?.core?.invoke;
+export const canOpen = () => inApp() && !globalThis.__GELUMPE_MOBILE;
 
 /** Opens the bytes as the file `name`; resolves to what the other two know the copy by. */
 export const openFile = (name, bytes) => invoke("file_open", bytes, { headers: { "x-file-name": encodeURIComponent(name) } });
