@@ -249,7 +249,7 @@
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1420,
+        "length": 1384,
         "size": 1584
       },
       "code3": {
@@ -306,6 +306,22 @@
         "at": "0xC01217F4",
         "length": 304,
         "size": 304
+      }
+    },
+    "data/patches/build-mode.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01F2FFC",
+        "length": 4,
+        "size": 4
+      },
+      "state_words": {
+        "at": "0xC01F2F00",
+        "length": 252,
+        "size": 252
       }
     },
     "data/patches/dice-synth.json": {
@@ -771,7 +787,7 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1496,
+        "length": 1524,
         "size": 2048
       },
       "state_ram_size": {
@@ -822,7 +838,7 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1496,
+        "length": 1564,
         "size": 2048
       },
       "state_ram_size": {
@@ -1070,12 +1086,12 @@
       },
       "code3": {
         "at": "0xC0187800",
-        "length": 2048,
+        "length": 2044,
         "size": 2048
       },
       "store": {
         "at": "0xC019A400",
-        "length": 7916,
+        "length": 7972,
         "size": 8192
       },
       "protection": {
@@ -1095,8 +1111,13 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 3048,
+        "length": 3052,
         "size": 4096
+      },
+      "code": {
+        "at": "0xC01E9000",
+        "length": 2588,
+        "size": 2588
       },
       "code_state": {
         "at": "0xC01889E4",
@@ -1114,14 +1135,19 @@
         "size": 131072
       },
       "state_arena_u": {
-        "at": "0xC278F000",
-        "length": 25628672,
-        "size": 25628672
+        "at": "0xC2797000",
+        "length": 25595904,
+        "size": 25595904
       },
       "state2": {
         "at": "0xC01889FC",
         "length": 4,
         "size": 4
+      },
+      "state_areas": {
+        "at": "0xC01E9A1C",
+        "length": 5604,
+        "size": 5604
       }
     },
     "data/patches/sample-wave-synth.json": {
@@ -1161,13 +1187,23 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115028,
+        "length": 116056,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14704,
+        "length": 13976,
         "size": 14848
+      },
+      "code": {
+        "at": "0xC01EB000",
+        "length": 20496,
+        "size": 20496
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 5032,
+        "size": 5032
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1179,7 +1215,7 @@
         "length": 9940,
         "size": 10240
       },
-      "code": {
+      "code2": {
         "at": "0xC01ADF00",
         "length": 256,
         "size": 256
@@ -1269,6 +1305,21 @@
         "length": 28,
         "size": 28
       },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF5A8",
+        "length": 1624,
+        "size": 1624
+      },
       "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
@@ -1298,6 +1349,11 @@
         "at": "0xC018FCC4",
         "length": 136,
         "size": 136
+      },
+      "state_code_end": {
+        "at": "0xC01F0010",
+        "length": 12016,
+        "size": 12016
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1381,13 +1437,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 106660,
+        "length": 107356,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9816,
+        "length": 9048,
         "size": 14848
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 4848,
+        "size": 4848
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1488,6 +1549,21 @@
         "at": "0xC018E9B0",
         "length": 28,
         "size": 28
+      },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF4F0",
+        "length": 1808,
+        "size": 1808
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1606,13 +1682,23 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 115028,
+        "length": 116056,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14704,
+        "length": 13976,
         "size": 14848
+      },
+      "code": {
+        "at": "0xC01EB000",
+        "length": 20496,
+        "size": 20496
+      },
+      "usb": {
+        "at": "0xC01DE200",
+        "length": 5032,
+        "size": 5032
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1624,7 +1710,7 @@
         "length": 9940,
         "size": 10240
       },
-      "code": {
+      "code2": {
         "at": "0xC01ADF00",
         "length": 256,
         "size": 256
@@ -1714,6 +1800,21 @@
         "length": 28,
         "size": 28
       },
+      "state_usb_audio": {
+        "at": "0xC01DFC00",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_ul_ring": {
+        "at": "0xC278F000",
+        "length": 32768,
+        "size": 32768
+      },
+      "state_usb": {
+        "at": "0xC01DF5A8",
+        "length": 1624,
+        "size": 1624
+      },
       "state_more11": {
         "at": "0xC018E9CC",
         "length": 4,
@@ -1743,6 +1844,11 @@
         "at": "0xC018FCC4",
         "length": 136,
         "size": 136
+      },
+      "state_code_end": {
+        "at": "0xC01F0010",
+        "length": 12016,
+        "size": 12016
       },
       "state_write_clock": {
         "at": "0xC018FEF4",

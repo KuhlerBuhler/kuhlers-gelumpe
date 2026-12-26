@@ -13,7 +13,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 
 from tools.patch.test_script_vm import BareMachine, contract_data, blob, UNICORN_AVAILABLE
-from tools.patch import load_bar, mfx_switch, script_hooks
+from tools.patch import build_mode, load_bar, mfx_switch, script_hooks
 from tools.patch.script_hooks import BLECHY_BLOCK, DUG_STATE, KEY_HOLD, KEY_PASS, KNOB_HOLD, MENU_STATE, METER_SENT, PRESS_KEY, RAM_BASE, RUNTIME, SIM_INPUT, SIM_INPUT_END, SITES, TOUCH_LOCK, TOUCH_LOCK_Y, TOUCH_LOCK_Y_END, WORDS, build
 READY_SENT=next(f['offset'] for f in contract_data()['pool']['fields'] if f['name']=='readySent')
 try:
@@ -85,6 +85,7 @@ class HookTests(unittest.TestCase):
         machine.call('lang_arm')    # the menu's texts load through LANG_TEXTS, which the early hook sets on the device
         machine.uc.mem_write(MENU_STATE,b'\xff'*0x200)    # an unarmed menu reads FF, as in the image
         machine.uc.mem_write(KEY_PASS,b'\xff'*(SIM_INPUT_END-KEY_PASS))    # FF as in the image: keys at their defaults, no lock, hold, press or key down
+        machine.uc.mem_write(build_mode.BLOCK,b'\xff'*build_mode.BLOCK_BYTES)    # Build Mode is off, FF as in the image
         machine.uc.mem_write(TOUCH_LOCK_Y,b'\xff'*(TOUCH_LOCK_Y_END-TOUCH_LOCK_Y))    # no Y lock, FF as in the image
         machine.uc.mem_write(0xC01AD000,b'\xff'*16)    # the loading animation's entries (load_bar.py:MEDIA_CODE), FF: no load-bar in the set
         machine.uc.mem_map(0xC0028000,4096)
@@ -1027,11 +1028,12 @@ class HookTests(unittest.TestCase):
         self.assertEqual(patch['hooks'][1]['position'],'after')
         self.assertEqual((patch['hooks'][2]['site'],patch['hooks'][2]['chain']),('0xC0038D68','start'))
         card=sum(built.symbols[end]-built.symbols[start] for start,end in [('script_early_hook','script_early_end'),('boot_light_hook','boot_light_end'),('script_card_hook','script_card_wrapper_end'),('script_card_load','script_card_load_end'),('script_save_hook','script_save_hook_end'),('script_write_hook','script_write_hook_end')])
-        self.assertEqual(len(patch['startPhase']),124)
+        self.assertEqual(len(patch['startPhase']),136)
         pairs=[('script_input_hook','script_input_pass_end'),('script_input_literals','script_input_literals_end'),
             ('script_frame_hook','script_frame_wrapper_end'),('script_frame_run','frame_gate_open'),('frame_return','script_frame_return_end'),
-            ('script_ring_post','script_frame_hook'),('script_clock_update','script_play_glue'),('script_app_glue','script_display_take_glue')]
-        pairs+=[('blechy_boot','blechy_boot_end'),('menu_arm','menu_arm_end'),('menu_arm_load','menu_arm_load_end'),('menu_settings_load','menu_settings_end'),('menu_needs_confirm','menu_confirm'),('menu_recount','menu_recount_end'),('menu_event_right','menu_hooks_end'),('card_widget','card_frame'),('battery_model','battery_put'),('batt_put_pool','card_widget'),('card_frame_out','batt_percent_glyph'),('led_meter_hook','look_hooks_end'),
+            ('script_ring_post','script_frame_hook'),('script_clock_update','script_play_glue'),('script_app_glue','script_display_take_glue'),
+            ('bld_state','bld_present_end'),('build_input','build_input_end'),('build_frame','build_frame_end')]
+        pairs+=[('ua_start','ua_end'),('blechy_boot','blechy_boot_end'),('menu_arm','menu_arm_end'),('menu_arm_load','menu_arm_load_end'),('menu_settings_load','menu_settings_end'),('menu_needs_confirm','menu_confirm'),('menu_recount','menu_recount_end'),('menu_event_right','menu_hooks_end'),('card_widget','card_frame'),('battery_model','battery_put'),('batt_put_pool','card_widget'),('card_frame_out','batt_percent_glyph'),('led_meter_hook','look_hooks_end'),
             ('shortcut_input','shortcut_tick'),('pv_where','preview_input_end'),('rs_input','rs_input_end'),('preview_command','pvc_idle_end'),('pvc_pool','pvc_pool_end'),('kp_input','kp_tick'),('shortcut_pool','shortcut_end'),('egg_sample_load','egg_sample_boot_end'),('bootmenu_start','bootmenu_end'),('migrate_start','migrate_end'),('fx_card_load','fx_card_load_end'),('transfer_arm','transfer_arm_end'),('script_popup_input','script_popup_frame'),('remap_input','events_post'),('objects_row','objects_end'),('audio_command_hook','audio_columns'),('load_idle_hook','load_meter_frame'),('se_has_sample','se_has_end'),('se_stored_hook','se_stored_end'),('lang_arm','lang_end'),('card_call','card_call_end'),('card_drv_rw','card_drv_end'),('usb_clock_hook','usb_clock_end'),('paint_boot','paint_frame'),('paint_pool','paint_end'),('paint_input','paint_input_end'),('pi_pass','paint_line')]
         spans=sum(built.symbols[end]-built.symbols[start] for start,end in pairs)
         self.assertEqual(sum(span['length'] for span in patch['startPhase']),spans+len(SITES)*4+2*4+184+4+card+len(built.sections[-1][1])+len(built.sections[0][1]))

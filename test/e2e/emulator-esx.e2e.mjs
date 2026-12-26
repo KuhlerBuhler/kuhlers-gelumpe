@@ -466,10 +466,12 @@ test("esx: with a real Electribe 2 connected, the ESX-1's front still runs the e
 test("esx: the ESX-1 has no USB port, so its page offers no real device and no USB state; the Electribe 2's does", async () => {
   const page = await esxPage();
   await sdMenu(page);
-  assert.equal(await page.locator("#cee-mode-switch-row").isVisible(), false);
+  assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the switch stays in the menu");
+  assert.equal(await page.locator("#cee-mode-switch").isDisabled(), true);
   assert.equal(await page.locator("#cee-usb").isVisible(), false);
   await page.click("#cee-emu-model-e2");
-  assert.equal(await page.locator("#cee-mode-switch-row").isVisible(), true);
+  assert.equal(await page.locator("#cee-mode-switch").isEnabled(), true);
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), true, "choosing a device leaves the menu open");
   assert.equal(await page.locator("#cee-usb").isVisible(), true);
   await page.click("#cee-emu-model-esx");
   assert.equal(await page.evaluate(() => document.activeElement.value), "esx", "the focus stays on the choice");

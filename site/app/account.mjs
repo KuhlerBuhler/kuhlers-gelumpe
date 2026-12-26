@@ -27,9 +27,9 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     if (busy || loginUrl || polling || client.session() || !client.available()) return;
     return act(async () => { loginUrl = (await client.begin()).login_url; }, "#cee-account-continue");
   }
-  function logout(focus) {
+  function logout() {
     if (busy || !client.session()) return;
-    return act(() => client.logout(), focus);
+    return act(() => client.logout());
   }
   async function cancel() {
     loginUrl = ""; polling = false;
@@ -81,7 +81,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     root.replaceChildren(head, intro, body);
     if (busy && !loginUrl) body.append(el("p", { role: "status", textContent: t("account.checking") }));
     root.setAttribute("aria-busy", String(busy));
-    onState({ user: session?.user, busy, canLogin: client.available() && !loginUrl && !polling });
+    onState({ user: session?.user });
   }
   async function restore() {
     if (!client.available() || busy || loginUrl || polling) return;
@@ -92,5 +92,5 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   globalThis.document?.addEventListener("visibilitychange", () => { if (!document.hidden) void restore(); });
   render();
   void restore();
-  return { opened: restore, login, logout, user: () => client.session()?.user, ownProfile: client.ownProfile, visitorProfile: client.visitorProfile };
+  return { opened: restore, user: () => client.session()?.user, ownProfile: client.ownProfile, visitorProfile: client.visitorProfile };
 }

@@ -95,7 +95,7 @@ fn is_text(name: &str) -> bool {
 }
 
 #[cfg(desktop)]
-fn launch(path: &Path, text: bool) -> Result<(), String> {
+pub(crate) fn launch(path: &Path, text: bool) -> Result<(), String> {
     let mut open = if cfg!(target_os = "macos") {
         let mut open = Command::new("open");
         if text {

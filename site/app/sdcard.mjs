@@ -132,6 +132,8 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   /** One action at a time: the controls stay off until it is done, errors go to the toast. */
   async function run(action) {
     if (working) return;
+    // A control that goes off loses the focus; it gets it back after the action.
+    const held = [inserted, open].find(n => n === document.activeElement);
     working = true;
     render();
     try {
@@ -141,6 +143,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     } finally {
       working = false;
       try { await load(); } catch (e) { say(e.message); }
+      if (document.activeElement === document.body) held?.focus({ preventScroll: true });
     }
   }
 

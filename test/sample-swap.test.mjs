@@ -21,7 +21,7 @@ const SITES = [0xC0038D50, 0xC0038DE0, 0xC0039708, 0xC00395B8, 0xC00364F4, 0xC00
   0xC0035B3C, 0xC0035BA4, 0xC0035C08, 0xC0035CF8, 0xC0035DA8, 0xC0035DE8, 0xC0035E18, 0xC008C698, 0xC008C6AC, 0xC008C6C4];
 const AREAS = [[0xC019E000, 0xC019F000], [0xC018A4E0, 0xC018AF00], [0xC0187800, 0xC0188000],
   [0xC019A400, 0xC019C400], [0xC019C400, 0xC019E000], [0xC0186800, 0xC0187800],
-  [0xC0189D00, 0xC0189F00], [0xC01F6000, 0xC01F7000], [0xC01897D0, 0xC0189D00]];
+  [0xC0189D00, 0xC0189F00], [0xC01F6000, 0xC01F7000], [0xC01E9000, 0xC01EB000], [0xC01897D0, 0xC0189D00]];
 const file = address => address - 0xC0000000 + 0x100;
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
@@ -96,9 +96,9 @@ test("the swap code stays clear of the current splash editor payload", () => {
   }
 });
 
-test("its state is in a free run and its buffers and cache above the interrupt stack, around the plugin pool", () => {
+test("its state is in a free run and its buffers and cache above the interrupt stack, around the plugin pool and the ring of USB AUDIO", () => {
   assert.deepEqual(PATCH.ram.slice(0, 3).map(r => [r.at, r.length]),
-    [["0xC0188800", 0x1E4], ["0xC274F000", 0xC276F000 - 0xC274F000], ["0xC278F000", 0xC4000000 - 0xC278F000]]);
+    [["0xC0188800", 0x1E4], ["0xC274F000", 0xC276F000 - 0xC274F000], ["0xC2797000", 0xC4000000 - 0xC2797000]]);
 });
 
 test("it is part of the BLECH set and composes with every other patch of both red builds", async () => {
