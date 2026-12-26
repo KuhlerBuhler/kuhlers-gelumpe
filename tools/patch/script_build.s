@@ -1969,6 +1969,7 @@ bsh_no_note:
     cmp r0, #PG_FADE-1
     movls r11, #SHOW_OPTION
     bls bsh_own
+    b bsh_firmware
 bsh_app:                        ; the picture belongs to the app; a question or a recording ends it
     ldrb r0, [r10, #BLD_WSTEP]
     ldrb r1, [r10, #BLD_PROMPT]
