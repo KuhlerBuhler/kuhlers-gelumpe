@@ -9,6 +9,7 @@ import { createMidiTransport } from "./midi.mjs";
 import { DeviceSession, electribePorts, newCarry, panelRefusal } from "../../src/session.mjs";
 import { t } from "./i18n.mjs";
 import { createAutoConnect } from "./auto-connect.mjs";
+import { createSilenceCheck } from "./silence-check.mjs";
 
 /**
  * `usb`, `auto` and `diagnose`: the USB watch, whether to connect by itself, and how to open the MIDI report.
@@ -266,18 +267,44 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   function watchPorts(access) {
     access.onstatechange = e => {
       if (session && e.port.state === "disconnected" && (e.port === session.port.out || e.port === session.port.in)) {
-        const lost = session;
-        connection++;
-        lost.lost();
-        midi.closePort(lost.port, { refresh: false }).catch(() => {});
-        sync();
-        onSession(lost);
-        view()?.external(false);
-        onReal(false);
-        say("error", t("device.state.disconnected"), t(e.quarantined ? "device.unplugged.quarantined" : "device.unplugged", { detail: e.message ? ` (${e.message})` : "" }));
+        unplugged(e);
       }
     };
   }
+
+  let ended = null;
+  function unplugged({ quarantined = false, message = "" } = {}) {
+    const lost = ended = session;
+    connection++;
+    lost.lost();
+    midi.closePort(lost.port, { refresh: false }).catch(() => {});
+    sync();
+    onSession(lost);
+    view()?.external(false);
+    onReal(false);
+    say("error", t("device.state.disconnected"), t(quarantined ? "device.unplugged.quarantined" : "device.unplugged", { detail: message ? ` (${message})` : "" }));
+  }
+
+  /** The device of `s` stopped answering: its port is closed and opened once. Still silent, the session ends and the auto-connect waits for it. */
+  async function revive(s) {
+    let access;
+    try { access = await midi.requestAccess(); } catch { return; }
+    if (session !== s) return;
+    const ports = electribePorts(access);
+    const port = ports.find(p => p.name === s.port.name) ?? (ports.length === 1 ? ports[0] : null);
+    if (!port) { unplugged(); return; }
+    watchPorts(access);
+    if (await connectPort(port, { quiet: true }) !== "failed") return;
+    usb?.setSilent();
+    say("error", t("device.state.noAnswer"), t(auto() ? "device.silentAuto" : "device.silent"));
+  }
+  const checkSilence = createSilenceCheck({
+    // An unplugged session stays for what the pages still show of it. With Web MIDI its port object turns "connected" again on the next plug-in.
+    session: () => (session && session !== ended && session.port !== emulator() && session.port.out.state !== "disconnected" ? session : null),
+    revive,
+    hidden: () => document.hidden,
+  });
+  setInterval(checkSilence, 2000);
 
   /** The switch was turned on: connect, asking for MIDI first when needed. Ending without a device turns it off again. */
   async function connect() {

@@ -187,3 +187,46 @@ test("a device that never answers: turning the switch on says so once and the sw
   await page.waitForTimeout(8000);
   assert.equal(await page.locator(".cee-toast.err").count(), 1, "one message, no series of retries");
 });
+
+/** `__dead`: the ports stay listed, but nothing comes back until they are opened anew, or not at all with `__asleep`. */
+const deaf = page => page.evaluate(() => {
+  const { access } = window.__ceeSim;
+  const out = access.outputs.get("sim-out");
+  const { send, open } = out;
+  window.__opens = 0;
+  window.__dead = true;
+  out.send = bytes => { if (!window.__dead && !window.__asleep) return send(bytes); };
+  out.open = async function () { window.__opens++; window.__dead = false; return open.call(this); };
+});
+
+test("a listed port that went dead is opened anew by itself and the switch stays on", async () => {
+  const page = await plugged();
+  await go(page, "device");
+  await waitState(page, "connected");
+  await deaf(page);
+  await page.waitForFunction(() => window.__opens === 1 && !window.__dead, null, { timeout: 40_000 });
+  await page.waitForTimeout(3000);
+  assert.equal(await switchOn(page), true);
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "connected");
+  assert.equal(await page.evaluate(() => window.__opens), 1, "one new connection, no series");
+  assert.equal(await page.locator(".cee-toast.err").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("an Electribe that stays silent: the USB state and the switch say so, no series of attempts", async () => {
+  const page = await plugged();
+  await go(page, "device");
+  await waitState(page, "connected");
+  await page.evaluate(() => { window.__asleep = true; });
+  await deaf(page);
+  await page.waitForFunction(() => document.querySelector("#cee-usb").dataset.state === "silent", null, { timeout: 40_000 });
+  await page.locator(".cee-toast .cee-toast-text", { hasText: "Die Electribe antwortet nicht mehr." }).waitFor();
+  assert.equal(await switchOn(page), false);
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-tone"), "off");
+  await page.waitForTimeout(8000);
+  assert.equal(await page.evaluate(() => window.__opens), 1);
+  await page.evaluate(() => { window.__asleep = false; });
+  await flipMode(page);
+  await waitState(page, "connected");
+  assert.deepEqual(page.errors, []);
+});

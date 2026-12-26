@@ -6,6 +6,7 @@ const WORDS = {
   present: ["ok", "usb.present", "usb.short.present"],
   connected: ["ok", "usb.connected", "usb.short.connected"],
   absent: ["off", "usb.absent", "usb.short.absent"],
+  silent: ["off", "usb.silent", "usb.short.silent"],
   unknown: ["off", "usb.unknown", "usb.short.unknown"],
 };
 

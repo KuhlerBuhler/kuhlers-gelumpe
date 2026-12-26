@@ -13,7 +13,7 @@ const ACCESS = {
   unsupported: "settings.midi.access.unsupported",
   unknown: "settings.midi.access.unknown",
 };
-const USB = { present: "usb.present", connected: "usb.connected", absent: "usb.absent", unknown: "usb.unknown" };
+const USB = { present: "usb.present", connected: "usb.connected", absent: "usb.absent", silent: "usb.silent", unknown: "usb.unknown" };
 
 const portInfo = port => ({
   name: String(port.name ?? ""),

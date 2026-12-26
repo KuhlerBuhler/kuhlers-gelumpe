@@ -109,3 +109,32 @@ test("the Android app needs no permission lookup, its WebView has none to ask", 
   await watch.check();
   assert.equal(watch.state, "present");
 });
+
+test("a silent device stays silent while its port is listed; gone and back it is present again", async () => {
+  let ports = ["electribe2 sampler"];
+  const watch = createUsbWatch({ transport: { native: true, supported: true, requestAccess: async () => access(...ports) }, timers: quietTimers });
+  watch.setConnected(true);
+  watch.setConnected(false);
+  watch.setSilent();
+  await new Promise(r => setImmediate(r));
+  await watch.check();
+  assert.equal(watch.state, "silent");
+  ports = [];
+  await watch.check();
+  assert.equal(watch.state, "absent");
+  ports = ["electribe2 sampler"];
+  await watch.check();
+  assert.equal(watch.state, "present");
+});
+
+test("Web MIDI: a pull that no statechange told shows as absent once the session has ended", async () => {
+  const stale = access("electribe2 sampler");
+  const given = [stale, access()];
+  const watch = createUsbWatch({ transport: { native: false, granted: true, supported: true, requestAccess: async () => given.shift() }, timers: quietTimers });
+  await watch.check();
+  assert.equal(watch.state, "present");
+  watch.setConnected(true);
+  watch.setConnected(false);
+  await new Promise(r => setImmediate(r));
+  assert.equal(watch.state, "absent");
+});
