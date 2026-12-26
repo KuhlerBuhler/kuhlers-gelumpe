@@ -14,10 +14,10 @@ use rustfft::num_complex::Complex32;
 use rustfft::FftPlanner;
 use serde_json::{json, Value};
 
-use super::runtime::LIBRARY;
+use super::runtime::library_name;
 use super::spleeter::{networks, stems, BINS, FRAMES};
 
-const RATE: u32 = 44_100;
+pub const RATE: u32 = 44_100;
 const FRAME: usize = 4096;
 const STEP: usize = 1024;
 const HALF: usize = FRAME / 2;
@@ -26,7 +26,7 @@ const EPSILON: f32 = 1e-10;
 type Result<T> = std::result::Result<T, String>;
 type Sample = [f32; 2];
 
-fn storage(error: io::Error) -> String {
+pub fn storage(error: io::Error) -> String {
     match error.kind() {
         io::ErrorKind::StorageFull => "space".into(),
         _ => "write".into(),
@@ -45,13 +45,17 @@ impl Worker {
         let stopped = Arc::new(AtomicBool::new(false));
         let stop = stopped.clone();
         std::thread::Builder::new()
-            .name("splitter".into())
+            .name("ai".into())
             .spawn(move || {
                 let mut last = -1.0;
                 let mut tell = |message: Value| {
                     let _ = writeln!(messages, "{message}");
                 };
-                let result = run(&job, &stop, &mut |share: f64| {
+                let work = match job["task"].as_str() {
+                    Some("generate") => super::generator::run,
+                    _ => run,
+                };
+                let result = work(&job, &stop, &mut |share: f64| {
                     if share - last >= 0.002 || share >= 1.0 {
                         last = share;
                         tell(json!({ "progress": share }));
@@ -259,7 +263,7 @@ fn separate(
 }
 
 /// 16 bit stereo WAV of the raw samples in `source`, each times `gain`.
-fn write_wav(source: &Path, target: &Path, length: usize, gain: f32) -> Result<()> {
+pub fn write_wav(source: &Path, target: &Path, length: usize, gain: f32) -> Result<()> {
     let size = length as u32 * 4;
     let mut out = BufWriter::with_capacity(1 << 18, File::create(target).map_err(storage)?);
     let mut header = Vec::with_capacity(44);
@@ -322,7 +326,11 @@ fn run(job: &Value, stopped: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Resu
     let out = path(&job["out"]);
     let threads = job["threads"].as_u64().unwrap_or(1) as usize;
     let files = networks(&path(&job["files"]["model"]), count)?;
-    let mut sessions = sessions(&path(&job["site"]).join(LIBRARY), &files, threads)?;
+    let mut sessions = sessions(
+        &path(&job["site"]).join(library_name("onnx")),
+        &files,
+        threads,
+    )?;
     let mut song = Song::open(&path(&job["input"]))?;
     let length = song.length;
     // The stems get one common gain, known only at the end, so their sum stays the song.
@@ -448,7 +456,7 @@ mod tests {
     }
 
     /// The real networks: two songs one after the other, to compare with tools/ai/splitter.py.
-    /// GELUMPE_AI_JOB=<job.json as job.rs writes it, "site" with LIBRARY in it> cargo test --lib a_real_song -- --ignored --nocapture
+    /// GELUMPE_AI_JOB=<job.json as job.rs writes it, "site" with the library in it> cargo test --lib a_real_song -- --ignored --nocapture
     #[test]
     #[ignore = "needs a real model"]
     fn a_real_song_is_split() {

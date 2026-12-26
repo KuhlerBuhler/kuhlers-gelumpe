@@ -2596,6 +2596,7 @@ dependencies = [
  "jni 0.21.1",
  "keyring-core",
  "libc",
+ "libloading 0.9.1",
  "midir",
  "nusb",
  "ort",

@@ -36,6 +36,7 @@ tauri-plugin-fs = "2"
 android-native-keyring-store = "2"
 # The Stem Extractor on the phone (src/ai/splitter.rs, src/ai/spleeter.rs)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+libloading = "0.9"
 rustfft = "6"
 tar = { version = "0.4", default-features = false }
 # The sound (src/sound/android.rs); jni in the version tauri takes.
@@ -45,6 +46,7 @@ nusb = "0.2.10"
 # Their tests run on the computer.
 [dev-dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+libloading = "0.9"
 rustfft = "6"
 tar = { version = "0.4", default-features = false }
 

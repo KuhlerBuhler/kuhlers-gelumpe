@@ -2,27 +2,29 @@
 
 Deutsche Version | [English version](ki-werkzeuge.en.md)
 
-Zwei Seiten der App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren, am Computer und auf dem
-Android-Handy. Sample AI macht am Computer aus einer Beschreibung einen Sound. Beide rechnen auf deinem Gerät: Songs,
+Zwei Seiten der App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren. Sample AI macht
+aus einer Beschreibung einen Sound. Beide laufen am Computer und auf dem Android-Handy und rechnen auf deinem Gerät: Songs,
 Beschreibungen und Ergebnisse verlassen es nicht.
 
 ## Ein Modell laden
 
-Beim ersten Öffnen zeigt die Seite dein Gerät und die Modelle dafür. Eines ist als passend markiert. "Laden" holt es aus dem
-Internet, danach geht alles ohne Verbindung. Ein abgebrochener Download geht dort weiter, wo er aufgehört hat. Unter "Modelle" kannst
-du später andere laden oder eines löschen.
+Die App nimmt das Modell, das am besten zu deinem Gerät passt. Ist es noch nicht da, fragt sie beim ersten "Extrahieren" oder
+"Generieren", ob sie es herunterladen soll, und macht danach gleich weiter. Ab dann geht alles ohne Verbindung. Ein abgebrochener
+Download geht dort weiter, wo er aufgehört hat. Mit "Modell wechseln" nimmst du ein anderes oder löschst eines. Bei Sample AI auf dem
+Handy gibt es nur ein Modell, dort steht "Modell löschen" unten auf der Seite.
 
 | Modell | Wofür | Download | Arbeitsspeicher |
 |---|---|---|---|
 | 2 Spuren | Gesang und Begleitung | 70 MB | ab 4 GB |
 | 4 Spuren | Gesang, Schlagzeug, Bass, Rest | 140 MB | ab 4 GB |
 | 5 Spuren | wie 4 Spuren, dazu Klavier | 174 MB | ab 8 GB |
-| Effekte | einzelne Sounds, Schläge, Geräusche | 1,6 GB, sonst 2,3 GB | ab 8 GB |
+| Effekte | einzelne Sounds, Schläge, Geräusche | 1,6 GB, sonst 2,3 GB, Handy 1,1 GB | ab 8 GB, Handy ab 4 GB |
 | Musik | Melodien, Akkorde, Loops | 1,6 GB, sonst 2,3 GB | ab 8 GB |
 | Groß | Sounds und Musik | 4,8 GB, sonst 6,4 GB | ab 16 GB |
 
-Bei Sample AI gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen. Zum ersten Modell jeder Seite
-kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rechnet, auf dem Handy 14 MB.
+Bei Sample AI gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen Computer.
+Auf dem Handy gibt es "Effekte". Beim ersten Sound legt Sample AI dort noch 1 GB Zwischendateien an. Zum ersten Modell jeder Seite
+kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rechnet, auf dem Handy 3 bis 14 MB.
 
 | System | Stem Extractor | Sample AI |
 |---|---|---|
@@ -30,11 +32,11 @@ kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rech
 | Mac mit Intel | ab macOS 13 | nein |
 | Windows (64 Bit) | ja | ja |
 | Linux (64 Bit, x86) | ja | ja |
-| Android (64 Bit) | ja | nein |
+| Android (64 Bit) | ja | ja |
 
 ## Stem Extractor
 
-Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang. Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
+Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang, und drück "Extrahieren". Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
 Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
 
@@ -49,8 +51,9 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 ## Sample AI
 
 Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Stille am Anfang und am Ende wird
-abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Jeder Sound bleibt im Verlauf: anhören, als WAV speichern,
-bearbeiten oder "Zu den Samples", von dort kommt er auf die Electribe.
+abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Der neueste Sound steht direkt
+darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite "Generierte Samples", mit Suche. Dort hörst du sie an, speicherst
+sie als WAV, übernimmst ihre Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
 
 Gemessen auf einem Mac mit M5 und 32 GB:
 

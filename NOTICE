@@ -100,7 +100,8 @@ is ours.
   MLX (MIT), LiteRT (Apache-2.0), SentencePiece (Apache-2.0), NumPy (BSD-3-Clause and those of its parts),
   ml-dtypes (Apache-2.0), Protocol Buffers (BSD-3-Clause), FlatBuffers (Apache-2.0), typing-extensions (PSF-2.0)
   and tqdm (MPL-2.0 and MIT). Each package keeps its licence texts in its own folder. The app for Android loads only the
-  library of ONNX Runtime (MIT, Copyright (c) Microsoft Corporation), https://github.com/microsoft/onnxruntime.
+  libraries of ONNX Runtime (MIT, Copyright (c) Microsoft Corporation), https://github.com/microsoft/onnxruntime, and
+  LiteRT (Apache-2.0, Copyright Google LLC), https://github.com/google-ai-edge/LiteRT.
 
 ## Optional Unicorn emulator
 

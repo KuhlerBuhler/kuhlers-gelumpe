@@ -20,7 +20,7 @@ import { loopPage } from "./loop-page.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
-import { canOpen, inApp } from "./open-file.mjs";
+import { inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -727,7 +727,9 @@ function boot() {
   const ownedPages = [
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
+    ...(inApp() ? [single("sample-ai", { id: "generated", title: t("nav.generated"), icon: "list" })] : []),
   ];
+  nav.under("sample-ai", ["generated"]);
   const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
@@ -776,8 +778,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
-  // The app runs their models: Stem Extractor on a computer and the phone, Sample AI on a computer only.
-  for (const [kind, here] of [["app", inApp()], ["desktop", canOpen()]]) if (!here) for (const tab of document.querySelectorAll(`#cee-areas [data-${kind}]`)) tab.remove();
+  // The app runs their models.
+  if (!inApp()) for (const tab of document.querySelectorAll("#cee-areas [data-app]")) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -818,7 +820,7 @@ function boot() {
       if (id === "console") terminal?.update();
       if (id !== "loop") loops?.stop();
       stems?.select(id === "stems");
-      sampleAi?.select(id === "sample-ai");
+      sampleAi?.select(["sample-ai", "generated"].includes(id) ? id : null);
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -894,10 +896,10 @@ function boot() {
   if (inApp()) {
     const client = aiClient();
     stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    if (canOpen()) sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id) });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
-    sampleAi?.select(areas?.current === "sample-ai");
+    sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);
   }
   let fxFirmware = null;
   let modFirmware = null;

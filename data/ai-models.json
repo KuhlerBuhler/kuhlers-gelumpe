@@ -294,6 +294,19 @@
      }
     ]
    }
+  },
+  "litert-app": {
+   "android-aarch64": {
+    "files": [
+     {
+      "path": "packs/litert-2.5.0-android-arm64.deflate",
+      "url": "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/2.5.0/litert-2.5.0.aar",
+      "offset": 26238,
+      "size": 2619941,
+      "sha256": "9b4234438727f7021809340ec4568fc2ff06c8d6d192b971b8a35d4809cc5f1c"
+     }
+    ]
+   }
   }
  },
  "models": [
@@ -441,6 +454,7 @@
     },
     {
      "engine": "litert",
+     "room": 1845785264,
      "files": {
       "pipeline": {
        "path": "sa3/src-4007b6f2/tflite_pipeline.py",
@@ -465,6 +479,55 @@
        "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/tflite/sa3-sm-sfx/dit_fp32.tflite",
        "size": 1845785264,
        "sha256": "06ea22d57bd94318ea4e11d5d4c104f2bb17eca0540623db048bdef33aba5753"
+      },
+      "same": {
+       "path": "sa3/30cb2644/tflite/same-s/dec_w8a8.tflite",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/tflite/same-s/dec_w8a8.tflite",
+       "size": 94092016,
+       "sha256": "2fc31cdc42a54342233fb8c6da636565b1191d97002665e21812e981490434a6"
+      },
+      "t5": {
+       "path": "sa3/30cb2644/tflite/t5gemma/encoder_fp16.tflite",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/tflite/t5gemma/encoder_fp16.tflite",
+       "size": 563818608,
+       "sha256": "8530d0b3e6b9b9dcf1239145c2a853fb749708eaddbb472ff8f0802b50059372"
+      },
+      "tokenizer": {
+       "path": "sa3/30cb2644/tokenizer.model",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/tokenizer.model",
+       "size": 4241003,
+       "sha256": "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2"
+      },
+      "licence": {
+       "path": "sa3/30cb2644/LICENSE.md",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+       "size": 11852,
+       "sha256": "d6f6b1a4dce5c852bd6d7d9482d002baf0ccdb71e662250b73be9eec8764ee8d"
+      },
+      "notice": {
+       "path": "sa3/30cb2644/NOTICE",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/NOTICE",
+       "size": 97,
+       "sha256": "66f856d7da72797f528fca46b7c80634ab481f917bfe020960e123d84b19f75f"
+      },
+      "gemma": {
+       "path": "sa3/30cb2644/LICENSE_GEMMA.md",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE_GEMMA.md",
+       "size": 10541,
+       "sha256": "e77acc0d3163bb7534675045c584b4d04b387b529239fc4b3647da0a01ba4745"
+      }
+     }
+    },
+    {
+     "engine": "litert-app",
+     "ram": 4,
+     "room": 1010000000,
+     "files": {
+      "dit": {
+       "path": "sa3/30cb2644/tflite/sa3-sm-sfx/dit_w8a8.tflite",
+       "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/tflite/sa3-sm-sfx/dit_w8a8.tflite",
+       "size": 539350360,
+       "sha256": "d3f99409f446eff9a625768ba2ee09a2347ea90c4897c1662fbcd8837fae3045"
       },
       "same": {
        "path": "sa3/30cb2644/tflite/same-s/dec_w8a8.tflite",
@@ -579,6 +642,7 @@
     },
     {
      "engine": "litert",
+     "room": 1845785264,
      "files": {
       "pipeline": {
        "path": "sa3/src-4007b6f2/tflite_pipeline.py",
@@ -717,6 +781,7 @@
     },
     {
      "engine": "litert",
+     "room": 5833007200,
      "files": {
       "pipeline": {
        "path": "sa3/src-4007b6f2/tflite_pipeline.py",

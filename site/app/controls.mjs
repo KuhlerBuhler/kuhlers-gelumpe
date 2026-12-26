@@ -69,3 +69,31 @@ export function trashButton(label, onclick) {
   b.setAttribute("aria-label", label);
   return b;
 }
+
+/**
+ * A long `list` that grows while it is scrolled. `cut` gives the rows to show and is called by `render`, which runs again
+ * shortly before the last row comes into view; `reset` goes back to the first rows.
+ */
+export function growing(list, render) {
+  const STEP = 12;
+  let shown = STEP;
+  const watch = new IntersectionObserver(entries => {
+    if (!entries.at(-1).isIntersecting) return;
+    shown += STEP;
+    render();
+  }, { rootMargin: "600px" });
+  return {
+    reset() { shown = STEP; },
+    cut(rows) {
+      watch.disconnect();
+      if (rows.length > shown) queueMicrotask(() => { if (list.lastElementChild) watch.observe(list.lastElementChild); });
+      return rows.slice(0, shown);
+    },
+  };
+}
+
+/** Puts `nodes` into `host` in this order. What is there already stays in place, so it keeps the focus. */
+export function fill(host, nodes) {
+  for (const node of [...host.children]) if (!nodes.includes(node)) node.remove();
+  nodes.forEach((node, i) => { if (host.children[i] !== node) host.insertBefore(node, host.children[i] ?? null); });
+}

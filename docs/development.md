@@ -587,7 +587,7 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Stem Extractor und Sample AI
 
-Beide Seiten gibt es in der Desktop-App (`canOpen()` in `site/app/open-file.mjs`), den Stem Extractor auch in der für Android (`inApp()`). Der Installer enthält weder ein Modell noch
+Beide Seiten gibt es nur in der App (`inApp()` in `site/app/open-file.mjs`), am Computer und auf Android. Der Installer enthält weder ein Modell noch
 Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in
 den Datenordner der App und startet für jeden Auftrag `tools/ai/worker.py`. Die Datei schreibt `node tools/ai/lock.mjs`; nach einer
 neuen Version dort einmal ausführen. Was zu einem Rechner passt, entscheidet `src/ai-fit.mjs`. `tools/ai/requirements.txt` braucht
@@ -596,7 +596,11 @@ App. Den ganzen Weg mit einem echten Modell geht der Rust-Test `a_real_model_wor
 wird von Hand gestartet, der Aufruf steht darüber. Auf Android läuft kein Python: `src-tauri/src/ai/spleeter.rs` macht aus Deezers Modell
 die ONNX-Dateien und `src-tauri/src/ai/splitter.rs` trennt damit in der App, wie `spleeter.py` und `splitter.py`; wer die einen ändert,
 ändert die anderen mit. Geladen wird dafür nur `libonnxruntime.so` aus dem Paket auf Maven Central, als Ausschnitt (`offset` in
-`data/ai-models.json`). Mit einem echten Modell läuft das am Mac über den ausgenommenen Test `a_real_song_is_split`. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
+`data/ai-models.json`). Mit einem echten Modell läuft das am Mac über den ausgenommenen Test `a_real_song_is_split`. Samples macht dort
+`src-tauri/src/ai/generator.rs` mit `libLiteRt.so` (`litert.rs`), wie `generator.py`; `tokenizer.rs` zerlegt die Beschreibung. Das
+Text-Modell packt sonst sein ganzes Wörterbuch aus (1,6 GB Spitze). `short_encoder` legt eine Kopie an, in der nur die Wörter der
+Beschreibung stehen (0,06 GB); die Stellen in der Datei gelten nur für die Fassung mit dem Hash aus `data/ai-models.json`. Der
+ausgenommene Test `a_real_sample_is_that_of_the_computer` vergleicht den Sound mit dem von Python. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
 
 ### Android (Beta)
 
