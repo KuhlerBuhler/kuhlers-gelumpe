@@ -55,7 +55,7 @@ test("files that are not a release bundle are not classified", () => {
 test("a complete folder of the due version has no problems", () => {
   const { files, ignored, problems } = checkFiles([...set("1.0.1"), ".DS_Store"], "1.0.1");
   assert.deepEqual(problems, []);
-  assert.equal(files.length, 5);
+  assert.equal(files.length, 6);
   assert.deepEqual(ignored, [".DS_Store"]);
 });
 
@@ -75,7 +75,7 @@ test("BLECH.patch and BLECH.bsdiff are optional assets: listed when present, no 
   assert.deepEqual(both.problems, []);
   assert.deepEqual(both.optional.map(a => a.name), ["BLECH-for-7cb4825c.bsdiff", "BLECH.patch"]);
   assert.deepEqual(both.ignored, ["BLECH.bsdiff", "BLECH.txt"], "a bsdiff without the hash of its input in the name does not go up");
-  assert.equal(both.files.length, 5);
+  assert.equal(both.files.length, 6);
 });
 
 test("the source of Unicorn goes up with a release", () => {
@@ -87,7 +87,7 @@ test("the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff are optional a
   assert.deepEqual(all.problems, []);
   assert.deepEqual(all.optional.map(a => a.name), ["BLECH.patch", "BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"]);
   assert.deepEqual(all.ignored, ["BLECH-ESX.bsdiff", "BLECH-ESX-for-0A1B2C3D.bsdiff"], "a bsdiff without the hash of its input in the name does not go up");
-  assert.equal(all.files.length, 5);
+  assert.equal(all.files.length, 6);
 });
 
 test("a stale version is reported against the due one and against its neighbours", () => {
@@ -100,7 +100,7 @@ test("a stale version is reported against the due one and against its neighbours
 
 test("all files of an older version fail against the version that is due", () => {
   const { problems } = checkFiles(set("1.0.0"), "1.0.1");
-  assert.equal(problems.length, 5);
+  assert.equal(problems.length, 6);
 });
 
 test("two files for one target are refused", () => {
