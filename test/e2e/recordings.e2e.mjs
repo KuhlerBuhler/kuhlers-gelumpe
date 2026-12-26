@@ -19,10 +19,12 @@ after(async () => { await h.tearDown(); });
 
 const quiet = { listening: false, recording: null, length: 0, level: 0, state: null, faults: { gaps: 0, lostFrames: 0, pausedMs: 0 }, lost: false, error: null };
 
-async function open({ device = "ready", files = [], fail = null, plugged = false } = {}) {
+async function open({ device = "ready", files = [], fail = null, plugged = false, phone = false } = {}) {
   const page = await h.page(plugged ? { device: true } : {});
-  await page.addInitScript(({ quiet, device, files, fail }) => {
-    window.__GELUMPE_APP = { usbSound: true };
+  if (phone) await page.setViewportSize({ width: 360, height: 740 });
+  await page.addInitScript(({ quiet, device, files, fail, phone }) => {
+    if (phone) window.__GELUMPE_MOBILE = { platform: "android", usbSound: true };
+    else window.__GELUMPE_APP = { usbSound: true };
     window.__calls = [];
     window.__sound = { ...quiet, device };
     window.__files = files;
@@ -35,6 +37,10 @@ async function open({ device = "ready", files = [], fail = null, plugged = false
       }
       if (command === "recordings_list") return { folder: "/music/GELUMPE", files: structuredClone(window.__files) };
       if (!/^(sound|recordings)_/.test(command)) return [];
+      if (command === "recordings_read" && phone) {
+        window.__calls.push([command, args]);
+        return Uint8Array.from(atob(window.__wav), c => c.charCodeAt(0)).slice(args.from, args.from + 200_000).buffer;
+      }
       if (command === "recordings_read") return Uint8Array.from(atob(window.__wav), c => c.charCodeAt(0)).buffer;
       window.__calls.push([command, args]);
       if (fail && command.startsWith("sound_")) throw fail;
@@ -46,12 +52,14 @@ async function open({ device = "ready", files = [], fail = null, plugged = false
         Object.assign(s, { recording: null, length: 0 });
         return done;
       }
+      if (command === "recordings_save") return true;
       if (command === "recordings_delete") window.__files = window.__files.filter(f => f.name !== args.name);
       return null;
     } } };
-  }, { quiet, device, files, fail });
-  await page.goto(h.url);
-  if (plugged) await go(page, "device");
+  }, { quiet, device, files, fail, phone });
+  await page.goto(phone ? `${h.url}#recordings` : h.url);
+  if (phone) await page.locator("#cee-recordings-listen").waitFor();
+  else if (plugged) await go(page, "device");
   else await page.click("#cee-tab-recordings");
   return page;
 }
@@ -193,4 +201,23 @@ test("Emulator: with USB AUDIO off the sound's switch springs back and says what
   await sdMenu(linux);
   await linux.locator(".cee-emu-row", { has: inMenu(linux) }).click();
   await linux.locator("#cee-recordings-udev").waitFor();
+});
+
+test("Recordings on a phone: says so when Android's question was declined, plays a take from its pieces and saves a copy", async () => {
+  const name = "Electribe 2026-12-26 15-04-05.wav";
+  const page = await open({ phone: true, fail: "usb-denied", files: [{ name, bytes: 384_044, length: 2000, changed: 2 }] });
+  await page.click("#cee-recordings-listen");
+  await toast(page, "Android");
+  assert.equal(await page.locator("#cee-recordings-udev").isVisible(), false);
+  assert.equal(await page.locator("#cee-rec-folder").count(), 0, "the recordings lie in the app's own files");
+  await page.evaluate(b64 => { window.__wav = b64; window.__calls = []; }, wav(2).toString("base64"));
+  await page.click('[data-action="play"]');
+  await page.waitForFunction(() => document.querySelector("[data-take] audio")?.readyState > 0);
+  assert.equal(Math.round(await page.locator("[data-take] audio").evaluate(a => a.duration)), 2);
+  assert.deepEqual((await calls(page)).map(([, { from }]) => from), [0, 200_000, 384_044]);
+  await page.click('[data-action="save"]');
+  await toast(page, "gespeichert");
+  assert.deepEqual((await calls(page)).at(-1), ["recordings_save", { name }]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing stands out at 360 px");
+  assert.deepEqual(page.errors, []);
 });

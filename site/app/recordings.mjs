@@ -1,15 +1,15 @@
 /**
  * The Recordings page: the Electribe's sound over the USB cable to listen to and to record (usb-sound.mjs), and below it the takes on
- * this computer (recordings-source.mjs), to play here and to delete. Only where the app reads that sound, elsewhere the entry stays
+ * this computer or phone (recordings-source.mjs), to play here and to delete. Only where the app reads that sound, elsewhere the entry stays
  * one to come (subnav.mjs).
  */
 import { el } from "./fields.mjs";
-import { twoClickDelete } from "./controls.mjs";
+import { iconButton, twoClickDelete } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 import { toast } from "./toast.mjs";
 import { number } from "../../src/text.mjs";
-import { computerSource } from "./recordings-source.mjs";
+import { recordingsSource } from "./recordings-source.mjs";
 import { clock, faultsOf, usbSoundPanel } from "./usb-sound.mjs";
 
 const megabytes = bytes => `${number(Number((bytes / 1048576).toFixed(1)), { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
@@ -17,17 +17,17 @@ const megabytes = bytes => `${number(Number((bytes / 1048576).toFixed(1)), { use
 /** `openPage` opens this page. */
 export function recordingsPage(root, { openPage }) {
   const { invoke } = globalThis.__TAURI__.core;
-  const source = computerSource(invoke);
+  const source = recordingsSource(invoke);
   let takes = null;
   let busy = false;
   /** The one take held in memory after "Anhören", `{ name, url, player }`. The player stays the same while the list is drawn anew, so it keeps running. */
   let open = null;
 
   const list = el("ul", { className: "ui-card-grid", id: "cee-rec-list" });
-  const folder = el("button", { type: "button", className: "btn", id: "cee-rec-folder", onclick: () => busyWith(() => source.openFolder()) }, [icon("folder"), t("recordings.usb.folder")]);
+  const folder = source.openFolder && el("button", { type: "button", className: "btn", id: "cee-rec-folder", onclick: () => busyWith(() => source.openFolder()) }, [icon("folder"), t("recordings.usb.folder")]);
   const sound = usbSoundPanel(invoke, { onRecorded: load, openPage });
   const kept = el("section", { className: "ui-section", id: "cee-rec-kept", hidden: true }, [
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("recordings.usb.kept") }), el("div", { className: "ui-section-actions" }, [folder])]),
+    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("recordings.usb.kept") }), el("div", { className: "ui-section-actions" }, folder ? [folder] : [])]),
     list,
   ]);
   root.replaceChildren(sound.node);
@@ -89,6 +89,12 @@ export function recordingsPage(root, { openPage }) {
     const play = el("button", { type: "button", className: "btn", disabled: busy, onclick: () => listen(take) }, [icon("play"), t("recordings.play")]);
     play.setAttribute("aria-label", `${t("recordings.play")}: ${take.name}`);
     play.dataset.action = "play";
+    const save = source.save && iconButton("", "download", `${t("common.save")}: ${take.name}`);
+    if (save) {
+      save.disabled = busy;
+      save.dataset.action = "save";
+      save.onclick = () => busyWith(() => source.save(take));
+    }
     const drop = twoClickDelete(t("recordings.delete", take), t("recordings.delete.sure", take), () => remove(take));
     drop.disabled = busy;
     drop.dataset.action = "trash";
@@ -98,14 +104,14 @@ export function recordingsPage(root, { openPage }) {
       el("h3", { className: "ui-break", textContent: take.name.replace(/\.wav$/i, "") }),
       ...[meta, faultsOf(take.name).join(" ")].filter(Boolean).map(textContent => el("p", { textContent })),
       player,
-      el("div", { className: "actions" }, player ? [drop] : [play, drop]),
+      el("div", { className: "actions" }, [player ? null : play, save, drop].filter(Boolean)),
     ].filter(Boolean));
     node.dataset.take = take.name;
     return node;
   }
 
   function render() {
-    folder.disabled = busy;
+    if (folder) folder.disabled = busy;
     kept.hidden = !takes?.length;
     list.replaceChildren(...(takes ?? []).map(card));
   }

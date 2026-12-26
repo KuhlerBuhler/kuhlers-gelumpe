@@ -1889,6 +1889,7 @@ export default {
   "recordings.usb.lost": "Die Electribe ist nicht mehr da. Prüf das USB-Kabel und ob sie an ist.",
   "recordings.usb.busy": "Ein anderes Programm holt gerade den Ton der Electribe. Schließ es und versuch es noch einmal.",
   "recordings.usb.permission": "Linux lässt GELUMPE noch nicht an den Ton. Führ den Befehl auf dieser Seite einmal im Terminal aus und steck die Electribe neu an.",
+  "recordings.usb.denied": "Ohne deine Erlaubnis kommt GELUMPE nicht an den Ton. Versuch es noch einmal und tippe in der Frage von Android auf OK.",
   "recordings.usb.noOutput": "An diesem Rechner ist keine Tonausgabe da. Schließ Lautsprecher oder Kopfhörer an.",
   "recordings.usb.failed": "Das hat nicht geklappt: {error}",
   "recordings.usb.folder": "Ordner öffnen",

@@ -1848,6 +1848,7 @@ export default {
   "recordings.usb.lost": "De Electribe is weg. Controleer de USB-kabel en of hij aanstaat.",
   "recordings.usb.busy": "Een ander programma gebruikt het geluid van de Electribe. Sluit het en probeer het opnieuw.",
   "recordings.usb.permission": "Linux laat GELUMPE nog niet bij het geluid. Voer het commando op deze pagina één keer uit in een terminal en sluit de Electribe opnieuw aan.",
+  "recordings.usb.denied": "GELUMPE heeft je toestemming nodig voor het geluid. Probeer het opnieuw en tik op OK als Android het vraagt.",
   "recordings.usb.noOutput": "Deze computer heeft geen geluidsuitgang. Sluit luidsprekers of een koptelefoon aan.",
   "recordings.usb.failed": "Dat is niet gelukt: {error}",
   "recordings.usb.folder": "Map openen",
