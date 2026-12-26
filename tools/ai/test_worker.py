@@ -109,11 +109,17 @@ class Downloads(unittest.TestCase):
         listing = os.path.join(os.path.dirname(__file__), "../../data/ai-models.json")
         with open(listing, encoding="utf-8") as source:
             models = json.load(source)["models"]
-        makers = {"mlx": generator.with_mlx, "litert": generator.with_litert}
+        with open(os.path.join(os.path.dirname(__file__), "../../src-tauri/src/ai/generator.rs"), encoding="utf-8") as source:
+            phone = source.read()
+        makers = {
+            "mlx": inspect.getsource(generator.with_mlx), "litert": inspect.getsource(generator.with_litert),
+            "litert-app": phone,
+        }
         variants = [each for model in models if model["tool"] == "samples" for each in model["variants"]]
         self.assertEqual({each["engine"] for each in variants}, set(makers))
         for each in variants:
-            opened = set(re.findall(r'files\["(\w+)"\]', inspect.getsource(makers[each["engine"]])))
+            opened = set(re.findall(r'(?:files\[|file\()"(\w+)"[\])]', makers[each["engine"]]))
+            self.assertTrue(opened, each["engine"])
             self.assertLessEqual(opened, set(each["files"]))
 
 
