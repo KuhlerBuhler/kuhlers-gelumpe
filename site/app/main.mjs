@@ -487,15 +487,8 @@ function navbar({ onMode }) {
     emulates(id) { emulated = id; renderRows(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
     card(node) { cardButton = node; placeRows(); },
-    /** The switch for the real device's sound over USB, a row of its own right under the choice of the device. */
-    sound(node) {
-      if (!node) return;
-      const row = el("fieldset", { className: "cee-menu-row" });
-      row.dataset.modes = "device";
-      row.append(node);
-      $("#cee-emu-rows").before(row);
-      renderRows();
-    },
+    /** The switch for the real device's sound over USB. */
+    usbSound(node) { $("#cee-sound-row").replaceChildren(node); },
     /** The console's switch that lets scripts go on to the real device. */
     console(node) { consoleAction = node; render(); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
@@ -996,7 +989,7 @@ function boot() {
   backups.select(areas?.current === "backups");
   if (usbSound()) {
     recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
-    nav.sound(recordings.listenSwitch);
+    nav.usbSound(recordings.listenSwitch);
   }
   recordings?.select(areas?.current === "recordings");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
