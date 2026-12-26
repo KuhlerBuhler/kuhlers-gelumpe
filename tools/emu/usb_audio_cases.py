@@ -454,14 +454,14 @@ def reader_cases(payload, flash):
 
 
 def page_cases(payload, flash):
-    """The page USB AUDIO, last of FEATURES: OFF by default, WRITE keeps ON as version 7, the next start enrols with it, OFF writes an older version again."""
+    """The page USB AUDIO of FEATURES: OFF by default, WRITE keeps ON as version 7, the next start enrols with it, OFF writes an older version again."""
     out = []
     wait = 10.0 if synthaddr.is_synth(payload) else 1.2
     dev = mc.boot(payload, flash, files=mc.CARD_FOLDER, adapter=True, seconds=wait)
-    last = mc.feature_count() - 1
+    place = mc.feature_pages().index(TITLE)
 
     def show(d):
-        mc.goto_group(d, mc.GROUP_FEATURES, last)
+        mc.goto_group(d, mc.GROUP_FEATURES, place)
         return mc.texts_of(d)[:2]
 
     def newest(d):

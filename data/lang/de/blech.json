@@ -916,6 +916,197 @@
   },
   "transfer_vsb": {
    "keep": "Dateiendung"
+  },
+  "str_build_copy": {
+   "text": "PART KOPIEREN"
+  },
+  "str_build_free": {
+   "text": "ZIEL IST LEER"
+  },
+  "str_build_used": {
+   "text": "ERSETZT DAS ZIEL"
+  },
+  "str_build_presave": {
+   "text": "PRESET SPEICHERN"
+  },
+  "str_build_preload": {
+   "text": "PRESET LADEN"
+  },
+  "str_build_replace": {
+   "text": "PRESET ERSETZEN"
+  },
+  "str_build_nopresets": {
+   "text": "KEINE PRESETS"
+  },
+  "str_build_plugins": {
+   "keep": "PLUGINS ist auf Deutsch dasselbe Wort"
+  },
+  "str_build_noplugins": {
+   "text": "KEINE PLUGINS"
+  },
+  "str_bn_copied": {
+   "text": "PART KOPIERT"
+  },
+  "str_bn_nopreset": {
+   "text": "KEIN PRESET"
+  },
+  "str_build_onto": {
+   "keep": "Zeichen"
+  },
+  "str_bn_preset": {
+   "keep": "PRESET ist auf Deutsch dasselbe Wort"
+  },
+  "bpl_ending": {
+   "keep": "Dateiendung"
+  },
+  "bpl_folder": {
+   "keep": "Pfad"
+  },
+  "str_bn_loaded": {
+   "text": "GELADEN"
+  },
+  "str_bn_card": {
+   "text": "KARTE FEHLT"
+  },
+  "str_bn_failed": {
+   "text": "AUFNAHME"
+  },
+  "str_bn_failed2": {
+   "text": "FEHLGESCHLAGEN"
+  },
+  "str_bn_full": {
+   "text": "SPEICHER VOLL"
+  },
+  "str_bn_locked": {
+   "text": "AUFNAHME"
+  },
+  "str_bn_locked2": {
+   "text": "GESPERRT"
+  },
+  "str_bn_long": {
+   "text": "ZU LANG"
+  },
+  "str_bn_long2": {
+   "text": "STEPS ODER TEMPO"
+  },
+  "str_bn_none": {
+   "keep": "leer"
+  },
+  "str_bn_nosamples": {
+   "text": "SAMPLES"
+  },
+  "str_bn_notloaded": {
+   "text": "SCHRITT"
+  },
+  "str_bn_notloaded2": {
+   "text": "NICHT GELADEN"
+  },
+  "str_bn_restart": {
+   "text": "NEUSTART NÖTIG"
+  },
+  "str_bn_saved": {
+   "text": "GESPEICHERT"
+  },
+  "str_bn_savefailed": {
+   "text": "SPEICHERN"
+  },
+  "str_bn_savefailed2": {
+   "text": "FEHLGESCHLAGEN"
+  },
+  "str_bn_slot": {
+   "text": "PLATZ BELEGT"
+  },
+  "str_bn_steplong": {
+   "text": "SCHRITT ZU LANG"
+  },
+  "str_build": {
+   "keep": "Name"
+  },
+  "str_build_again": {
+   "text": "NEU AUFNEHMEN"
+  },
+  "str_build_both": {
+   "text": "BEIDE"
+  },
+  "str_build_channels": {
+   "keep": "gleich"
+  },
+  "str_build_clear": {
+   "text": "VERLAUF LÖSCHEN"
+  },
+  "str_build_continue": {
+   "text": "WEITERBAUEN?"
+  },
+  "str_build_end": {
+   "text": "HINTEN"
+  },
+  "str_build_enter": {
+   "text": "drücke  [ Enter ]"
+  },
+  "str_build_fade": {
+   "text": "AUSBLENDEN"
+  },
+  "str_build_fine": {
+   "text": "LOOP FEIN"
+  },
+  "str_build_leave": {
+   "text": "BUILD VERLASSEN"
+  },
+  "str_build_loop": {
+   "keep": "Fachbegriff"
+  },
+  "str_build_mono": {
+   "keep": "gleich"
+  },
+  "str_build_ms": {
+   "keep": "Einheit"
+  },
+  "str_build_no": {
+   "text": "NEIN"
+  },
+  "str_build_normalize": {
+   "text": "NORMALISIEREN"
+  },
+  "str_build_off": {
+   "text": "AUS"
+  },
+  "str_build_on": {
+   "text": "AN"
+  },
+  "str_build_silence": {
+   "text": "STILLE WEG"
+  },
+  "str_build_start": {
+   "text": "VORN"
+  },
+  "str_build_step": {
+   "keep": "Fachbegriff"
+  },
+  "str_build_step1": {
+   "keep": "Fachbegriff"
+  },
+  "str_build_stepn": {
+   "keep": "Fachbegriff"
+  },
+  "str_build_steps": {
+   "keep": "Fachbegriff wie am Gerät"
+  },
+  "str_build_stereo": {
+   "keep": "gleich"
+  },
+  "str_build_sure": {
+   "keep": "Wortlaut der Firmware"
+  },
+  "str_build_title": {
+   "keep": "Name"
+  },
+  "str_build_save": {"text": "SPEICHERN ALS"},
+  "str_build_number": {"text": "NUMMER "},
+  "str_build_working": {
+   "keep": "gleich"
+  },
+  "str_build_yes": {
+   "text": "JA"
   }
  }
 }

@@ -35,18 +35,26 @@ Quelle sind die Konstanten des SysEx-Patches und drei Spuren aus dem Emulator, e
 
 | Spur | Datei | Ergebnis |
 |---|---|---|
-| SysEx-Weg: zwei Sitzungen INFO, READ, WRITE, FLASH READ, ohne Leerlauf | `data/traces/sysex-path-ht.json`, `-red.json` | 129 (ht) / 127 (rot) Bereiche |
-| Flash-Weg: SOFTWARE UPDATE von der Karte bis zum Ende (512 Löschungen, 8192 Programmierungen) | `data/traces/flash-path-ht.json`, `-red.json` | 337 / 335 Bereiche |
+| SysEx-Weg: zwei Sitzungen INFO, READ, WRITE, FLASH READ, ohne Leerlauf | `data/traces/sysex-path-ht.json`, `-red.json` | 129 (ht) / 130 (rot) Bereiche |
+| Flash-Weg: SOFTWARE UPDATE von der Karte bis zum Ende (512 Löschungen, 8192 Programmierungen) | `data/traces/flash-path-ht.json`, `-red.json` | 332 / 324 Bereiche |
 | Schreibzugriffe ins Abbild nach dem Start (nur Info, nicht gesperrt) | `data/traces/image-writes-ht.json`, `-red.json` | 29 Bereiche, 2956 Byte |
 
 | Befund | Marker |
 |---|---|
 | Konstanten: SysEx-Code `0xC0172100..0xC0173000`, Sample-Code, Tabelle, `STATE..BUF_END` (`0xC0191000..0xC019A400`, mit `DEV_FLAG`), Dateibereich `0xC019F000..`, die zwei Hook-Wörter | gebaut |
 | Die Spuren werden mit wachsendem Abstand (ab `0x40`, verdoppelt) zusammengefasst, bis alles in 100 Tabellenplätze passt; erreicht bei `0x800` | gemessen (`sysex_trace.py closed`) |
-| Danach sind es 84 Bereiche mit 245160 Byte (ht) und 83 mit 239160 Byte (rot); liegt eine Konstante in einem Spurbereich, werden beide ein Eintrag | gemessen |
+| Danach sind es auf Hacktribe 83 Bereiche mit 242556 Byte, auf Korg rot 81 Bereiche mit 239308 Byte; liegt eine Konstante in einem Spurbereich, werden beide ein Eintrag | gemessen |
 | Keiner der gesperrten Bereiche überdeckt ein Schreibziel, das der Editor erklärt (`src/plan.mjs allowedRegions`); die werden vorher herausgeschnitten | gemessen (`test/dev-mode.test.mjs`) |
 | USB-MIDI wird nicht emuliert; der USB-Treiber steckt nicht in der Spur. Der Teil des SysEx-Wegs, der über BLECH läuft, ist über die Konstanten und die Spur gesperrt, Korgs USB-Code selbst nicht | offen, hergeleitet |
 | `data/dev-closed.mjs` ist generiert; `sysex_trace.py closed --check` prüft, dass die Datei zu Konstanten und Spuren passt | gemessen (Test) |
+
+Verschiebt eine Änderung den Laufzeitcode, passen die Spuren nicht mehr zum Abbild, und `dev_mode_cases.py` meldet `hot_text_on` rot. Dann
+neu aufnehmen, je für `ht` und `red`:
+
+1. `sysex_trace.py sysex --patched NEU.VSB --out data/traces/sysex-path-ht.json`, danach `flash` nach `flash-path-ht.json` (rund 13 Minuten)
+2. `sysex_trace.py closed` schreibt `data/dev-closed.mjs`
+3. `node tools/patch/blech_sysex.mjs --vsb SYSTEM.VSB` mit der Hacktribe-Originaldatei
+4. `node tools/patch-layout.mjs --write`
 
 Die Liste geht als `devClosed` in `data/protected.mjs`, der Editor nutzt dieselbe Regel (`src/protect.mjs refusal(…, {devMode})`),
 und die Vektoren in `test/support/sysex-vectors.mjs` prüfen sie im Emulator gegen die Firmware (`sysex_cases.py --only 11`).

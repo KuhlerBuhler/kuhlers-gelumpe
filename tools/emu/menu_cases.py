@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
-from tools.patch import load_bar, script_hooks
+from tools.patch import build_mode, load_bar, script_hooks
 from machine import load_flash
 from sdcard import MemoryMedium, SDCard
 import fat32
@@ -114,12 +114,13 @@ def keep_awake(dev):
 def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
     Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
-    global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
+    global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE, BUILD_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
     LAST_PAGE = payload[LAST_CODE - 0xC0000000:LAST_CODE - 0xC0000000 + 4] != b"\xff" * 4
     STEREO_PAGE = payload[STEREO_CODE - 0xC0000000:STEREO_CODE - 0xC0000000 + 4] != b"\xff" * 4
     TUBE_PAGE = has_tube(payload)
+    BUILD_PAGE = build_mode.present(payload)
     dev = Dev(payload, flash, held)
     dev.m.adapter = adapter
     if card:
@@ -200,6 +201,8 @@ STEREO_CODE = 0xC014FF00                                             # the patch
 STEREO_PAGE = False                                                   # set by boot(): whether the copy has the patch
 TUBE_PAGE = False                                                     # set by boot(): whether the copy has the patch tube-curve (TUBE, TUBE DRIVE, TUBE ASYM before KEY PADS)
 
+BUILD_PAGE = False                                                    # set by boot(): whether the copy has the patch build-mode; BUILD MODE is the last page then
+
 
 def has_tube(payload):
     """True when the caller's P0.L in the DSP boot stream holds the tube routine (script_hooks.py TUBE_MARK, TUBE_MARK_ON)."""
@@ -224,9 +227,9 @@ def version_texts(payload):
 
 def feature_pages():
     """The pages of FEATURES: the switches, LAST PATTERN, STEREO 1 PAD, TUBE, TUBE DRIVE and TUBE ASYM where the set has their patches,
-    KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO last (SYNC GROUP is a page of the ring, LEVEL_SYNC; SET INIT PATTERN is in DATA UTILITY)."""
+    KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO, last BUILD MODE where the set has it (SYNC GROUP is a page of the ring, LEVEL_SYNC; SET INIT PATTERN is in DATA UTILITY)."""
     return (FEATURE_PAGES + ["LAST PATTERN"] * LAST_PAGE + ["STEREO 1 PAD"] * STEREO_PAGE + ["TUBE", "TUBE DRIVE", "TUBE ASYM"] * TUBE_PAGE
-            + ["KEY PADS", "FILTER TOGGLE", "AUTO SAVE"] + GLIDE_PAGES + USB_AUDIO_PAGES)
+            + ["KEY PADS", "FILTER TOGGLE", "AUTO SAVE"] + GLIDE_PAGES + USB_AUDIO_PAGES + ["BUILD MODE"] * BUILD_PAGE)
 
 
 GLIDE_PAGES = ["GLIDE CHAIN", "GLIDE SWITCH"]                          # BPM GLIDE (bpm_glide_cases.py), OFF by default
@@ -797,7 +800,7 @@ def list_cases(payload, flash=None):
     goto_top(dev, LIST_FEATURES)
     press(dev, "menu")
     features = (state(dev, S_LEVEL), state(dev, S_GROUP), counter(dev), tab(dev), [])
-    want = [(title, "OFF" if title in GLIDE_PAGES + USB_AUDIO_PAGES else {"TUBE": "OFF", "TUBE DRIVE": "5", "TUBE ASYM": "4"}.get(title, "ON")) for title in feature_pages()]   # the tube curve starts off, at its default DRIVE 5 and ASYM 4
+    want = [(title, "OFF" if title in GLIDE_PAGES + USB_AUDIO_PAGES else {"BUILD MODE": "", "TUBE": "OFF", "TUBE DRIVE": "5", "TUBE ASYM": "4"}.get(title, "ON")) for title in feature_pages()]   # the tube curve starts off, at its default DRIVE 5 and ASYM 4
     for _ in want:
         features[4].append(texts_of(dev)[:2])
         press(dev, "edit_next")
@@ -956,9 +959,9 @@ def orig_shown(dev):
 
 
 def orig_pages():
-    """(name, how to reach it) of every page of the BLECH menu that shows a setting."""
+    """(name, how to reach it) of every page of the BLECH menu that shows a setting (BUILD MODE, the last of FEATURES, shows none)."""
     pages = [("PLUGIN RUNTIME", lambda dev: goto_global(dev))]
-    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count())):
+    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count() - BUILD_PAGE)):
         pages += [(f"{group}:{page}", lambda dev, group=group, page=page: goto_group(dev, group, page)) for page in range(count)]
     return pages
 
@@ -3056,7 +3059,7 @@ def switch_menu_cases(payload, flash, name, title, slot, bit, from_end):
     off = texts_of(dev), state(dev, slot)
     dev.turn(1, wait=0.3)
     back = texts_of(dev), state(dev, slot)
-    add("page", page == ((title, "ON", ""), (page_at, feature_count()), "Feature") and page_at == feature_count() - len(GLIDE_PAGES + USB_AUDIO_PAGES) - from_end, f"{page}")
+    add("page", page == ((title, "ON", ""), (page_at, feature_count()), "Feature") and page_at == feature_count() - BUILD_PAGE - len(GLIDE_PAGES + USB_AUDIO_PAGES) - from_end, f"{page}")
     add("dial_acts_at_once", off == ((title, "OFF", ""), 0) and back == ((title, "ON", ""), 1) and not dev.m.asserts,
         f"{off}, back {back}")
 

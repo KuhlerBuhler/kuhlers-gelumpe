@@ -116,9 +116,10 @@ korg.onEvent("beat", () => {
   - Open the app: the values are on the display, adapter and battery are read again every second
 - **VU Meter**: App in TOOLS: two bars show the output level like the level meter LEDs, with a mark that holds the peak for a second.
   - Open the app: bars 1 and 2 are the two sides of the level meter
-- **Spettro** (by Luigi (reflectiveboi)): App in TOOLS: the spectrum of the selected part as 64 bars, from the firmware's capture service by Luigi (Spettro, PR #429). Sampler only.
-  - Open the app: the bars follow the selected part
-  - BAR 1 holds the picture, BAR 2 switches between 20 kHz and 2 kHz
+- **Spettro** (by Luigi (reflectiveboi)): App in TOOLS: the spectrum of the selected part or of everything together as 64 bars, with the Hz of the loudest peaks. From the firmware's capture service by Luigi (Spettro, PR #429). Sampler only.
+  - Open the app: the bars follow the selected part, MENU switches between PART and ALL (everything together)
+  - EDIT< holds the picture, EDIT> switches between 20 kHz and 2 kHz
+  - Pads, knobs and all other keys go on working
 - **MIDI Echo**: Every pad press also goes out as a MIDI note on a channel of its own, pad 1 as note 36 up to pad 16 as note 51, with the pad's velocity. A drum machine or a DAW track can so follow the pads.
   - Menu -> BLECH -> MIDI ECHO CH: channel 1 to 16, 0 off
   - Pads: note on when pressed, note off when released

@@ -191,7 +191,7 @@ test("every patch of the BLECH set declares its RAM, and every entry names where
     for (const share of shares) assert.ok(patches.some(p => p.id === share.with), `${patch.id}: shares with ${share.with}, not in the set`);
     assert.equal(own.length, patch.ram.length);
   }
-  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "dice", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
+  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "build-mode", "dice", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
 });
 
 for (const build of BUILDS) {
@@ -234,8 +234,8 @@ test("the declared areas are the ones the docs name: the editor's 4 KiB, the plu
   assert.equal(area("splash-editor", 0xC0182000).end, 0xC0182100);
   assert.equal(declaredAreas(byId(patches, "splash-editor")).own.at(-1).end, 0xC0183000);
   assert.equal(area("script-runtime", 0xC276F000).end - 0xC276F000, 131072, "pool above the image, between the sample swap's areas");
-  assert.deepEqual(declaredAreas(byId(patches, "script-runtime")).own.filter(a => a.start < 0xC01F7000 && a.end > 0xC01D7000 && !a.what.startsWith("USB AUDIO: ") && !/kept free for USB AUDIO/.test(a.what)), [],
-    "the pool's old place in the image is free for code, of the runtime only USB AUDIO keeps state there");
+  const poolsOldPlace = declaredAreas(byId(patches, "script-runtime")).own.filter(a => a.start < 0xC01F7000 && a.end > 0xC01D7000 && !a.what.startsWith("USB AUDIO: ") && !/kept free for USB AUDIO/.test(a.what));
+  assert.ok(poolsOldPlace.every(a => a.start >= 0xC01EB000 && a.end <= 0xC01F3000), "the pool's old place in the image holds code only, Build Mode's, and the state of USB AUDIO");
   assert.equal(area("script-runtime", 0xC01F7000).end, 0xC01F8000, "card work area");
   assert.equal(area("script-runtime", 0xC01F8000).end, 0xC01FFFF0, "block buffer ends where the free run ends");
 });
