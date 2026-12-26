@@ -50,7 +50,7 @@ export const faultsOf = name => faultLines(saved()[name]);
 const saved = () => { try { return JSON.parse(localStorage.getItem(FAULTS)) ?? {}; } catch { return {}; } };
 
 /**
- * `{ node, listenSwitch, select(shown), shown, recording }`: `node` is its card, `listenSwitch` is Hören once more as a row of the
+ * `{ node, listenSwitch, mute(), select(shown), shown, recording }`: `node` is its card, `listenSwitch` is Hören once more as a row of the
  * emulator page's menu. `onRecorded` runs after a recording ended, `openPage` brings the card up for a command that stands only there.
  */
 export function usbSoundPanel(invoke, { onRecorded, openPage }) {
@@ -166,6 +166,8 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
       el("div", { className: "ui-card-head" }, [dot, title]), source, command, level, faults, el("div", { className: "actions" }, [listen, record]),
     ]),
     listenSwitch: el("label", { className: "ui-switch cee-emu-row" }, [listenBox, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("recordings.usb.title")]),
+    /** Hören off; a recording goes on. */
+    async mute() { if (now?.listening) await run(() => invoke("sound_listen", { on: false })); },
     get shown() { return shown; },
     /** The name of the recording that runs, null without one. */
     get recording() { return now?.recording ?? null; },

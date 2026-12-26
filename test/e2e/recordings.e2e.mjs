@@ -170,7 +170,12 @@ test("Emulator: with the real device the menu has the sound over USB, one state 
   await go(page, "device");
   await sdMenu(page);
   assert.equal(await inMenu(page).isChecked(), false);
+  await page.locator(".cee-emu-row", { has: inMenu(page) }).click();
+  await page.waitForFunction(() => window.__sound.listening);
+  await page.evaluate(() => { window.__sound.recording = "Take.wav"; });
   await go(page, "emu");
+  await page.waitForFunction(() => !window.__sound.listening);
+  assert.equal((await calls(page)).some(([command]) => command === "sound_record_stop"), false, "a recording goes on");
   await sdMenu(page);
   assert.equal(await inMenu(page).count(), 0, "the emulated device has no USB sound");
   assert.deepEqual(page.errors, []);

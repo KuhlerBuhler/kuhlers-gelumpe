@@ -614,8 +614,9 @@ function boot() {
   const pickMode = id => {
     mode = want = id;
     if (id === "device") return device.chosen();
-    // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
-    else device.leaveReal();
+    // The panel shows and drives the emulator only: a real device's mirror, inputs and sound belong to "Echtes Gerät".
+    void recordings?.mute();
+    device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
   const onReal = on => {

@@ -113,6 +113,7 @@ export function recordingsPage(root, { openPage }) {
   render();
   return {
     listenSwitch: sound.listenSwitch,
+    mute: sound.mute,
     /** The page is open or not. The sound goes on without it. */
     async select(shown) {
       const opened = shown && !sound.shown;
