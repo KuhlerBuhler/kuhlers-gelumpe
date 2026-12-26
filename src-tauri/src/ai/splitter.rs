@@ -5,8 +5,9 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, PipeReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::TensorRef;
 use rustfft::num_complex::Complex32;
@@ -280,13 +281,23 @@ fn write_wav(source: &Path, target: &Path, length: usize, gain: f32) -> Result<(
     out.flush().map_err(storage)
 }
 
+/// ONNX Runtime allows one environment per process and says so even after it was dropped: the next song needs the same.
+fn runtime(library: &Path) -> Result<Environment> {
+    static RUNTIME: Mutex<Option<Environment>> = Mutex::new(None);
+    let mut kept = RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(runtime) = kept.as_ref() {
+        return Ok(runtime.clone());
+    }
+    let builder = ort::init_from(library).map_err(|e| e.to_string())?;
+    let runtime = builder.with_telemetry(false).build();
+    let runtime = runtime.map_err(|e| e.to_string())?;
+    *kept = Some(runtime.clone());
+    Ok(runtime)
+}
+
 /// The network of each stem, ready to run.
 fn sessions(library: &Path, files: &[PathBuf], threads: usize) -> Result<Vec<Session>> {
-    let runtime = ort::init_from(library)
-        .map_err(|e| e.to_string())?
-        .with_telemetry(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let runtime = runtime(library)?;
     files
         .iter()
         .map(|file| {
@@ -295,6 +306,9 @@ fn sessions(library: &Path, files: &[PathBuf], threads: usize) -> Result<Vec<Ses
             Session::builder(&runtime)
                 .and_then(|b| Ok(b.with_intra_threads(threads)?))
                 .and_then(|b| Ok(b.with_memory_pattern(false)?))
+                // KleidiAI trusts the kernel's word on SME; Android's emulator on an M5 announces it and then stops the
+                // app at `rdsvl`. Without it a song takes as long.
+                .and_then(|b| Ok(b.with_config_entry("mlas.disable_kleidiai", "1")?))
                 .and_then(|b| Ok(b.with_execution_providers([processor])?))
                 .and_then(|mut b| b.commit_from_file(file))
                 .map_err(|e| e.to_string())
@@ -433,18 +447,20 @@ mod tests {
         assert!(messages.contains(r#""error":"missing""#), "{messages}");
     }
 
-    /// The real networks: a song split here, to compare with tools/ai/splitter.py.
+    /// The real networks: two songs one after the other, to compare with tools/ai/splitter.py.
     /// GELUMPE_AI_JOB=<job.json as job.rs writes it, "site" with LIBRARY in it> cargo test --lib a_real_song -- --ignored --nocapture
     #[test]
     #[ignore = "needs a real model"]
     fn a_real_song_is_split() {
         let job = fs::read_to_string(std::env::var("GELUMPE_AI_JOB").unwrap()).unwrap();
-        let mut worker = Worker::start(serde_json::from_str(&job).unwrap()).unwrap();
-        let mut messages = String::new();
-        let mut output = worker.stdout.take().unwrap();
-        output.read_to_string(&mut messages).unwrap();
-        let last = messages.lines().last().unwrap();
-        eprintln!("{last}");
-        assert!(last.contains("done"));
+        for _ in 0..2 {
+            let mut worker = Worker::start(serde_json::from_str(&job).unwrap()).unwrap();
+            let mut messages = String::new();
+            let mut output = worker.stdout.take().unwrap();
+            output.read_to_string(&mut messages).unwrap();
+            let last = messages.lines().last().unwrap();
+            eprintln!("{last}");
+            assert!(last.contains("done"));
+        }
     }
 }

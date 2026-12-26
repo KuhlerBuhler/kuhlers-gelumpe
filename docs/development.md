@@ -642,7 +642,8 @@ In einem virtuellen Android lässt sich die Debug-APK über das DevTools-Protoko
 `localabstract:webview_devtools_remote_<PID>`, dann direkt per WebSocket, Playwright verbindet sich dort nicht. Die Tasten des
 gezeichneten Geräts brauchen `Input.dispatchTouchEvent`, ein `click()` aus dem Skript reicht nicht. Die Frage nach
 Mitteilungen beim ersten Start des Emulators hält die Seite an, bis sie beantwortet ist. Das virtuelle Gerät braucht die GPU des
-Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen).
+Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen). Große Canvas-Flächen wie die
+Wellenformen zeigte es auch mit `-gpu host` nicht, obwohl sie gezeichnet waren (Android 15, WebView 124, gemessen).
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
