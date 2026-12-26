@@ -78,7 +78,7 @@ SOURCE = """
 ; In place of the chain step's first instruction (r0 = the player, lr = its caller): a pattern chained to one of its sync group goes on
 ; behind the step's tests also while a recording runs, everything else runs the step as the firmware has it.
 rec_gate:
-    push {r4, r5, r6, lr}
+@BUILD_LOCK@    push {r4, r5, r6, lr}
     mov r4, r0
     ldr r5, =RC
     mvn r1, #0

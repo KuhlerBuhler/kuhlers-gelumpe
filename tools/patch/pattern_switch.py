@@ -57,6 +57,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import build_mode  # noqa: E402
 import mfx_switch  # noqa: E402
 import ramdecl  # noqa: E402
 import rec_chain  # noqa: E402
@@ -1415,6 +1416,18 @@ wrap_local:                     ; (value, 0, 249) like the firmware's, the range
 """
 
 
+# Build Mode's pattern belongs to no slot: neither a program change nor the chain step may leave it. It takes the pads itself (build_input).
+BUILD_LOCK = f"""    ldr r12, ={build_mode.at("ACTIVE"):#x}
+    ldr r12, [r12]
+    cmp r12, #4
+    bxls lr
+"""
+MIDI_GATE = f"""
+midi_gate:
+{BUILD_LOCK}    b @MIDI_NEXT@
+"""
+
+
 def source(rec=None):
     rec = rec or {name: rec_chain.CODE_AT for name in ("rec_keep", "rec_copy", "rec_unsaved")}
     text = SOURCE.replace("@CARD_CHECK@", card_gate.source("synth" if SYNTH else "hacktribe", "pa_no", STATE + card_gate.LATCH_OFFSET))
@@ -1443,12 +1456,13 @@ def build_code():
 
 
 def build_rec_code():
-    """tools/patch/rec_chain.py: a recording goes on over a chain. It reads sg_head_at, whose address does not depend on the targets of the calls."""
-    text = rec_chain.SOURCE
+    """tools/patch/rec_chain.py: a recording goes on over a chain. It uses sg_head_at and midi_hook, whose addresses do not depend on the targets of the calls."""
+    text = rec_chain.SOURCE.replace("@BUILD_LOCK@", "" if SYNTH else BUILD_LOCK).replace("\n.pool\n", ("" if SYNTH else MIDI_GATE) + "\n.pool\n")
+    switch = arm.assemble(source()).symbols
     if SYNTH:
         text = synthaddr.source(text)
     for key, value in {"RAM": rec_chain.RAM_AT, "CODE": rec_chain.CODE_AT, "KILL": KILL_SWITCH, "SGNUM": VIEW_W + V_SGNUM, "SG_BUF": SG_BUF,
-                       "SG_HEAD_AT": arm.assemble(source()).symbols["sg_head_at"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
+                       "SG_HEAD_AT": switch["sg_head_at"], "MIDI_NEXT": switch["midi_hook"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
                        "STEP_BACK": rec_chain.STEP_BACK, "TRANSPORT_SET": rec_chain.TRANSPORT_SET, "FLASH_WRITE": rec_chain.FLASH_WRITE, "PATTERN_WRITE": rec_chain.PATTERN_WRITE,
                        "MFX_STATE": mfx_switch.STATE}.items():
         text = text.replace(f"@{key}@", f"{value:#x}")
@@ -2406,7 +2420,7 @@ def build_patch(vsb, build="hacktribe"):
             hook(VOICE_RESET_CALL, "voice_reset", True, "skip the global reset only during a protected group load"),
             hook(WHEEL_HOOK, "wheel_hook", False, "the wheel's tail call into the selector goes through the hook"),
             hook(PAD_HOOK, "pad_hook", False, "first instruction of the pad selection jumps to the hook"),
-            hook(MIDI_HOOK, "midi_hook", False, "first instruction of the program change handler jumps to the hook"),
+            hook(MIDI_HOOK, "midi_hook" if SYNTH else "midi_gate", False, "first instruction of the program change handler jumps to the hook"),
             slot(MENU_SLOT, "menu_hook", "MENU of the main screen goes to the hook"),
             slot(EXIT_SLOT, "exit_hook", "EXIT of the main screen goes to the hook"),
             hook(SEQ_CALL, "seq_hook", True, "the sequence end asks the hook for the number to start"),
@@ -2495,6 +2509,9 @@ def build_patch(vsb, build="hacktribe"):
             ramdecl.area(SG_BUF, SG_SIZE, "sync group: the values carried into the new pattern during one pattern load", "tools/patch/pattern_switch.py:SG_BUF"),
             ramdecl.area(VIEW_W, VIEW_SIZE, "view: the accessor the display reads the browsed or confirmed pattern through, the number shown, the info line's index, the bank block of a sync group's carry, and the part mutes set on the viewed pattern's pads (pattern, touched, muted, taken at the switch, copy waiting, brought into the playing pattern, its own part waiting to come back), the side the pads are on (SHIFT + PART MUTE), the blink of its pads (timer, half, pads held dark) and the held back redraw of its pads (ticks, due), and the tempo the status bar's BPM shows while a pattern is browsed", "tools/patch/pattern_switch.py:VIEW_W"),
         ],
+        **({} if SYNTH else {"shares": [
+            ramdecl.share(build_mode.at("ACTIVE"), 4, "build-mode", "read only: whether Build Mode is open", "tools/patch/pattern_switch.py:BUILD_LOCK"),
+        ]}),
     }
 
 

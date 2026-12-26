@@ -90,6 +90,8 @@ export class SimHardware {
     this.audioStatus = AUDIO_STATUS.wait;
     this.audioColumns = [new Array(AUDIO_SPECTRUM.columns).fill(0), new Array(AUDIO_SPECTRUM.columns).fill(0)];
     this.audioWave = new Array(AUDIO_SPECTRUM.wave).fill(0);
+    /** korg.audio.frequency: the Hz of each column's loudest point, here the middle of the column. */
+    this.audioHz = [1000, 100].map(span => Array.from({ length: AUDIO_SPECTRUM.columns }, (_, c) => Math.round(20 * span ** ((c + 0.5) / AUDIO_SPECTRUM.columns))));
     /** korg.read.sampleName and sampleInfo: the samples by slot, { name, start, end, loop, tune, stereo, length, oneShot, rate }; an empty slot reads as "" and 0. */
     this.samples = new Map();
   }
@@ -200,6 +202,17 @@ export class SimHardware {
         for (let c = 0; c < AUDIO_SPECTRUM.columns; c++) {
           const i = (c * n) >> 7;
           if (columns[c] > slots[i]) slots[i] = columns[c];
+        }
+        return status;
+      },
+      "korg.audio.frequency": (slots, bins, range) => {
+        const status = this.audioReady();
+        if (status !== AUDIO_STATUS.ok) return status;
+        const n = Math.min(bins, slots.length), columns = this.audioColumns[range], loudest = new Array(n).fill(0);
+        slots.fill(0, 0, n);
+        for (let c = 0; c < AUDIO_SPECTRUM.columns; c++) {
+          const i = (c * n) >> 7;
+          if (columns[c] > loudest[i]) { loudest[i] = columns[c]; slots[i] = this.audioHz[range][c]; }
         }
         return status;
       },

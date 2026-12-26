@@ -51,7 +51,7 @@ korg.onEvent("touchpadMode", (mode) => { korg.led.TAP = mode == 2 ? 255 : 0; });
 | IFX: on, type, edit | `korg.read.patternValue` | `korg.seq.setPartValue` | no |
 | **Sound, MIDI, samples** | | | |
 | Output level as the level meter | `korg.audio.level` | no | no |
-| Spectrum, waveform | `korg.audio.capture`, `korg.audio.spectrum`, `korg.audio.wave` | no | no |
+| Spectrum, waveform | `korg.audio.capture`, `korg.audio.spectrum`, `korg.audio.frequency`, `korg.audio.wave` | no | no |
 | Sending own MIDI messages, receiving MIDI | no | `korg.midi.cc`, `korg.midi.noteOn`, `korg.midi.noteOff`, `korg.midi.program`, `korg.midi.hold` | `midiIn` |
 | Name and data of a sample | `korg.read.sampleName`, `korg.read.sampleInfo` | no | no |
 | **System and settings** | | | |

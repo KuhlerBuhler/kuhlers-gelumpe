@@ -17,6 +17,10 @@ import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
 import { loopPage } from "./loop-page.mjs";
+import { aiClient } from "./ai-client.mjs";
+import { stemsPage } from "./stems-page.mjs";
+import { sampleAiPage } from "./sample-ai-page.mjs";
+import { canOpen } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -414,15 +418,24 @@ function navbar({ onMode }) {
   const modeSwitch = $("#cee-mode-switch");
   const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
-    menu.close(true);
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
   });
-  /** The ESX-1 has no USB port: while it is shown, neither the switch to the real device nor the USB state is for it. */
-  function renderUsb() {
-    const esx = page === "emu" && emulated === "esx";
-    $("#cee-mode-switch-row").hidden = esx;
-    $("#cee-usb").hidden = esx;
+  /** The settings menu always holds the same rows; a row is off in the modes its data-modes leaves out. */
+  function renderRows() {
+    const shown = page === "device" ? "device" : emulated === "esx" ? "esx" : "emu";
+    for (const row of $("#cee-sd-menu").children) {
+      row.disabled = !row.dataset.modes.split(" ").includes(shown);
+      // A row that goes off takes the focus with it, and Escape would no longer reach the menu.
+      if (row.disabled && row.contains(document.activeElement)) $("#cee-sd-menu-button").focus({ preventScroll: true });
+    }
+    // The ESX-1 has no USB port, so the bar shows no USB state for it.
+    $("#cee-usb").hidden = page === "emu" && emulated === "esx";
   }
+  // Under the two choices: the card's switch, its folder, the emulator's own window and its reset.
+  const placeRows = () => {
+    $("#cee-emu-rows").replaceChildren(...[cardButton, emuAction, resetAction].filter(Boolean));
+    render();
+  };
   function render() {
     const mode = page in MODES;
     // The start page carries its own big title, so the bar names no page there.
@@ -454,10 +467,7 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    renderUsb();
-    $("#cee-emu-model-row").hidden = page !== "emu";
-    // Under them the card's switch, its folder, the emulator's own window and its reset.
-    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction].filter(Boolean) : []));
+    renderRows();
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
     const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
@@ -466,15 +476,15 @@ function navbar({ onMode }) {
   return {
     page(id) { page = id; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
-    emu(node) { emuAction = node; render(); },
+    emu(node) { emuAction = node; placeRows(); },
     /** The emulator's reset, last in the menu. */
-    reset(node) { resetAction = node; render(); },
+    reset(node) { resetAction = node; placeRows(); },
     /** The choice of the emulated device: Electribe 2 or ESX-1. */
     model(node) { $("#cee-emu-model-row").replaceChildren(node); },
     /** Which device the emulator shows, "e2" or "esx". */
-    emulates(id) { emulated = id; renderUsb(); },
+    emulates(id) { emulated = id; renderRows(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
-    card(node) { cardButton = node; render(); },
+    card(node) { cardButton = node; placeRows(); },
     /** The console's switch that lets scripts go on to the real device. */
     console(node) { consoleAction = node; render(); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
@@ -505,7 +515,7 @@ function disclosureMenu(button, panel, { chevron = true } = {}) {
     if (!panel.hidden) { close(); return; }
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button:not(:disabled)")].find(n => n.getClientRects().length)?.focus({ preventScroll: true });
+    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button")].find(n => n.getClientRects().length && !n.matches(":disabled"))?.focus({ preventScroll: true });
   });
   for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
@@ -730,6 +740,8 @@ function boot() {
   let sd = null;
   let sampleset = null;
   let loops = null;
+  let stems = null;
+  let sampleAi = null;
   let card = null;
   let backups = null;
   let splash = null;
@@ -764,6 +776,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
+  // Their models run on a computer only, so the website and the phone do not list them.
+  if (!canOpen()) for (const tab of document.querySelectorAll("#cee-areas [data-desktop]")) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -805,6 +819,8 @@ function boot() {
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id !== "loop") loops?.stop();
+      stems?.select(id === "stems");
+      sampleAi?.select(id === "sample-ai");
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -875,7 +891,16 @@ function boot() {
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  loops = loopPage($("#cee-loop"), { toSamples: file => { areas?.select("sampleset"); sampleset.addFromLoop(file); } });
+  const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
+  loops = loopPage($("#cee-loop"), { toSamples });
+  if (canOpen()) {
+    const client = aiClient();
+    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    // The tabs have opened their page already.
+    stems.select(areas?.current === "stems");
+    sampleAi.select(areas?.current === "sample-ai");
+  }
   let fxFirmware = null;
   let modFirmware = null;
   let plainFor = null;
