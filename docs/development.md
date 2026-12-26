@@ -587,8 +587,8 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Von App zu App
 
-Die Seite "Dateien senden" (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Der Rust-Teil liegt in
-`src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
+Der Abschnitt "Dateien senden" der Einstellungen (`site/app/nearby.mjs`) schickt eine Datei an eine andere GELUMPE-App. Im Menü "Einstellungen" der Seite Emulator
+steht dazu das Steuern vom Handy: am Computer der Schalter, am Handy der Knopf. Der Rust-Teil liegt in `src-tauri/src/nearby/`; die Seite liest nur `nearby_state` und zeichnet, was dort steht.
 
 | Datei | Aufgabe |
 |---|---|
@@ -596,6 +596,7 @@ Die Seite "Dateien senden" (`site/app/nearby.mjs`) schickt eine Datei an eine an
 | `secure.rs` | Verschlüsselung (Noise XX, `snow`) und die sechs Ziffern |
 | `session.rs` | Ablauf: Vorstellen, Ziffern, Angebot, Übertragung, SHA-256 |
 | `lan.rs` | Zweiter Weg für die Bytes im gemeinsamen WLAN, an die Bluetooth-Verbindung gebunden |
+| `steer.rs` | Steuern vom Handy: einmal erlauben, dann Texte in beide Richtungen, Lebenszeichen alle 2 s |
 | `inbox.rs` | Namen von der Gegenseite säubern, Teildatei, nichts überschreiben |
 | `commands.rs` | Befehle für die Seite |
 
@@ -612,7 +613,14 @@ etwa 3 MB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je We
 | Mac | 29 KB/s | 25 KB/s |
 | Handy (hohe Priorität, 2M PHY) | 56 KB/s | 45 KB/s |
 
-Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`.
+Beim Steuern folgt der Computer seiner eigenen Zeichnung (`follow` und `input` in `site/app/emulator.mjs`), egal ob sie den Emulator oder die
+Electribe am Kabel zeigt; `site/app/steer.mjs` packt Display, LEDs und Regler ein und spielt die Eingaben ab. Der Rust-Teil reicht die Texte
+nur durch. Das nächste Bild geht erst, wenn das Handy das letzte gezeichnet hat. Von den Eingaben kommen nur Tasten, Pads, Regler und
+Touchpad an, die Ein-Taste nicht. Reißt die Verbindung ab, lässt der Computer los, was am Handy noch gedrückt war.
+Damit das auch bei verdecktem Fenster läuft, ist die Drosselung des WebViews abgeschaltet (macOS ab 14), und `caffeinate` hält den Mac wach.
+
+Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`,
+`test/e2e/steer.e2e.mjs` und `test/steer.test.mjs`.
 
 ### Stem Extractor und Sample AI
 

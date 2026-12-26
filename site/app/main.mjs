@@ -47,7 +47,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
-import { nearbyPage, openNearby } from "./nearby.mjs";
+import { nearbySection, openNearby, steerControl } from "./nearby.mjs";
 import { recordingsPage } from "./recordings.mjs";
 import { usbSound } from "./usb-sound.mjs";
 import { baukastenPage } from "./baukasten.mjs";
@@ -635,7 +635,9 @@ function boot() {
     device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
+  let endSteering = () => {};
   const onReal = on => {
+    if (on) endSteering();
     const next = on ? "device" : "emu";
     if (mode === next) return;
     mode = next;
@@ -979,10 +981,25 @@ function boot() {
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
   openNearby().then(nearby => {
-    if (!nearby) { if (areas?.current === "nearby") areas.select("start", { focus: false }); return; }
-    nearbyPage($("#cee-nearby"), nearby);
-    $("#cee-tab-nearby").hidden = false;
-    nearby.start();
+    if (!nearby) return;
+    $("#cee-midi").before(nearbySection(nearby));
+    const control = steerControl(nearby, { phone: !!window.__GELUMPE_MOBILE });
+    $("#cee-steer-row").replaceChildren(control);
+    // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
+    const where = el("span", { className: "ui-break", role: "status" });
+    const bar = el("div", { className: "actions", id: "cee-steer", hidden: true }, [where, el("button", { type: "button", className: "btn", id: "cee-steer-end", textContent: t("nearby.steer.end"), onclick: () => nearby.leave() })]);
+    $("#cee-emu").before(bar);
+    endSteering = () => nearby.leave();
+    nearby.start(emulator, async now => {
+      bar.hidden = !now;
+      control.disabled = !!now;
+      if (!now) return null;
+      await device.leaveReal();
+      areas?.select("emu", { focus: false });
+      const power = on => { where.textContent = t(on ? "nearby.steer.on" : "nearby.steer.nothing", { peer: now.peer }); };
+      power(true);
+      return { power };
+    });
   });
   if (usbSound()) {
     recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
