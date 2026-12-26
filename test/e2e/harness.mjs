@@ -125,10 +125,11 @@ export async function pickModel(page, id) {
   await page.keyboard.press("Escape");
 }
 
-/** Click "Echtes Gerät" in the settings menu; the menu shuts itself after it. */
+/** Click "Echtes Gerät" in the settings menu, and shut the menu again. */
 export async function flipMode(page) {
   await sdMenu(page);
   await page.locator("#cee-mode-switch").click({ force: true });
+  await page.locator("#cee-mode-switch").press("Escape");
 }
 
 /** Pages without an entry of their own in the sidebar, and the clicks that lead to them. */
