@@ -52,6 +52,7 @@ from remote_press import Blech, KEY as RM_KEY, remote_of, stub as remote_stub, w
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_PC  # noqa: E402
 from usb_link import Line  # noqa: E402
+import usb_audio_cases  # noqa: E402
 import usbfile  # noqa: E402
 
 IMAGE = 0xC0000000
@@ -1598,7 +1599,7 @@ def case_dev_mode(payload, flash, vectors=None):
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
           case_stream, bit29_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases,
-          media_file_cases, usb_file_cases, usb_interrupt_cases)   # each its own task in check.py
+          media_file_cases, usb_file_cases, usb_interrupt_cases, *usb_audio_cases.GROUPS)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1735,7 +1736,7 @@ def synth_cases(payload, flash):
 def group_entries(payload, flash, i, vectors=None):
     """check.py entries of case group i; each boots its own device, so they can run side by side."""
     if synthaddr.is_synth(payload):
-        return synth_cases(payload, flash) if i == 0 else GROUPS[i](payload, flash) if GROUPS[i] in (usb_file_cases, usb_interrupt_cases) else []
+        return synth_cases(payload, flash) if i == 0 else GROUPS[i](payload, flash) if GROUPS[i] in (usb_file_cases, usb_interrupt_cases, *usb_audio_cases.GROUPS) else []
     return GROUPS[i](payload, flash, vectors) if GROUPS[i] in VECTOR_GROUPS else GROUPS[i](payload, flash)
 
 

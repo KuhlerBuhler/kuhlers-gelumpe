@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go } from "./harness.mjs";
+import { setUp, go, sdMenu } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 
 let h;
@@ -87,7 +87,7 @@ test("settings: the button opens their page, particles go off and stay off, moti
   const blocked = await h.page();
   await blocked.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; });
   await blocked.goto(h.url);
-  assert.equal(await blocked.locator("#cee-account-button").isVisible(), true, "the page works without storage");
+  assert.equal(await blocked.locator("#cee-sd-menu-button").isVisible(), true, "the page works without storage");
   assert.deepEqual(blocked.errors.filter(e => !/blocked/.test(e)), []);
 });
 
@@ -212,16 +212,18 @@ test("the run page shows the device drawing and sends keys, pads, knobs and the 
   assert.deepEqual(page.errors, []);
 });
 
-test("the console is a terminal: the line you type stands in the output, help is quoted, no connect button, the forward switch sits in the navbar", async () => {
+test("the console is a terminal: the line you type stands in the output, help is quoted, no connect button, the forward switch sits in the settings menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#console`);
   assert.equal(await page.locator("#cee-term-log #cee-term-input").count(), 1, "the input is part of the output box");
   assert.equal(await page.locator("#cee-term-connect, #cee-term-run").count(), 0);
   assert.equal(await page.locator("#cee-term-target").isVisible(), false, "no target line while nothing goes to a device");
-  assert.equal(await page.locator("#cee-nav-state label.cee-term-forward").textContent(), "An echtes Gerät weiterleiten");
+  await sdMenu(page);
+  assert.equal(await page.locator("#cee-sd-menu label.cee-term-forward").textContent(), "An echtes Gerät weiterleiten");
   await page.click("label.cee-term-forward");
   assert.equal(await page.isChecked("#cee-term-forward"), false, "no device connected: the switch stays off");
   await page.locator("#cee-term-log .cee-term-error", { hasText: "Echtes Gerät" }).waitFor();
+  await page.keyboard.press("Escape");
   await page.fill("#cee-term-input", "1 + 1");
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-error", { hasText: "Tippe „start“" }).waitFor();

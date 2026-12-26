@@ -61,7 +61,7 @@ Which side is left is not checked on the device. Source: [measurement](../messun
 
 ### `korg.audio.capture(source)`
 
-Asks for the audio of part 1 to 16 or pair 17 to 24, 0 stops; call at least every 2 s. Returns 0 ok, 1 off, 2 busy, 3 wait, 4 gap, 5 no memory, 6 not here. From Spettro by Luigi.
+Asks for the audio of part 1 to 16, pair 17 to 24 or 25 the whole mix, 0 stops; call at least every 2 s. Returns 0 ok, 1 off, 2 busy, 3 wait, 4 gap, 5 no memory, 6 not here. From Spettro by Luigi.
 
 ```js
 let status = 0;
@@ -71,11 +71,11 @@ korg.onEvent("frame", () => { status = korg.audio.capture(1); });
 korg.onEvent("close", () => { korg.audio.capture(0); });
 ```
 
-- `source`: -1 to 24
+- `source`: -1 to 25
 
 Returns a whole number. Allowed in every event, not in the body and not in `save`. From API 31.
 
-17 is the pair of parts 1 and 2, 24 that of parts 15 and 16. `korg.audio.spectrum` and `korg.audio.wave` keep the capture running too.
+17 is the pair of parts 1 and 2, 24 that of parts 15 and 16. 25 is everything together, as RESAMPLING records it (from API version 42). `korg.audio.spectrum` and `korg.audio.wave` keep the capture running too.
 
 ### `korg.audio.spectrum(array, bins, range)`
 
@@ -100,6 +100,34 @@ korg.onEvent("close", () => { korg.audio.capture(0); });
 Returns a whole number. Allowed in every event, not in the body and not in `save`. From API 31.
 
 The bands are spaced logarithmically, 96 is a sine at full level. Fewer `bins` each take the loudest band.
+
+### `korg.audio.frequency(array, bins, range)`
+
+Like `korg.audio.spectrum`, but with the frequency: per band the Hz of its loudest point, 0 when silent. Returns the status as `korg.audio.capture`, writes only with 0.
+
+```js
+const bands = new Array(32);
+const hz = new Array(32);
+korg.app("Loudest", "TOOLS");
+korg.onEvent("open", () => { korg.audio.capture(25); });
+korg.onEvent("frame", () => {
+  if (korg.audio.spectrum(bands, 32, 0) != 0) return;
+  korg.audio.frequency(hz, 32, 0);
+  let top = 0;
+  for (let i = 1; i < 32; i++) if (bands[i] > bands[top]) top = i;
+  korg.display.clear();
+  korg.display.textNumber("Hz ", hz[top], 4, 2);
+});
+korg.onEvent("close", () => { korg.audio.capture(0); });
+```
+
+- `array`: a global array
+- `bins`: 1 to 128
+- `range`: 0 to 1
+
+Returns a whole number. Allowed in every event, not in the body and not in `save`. From API 42.
+
+Takes the same bands as `korg.audio.spectrum`. A single tone comes out to within 1 Hz in the emulator.
 
 ### `korg.audio.wave(array)`
 

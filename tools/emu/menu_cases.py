@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
-from tools.patch import load_bar, script_hooks
+from tools.patch import build_mode, load_bar, script_hooks
 from machine import load_flash
 from sdcard import MemoryMedium, SDCard
 import fat32
@@ -114,12 +114,13 @@ def keep_awake(dev):
 def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
     Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
-    global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
+    global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE, BUILD_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
     LAST_PAGE = payload[LAST_CODE - 0xC0000000:LAST_CODE - 0xC0000000 + 4] != b"\xff" * 4
     STEREO_PAGE = payload[STEREO_CODE - 0xC0000000:STEREO_CODE - 0xC0000000 + 4] != b"\xff" * 4
     TUBE_PAGE = has_tube(payload)
+    BUILD_PAGE = build_mode.present(payload)
     dev = Dev(payload, flash, held)
     dev.m.adapter = adapter
     if card:
@@ -200,6 +201,8 @@ STEREO_CODE = 0xC014FF00                                             # the patch
 STEREO_PAGE = False                                                   # set by boot(): whether the copy has the patch
 TUBE_PAGE = False                                                     # set by boot(): whether the copy has the patch tube-curve (TUBE, TUBE DRIVE, TUBE ASYM before KEY PADS)
 
+BUILD_PAGE = False                                                    # set by boot(): whether the copy has the patch build-mode; BUILD MODE is the last page then
+
 
 def has_tube(payload):
     """True when the caller's P0.L in the DSP boot stream holds the tube routine (script_hooks.py TUBE_MARK, TUBE_MARK_ON)."""
@@ -224,12 +227,13 @@ def version_texts(payload):
 
 def feature_pages():
     """The pages of FEATURES: the switches, LAST PATTERN, STEREO 1 PAD, TUBE, TUBE DRIVE and TUBE ASYM where the set has their patches,
-    KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH last (SYNC GROUP is a page of the ring, LEVEL_SYNC; SET INIT PATTERN is in DATA UTILITY)."""
+    KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO, last BUILD MODE where the set has it (SYNC GROUP is a page of the ring, LEVEL_SYNC; SET INIT PATTERN is in DATA UTILITY)."""
     return (FEATURE_PAGES + ["LAST PATTERN"] * LAST_PAGE + ["STEREO 1 PAD"] * STEREO_PAGE + ["TUBE", "TUBE DRIVE", "TUBE ASYM"] * TUBE_PAGE
-            + ["KEY PADS", "FILTER TOGGLE", "AUTO SAVE"] + GLIDE_PAGES)
+            + ["KEY PADS", "FILTER TOGGLE", "AUTO SAVE"] + GLIDE_PAGES + USB_AUDIO_PAGES + ["BUILD MODE"] * BUILD_PAGE)
 
 
 GLIDE_PAGES = ["GLIDE CHAIN", "GLIDE SWITCH"]                          # BPM GLIDE (bpm_glide_cases.py), OFF by default
+USB_AUDIO_PAGES = ["USB AUDIO"]                                       # usb_audio_cases.py, OFF by default
 
 
 def feature_count():
@@ -796,7 +800,7 @@ def list_cases(payload, flash=None):
     goto_top(dev, LIST_FEATURES)
     press(dev, "menu")
     features = (state(dev, S_LEVEL), state(dev, S_GROUP), counter(dev), tab(dev), [])
-    want = [(title, "OFF" if title in GLIDE_PAGES else {"TUBE": "OFF", "TUBE DRIVE": "5", "TUBE ASYM": "4"}.get(title, "ON")) for title in feature_pages()]   # the tube curve starts off, at its default DRIVE 5 and ASYM 4
+    want = [(title, "OFF" if title in GLIDE_PAGES + USB_AUDIO_PAGES else {"BUILD MODE": "", "TUBE": "OFF", "TUBE DRIVE": "5", "TUBE ASYM": "4"}.get(title, "ON")) for title in feature_pages()]   # the tube curve starts off, at its default DRIVE 5 and ASYM 4
     for _ in want:
         features[4].append(texts_of(dev)[:2])
         press(dev, "edit_next")
@@ -955,9 +959,9 @@ def orig_shown(dev):
 
 
 def orig_pages():
-    """(name, how to reach it) of every page of the BLECH menu that shows a setting."""
+    """(name, how to reach it) of every page of the BLECH menu that shows a setting (BUILD MODE, the last of FEATURES, shows none)."""
     pages = [("PLUGIN RUNTIME", lambda dev: goto_global(dev))]
-    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count())):
+    for group, count in ((GROUP_DISPLAY, 7), (GROUP_LED, 9), (GROUP_PADS, 3), (GROUP_PSAVE, 2), (GROUP_FEATURES, feature_count() - BUILD_PAGE)):
         pages += [(f"{group}:{page}", lambda dev, group=group, page=page: goto_group(dev, group, page)) for page in range(count)]
     return pages
 
@@ -1358,7 +1362,7 @@ def read_settings_look(image):
     """The valid settings files as {name: (generation, flags, trusted checksums, look)}, look None for version 1. Version 3 (BLECH
     1.3.8) is version 2 with up to 64 checksums instead of 16; version 4 is version 3 with byte 7 as the second flag byte; version 5 is
     version 4 with TUBE ASYM in bits 5 to 7 of byte 4 (the version bits 0 to 4); version 6 is version 5 with IDLE SAVE BATTERY ONLY
-    in bit 7 of byte 6 (the count is bits 0 to 6)."""
+    in bit 7 of byte 6 (the count is bits 0 to 6); version 7 is version 6 with USB AUDIO on."""
     volume = fat32.Volume(bytes(image))
     out = {}
     for path in SETTINGS_PATHS:
@@ -1369,8 +1373,8 @@ def read_settings_look(image):
         if len(raw) < 20 or raw[:4] != b"GSET":
             continue
         version, extras = raw[4] & 0x1F, raw[5]
-        count = (raw[6] & 0x7F if version == 6 else raw[6]) if version >= 4 else struct.unpack_from("<H", raw, 6)[0]
-        head = {1: 16, 2: 20, 3: 20, 4: 20, 5: 20, 6: 20}.get(version)
+        count = (raw[6] & 0x7F if version >= 6 else raw[6]) if version >= 4 else struct.unpack_from("<H", raw, 6)[0]
+        head = {1: 16, 2: 20, 3: 20, 4: 20, 5: 20, 6: 20, 7: 20}.get(version)
         if head is None or (raw[4] >> 5 and version < 5) or extras & ~0xFF:   # byte 5: bit 0 is METER LOUD RAINBOW, bit 1 METER STILL OFF, bit 2 STEREO 1 PAD OFF, bit 3 LAST PATTERN OFF, bit 4 KEY PADS OFF, bit 5 FILTER TOGGLE OFF, bit 6 KNOB LEDS OFF (once HT OSC OFF), bit 7 AUTO SAVE OFF
             continue
         size = head + 4 * count
@@ -3055,7 +3059,7 @@ def switch_menu_cases(payload, flash, name, title, slot, bit, from_end):
     off = texts_of(dev), state(dev, slot)
     dev.turn(1, wait=0.3)
     back = texts_of(dev), state(dev, slot)
-    add("page", page == ((title, "ON", ""), (page_at, feature_count()), "Feature") and page_at == feature_count() - len(GLIDE_PAGES) - from_end, f"{page}")
+    add("page", page == ((title, "ON", ""), (page_at, feature_count()), "Feature") and page_at == feature_count() - BUILD_PAGE - len(GLIDE_PAGES + USB_AUDIO_PAGES) - from_end, f"{page}")
     add("dial_acts_at_once", off == ((title, "OFF", ""), 0) and back == ((title, "ON", ""), 1) and not dev.m.asserts,
         f"{off}, back {back}")
 
@@ -3943,9 +3947,9 @@ FLASH_SET_A, FLASH_SET_B = 0x7FD000, 0x7FE000   # the two sectors of the setting
 def flash_record(image, at):
     """The settings copy in a flash image at `at` -> (generation, record) when it is whole (tag and CRC as menu_flash_check), else None."""
     raw = bytes(image[at:at + 0x120])
-    if raw[:4] != b"GSET" or raw[4] & 0x1F not in (3, 4, 5, 6):
+    if raw[:4] != b"GSET" or raw[4] & 0x1F not in (3, 4, 5, 6, 7):
         return None
-    size = 24 + 4 * ((raw[6] & 0x7F if raw[4] & 0x1F == 6 else raw[6]) | (raw[7] << 8 if raw[4] == 3 else 0))
+    size = 24 + 4 * ((raw[6] & 0x7F if raw[4] & 0x1F >= 6 else raw[6]) | (raw[7] << 8 if raw[4] == 3 else 0))
     if size > 24 + 4 * 64:
         return None
     word, crc = struct.unpack_from("<II", raw, size)
@@ -4483,7 +4487,7 @@ def settings_v4_cases(payload, flash=None):
 
 
 def settings_newer_cases(payload, flash=None):
-    """Settings a newer BLECH wrote (version 7 to 31, the low five bits of byte 4): read as version 6 from the card and the flash, what
+    """Settings a newer BLECH wrote (version 8 to 31, the low five bits of byte 4): read as version 6 from the card and the flash, what
     they have more is ignored, and the next WRITE leaves version 3 to 6 on both. The checks stay: a wrong CRC, a length that does not
     fit the count and version 0 keep the defaults."""
     out = []
@@ -4516,7 +4520,7 @@ def settings_newer_cases(payload, flash=None):
     want = FLAGS2_TUBE_1, 3, 0, 3
     v6 = record(6)
     base = bytes(boot(payload, flash, adapter=True, card=False, seconds=wait).m.flash.mem)
-    for version in (7, 31):
+    for version in (8, 31):
         dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: record(version)}, adapter=True, seconds=wait, idle=True)   # keep_awake would set BATTERY ONLY to ON
         read = got(dev), idle(dev), state(dev, S_GEN)
         copy = write(dev)
@@ -4534,7 +4538,7 @@ def settings_newer_cases(payload, flash=None):
             f"after the start {read}, WRITE without a change wrote bytes 4 to 7 {copy[4:8].hex()}")
 
     refused = {}
-    for name, bad in (("crc", record(7, bad_crc=True)), ("count_above_the_length", record(7, count=4)), ("count_below_the_length", record(31, count=2)), ("version_0", record(0))):
+    for name, bad in (("crc", record(8, bad_crc=True)), ("count_above_the_length", record(8, count=4)), ("count_below_the_length", record(31, count=2)), ("version_0", record(0))):
         dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: bad}, adapter=True, seconds=wait)
         bare = boot(payload, flash_with(base, bad, 1), adapter=True, card=False, seconds=wait)
         refused[name] = got(dev), got(bare), len(dev.m.asserts) + len(bare.m.asserts)

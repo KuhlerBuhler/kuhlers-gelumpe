@@ -117,6 +117,13 @@ class RBox(Box):
             self.run(step)
         return None
 
+    def wait_for(self, condition, limit, step=0.005):
+        """Runs until condition() is true, at most `limit` seconds; whether it became true."""
+        end = self.now() + limit
+        while not condition() and self.now() < end:
+            self.run(step)
+        return bool(condition())
+
     def only_in_ram(self):
         """The patterns marked as only in RAM."""
         data = self.dev.read(rec_chain.MARKS_AT, rec_chain.MARKS_SIZE)
@@ -221,6 +228,109 @@ def case_motion(payload, flash):
                   f"switched {times}, transport states {sorted(set(states))}, in the third pattern {after}, crashes {b.m.asserts}"),
             entry("each_pattern_keeps_its_motion", got == [1, 1] and third <= 1 and b.only_in_ram() == [0, 1],
                   f"motion lanes in patterns 0 and 1: {got}, in the running one {third}, only in RAM {b.only_in_ram()}")]
+
+
+class HeldLoad:
+    """The pattern load waits at `site`, a call in it, while `hold()` is on: a load that takes longer, whatever the emulator's timing."""
+
+    AT = rec_chain.CODE_END - 0x40                          # FF, behind the patch's code
+
+    def __init__(self, box, site):
+        self.uc, self.waiting, self.passes_ended = box.m.uc, False, 0
+        word = struct.unpack("<I", self.uc.mem_read(site, 4))[0]
+        target = site + 8 + ((word & 0xFFFFFF) - ((word & 0x800000) << 1)) * 4
+        code = spec.arm.assemble(f"""
+        .org {self.AT:#x}
+            push {{r0, r1}}
+            ldr r1, =held
+        wait:
+            ldr r0, [r1]
+            cmp r0, #0
+            bne wait
+            pop {{r0, r1}}
+            b {target:#x}
+        held:
+            .word 0
+        .pool
+        """)
+        (at, data), = code.sections
+        self.held = code.symbols["held"]
+        self.uc.mem_write(at, data)
+        self.uc.mem_write(site, struct.pack("<I", spec.bl_word(site, at)))
+        self.uc.ctl_remove_cache(site, site + 4)
+        self.uc.hook_add(unicorn.UC_HOOK_CODE, self._waits, begin=code.symbols["wait"], end=code.symbols["wait"])
+        self.uc.hook_add(unicorn.UC_HOOK_CODE, self._pass_ends, begin=rec_chain.PASS_END_HOOK, end=rec_chain.PASS_END_HOOK)
+
+    def _waits(self, *_):
+        self.waiting = True
+
+    def _pass_ends(self, *_):
+        self.passes_ended += 1
+
+    def hold(self, on):
+        self.uc.mem_write(self.held, struct.pack("<I", on))
+
+
+def turn_knob(b, value):
+    b.m.send([2, 1 if b.dev.synth else 0, 0, value, 0])
+    b.run(0.06)
+
+
+def case_late_load(payload, flash):
+    """A knob turned at the start of a pattern: its pass ends one pattern later, when the chain is loading the next one. With the load held
+    until then the recording is on in the next pattern all the same. REC or STOP during the load turns it off."""
+    out = []
+    for name, site, key, press_after_pass, on in (
+            ("motion_goes_on_when_the_pass_ends_before_the_copy", spec.COPY_CALL, None, True, True),
+            ("motion_goes_on_when_the_pass_ends_after_the_copy", spec.VOICE_END_CALL, None, True, True),
+            ("rec_before_the_pass_ends_keeps_it_off", spec.VOICE_END_CALL, REC, False, False),
+            ("rec_after_the_pass_ended_keeps_it_off", spec.VOICE_END_CALL, REC, True, False),
+            ("stop_during_the_load_keeps_it_off", spec.VOICE_END_CALL, STOP, True, False)):
+        b = RBox(payload, flash)
+        load = HeldLoad(b, site)
+        b.record()
+        turn_knob(b, 90)
+        started = b.transport()
+        load.hold(True)
+        there = b.wait_for(lambda: load.waiting, PASS + 1)
+        early = load.passes_ended
+        if press_after_pass:
+            b.wait_for(lambda: load.passes_ended, PASS + 1)
+        if key is not None:
+            b.dev.press(key, 0.1)
+        passes = load.passes_ended
+        load.hold(False)
+        b.run(0.3)
+        state = b.transport()
+        turn_knob(b, 40)
+        again = b.transport()
+        ok = started == 5 and there and early == 0 and passes == int(press_after_pass) and not b.m.asserts
+        if on:
+            ok = ok and (b.running(), state, again, lanes(b.live())) == (1, 4, 5, 1)
+        else:
+            ok = ok and state == again == (0 if key == STOP else 1)
+        out.append(entry(name, ok, f"pass running {started == 5}, load held {there}, passes ended before it {early}, while it was held {passes}; pattern {b.running()}, "
+                                   f"transport {state}, after a turned knob {again}, motion lanes {lanes(b.live())}, crashes {b.m.asserts}"))
+    return out
+
+
+def case_pass_over(payload, flash):
+    """A motion recording's pass that ended before the chain's step (the pattern is repeated) stays off in the next pattern; its motion stays."""
+    b = RBox(payload, flash, settings={0: {CHAIN_REPEAT: 2}})
+    b.record()
+    turn_knob(b, 90)
+    started = b.transport()
+    over = b.wait_for(lambda: b.transport() == 1, PASS + 1)
+    before = b.running()
+    there = b.switched(1, 3 * PASS)
+    b.run(0.3)
+    state = b.transport()
+    turn_knob(b, 40)
+    again = b.transport()
+    return [entry("a_pass_over_before_the_chain_stays_off", started == 5 and over and before == 0 and there is not None and state == again == 1
+                  and (lanes(b.bank(0)), lanes(b.live())) == (1, 0) and not b.m.asserts,
+                  f"pass running {started == 5}, over in pattern {before}; pattern 1 reached {there is not None}, transport {state}, after a turned knob {again}, "
+                  f"motion lanes in pattern 0 {lanes(b.bank(0))}, in the running one {lanes(b.live())}, crashes {b.m.asserts}")]
 
 
 def case_boundary(payload, flash):
@@ -395,7 +505,7 @@ def case_never_saved(payload, flash):
             entry("a_restart_has_no_marks", fresh == b"\xff" * rec_chain.MARKS_SIZE and not again.m.asserts, f"marks after a restart {fresh.hex()}")]
 
 
-GROUPS = (case_notes, case_stays, case_motion, case_boundary, case_carried, case_mfx2, case_punch_out, case_unsaved, case_never_saved, case_load_window)
+GROUPS = (case_notes, case_stays, case_motion, case_boundary, case_carried, case_mfx2, case_punch_out, case_unsaved, case_never_saved, case_load_window, case_late_load, case_pass_over)
 
 
 def group_entries(payload, flash, i):

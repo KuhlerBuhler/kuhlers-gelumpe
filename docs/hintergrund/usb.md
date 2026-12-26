@@ -63,34 +63,100 @@ Danach steht die Verbindung, bis der Rechner das Gerät neu anmeldet (Kabel neu 
 
 Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdessen `INTCLRR = gelesen | ~INTMSKR`. Ein freigeschalteter Interrupt, den der Handler nicht gelesen hat, bleibt stehen, und das folgende `EOIR` löst ihn neu aus. Maskierte Quellen löscht er wie Korgs Code. Der Fall `usb_interrupt_cases` in `tools/emu/sysex_cases.py` legt je ein Paket genau in die Lücke. Am Gerät **offen**: wie oft es dort vorkommt und der Patch selbst.
 
-## Was eine zweite Schnittstelle bräuchte
+## <a id="usb-audio"></a>Die zweite Schnittstelle: USB AUDIO
 
-Ziel wäre ein Bulk-Kanal für Samples neben MIDI, zum Beispiel Schnittstelle 1, Klasse `0xFF` (Vendor), EP2 OUT/IN Bulk
-512 Byte. Alles hier ist **hergeleitet**, nichts gebaut oder ausgeführt.
+FEATURES > USB AUDIO im BLECH-Menü (ab Werk OFF) meldet das Gerät mit einer zweiten Schnittstelle an: Klasse `0xFF`, EP2 IN Bulk, 512 Byte
+(Full Speed 64). Die App findet sie über die GUID in `ua_ms_guid`. Darüber geht Stereo mit 16 Bit und 48000 Frames je Sekunde (192 KB/s)
+an die GELUMPE-App, MIDI bleibt auf Schnittstelle 0. Für andere Programme ist das keine Soundkarte. Der Code liegt in
+`tools/patch/script_usb_audio.s` (USB) und `tools/patch/script_usb_sound.s` (Ton). Zu hören ist die Summe hinter dem Master-Effekt, ohne AUDIO IN, auf
+der blauen mono. Den Klick des Metronoms macht die App ([Metronom](#usb-audio-metronom)).
 
-1. **Deskriptoren:** zwei neue Konfigurationen (FS und HS) mit `bNumInterfaces` 2 und neuer `wTotalLength` im
-   Patch-Bereich, die Zeiger in der Tabelle `0xC00A40B4` auf sie umbiegen. Die Strings können bleiben.
-2. **Endpunkt einrichten:** in oder nach `0xC0019990` Index 2 setzen, FIFO-Adressen hinter die von EP1 legen, Paketgrößen
-   und Bulk-Modus in die CSR-Register. Platz im FIFO-RAM sollte reichen (offen, siehe oben).
-3. **Interrupts:** die Endpunkt-Interrupts für EP2 freischalten und im Handler von `AM180xUSB.cpp` an eigenen Code geben.
-   Ob der Handler nur EP0 und EP1 kennt, ist offen.
-4. **Standardanfragen:** `SET_INTERFACE`/`GET_INTERFACE` und `CLEAR_FEATURE(HALT)` für Schnittstelle 1 und EP2 beantworten
-   statt abweisen (`cusbreq.cpp`, offen).
-5. **Wohin mit den Daten:** in den Arbeitspuffer, dann über die Dateifunktionen der Firmware auf die Karte
-   ([Virtuelle SD-Karte](virtuelle-sd.md)). Der Empfang läuft im Interrupt, das Schreiben auf die Karte muss in eine Task.
-6. **Rechner:** Linux und macOS lassen eine Vendor-Schnittstelle frei, libusb (im Browser WebUSB) kann sie öffnen, während
-   `snd-usb-audio` Schnittstelle 0 behält. Windows braucht WinUSB, also MS-OS-Deskriptoren (BOS, `bcdUSB` 2.01) oder einen
-   von Hand gebundenen Treiber.
+| Stelle | Haken | Aufgabe |
+|---|---|---|
+| Endpunkte nach einem Bus-Reset (`0xC0019970`) | `ua_ep_hook` | EP2: FIFO hinter EP1 (Adresse 1088, 2 x 512 Byte), Paketgröße, Interrupt |
+| Interrupt-Handler hinter `EOIR` (`0xC0020114`) | `ua_irq_hook` | Paket gesendet: das nächste einlegen |
+| Anfragen ohne Antwort (`0xC00231E8`) | `ua_setup_hook` | `SET_CONFIGURATION` startet den Ton, `SET_INTERFACE` 0, Halt von EP2 |
+| Anfragen mit Antwort (`0xC00234A0`) | `ua_answer_hook` | Konfiguration mit zwei Schnittstellen, Status, Microsofts Deskriptoren (`WINUSB`) |
+| 2-ms-Tick von PeriodicTask (`0xC002A824`) | `ua_tick_hook` | Frames zählen, neu anmelden |
+| Klick des Metronoms (`0xC0014198`) | `ul_click_hook` | den Klick mit seinem Frame an den Rechner melden |
 
-**Risiko:** Jede Änderung an den Deskriptoren ändert, was alle Rechner sehen. Ein Fehler kann die MIDI-Verbindung kosten,
-und die ist auch der Weg für Updates über USB. Der Weg über die Karte (SOFTWARE UPDATE) bleibt, solange die Firmware
-startet. macOS und Windows nehmen das Gerät heute trotz fehlender AudioControl-Schnittstelle an; ob das mit zwei
-Schnittstellen so bleibt, ist offen.
+- **Anmeldung:** Die Firmware meldet sich rund 145 ms nach dem Einschalten am Bus, die Einstellungen liest BLECH erst rund 240 ms später.
+  Mit der Einstellung nimmt `ua_start` das Gerät deshalb für 200 ms vom Bus, danach fragt der Rechner die zwei Schnittstellen ab.
+  **im Emulator gemessen**
+- **Aus:** Jeder Haken gibt nach dem Blick auf `UA_ON` an Korgs Code zurück, der Rechner sieht Korgs Deskriptoren unverändert. Das gilt auch
+  mit EXIT beim Einschalten.
+- **Kein Warten:** Holt der Rechner nichts ab, lässt der Sender die ältesten Frames aus und zählt sie (`UA_LOST`). MIDI läuft weiter.
+- **Bus-Reset:** Der Chip löscht dabei alle Register der Endpunkte, auch die Paketgröße (TI SPRUFM9H, **gelesen**). Bis Korgs Treiber EP2 neu
+  einrichtet, liest der Sender 0 und sendet nichts. Der Fall `bus_reset_while_sending` legt den Reset genau vor den Sender. **im Emulator gemessen**
+- **Einstellung:** Sie wirkt ab dem nächsten Einschalten und steht als Version 7 in der Einstellungsdatei (`script_menu.s`).
+- **Erkennen:** INFO meldet mit Bit 20, dass die Firmware USB AUDIO kennt. Ob es an ist, zeigt die zweite Schnittstelle.
+- **Rechner:** libusb und WebUSB können die Schnittstelle öffnen, Windows lädt WinUSB über die MS-OS-Deskriptoren. **hergeleitet**, am Gerät und an
+  einem echten Rechner offen.
 
-**Ohne neue Schnittstelle:** Die vorhandenen Bulk-Endpunkte haben bei High Speed schon 512 Byte. Der Engpass beim SysEx-Weg
+Die Fälle in `tools/emu/usb_audio_cases.py` vergleichen jeden Frame, während MIDI-Clock, Noten und eine Datei über Schnittstelle 0 gehen, und
+lassen SOFTWARE UPDATE von der Karte mit eingeschaltetem Ton laufen. **im Emulator gemessen** auf Hacktribe, Korg rot und blau.
+
+**Dateien über MIDI:** Die vorhandenen Bulk-Endpunkte haben bei High Speed schon 512 Byte. Der Engpass beim SysEx-Weg
 ist eher die Arbeit im Gerät (7-Bit-Packen, ein Block unterwegs) als der Bus: gemessen sind 152 bis 200 KiB/s beim
 Flash-Lesen ([Ganzer Flash](../messungen/2026-10-09-flash-dump.md)). Größere Blöcke und mehrere Blöcke unterwegs im
 bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, ist nicht gemessen. **hergeleitet**
+
+### <a id="usb-audio-ton"></a>Woher der Ton kommt
+
+- **Abgriff:** Die Erfassung des DSP (Befehl `0x37`) schreibt in einen Ring von 4800 Frames (100 ms). `script_usb_sound.s` startet sie und setzt
+  ihren Quellenzeiger auf die Summe, rot mit zwei Wörtern über den Host-Port, blau über den Abgriff von RESAMPLING in der DSP-Datei. Ein
+  Durchlauf alle 20 ms holt die neuen Frames in einen Ring von 32 KiB, aus dem der USB-Teil sendet.
+- **Eigener Task:** Eine Datei über USB hält CommandTask bis 120 ms und UiTask bis 151 ms an, länger als der Ring reicht. Der Ton läuft deshalb in einem
+  eigenen Task. Er benutzt Platz und Stack der StartupTask, die nach dem Start beendet ist. **im Emulator gemessen**
+- **Vorrang:** Korgs USB-Task (Priorität 0) rechnet beim Empfang einer Datei bis 129 ms am Stück. Solange der Ton läuft, hat er Priorität 1 und der
+  Ton 0. Die Sperre des DSP kennt ihren Halter nicht: hält VoiceTask sie, leiht `ul_lock` ihr für die Wartezeit die Priorität des Tons. Ohne das
+  wartete der Ton einmal 76 ms, damit höchstens 1,4 ms. **im Emulator gemessen**
+- **Nur bei Bedarf:** Die Erfassung läuft, solange ein Rechner den Ton abholt, und endet 2 s nach dem letzten Paket.
+- **Vorfahrt der anderen:** Holt ein Plugin Ton über `korg.audio` oder nimmt die rote mit SAMPLING, RESAMPLING oder Build Mode auf, liest der Ton nicht weiter,
+  sendet so lange Stille und kommt von selbst zurück (Build Mode: `usb_sound` in `tools/emu/build_mode_cases.py`). Für ein Plugin gibt er auch die Erfassung ab. Auf der blauen laufen RESAMPLING und Ton gleichzeitig.
+- **Zustand für den Rechner:** Die Herstelleranfrage `C1 22 00 00 01 00 10 00` liefert 16 Byte: Version (1), Zustand (0 wartet, 1 Ton, 2 belegt,
+  3 DSP ohne Abgriff, 4 Host-Port gestört), Kanäle, 0, dann je 32 Bit zu spät gelesene Ringe, ausgelassene Frames, gesendete Frames.
+- **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
+  Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot; am Gerät offen.
+
+### <a id="usb-audio-metronom"></a>Metronom
+
+- **Auslöser:** Der Sequencer ruft für jeden hörbaren Klick `0xC003FC60` auf (blau `0xC003A898`), r0 = 1 auf der Eins. Einstellung, Vorzähler und
+  Aufnahme sind dort schon geprüft. **gelesen**
+- **Klang:** Korgs DSP spielt einen Sägezahn von 962 Frames (20 ms) mit einem Viertel der vollen Lautstärke, 1753 Hz auf der Eins, sonst 877 Hz. Er
+  kommt erst hinter dem Abgriff dazu. **gemessen** am DSP-Code auf Hacktribe und blau
+- **Meldung im Ton:** Ein Paket mit 8 Byte zwischen den vollen Paketen: `CLK`, ein Byte mit 1 auf der Eins, dann 32 Bit mit Vorzeichen: so viele Frames
+  hinter dem bisher gesendeten Ton liegt der Klick. Das Paket kommt 5 bis 27 ms vor seinem Frame an. Es beendet den Bulk-Transfer.
+- **Weitere Meldungen:** Ton kommt immer in vollen Paketen (512 Byte, bei Full Speed 64). Jedes kürzere Paket ist eine Meldung. Die App überspringt
+  Meldungen, die sie nicht kennt. Eine neue Meldung bleibt deshalb unter 64 Byte.
+- **Genauigkeit:** Der gemeldete Frame liegt höchstens 41 Frames (0,9 ms) neben dem Aufruf, auch während eine Datei über MIDI geht. **im Emulator
+  gemessen** auf Hacktribe, Korg rot und blau. In der Ausgabe des DSP-Codes beginnt Korgs Klick genau auf dem gemeldeten Frame. **im Emulator
+  gemessen** auf Hacktribe; am Gerät offen.
+- **App:** `player.rs` mischt den Klick nur beim Hören dazu, Aufnahmen bleiben ohne Klick.
+
+### <a id="usb-audio-app"></a>In der App
+
+Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS, Linux und Android. Der Schalter
+"Ton über USB" im Menü Einstellungen der Seite Emulator ist dasselbe wie Hören und nur bei "Echtes Gerät" bedienbar. Wird das
+ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
+
+- **Lesen:** `nusb` öffnet nur Schnittstelle 1, MIDI bleibt beim System. 16 Transfers zu 2048 Byte liegen immer bereit, zusammen 170 ms. Das Gerät
+  lässt aus, was niemand abholt, deshalb liest ein eigener Thread und reicht die Daten ohne Warten weiter.
+- **Hören:** `cpal` gibt auf der Standardausgabe aus, mit 60 ms Vorlauf. Was sich darüber hinaus anstaut (Start der Ausgabe, Stillstand), verwirft die App. Die Uhren von Gerät und Rechner laufen nicht gleich: die App liest die
+  Warteschlange um höchstens 0,4 % schneller oder langsamer aus und rechnet dabei auf die Rate der Ausgabe um.
+- **Aufnehmen:** Ein weiterer Thread schreibt die Daten unverändert als WAV in `GELUMPE` im Musikordner. Der Kopf der Datei wird jede Sekunde
+  erneuert, nach einem Absturz ist sie abspielbar. Eine WAV fasst 6,2 Stunden.
+- **Aussetzer und Pausen:** Alle 250 ms fragt die App den Zustand ab. Zu spät gelesene Ringe, ausgelassene Frames und die Zeit im Zustand 2 stehen
+  während der Aufnahme und danach bei der Datei.
+- **Linux:** Das Gerät gehört dort `root`. Das deb-Paket bringt die udev-Regel `src-tauri/linux/70-gelumpe.rules` mit, beim AppImage zeigt die Seite
+  den Befehl dafür.
+- **Android:** `UsbSound.kt` findet die Electribe, holt die Erlaubnis und gibt `sound/android.rs` den geöffneten Zugang. Android fragt nach jedem
+  Einstecken neu. `nusb` liest ihn vorher mit `GET_CONFIGURATION` aus, das Hacktribe und blau mit 1 beantworten. **im Emulator gemessen**. Den Ton gibt `AudioTrack` aus, mit 20 ms Puffer und nach jeder Lücke 10 ms mehr: `cpal`
+  braucht dort AAudio, das Android 7 fehlt. Solange Ton läuft, halten ein Vordergrunddienst (`connectedDevice`) und ein Wakelock App und Prozessor wach,
+  auch bei ausgeschaltetem Bildschirm. Wird das Kabel gezogen oder die App weggewischt, ist die Aufnahme gleich abgeschlossen. Aufnahmen liegen in den
+  Dateien der App (`no_backup/recordings`), "Speichern" kopiert eine über den Dialog des Systems.
+- **Android geprüft:** in einem virtuellen Android 15 mit einer nachgebauten Electribe über USB/IP, die die Deskriptoren der Firmware nutzt: 72 Sekunden
+  Aufnahme ohne fehlenden Frame, davon 40 mit ausgeschaltetem Bildschirm. **gemessen**. Ein Handy mit einer Electribe daran ist offen.
 
 ## Im Emulator
 
@@ -98,7 +164,8 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 Register des TI-Rahmens und des Mentor-Kerns, das INDEX-Fenster, CSR0 sowie `TXCSR`/`RXCSR` von EP1 mit AUTOSET,
 AUTOCLEAR und UNDERRUN, die FIFOs. Der Rechner wartet nach SOFTCONN 100 ms, setzt den Bus zurück (High Speed, weil die
 Firmware HSEN setzt) und meldet das Gerät an wie Linux: Gerätedeskriptor, Adresse, Konfiguration, Strings,
-`SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. `Machine.usb_connect()`,
+`SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. EP2 IN liest er nach
+`usb.read_sound()`, mit doppelt gepuffertem FIFO; `usb.disconnect()` zieht das Kabel; `usb.faults` nennt, woran der Chip scheitern würde (kein Platz im FIFO-RAM, falsche Paketgröße). `Machine.usb_connect()`,
 `usb_midi()` und `usb_midi_out()` stehen neben den DIN-Aufrufen; `tools/emu/usb_link.py` gibt `tools/device/usbfile.py`
 seine Ports, die Testgruppe `usb_file_cases` in `sysex_cases.py` lässt `sizes`, `get` und `put` damit laufen.
 

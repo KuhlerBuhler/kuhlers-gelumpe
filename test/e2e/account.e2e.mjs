@@ -192,11 +192,11 @@ test("an existing cookie restores on startup and reopening a tab without trustin
   const startupSession = page.waitForRequest(request => request.url() === `${base}/session`);
   await page.goto(`${website}/#start`);
   await startupSession;
-  await page.click("#cee-account-button");
-  const name = page.locator("#cee-account-menu-name");
+  await page.click("#cee-sd-menu-button");
+  const name = page.locator("#cee-menu-account-name");
   await name.filter({ hasText: "PRIVATE-CREATOR" }).waitFor();
   assert.equal(new URL(page.url()).hash, "#start");
-  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-menu-account");
   await page.locator("#cee-account-name").waitFor();
   assert.equal(requests.some(request => request.path === "/auth/start"), false);
   assert.ok(requests.some(request => request.path === "/session" && request.hasSessionCookie));
@@ -212,8 +212,8 @@ test("profile saves and previews three links and serves the saved visibility to 
   const f = await configuredPage({ persisted: true }), { page } = f;
   await page.setViewportSize({ width: 1280, height: 900 });
   const open = async () => {
-    await page.click("#cee-account-button");
-    await page.click("#cee-account-menu-manage");
+    await page.click("#cee-sd-menu-button");
+    await page.click("#cee-menu-account");
   await page.click("#cee-account-profile");
   };
   await page.goto(`${website}/#start`);
@@ -315,8 +315,8 @@ test("profile saves and previews three links and serves the saved visibility to 
   assert.equal(await guestView.locator(".cee-profile-bio, .cee-profile-link-grid").count(), 0);
 
   await dialog.getByRole("button", { name: "Schließen", exact: true }).click();
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-sd-menu-button");
+  await page.click("#cee-menu-account");
   await page.click("#cee-account-delete");
   await page.locator("dialog[open]").getByRole("button", { name: "Konto löschen", exact: true }).click();
   await page.locator("#cee-account-login").waitFor();
@@ -331,8 +331,8 @@ test("profile preserves a local draft through a failed save and imports it priva
   const draft = { bio: "Lokal begonnen", links: [{ title: "Musik", url: "https://example.com/music" }] };
   await page.goto(`${website}/#start`);
   await page.evaluate(([key, draft]) => localStorage.setItem(key, JSON.stringify(draft)), [key, draft]);
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-sd-menu-button");
+  await page.click("#cee-menu-account");
   await page.click("#cee-account-profile");
   const dialog = page.locator("#cee-profile-dialog");
   assert.equal(await dialog.getByLabel("Kurzbeschreibung").inputValue(), draft.bio);
@@ -353,37 +353,22 @@ test("profile preserves a local draft through a failed save and imports it priva
   f.assertErrors();
 });
 
-test("signed in, the account menu leads to the account, the own plugins and effects, and the account page to the settings", async () => {
-  const f = await configuredPage({ persisted: true }), { page } = f;
-  await page.goto(`${website}/#start`);
-  await page.click("#cee-account-button");
-  await page.locator("#cee-account-menu-manage").waitFor();
-  assert.deepEqual(await page.locator("#cee-account-menu button:visible").allTextContents(), ["Mein Account", "Meine Plugins", "Meine Effekte", "Meine Customizations", "Abmelden"]);
-  assert.equal(await page.locator("#cee-account-menu-customizations").isDisabled(), true);
-  await page.click("#cee-account-menu-plugins");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "PluginsMeine Plugins");
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-effects");
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioIFX Creator");
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-manage");
-  await page.click("#cee-account-settings");
-  assert.equal(new URL(page.url()).hash, "#settings");
-  f.assertErrors();
-});
-
-test("the account menu signs out in place and starts the Discord login flow", async () => {
+test("signed in, the settings menu shows the name and leads to the account, whose page has the settings and the sign-out", async () => {
   const f = await configuredPage({ persisted: true }), { page, requests } = f;
   await page.goto(`${website}/#start`);
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-logout");
-  assert.equal(new URL(page.url()).hash, "#start");
-  assert.equal(await page.locator("#cee-account-menu").isVisible(), false);
-  await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-login");
-  await page.locator("#cee-account-continue").waitFor();
-  assert.equal(new URL(page.url()).hash, "#account");
-  assert.deepEqual(requests.filter(({ path }) => ["/logout", "/auth/start"].includes(path)).map(({ path }) => path), ["/logout", "/auth/start"]);
+  await page.click("#cee-sd-menu-button");
+  await page.locator("#cee-menu-account-name").filter({ hasText: "PRIVATE-CREATOR" }).waitFor();
+  assert.deepEqual((await page.locator("#cee-sd-menu button:visible").allTextContents()).map(text => text.trim()), ["PRIVATE-CREATOR", "Erweiterte Einstellungen"]);
+  await page.click("#cee-menu-account");
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false);
+  await page.click("#cee-account-settings");
+  assert.equal(new URL(page.url()).hash, "#settings");
+  await page.click("#cee-sd-menu-button");
+  await page.click("#cee-menu-account");
+  await page.click("#cee-account-logout");
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  assert.equal(await page.locator("#cee-menu-account-name").textContent(), "Nicht angemeldet");
+  assert.ok(requests.some(({ path }) => path === "/logout"));
   f.assertErrors();
 });
 
@@ -442,18 +427,18 @@ test("cancelling a pending browser login revokes its grant and cannot silently s
   f.assertErrors();
 });
 
-for (const width of [1280, 860, 390]) test(`account opens from the rightmost header icon at ${width}px without a sidebar entry`, async () => {
+for (const width of [1280, 860, 390]) test(`account opens from the settings menu, the rightmost header icon, at ${width}px without a sidebar entry`, async () => {
   const page = await h.page();
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${h.url}#start`);
-  const button = page.locator("#cee-account-button");
+  const button = page.locator("#cee-sd-menu-button");
   assert.equal(await button.count(), 1);
-  assert.equal(await button.getAttribute("aria-label"), "Mein Account");
+  assert.equal(await button.getAttribute("aria-label"), "Einstellungen");
   assert.equal((await button.textContent()).trim(), "");
   assert.equal(await button.locator("svg").count(), 1);
   assert.equal(await page.locator('#cee-areas [data-tab="account"]:visible').count(), 0);
   const rightmost = () => page.evaluate(() => {
-    const b = document.getElementById("cee-account-button"), r = b.getBoundingClientRect();
+    const b = document.getElementById("cee-sd-menu-button"), r = b.getBoundingClientRect();
     const bar = document.querySelector(".cee-navbar"), bounds = bar.getBoundingClientRect();
     return r.left >= 0 && r.right <= innerWidth && r.top >= bounds.top && r.bottom <= bounds.bottom
       && Math.abs(bounds.right - parseFloat(getComputedStyle(bar).paddingRight) - r.right) <= 1
@@ -462,8 +447,8 @@ for (const width of [1280, 860, 390]) test(`account opens from the rightmost hea
   assert.equal(await rightmost(), true);
   await button.focus();
   await page.keyboard.press("Enter");
-  const menu = page.locator("#cee-account-menu");
-  const manage = page.locator("#cee-account-menu-manage");
+  const menu = page.locator("#cee-sd-menu");
+  const manage = page.locator("#cee-menu-account");
   await menu.waitFor();
   assert.equal(await page.locator("#cee-area-account").isVisible(), false);
   assert.equal(await button.getAttribute("aria-expanded"), "true");
@@ -474,11 +459,11 @@ for (const width of [1280, 860, 390]) test(`account opens from the rightmost hea
   await page.mouse.click(1, 1);
   assert.equal(await menu.isVisible(), false);
   await button.click();
-  assert.equal(await manage.isVisible(), false, "Mein Account is for a signed-in person");
-  await page.click("#cee-account-menu-login");
+  assert.equal(await page.locator("#cee-menu-account-name").textContent(), "Nicht angemeldet");
+  await manage.click();
   await page.locator("#cee-area-account").waitFor({ state: "visible" });
   assert.equal(await manage.getAttribute("aria-current"), "page");
-  assert.equal(await page.locator("#cee-area-account").getAttribute("aria-labelledby"), "cee-account-button");
+  assert.equal(await page.locator("#cee-area-account").getAttribute("aria-labelledby"), "cee-tab-account");
   assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
   await page.goto(`${h.url}#emu`);
   await page.locator("#cee-area-emu").waitFor({ state: "visible" });

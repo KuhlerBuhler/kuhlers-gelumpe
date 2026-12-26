@@ -154,6 +154,8 @@ const ALLOWED = {
   "card-files.mjs": ["Files"],
   // Names: the BLECHTRIBE mascot, and the gallery's pictures and their makers from the Discord channel #splash-screens.
   "splash.mjs": ["Blechy", "Kuhler Buhler", "Psytrance", "Psychosis", "Watch Dogs", "Rules for Terror", "Crank", "Acey", "Josie"],
+  // The file name of a recording: the device's name, date and time.
+  "usb-sound.mjs": ["Electribe {}-{}-{} {}-{}-{}.wav"],
   // The file name of a saved profile picture.
   "support.mjs": ["Blechy{}"],
   // The node types of the plugin language's syntax tree.

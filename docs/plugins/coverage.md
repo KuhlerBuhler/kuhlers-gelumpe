@@ -51,7 +51,7 @@ korg.onEvent("touchpadMode", (mode) => { korg.led.TAP = mode == 2 ? 255 : 0; });
 | IFX: an, Typ, Edit | `korg.read.patternValue` | `korg.seq.setPartValue` | nein |
 | **Klang, MIDI, Samples** | | | |
 | Ausgangspegel wie die Pegelanzeige | `korg.audio.level` | nein | nein |
-| Spektrum, Wellenform | `korg.audio.capture`, `korg.audio.spectrum`, `korg.audio.wave` | nein | nein |
+| Spektrum, Wellenform | `korg.audio.capture`, `korg.audio.spectrum`, `korg.audio.frequency`, `korg.audio.wave` | nein | nein |
 | Eigene MIDI-Nachrichten senden, MIDI empfangen | nein | `korg.midi.cc`, `korg.midi.noteOn`, `korg.midi.noteOff`, `korg.midi.program`, `korg.midi.hold` | `midiIn` |
 | Name und Daten eines Samples | `korg.read.sampleName`, `korg.read.sampleInfo` | nein | nein |
 | **System und Einstellungen** | | | |

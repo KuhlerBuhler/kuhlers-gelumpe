@@ -1,5 +1,6 @@
 package de.kbproductions.gelumpe
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -18,6 +19,13 @@ class MainActivity : TauriActivity() {
       view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  // For extensions Android has no type for (.VSB, .all) wry hands the file chooser an empty type list, and Android's own chooser then hides Downloads and the phone's storage.
+  @Deprecated("Deprecated in Java")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    if (intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.isEmpty() == true) intent.removeExtra(Intent.EXTRA_MIME_TYPES)
+    super.startActivityForResult(intent, requestCode, options)
   }
 
   override fun onWebViewCreate(webView: WebView) {

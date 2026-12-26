@@ -85,5 +85,37 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.run_capture(during=2), (0, 1, 0, 0))
 
 
+class BuildModeTake(unittest.TestCase):
+    """While a take of Build Mode runs, both places that choose a slot give it Build Mode's own."""
+    ACTIVE, SLOT = DATA + 32, DATA + 36
+
+    def slots(self, active):
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        uc.mem_map(0xC0000000, 0x02000000)
+        code = arm.assemble(capture_fault.source(FAULT, card_slot=True, build_active=self.ACTIVE, build_slot=self.SLOT)
+                            + 'persist_capture_slot:\n    ldr r0, =502\n    mov r1, #0\n    bx lr\n.pool\n', origin=CODE)
+        uc.mem_write(CODE, code.bytes)
+        uc.mem_write(self.ACTIVE, struct.pack('<IH', active, 997))
+        pieces = {0xC004EF94: 'ldr r0, =501\nbx lr\n.pool', 0xC004F270: 'mov r3, #7\nbx lr', 0xC0082DAC: f'ldr r12, ={TRAP}\nbx r12\n.pool',
+                  0xC0082DE4: f'ldr r12, ={TRAP}\nbx r12\n.pool'}
+        for address, assembly in pieces.items():
+            uc.mem_write(address, arm.assemble(assembly, origin=address).bytes)
+        uc.reg_write(R.UC_ARM_REG_CPSR, 0x13)
+        uc.reg_write(R.UC_ARM_REG_SP, STACK)
+        found = []
+        for label, register in (('capture_stop_record', R.UC_ARM_REG_R0), ('capture_stop_command', R.UC_ARM_REG_R5)):
+            uc.reg_write(R.UC_ARM_REG_R1, 0x1234)
+            uc.emu_start(code.symbols[label], TRAP, count=1000)
+            found.append(uc.reg_read(register))
+            self.assertEqual(uc.reg_read(R.UC_ARM_REG_SP), STACK)
+        self.assertEqual((uc.reg_read(R.UC_ARM_REG_R1), uc.reg_read(R.UC_ARM_REG_R3)), (0x1234, 7))
+        return found
+
+    def test_the_slot_of_a_take(self):
+        for active, expected in ((0xFFFFFFFF, [501, 502]), (0, [501, 502]), (1, [501, 502]), (2, [997, 997]), (3, [997, 997]), (4, [501, 502])):
+            with self.subTest(active=active):
+                self.assertEqual(self.slots(active), expected)
+
+
 if __name__ == '__main__':
     unittest.main()
