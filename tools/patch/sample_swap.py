@@ -123,7 +123,8 @@ ANCHOR = SIG - 0x2000           # per slot the offset a seek went to and the fil
 ANCHOR_TAG = ANCHOR + 8000      # the file the table is for: first cluster, the mount's last cluster given out, mount number
 PLUGIN_POOL, PLUGIN_POOL_END = 0xC276F000, 0xC278F000   # the plugin runtime's pool (script_hooks.py:POOL), not the swap's
 assert EVICT + 128 <= PLUGIN_POOL
-ARENA_U, ARENA_U_END = PLUGIN_POOL_END, ANCHOR
+USB_RING_END = PLUGIN_POOL_END + 0x8000   # USB AUDIO's frames behind the pool (script_hooks.py:UL_RING), not the swap's
+ARENA_U, ARENA_U_END = USB_RING_END, ANCHOR
 PERSIST_CONTEXT = ARENA_U
 PERSIST_RAW = PERSIST_CONTEXT + sample_snapshot.SIZE
 # The firmware's work buffer (giver 0xC00369F0): borrowed only while the cache is valid.

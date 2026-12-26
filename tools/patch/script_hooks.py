@@ -119,9 +119,8 @@ USB_CODE = 0xC01DE200            # the third code section of the runtime (code3_
 USB_CODE_END = 0xC01DFC00        # animation (power_off.py) and its state
 USB_AUDIO = USB_CODE_END           # USB AUDIO (script_usb_audio.s:UA_*): what runs, the setting, the frames, the descriptor sent; FF at
 USB_AUDIO_END = 0xC01E0000       # power-on is off. In the same 128 KiB, right before REC over a chain (rec_chain.py)
-UL_RING = {'hacktribe': 0xC01E8000, 'stock': 0xC01E8000, 'synth': 0xC278F000}   # USB AUDIO's frames on their way to the computer
-UL_RING_BYTES = 0x8000           # (script_usb_sound.s:UL_FRAMES): in the image on the Sampler, where user-samples of the blue has its table;
-                                 # on the synth behind the plugin pool, which only the Sampler's sample swap uses
+UL_RING = POOL_END                # USB AUDIO's frames on their way to the computer, between the plugin pool and the sample swap's
+UL_RING_BYTES = 0x8000           # upper cache (script_usb_sound.s:UL_FRAMES, sample_swap.py:USB_RING_END)
 END = 0xC01FFFF0
 RAM_BASE = 0xC0000000
 LITERALS = ((0xC0083710,0xC031BB2C),)
@@ -722,7 +721,7 @@ class BuiltHooks:
             area(CARD_CLOCK,CARD_CLOCK_END-CARD_CLOCK,'the card time left out of the frame budget in this frame (CARD_READS in data/script/contract.mjs)','tools/patch/script_media.s:card_timed'),
             area(BATT,BATT_END-BATT,'BATTERY %: the smoothed battery reading, the tick of its last step, the percent shown and the percent drawn, whether a reading is held, the card symbol\'s columns and card flag as last drawn on the main screen','tools/patch/script_battery.s:BP_AVG'),
             area(USB_AUDIO,USB_AUDIO_END-USB_AUDIO,'USB AUDIO: whether interface 1 is there, the setting, the frames made, sent and left out, the configuration descriptor as sent, the task that reads the sound from the DSP','tools/patch/script_usb_audio.s:UA_ON'),
-            area(UL_RING[self.profile.build],UL_RING_BYTES,'USB AUDIO: the frames read from the DSP, on their way to the computer','tools/patch/script_hooks.py:UL_RING'),
+            area(UL_RING,UL_RING_BYTES,'USB AUDIO: the frames read from the DSP, on their way to the computer','tools/patch/script_hooks.py:UL_RING'),
             area(layout['code3End'],USB_CODE_END-layout['code3End'],'the rest of the third code area, kept free for USB AUDIO to grow into','tools/patch/script_hooks.py:USB_CODE_END'),
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
             *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, the milliseconds "saved" of SAMPLE EDIT\'s pages started at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
@@ -847,7 +846,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
-    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ USB_REPLY, {USB_REPLY}\n.equ USB_AUDIO, {USB_AUDIO}\n.equ UL_RING, {UL_RING[build]}\n.equ UR_MAX, {UR_MAX}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ USB_REPLY, {USB_REPLY}\n.equ USB_AUDIO, {USB_AUDIO}\n.equ UL_RING, {UL_RING}\n.equ UR_MAX, {UR_MAX}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
