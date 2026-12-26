@@ -771,7 +771,9 @@ export function emulatorSuite(index, parts) {
     await go(page, "device");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     await go(page, "console");
+    await sdMenu(page);
     await page.click("label.cee-term-forward");
+    await page.keyboard.press("Escape");
     return page;
   }
 
