@@ -34,7 +34,7 @@ kommen 50 bis 80 MB für Python und die Programme, mit denen es rechnet.
 
 Zieh einen Song auf die Seite, bis zu 10 Minuten lang. Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
-Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
+Schere öffnet eine Spur im [Editor](sample-editor.md), dort schneidest du sie und bringst sie auf die Electribe.
 
 Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 

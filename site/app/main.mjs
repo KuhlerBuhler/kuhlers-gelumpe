@@ -16,7 +16,11 @@ import { levelsPanel } from "./levels.mjs";
 import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
-import { loopPage } from "./loop-page.mjs";
+import { sampleEditorPage } from "./sample-editor-page.mjs";
+import { soundCatalogPage } from "./sound-catalog-page.mjs";
+import { soundSaver } from "./sound-save.mjs";
+import { samplePlaces } from "./sample-places.mjs";
+import { mySounds } from "./my-sounds.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
@@ -732,7 +736,8 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
-  let loops = null;
+  let editor = null;
+  let catalog = null;
   let stems = null;
   let sampleAi = null;
   let card = null;
@@ -791,6 +796,8 @@ function boot() {
     }
     if (closed) areas.select("emu", { focus: false });
   };
+  // The page BPM & Loops is part of the editor; its old address leads there.
+  if (location.hash === "#loop") history.replaceState(null, "", "#sample-editor");
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
@@ -809,7 +816,8 @@ function boot() {
       if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
-      if (id !== "loop") loops?.stop();
+      editor?.select(id === "sample-editor");
+      catalog?.select(id === "sample-catalog");
       stems?.select(id === "stems");
       sampleAi?.select(id === "sample-ai");
       if (id === "changelog") changelog.opened();
@@ -880,14 +888,28 @@ function boot() {
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
-  sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
-  loops = loopPage($("#cee-loop"), { toSamples });
+  const toEditor = (file, bpm = null) => { areas?.select("sample-editor"); if (file) void editor.open(file, { bpm }); };
+  sampleset = samplesFilePage($("#cee-sampleset"), { device, toEditor });
+  const toSamples = file => { areas?.select("sampleset"); sampleset.addSound(file); };
+  const sounds = mySounds();
+  const inEmulator = async () => {
+    const there = await sd.card();
+    return there && { card: there, blue: emulator.build === "synth" };
+  };
+  const save = soundSaver({
+    places: () => samplePlaces({ session: cabled(), emulator: inEmulator, toast }),
+    sounds, samples: sampleset, openSamples: () => areas?.select("sampleset"),
+    restart: () => (emulator.port.running ? () => emulator.restart() : null),
+  });
+  editor = sampleEditorPage($("#cee-sample-editor"), { save });
+  catalog = soundCatalogPage($("#cee-sample-catalog"), { sounds, save, edit: toEditor });
+  // The tabs have opened their page already.
+  editor.select(areas?.current === "sample-editor");
+  catalog.select(areas?.current === "sample-catalog");
   if (canOpen()) {
     const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
-    // The tabs have opened their page already.
+    stems = stemsPage($("#cee-stems"), { client, toEditor });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples, toEditor });
     stems.select(areas?.current === "stems");
     sampleAi.select(areas?.current === "sample-ai");
   }
