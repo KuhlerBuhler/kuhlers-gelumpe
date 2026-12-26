@@ -20,6 +20,7 @@ const set = v => [
   `Kuhlers GELUMPE_${v}_x64-setup.exe`,
   `Kuhlers GELUMPE_${v}_amd64.AppImage`,
   `Kuhlers GELUMPE_${v}_amd64.deb`,
+  `Kuhlers.GELUMPE_${v}_arm64.apk`,
 ];
 
 test("the first release is 1.0.0, later ones raise patch, minor or major", () => {
@@ -40,7 +41,7 @@ test("the latest tag is found numerically and odd tags are ignored", () => {
 
 test("Tauri file names map to one target each", () => {
   const ids = set("1.0.0").map(n => classifyFile(n).target.id);
-  assert.deepEqual(ids, ["macos-arm64", "macos-x64", "windows-x64", "linux-appimage", "linux-deb"]);
+  assert.deepEqual(ids, ["macos-arm64", "macos-x64", "windows-x64", "linux-appimage", "linux-deb", "android-arm64"]);
   assert.equal(classifyFile("Kuhlers GELUMPE_1.0.0_x64-setup.exe").version, "1.0.0");
 });
 
@@ -150,6 +151,13 @@ test("release notes from a file replace GitHub's generated list", () => {
 });
 
 const U = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.3.5";
+
+test("a release needs the Android APK of its version and links it in both languages", () => {
+  assert.deepEqual(checkFiles(set("1.5.0").filter(n => !n.endsWith(".apk")), "1.5.0").problems, ["Fehlt: Android (.apk)"]);
+  const link = "(https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_arm64.apk)";
+  for (const lang of ["de", "en"]) assert.ok(downloadBlock("1.5.0", set("1.5.0"), lang).includes(link), lang);
+  assert.ok(!downloadBlock("1.5.0", set("1.5.0").filter(n => !n.endsWith(".apk")), "de").includes("Android"));
+});
 
 test("the download block links every system with GitHub's dotted file names", () => {
   const de = downloadBlock("1.3.5", [...set("1.3.5"), "BLECH.patch"], "de");
