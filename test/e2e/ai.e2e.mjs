@@ -38,7 +38,7 @@ test("the phone lists both pages, splits a song and makes a sample", async () =>
   assert.equal(await page.locator("#cee-ai-model-sound-music, #cee-ai-model-sound-medium").count(), 0);
   await page.fill("#cee-sample-ai-prompt", "short kick");
   await page.click("#cee-sample-ai-go");
-  await page.locator("#cee-sample-ai-new .cee-sample-ai-card").waitFor();
+  await page.locator("#cee-sample-ai-new .cee-sample-ai-sound").waitFor();
   await page.goto(`${h.url}#baukasten`);
   await page.locator("#cee-studio-card-stems").waitFor();
   await page.locator("#cee-studio-card-sample-ai").waitFor();
@@ -166,16 +166,16 @@ test("a description becomes a sound to hear, save and hand to the samples", asyn
   await page.fill("#cee-sample-ai-prompt", "tiny click");
   await page.locator("#cee-sample-ai-seconds").fill("2");
   await page.click("#cee-sample-ai-go");
-  const card = page.locator("#cee-sample-ai-new .cee-sample-ai-card", { hasText: "tiny click" });
-  await card.waitFor();
+  const sound = page.locator("#cee-sample-ai-new .cee-sample-ai-sound", { hasText: "tiny click" });
+  await sound.waitFor();
   const [{ order }] = await asked(page, "ai_start");
   assert.deepEqual([order.model, order.title, order.seconds, Number.isInteger(order.seed)], ["sound-sfx", "tiny click", 2, true]);
-  await card.locator(".ui-player-toggle").click();
-  await card.locator(".ui-player-toggle[title=Pause]").waitFor();
+  await sound.locator(".ui-player-toggle").click();
+  await sound.locator(".ui-player-toggle[title=Pause]").waitFor();
   assert.deepEqual(await severeViolations(page), []);
-  const wav = await h.download(page, () => card.getByRole("button", { name: "Als WAV speichern" }).click());
+  const wav = await h.download(page, () => sound.getByRole("button", { name: "Als WAV speichern" }).click());
   assert.equal(wavShape(wav).seconds, 2);
-  await card.getByRole("button", { name: "Zu den Samples" }).click();
+  await sound.getByRole("button", { name: "Zu den Samples" }).click();
   await page.locator("#cee-area-sampleset").waitFor();
   await toast(page, "dann kommt tiny click dazu");
   assert.deepEqual(page.errors, []);
@@ -184,7 +184,7 @@ test("a description becomes a sound to hear, save and hand to the samples", asyn
 test("clicking on in one place deletes one sound after the other, each with a second click", async () => {
   const sounds = Array.from({ length: 12 }, (_, i) => ({ id: String(1700000000100 - i), title: i % 3 ? `hit ${i}` : `a long description of a metallic hit in an empty hall with a slow tail and some noise, number ${i}`, model: "sound-sfx", created: 1700000000100 - i, took: 1100, seconds: 1, bytes: 176444, seed: i }));
   const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: sounds });
-  const cards = page.locator("#cee-sample-ai-list .cee-sample-ai-card");
+  const cards = page.locator("#cee-sample-ai-list .cee-sample-ai-sound");
   const trash = card => card.getByRole("button", { name: "Sound löschen", exact: true });
   const tick = page.getByRole("button", { name: "Sound wirklich löschen" });
   await trash(cards.nth(0)).click();
@@ -220,10 +220,10 @@ test("a sound the app could not delete comes back", async () => {
     const { invoke } = window.__TAURI__.core;
     window.__TAURI__.core.invoke = async (command, ...rest) => { if (command === "ai_result_remove") throw "failed"; return invoke(command, ...rest); };
   });
-  const card = page.locator("#cee-sample-ai-list .cee-sample-ai-card", { hasText: "hit" });
-  await card.getByRole("button", { name: "Sound löschen", exact: true }).dblclick();
+  const sound = page.locator("#cee-sample-ai-list .cee-sample-ai-sound", { hasText: "hit" });
+  await sound.getByRole("button", { name: "Sound löschen", exact: true }).dblclick();
   await page.locator("#app-toasts .cee-toast").waitFor();
-  await card.waitFor();
+  await sound.waitFor();
 });
 
 test("the sound output is open only while a sound plays", async () => {
@@ -236,11 +236,11 @@ test("the sound output is open only while a sound plays", async () => {
   await page.fill("#cee-sample-ai-prompt", "tiny click");
   await page.locator("#cee-sample-ai-seconds").fill("1");
   await page.click("#cee-sample-ai-go");
-  const card = page.locator("#cee-sample-ai-new .cee-sample-ai-card", { hasText: "tiny click" });
-  await card.locator(".ui-player-time", { hasText: "0:00 / 0:01" }).waitFor();
+  const sound = page.locator("#cee-sample-ai-new .cee-sample-ai-sound", { hasText: "tiny click" });
+  await sound.locator(".ui-player-time", { hasText: "0:00 / 0:01" }).waitFor();
   await outputs("");
   for (let i = 0; i < 2; i++) {
-    await card.locator(".ui-player-toggle").click();
+    await sound.locator(".ui-player-toggle").click();
     await outputs("running");
     await outputs("suspended");
   }

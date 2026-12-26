@@ -61,12 +61,12 @@ function computer({ hardware, free }) {
  */
 export function modelPanel(client, { tool, words, toast, stability = false }) {
   const about = el("p", { id: `cee-${tool}-computer` });
-  const grid = el("ul", { className: "ui-card-grid cee-grid-three", id: `cee-${tool}-models` });
-  const node = el("details", { className: "ui-details", id: `cee-${tool}-model-panel`, hidden: true }, [
-    el("summary", { textContent: t("ai.models") }),
-    el("div", { className: "ui-details-body cee-sec" }, [about, grid]),
-  ]);
-  const cards = new Map();
+  const list = el("ul", { className: "ui-list ui-list-plain", id: `cee-${tool}-models` });
+  const body = el("div", { className: "cee-sec" }, [about, list]);
+  const title = el("h2", { className: "ui-section-title", textContent: t("ai.models") });
+  const folded = el("details", { className: "ui-details", id: `cee-${tool}-model-panel` }, el("summary", { textContent: t("ai.models") }));
+  const node = el("div", { className: "cee-sec", hidden: true });
+  const rows = new Map();
   let ready = null;
   /** The model whose load was started here and has not ended yet. */
   let asked = null;
@@ -92,23 +92,22 @@ export function modelPanel(client, { tool, words, toast, stability = false }) {
     return t(best ? "ai.fit.best" : "ai.fit.ok");
   }
 
-  function card(model) {
-    const facts = el("p", { className: "muted" });
-    const fit = el("p", { className: "cee-ai-fit" });
+  function row(model) {
+    const facts = el("span", { className: "ui-row-meta" });
     const job = el("div", { className: "ui-job", hidden: true });
     const get = el("button", { type: "button", className: "btn", id: `cee-ai-get-${model.id}`, onclick: () => void install(model.id) });
     const drop = el("button", { type: "button", className: "btn", id: `cee-ai-drop-${model.id}`, textContent: t("ai.remove"), onclick: () => void remove(model.id) });
-    const actions = el("div", { className: "actions" }, [get, drop]);
-    const item = el("li", { className: "ui-card cee-ai-model", id: `cee-ai-model-${model.id}` }, [el("h3", { textContent: words[model.id].title }), el("p", { textContent: words[model.id].text }), facts, fit, job, actions]);
+    const actions = el("div", { className: "ui-row-actions" }, [get, drop]);
+    const item = el("li", { className: "ui-row cee-ai-model", id: `cee-ai-model-${model.id}` }, [
+      el("div", { className: "ui-row-text" }, [el("h3", { className: "ui-row-title", textContent: words[model.id].title }), el("span", { textContent: words[model.id].text }), facts]),
+      actions, job,
+    ]);
     let step = null;
     return { item, update(now, best) {
       const verdictOf = fitOf(now, client.status);
       const load = client.status.install?.model === now.id ? client.status.install : null;
       const loading = !!load && !load.error;
-      facts.textContent = now.engine ? t("ai.facts", { ram: now.ram }) : "";
-      facts.hidden = !now.engine;
-      fit.textContent = verdict(now, verdictOf, best);
-      item.toggleAttribute("data-best", best);
+      facts.textContent = [now.engine && verdictOf !== "memory" ? t("ai.facts", { ram: now.ram }) : null, verdict(now, verdictOf, best)].filter(Boolean).join(" · ");
       const begun = now.missing < now.size;
       get.hidden = loading || now.installed || verdictOf === "system";
       get.disabled = verdictOf !== "ok" || (!!client.status.install && !client.status.install.error);
@@ -134,16 +133,20 @@ export function modelPanel(client, { tool, words, toast, stability = false }) {
   client.listen(status => {
     if (!status) return;
     const models = status.models.filter(m => m.tool === tool);
-    if (!cards.size) {
-      for (const model of models) cards.set(model.id, card(model));
-      grid.append(...[...cards.values()].map(c => c.item));
+    if (!rows.size) {
+      for (const model of models) rows.set(model.id, row(model));
+      list.append(...[...rows.values()].map(r => r.item));
     }
     about.textContent = computer(status);
     const best = recommended(tool, status);
-    for (const model of models) cards.get(model.id).update(model, model.id === best && !model.installed);
-    // Open until the first model is there, then one line that opens on demand.
+    for (const model of models) rows.get(model.id).update(model, model.id === best && !model.installed);
+    // A section of the page until the first model is there, then one line that opens on demand.
     const there = models.some(m => m.installed);
-    if (there !== ready) node.open = !there;
+    if (there !== ready) {
+      folded.open = false;
+      body.classList.toggle("ui-details-body", there);
+      if (there) { folded.append(body); node.replaceChildren(folded); } else node.replaceChildren(title, body);
+    }
     ready = there;
     node.hidden = false;
   });

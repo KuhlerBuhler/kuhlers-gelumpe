@@ -43,7 +43,7 @@ export function sampleAiPage(root, { client, toSamples }) {
   let fresh = null;
   let picked = null;
   try { picked = localStorage.getItem(PICKED); } catch {}
-  const cards = new Map();
+  const rows = new Map();
 
   const prompt = el("textarea", { className: "textarea", id: "cee-sample-ai-prompt", rows: 4, maxLength: PROMPT_MAX, placeholder: t("soundai.prompt.example") });
   const length = el("input", { type: "range", className: "ui-range", id: "cee-sample-ai-seconds", min: "1", max: String(LONGEST), step: "1", value: "5" });
@@ -60,23 +60,24 @@ export function sampleAiPage(root, { client, toSamples }) {
   const job = el("div", { className: "ui-job", id: "cee-sample-ai-job", hidden: true });
   const work = el("div", { className: "cee-sec", id: "cee-sample-ai-work", hidden: true }, [form, job]);
   const panel = modelPanel(client, { tool: "samples", toast, stability: true, words: Object.fromEntries(Object.entries(MODELS).map(([id, { title, text }]) => [id, { title: t(title), text: t(text) }])) });
-  const newest = el("ul", { className: "ui-card-grid cee-sample-ai-new", id: "cee-sample-ai-new" });
+  const newest = el("ul", { className: "ui-list ui-list-plain cee-sample-ai-sounds", id: "cee-sample-ai-new" });
   const newPart = el("div", { className: "cee-sec", hidden: true }, [el("h2", { className: "ui-section-title", textContent: t("soundai.new") }), newest]);
   const used = el("span", { className: "ui-section-meta" });
-  const list = el("ul", { className: "ui-card-grid cee-sample-ai-list", id: "cee-sample-ai-list" });
+  const list = el("ul", { className: "ui-list ui-list-plain cee-sample-ai-sounds", id: "cee-sample-ai-list" });
   const past = el("div", { className: "cee-sec", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list]);
   const page = el("div", { className: "cee-sec" }, [
     el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }),
     el("p", { textContent: t("soundai.intro") }),
     work, panel.node, newPart, past, stabilityLine(),
   ]);
-  page.addEventListener("pointermove", event => { if (!event.target.closest(".ui-card-grid")) page.style.minHeight = ""; });
+  /** Keeps the page's height and place, so the next trash can comes to lie under the mouse. */
+  const hold = on => { page.style.minHeight = on ? `${page.offsetHeight}px` : ""; page.style.overflowAnchor = on ? "none" : ""; };
+  page.addEventListener("pointermove", event => { if (!event.target.closest(".cee-sample-ai-sounds")) hold(false); });
   root.replaceChildren(page);
   window.ui?.syncRange(length);
 
-  function card(sound) {
+  function row(sound) {
     const read = () => client.read("ai_result_read", { tool: "samples", id: sound.id, name: "sound" });
-    const player = soundPlayer({ name: sound.title, seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
     const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
     const save = iconButton("", "download", t("loop.save"));
     save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
@@ -86,32 +87,30 @@ export function sampleAiPage(root, { client, toSamples }) {
     const drop = twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), attempt(async () => {
       const order = () => [...newest.children, ...list.children];
       const at = order().indexOf(node);
-      // The page keeps its height, so it does not scroll and the next trash can comes to lie under the mouse.
-      page.style.minHeight = `${page.offsetHeight}px`;
+      hold(true);
       const removal = results.remove(sound.id);
       const next = order()[at] ?? order().at(-1);
-      const target = [...cards.values()].find(entry => entry.node === next)?.drop ?? prompt;
+      const target = [...rows.values()].find(entry => entry.node === next)?.drop ?? prompt;
       target.focus({ preventScroll: true });
       await removal;
     }));
     const pass = el("button", { type: "button", className: "btn", textContent: t("loop.toSamples"), onclick: attempt(async () => { const wav = new Uint8Array(await read()); player.stop(); toSamples({ wav, name: sound.title }); }) });
-    const node = el("li", { className: "ui-card cee-sample-ai-card" }, [
-      el("p", { className: "cee-sample-ai-text", title: sound.title, textContent: sound.title }),
-      player.node,
-      el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
-      el("div", { className: "actions" }, [pass, save, again, drop]),
-    ]);
+    const player = soundPlayer({
+      name: sound.title, title: sound.title, meta: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}`,
+      actions: [pass, save, again, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error"),
+    });
+    const node = el("li", { className: "cee-sample-ai-sound" }, player.node);
     return { node, drop, stop: player.stop };
   }
 
-  /** Cards that are there stay as they are, so a sound that plays goes on. */
+  /** Rows that are there stay as they are, so a sound that plays goes on. */
   function show(sounds) {
-    for (const [id, { node, stop }] of cards) if (!sounds.some(sound => sound.id === id)) { stop(); node.remove(); cards.delete(id); }
-    for (const sound of sounds) if (!cards.has(sound.id)) cards.set(sound.id, card(sound));
+    for (const [id, { node, stop }] of rows) if (!sounds.some(sound => sound.id === id)) { stop(); node.remove(); rows.delete(id); }
+    for (const sound of sounds) if (!rows.has(sound.id)) rows.set(sound.id, row(sound));
     const others = sounds.filter(sound => sound.id !== fresh);
     const place = (host, wanted) => { if (host.children.length !== wanted.length || wanted.some((node, i) => host.children[i] !== node)) host.replaceChildren(...wanted); };
-    place(newest, sounds.filter(sound => sound.id === fresh).map(sound => cards.get(sound.id).node));
-    place(list, others.map(sound => cards.get(sound.id).node));
+    place(newest, sounds.filter(sound => sound.id === fresh).map(sound => rows.get(sound.id).node));
+    place(list, others.map(sound => rows.get(sound.id).node));
     newPart.hidden = !newest.children.length;
     past.hidden = !others.length;
     used.textContent = size(others.reduce((all, sound) => all + sound.bytes, 0));
@@ -170,7 +169,7 @@ export function sampleAiPage(root, { client, toSamples }) {
     select(on) {
       if (on === shown) return;
       shown = on;
-      if (!on) { for (const { stop } of cards.values()) stop(); page.style.minHeight = ""; return; }
+      if (!on) { for (const { stop } of rows.values()) stop(); hold(false); return; }
       void client.refresh();
       void results.load();
     },
