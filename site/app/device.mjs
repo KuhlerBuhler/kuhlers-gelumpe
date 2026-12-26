@@ -272,8 +272,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     };
   }
 
+  let ended = null;
   function unplugged({ quarantined = false, message = "" } = {}) {
-    const lost = session;
+    const lost = ended = session;
     connection++;
     lost.lost();
     midi.closePort(lost.port, { refresh: false }).catch(() => {});
@@ -298,8 +299,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     say("error", t("device.state.noAnswer"), t(auto() ? "device.silentAuto" : "device.silent"));
   }
   const checkSilence = createSilenceCheck({
-    // A session whose port went away has ended already; it stays only for what the pages still show of it.
-    session: () => (session && session.port !== emulator() && session.port.out.state !== "disconnected" ? session : null),
+    // An unplugged session stays for what the pages still show of it. With Web MIDI its port object turns "connected" again on the next plug-in.
+    session: () => (session && session !== ended && session.port !== emulator() && session.port.out.state !== "disconnected" ? session : null),
     revive,
     hidden: () => document.hidden,
   });
