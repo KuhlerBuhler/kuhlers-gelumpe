@@ -405,6 +405,7 @@ function navbar({ onMode }) {
   let resetAction = null;
   let emulated = "e2";
   let cardButton = null;
+  let soundSwitch = null;
   let cardStatus = null;
   let consoleAction = null;
   let pluginActions = [];
@@ -458,8 +459,8 @@ function navbar({ onMode }) {
     }
     renderUsb();
     $("#cee-emu-model-row").hidden = page !== "emu";
-    // Under them the card's switch, its folder, the emulator's own window and its reset.
-    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction].filter(Boolean) : []));
+    // Under them the card's switch, its folder, the emulator's own window and its reset; for the real device its sound.
+    $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction, resetAction] : page === "device" ? [soundSwitch] : []).filter(Boolean));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
     const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
@@ -477,6 +478,8 @@ function navbar({ onMode }) {
     emulates(id) { emulated = id; renderUsb(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
     card(node) { cardButton = node; render(); },
+    /** The switch for the real device's sound over USB. */
+    sound(node) { soundSwitch = node; render(); },
     /** The console's switch that lets scripts go on to the real device. */
     console(node) { consoleAction = node; render(); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
@@ -959,7 +962,10 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
-  if (usbSound()) recordings = recordingsPage($("#cee-recordings"));
+  if (usbSound()) {
+    recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
+    nav.sound(recordings.listenSwitch);
+  }
   recordings?.select(areas?.current === "recordings");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });

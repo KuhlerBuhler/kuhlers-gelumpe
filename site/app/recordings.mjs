@@ -14,7 +14,8 @@ import { clock, faultsOf, usbSoundPanel } from "./usb-sound.mjs";
 
 const megabytes = bytes => `${number(Number((bytes / 1048576).toFixed(1)), { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 
-export function recordingsPage(root) {
+/** `openPage` opens this page. */
+export function recordingsPage(root, { openPage }) {
   const { invoke } = globalThis.__TAURI__.core;
   const source = computerSource(invoke);
   let takes = null;
@@ -24,7 +25,7 @@ export function recordingsPage(root) {
 
   const list = el("ul", { className: "ui-card-grid", id: "cee-rec-list" });
   const folder = el("button", { type: "button", className: "btn", id: "cee-rec-folder", onclick: () => busyWith(() => source.openFolder()) }, [icon("folder"), t("recordings.usb.folder")]);
-  const sound = usbSoundPanel(invoke, { onRecorded: load });
+  const sound = usbSoundPanel(invoke, { onRecorded: load, openPage });
   const kept = el("section", { className: "ui-section", id: "cee-rec-kept", hidden: true }, [
     el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("recordings.usb.kept") }), el("div", { className: "ui-section-actions" }, [folder])]),
     list,
@@ -111,6 +112,7 @@ export function recordingsPage(root) {
 
   render();
   return {
+    listenSwitch: sound.listenSwitch,
     /** The page is open or not. The sound goes on without it. */
     async select(shown) {
       const opened = shown && !sound.shown;

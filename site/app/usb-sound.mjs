@@ -49,8 +49,11 @@ export const faultsOf = name => faultLines(saved()[name]);
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(FAULTS)) ?? {}; } catch { return {}; } };
 
-/** `{ node, select(shown), shown, recording }`, `node` is its card; `onRecorded` runs after a recording ended. */
-export function usbSoundPanel(invoke, { onRecorded }) {
+/**
+ * `{ node, listenSwitch, select(shown), shown, recording }`: `node` is its card, `listenSwitch` is Hören once more as a row of the
+ * emulator page's menu. `onRecorded` runs after a recording ended, `openPage` brings the card up for a command that stands only there.
+ */
+export function usbSoundPanel(invoke, { onRecorded, openPage }) {
   let shown = false;
   let busy = false;
   let now = null;
@@ -62,6 +65,7 @@ export function usbSoundPanel(invoke, { onRecorded }) {
   const faults = el("p", { id: "cee-recordings-faults" });
   const command = el("pre", { className: "ui-break", id: "cee-recordings-udev", hidden: true }, [el("code", { textContent: UDEV })]);
   const listen = el("button", { type: "button", className: "btn", id: "cee-recordings-listen" });
+  const listenBox = el("input", { type: "checkbox", role: "switch", id: "cee-usb-listen" });
   const record = el("button", { type: "button", className: "btn", id: "cee-recordings-record" });
   const meter = el("div", { className: "ui-meter", id: "cee-recordings-level" });
   meter.dataset.size = "lg";
@@ -83,6 +87,7 @@ export function usbSoundPanel(invoke, { onRecorded }) {
     const ready = now?.device === "ready";
     label(listen, now?.listening ? "stop" : "headphones", now?.listening ? "recordings.usb.listenStop" : "recordings.usb.listen", now?.listening ? "" : "cee-primary");
     label(record, now?.recording ? "stop" : "rec", now?.recording ? "recordings.usb.recordStop" : "recordings.usb.record", now?.recording ? "danger" : "");
+    listenBox.checked = !!now?.listening;
     listen.disabled = record.disabled = busy || !(ready || running);
     const missing = running ? STATES[now.state] : !now || ready ? null : now.device === "off" ? "recordings.usb.off" : "recordings.usb.none";
     put(source, missing ? t(missing) : "");
@@ -100,6 +105,7 @@ export function usbSoundPanel(invoke, { onRecorded }) {
   function failed(e) {
     const said = typeof e === "string" ? e : e?.message ?? String(e);
     command.hidden = said !== "usb-permission";
+    if (!command.hidden && !shown) openPage();
     toast(ERRORS[said] ? t(ERRORS[said]) : t("recordings.usb.failed", { error: said }), "error");
   }
 
@@ -141,6 +147,11 @@ export function usbSoundPanel(invoke, { onRecorded }) {
   }
 
   listen.addEventListener("click", () => run(() => invoke("sound_listen", { on: !now?.listening })));
+  listenBox.addEventListener("change", () => {
+    const on = listenBox.checked;
+    if (busy) draw();
+    else run(() => invoke("sound_listen", { on }));
+  });
   record.addEventListener("click", () => run(async () => {
     if (!now?.recording) { await invoke("sound_record", { name: recordingName() }); return; }
     const done = await invoke("sound_record_stop");
@@ -148,11 +159,13 @@ export function usbSoundPanel(invoke, { onRecorded }) {
     if (done) await finished(done);
   }));
   draw();
+  ask();                             // the sound may still run from before a reload
 
   return {
     node: el("div", { className: "ui-card ui-card--static", id: "cee-recordings-sound" }, [
       el("div", { className: "ui-card-head" }, [dot, title]), source, command, level, faults, el("div", { className: "actions" }, [listen, record]),
     ]),
+    listenSwitch: el("label", { className: "ui-switch cee-emu-row" }, [listenBox, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("recordings.usb.title")]),
     get shown() { return shown; },
     /** The name of the recording that runs, null without one. */
     get recording() { return now?.recording ?? null; },

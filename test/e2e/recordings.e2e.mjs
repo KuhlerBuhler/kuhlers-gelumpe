@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go, sdMenu } from "./harness.mjs";
+import { makeFirmware } from "../helpers.mjs";
 
 /** `seconds` of silence as the app writes a recording: 48 kHz, 16 bit, stereo. */
 function wav(seconds) {
@@ -13,13 +14,13 @@ function wav(seconds) {
 
 // The page Recordings (site/app/recordings.mjs, usb-sound.mjs) in Chrome, with the desktop app's sound (src-tauri/src/sound.rs) played by the test.
 let h;
-before(async () => { h = await setUp(); });
+before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
 after(async () => { await h.tearDown(); });
 
 const quiet = { listening: false, recording: null, length: 0, level: 0, state: null, faults: { gaps: 0, lostFrames: 0, pausedMs: 0 }, lost: false, error: null };
 
-async function open({ device = "ready", files = [], fail = null } = {}) {
-  const page = await h.page();
+async function open({ device = "ready", files = [], fail = null, plugged = false } = {}) {
+  const page = await h.page(plugged ? { device: true } : {});
   await page.addInitScript(({ quiet, device, files, fail }) => {
     window.__GELUMPE_APP = { usbSound: true };
     window.__calls = [];
@@ -50,9 +51,11 @@ async function open({ device = "ready", files = [], fail = null } = {}) {
     } } };
   }, { quiet, device, files, fail });
   await page.goto(h.url);
-  await page.click("#cee-tab-recordings");
+  if (plugged) await go(page, "device");
+  else await page.click("#cee-tab-recordings");
   return page;
 }
+const inMenu = page => page.locator("#cee-usb-listen");
 const calls = page => page.evaluate(() => window.__calls);
 const says = (page, id, part) => page.waitForFunction(([id, part]) => document.querySelector(id).textContent.includes(part), [id, part]);
 const toast = (page, part) => page.locator("#app-toasts .cee-toast", { hasText: part }).first().waitFor();
@@ -152,4 +155,36 @@ test("Recordings stays an entry to come where the app has no sound", async () =>
   assert.equal(await page.locator("#cee-tab-recordings, #cee-area-recordings").count(), 0);
   assert.equal(await page.locator("#cee-areas [aria-selected='true']").getAttribute("data-tab"), "start");
   assert.deepEqual(page.errors, []);
+});
+
+test("Emulator: with the real device the menu has the sound over USB, one state with Hören on the page Recordings", async () => {
+  const page = await open({ plugged: true });
+  await sdMenu(page);
+  await page.locator(".cee-emu-row", { has: inMenu(page) }).click();
+  await says(page, "#cee-recordings-listen", "Ton aus");
+  assert.equal(await inMenu(page).isChecked(), true);
+  assert.deepEqual(await calls(page), [["sound_listen", { on: true }]]);
+  await page.click("#cee-tab-recordings");
+  await page.click("#cee-recordings-listen");
+  await says(page, "#cee-recordings-listen", "Hören");
+  await go(page, "device");
+  await sdMenu(page);
+  assert.equal(await inMenu(page).isChecked(), false);
+  await go(page, "emu");
+  await sdMenu(page);
+  assert.equal(await inMenu(page).count(), 0, "the emulated device has no USB sound");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Emulator: with USB AUDIO off the sound's switch springs back and says what to set, on Linux it opens the page with the command", async () => {
+  const off = await open({ plugged: true, device: "off", fail: "usb-off" });
+  await sdMenu(off);
+  await off.locator(".cee-emu-row", { has: inMenu(off) }).click();
+  await toast(off, "USB AUDIO auf ON");
+  assert.deepEqual(await calls(off), [["sound_listen", { on: true }]]);
+  assert.equal(await inMenu(off).isChecked(), false);
+  const linux = await open({ plugged: true, fail: "usb-permission" });
+  await sdMenu(linux);
+  await linux.locator(".cee-emu-row", { has: inMenu(linux) }).click();
+  await linux.locator("#cee-recordings-udev").waitFor();
 });
