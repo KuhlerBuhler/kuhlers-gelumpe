@@ -38,6 +38,7 @@ const KEYED = [
   "src/session.mjs",
   "src/pattern.mjs",
   "src/sample-file.mjs",
+  "src/esx-file.mjs",
   "src/usb-sample-file.mjs",
   "src/usb-update.mjs",
   "src/card-files.mjs",
@@ -148,7 +149,10 @@ const ALLOWED = {
   ],
   // The default name of a sample as the device writes it.
   // The type of a drag that carries files (DataTransfer.types) as well.
-  "sampleset.mjs": ["Sample{}", "Files"],
+  // "Electribe" is the title while the list of a connected one is open.
+  "sampleset.mjs": ["Sample{}", "Files", "Electribe"],
+  "catalogs.mjs": ["Sample{}"],
+  "catalog-page.mjs": ["Files"],
   "samples.mjs": ["Sample{}"],
   // The type name a drag carries when it holds files (DataTransfer.types).
   "card-files.mjs": ["Files"],

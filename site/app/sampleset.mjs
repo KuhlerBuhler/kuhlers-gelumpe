@@ -1,6 +1,6 @@
 /**
- * The Samples page: the samples of KORG/<folder>/Sample/e2sSample.all as a table, one row per slot. The file comes from a card reader or
- * from the connected Electribe over USB (src/usb-sample-file.mjs). Changes are staged (src/sample-edits.mjs) and written in one go.
+ * The samples of one sample file as a table, one row per slot: of a catalog, of the connected Electribe over USB (src/usb-sample-file.mjs) or
+ * of a copy on the card. Changes are staged (src/sample-edits.mjs) and written in one go.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
@@ -10,13 +10,21 @@ import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
 import { sampleEdits, itemFromWav } from "../../src/sample-edits.mjs";
-import { readDeviceSamples, readDeviceEntry, downloadDeviceSamples, writeDeviceChange, needsCompaction, inspectTemp, finishTemp, discardTemp, SwapInterrupted, SamplesChanged } from "../../src/usb-sample-file.mjs";
+import { audioKey, giveSlots, soundFacts } from "../../src/sample-catalog.mjs";
+import { toWav16 } from "../../src/loop-cut.mjs";
+import { atTempo } from "../../src/time-stretch.mjs";
+import { deviceSampleCrc, readDeviceEntry, downloadDeviceSamples, needsCompaction, SwapInterrupted, SamplesChanged } from "../../src/usb-sample-file.mjs";
 import { CATEGORIES } from "../../src/samples.mjs";
 import { zipFiles } from "../../src/zip.mjs";
-import { t, tNodes } from "./i18n.mjs";
-import { dropzoneClear } from "./dropzone-clear.mjs";
+import { t } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
-import { peaksOf, samplePlayer } from "./sample-audio.mjs";
+import { pcmOf, peaksOf, samplePlayer } from "./sample-audio.mjs";
+import { openMenu } from "./menu.mjs";
+import { pressable } from "./row-press.mjs";
+import { BLUE_MODEL, ENTRY_HEAD, openDeviceSamples, writeDeviceSamples } from "./sample-places.mjs";
+import { readFiles } from "./sound-files.mjs";
+import { keyName, searched } from "./sound-rows.mjs";
+import { changeTempo } from "./tempo-change.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
 
@@ -24,8 +32,6 @@ const restart = () => t("sampleset.restart");
 
 const size = bytes => (bytes >= 1048576 ? `${number(Number((bytes / 1048576).toFixed(1)), { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const seconds = s => `${s.frames && s.rate ? number(Number((s.frames / s.rate).toFixed(2)), { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0"} s`;
-/** The blue Electribe 2 (model byte 0x23 in the search reply) loads less of the same file than the red (blueLoad). */
-const BLUE_MODEL = 0x23;
 /** Why, in a few words. */
 const SKIP = { slot: "sampleset.blue.skip.slot", format: "sampleset.blue.skip.format", room: "sampleset.blue.skip.room", max: "sampleset.blue.skip.max" };
 const format = s => t("sampleset.format", { rate: number(s.rate / 1000, { useGrouping: false }), bits: s.bits, channels: s.channels === 2 ? t("sampleset.stereo") : t("sampleset.mono") });
@@ -37,9 +43,6 @@ const FIRST_CATEGORY = 2;
 const PAGE = 100;
 /** Free slots in a row up to this many are all shown; of a longer run only the first two, until it is opened. */
 const SHORT_GAP = 4;
-/** How long a press on a row has to stay, and how far it may move meanwhile, to pick the sample. */
-const HOLD_MS = 450;
-const HOLD_SLOP = 10;
 const SORTS = {
   slot: (a, b) => a.slot - b.slot,
   name: (a, b) => a.name.localeCompare(b.name) || a.slot - b.slot,
@@ -58,42 +61,22 @@ const iconButton = (name, label, props = {}) => {
 const touchable = input => el("label", { className: "cee-sf-check" }, input);
 const labelled = (node, label) => { node.setAttribute("aria-label", label); return node; };
 
-/** The menu of a row, at the button or the pointer; it closes on a choice, a press elsewhere, Escape and scrolling. */
-function openMenu(x, y, entries, opener) {
-  document.querySelector(".cee-sf-menu")?.dispatchEvent(new Event("close"));
-  const own = new AbortController();
-  const menu = el("div", { className: "cee-sf-menu", role: "menu", popover: "manual" }, entries.map(([label, act, props]) => el("button", { type: "button", role: "menuitem", textContent: label, onclick: () => { close(true); act(); }, ...props })));
-  const close = refocus => { own.abort(); menu.remove(); if (refocus) opener.focus({ preventScroll: true }); };
-  const buttons = [...menu.children];
-  menu.addEventListener("close", () => close(false));
-  menu.addEventListener("keydown", e => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) {
-      e.preventDefault();
-      const active = buttons.filter(b => !b.disabled);
-      active[(active.indexOf(document.activeElement) + step + active.length) % active.length].focus();
-    } else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(true); }
-  });
-  document.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) close(false); }, { capture: true, signal: own.signal });
-  // The event of a scroll that was over before the menu opened can come after it.
-  const top = opener.getBoundingClientRect().top;
-  window.addEventListener("scroll", () => { if (opener.getBoundingClientRect().top !== top) close(false); }, { capture: true, signal: own.signal });
-  document.body.append(menu);
-  // In the top layer, above the toasts.
-  menu.showPopover();
-  menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;
-  menu.style.top = `${y + menu.offsetHeight > innerHeight ? Math.max(0, y - menu.offsetHeight) : y}px`;
-  buttons.find(b => !b.disabled)?.focus({ preventScroll: true });
-}
-
-export function samplesFilePage(root, { device = null } = {}) {
-  let source = "file";               // "file" on the computer, "device" the one the Electribe reads, "card" a copy of it on the card
-  let copy = null;                   // that copy: { path, read, write }
+/**
+ * @param {HTMLElement} root
+ * @param {{ device: object, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, add: ReturnType<import("./catalog-add.mjs").catalogAdd>, write: (catalog: import("./catalogs.mjs").Catalog) => Promise<void>,
+ *   toEditor: (file: File, bpm?: number|null, over?: { catalog: number, title: string, slot: number, name: string }|null) => void }} options write: the window that writes a catalog to a device; toEditor: opens a sound, `over` says which sample of a catalog it is
+ */
+export function samplesFilePage(root, { device, catalogs, add, write, toEditor }) {
+  /** "catalog", "device" for the file the Electribe reads, "card" for a copy of it on the card, null while nothing is open. */
+  let source = null;
+  /** The open catalog. */
+  let catalog = null;
+  let copy = null;                   // the copy on the card: { path, read, write }
+  /** Told the name of what is open, or null. */
+  let watch = () => {};
   let busy = false;
   let base = null;
   let parsed = null;
-  /** Loops that came while no file was open. */
-  const waiting = [];
   /** The staged changes to `parsed`. */
   let edits = null;
   /** A blue Electribe is connected: the list says what it will not load. */
@@ -110,28 +93,23 @@ export function samplesFilePage(root, { device = null } = {}) {
   /** Entries loaded from the Electribe to hear or save them, and the peaks of drawn ones, by the item's entry. */
   const loaded = new WeakMap();
   const peaks = new WeakMap();
+  /** What the catalogs know of the audio of a sample: tempo, key and its name (audioKey), by the item's entry. */
+  const known = new WeakMap();
+  const audioKeys = new WeakMap();
+  const bpmOf = item => item.bpm ?? known.get(item.entry)?.bpm ?? null;
+  const aboutOf = item => ({ name: item.name, seconds: item.frames && item.rate ? item.frames / item.rate : 0, bpm: bpmOf(item), tone: known.get(item.entry)?.tone ?? null });
+  /** The patterns of the open catalog that play a slot. */
+  const patternsOn = slot => (source === "catalog" && catalog.patterns?.used.get(slot)) || [];
 
-  const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-sf-file", accept: ".all,.ALL" });
-  const zone = el("label", { className: "ui-dropzone" }, [
-    pick,
-    el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("sampleset.drop.drag") }), t("common.pick")]),
-    el("span", { className: "ui-dropzone-hint", textContent: t("sampleset.drop.hint") }),
-    el("span", { className: "ui-dropzone-files" }),
-  ]);
-  const pickZone = el("div", {}, zone);
-  dropzoneClear(pick);
-  const intro = el("p", { className: "cee-sf-intro" }, [
-    ...tNodes("sampleset.intro", { path: el("code", { textContent: "KORG/…/Sample/e2sSample.all" }), restart: restart() }),
-  ]);
-  const fromDevice = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-device", textContent: t("sampleset.device.read"), disabled: true, onclick: () => loadFromDevice() });
-  const openFile = el("button", { type: "button", className: "btn", id: "cee-sf-open", textContent: t("sampleset.open"), onclick: () => pick.click() });
-  const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), disabled: true, onclick: () => downloadFromDevice() });
+  const addButton = el("button", { type: "button", className: "btn", id: "cee-sf-add", textContent: t("sounds.add"), onclick: () => void addMore() });
+  const writeButton = el("button", { type: "button", className: "btn", id: "cee-sf-write", textContent: t("catalogs.write"), onclick: () => void writeCatalog() });
+  const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), onclick: () => void saveAsFile() });
   const entryOf = b => [b.textContent, () => b.click(), { disabled: b.disabled }];
   // On a phone the page's rarer actions are in this menu, the stylesheet hides their buttons.
   const pageMenu = iconButton("more", t("sampleset.actions"), { id: "cee-sf-page-menu", onclick: () => {
     const box = pageMenu.getBoundingClientRect();
     openMenu(box.right, box.bottom, [
-      ...[openFile, ...(session() ? [download] : [])].map(entryOf),
+      entryOf(download),
       [t("sampleset.select.all"), () => all.click(), { disabled: busy }],
       entryOf(reset),
     ], pageMenu);
@@ -151,7 +129,12 @@ export function samplesFilePage(root, { device = null } = {}) {
   const wavs = el("input", { type: "file", id: "cee-sf-wav", accept: ".wav,.WAV", multiple: true, disabled: true, hidden: true });
   /** Where the next picked WAVs go: a slot, and whether they replace what is there. */
   let wavTarget = null;
-  const pickWavs = target => { wavTarget = target; wavs.multiple = !target.replace; wavs.click(); };
+  const pickWavs = async target => {
+    if (target.replace && !await sureOf([target.slot], t("card.replace.confirm"))) return;
+    wavTarget = target;
+    wavs.multiple = !target.replace;
+    wavs.click();
+  };
   const undo = iconButton("undo", t("sampleset.undo"), { id: "cee-sf-undo", onclick: () => { edits.undo(); render(); } });
   const redo = iconButton("redo", t("sampleset.redo"), { id: "cee-sf-redo", onclick: () => { edits.redo(); render(); } });
   const reset = el("button", { type: "button", className: "btn", id: "cee-sf-reset", textContent: t("sampleset.reset"), disabled: true, onclick: () => { edits.reset(); render(); } });
@@ -162,6 +145,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     el("option", { value: "", textContent: t("sampleset.category.all") }),
     ...CATEGORIES.map((name, i) => el("option", { value: String(i), textContent: name })).slice(FIRST_CATEGORY),
   ]), t("sampleset.category"));
+  const usedFilter = labelled(el("select", { className: "select", id: "cee-sf-used", onchange: showFirst }, [["", t("catalogs.used.all")], ["1", t("catalogs.used.yes")], ["0", t("catalogs.used.no")]].map(([value, textContent]) => el("option", { value, textContent }))), t("catalogs.used"));
   const sort = labelled(el("select", { className: "select", id: "cee-sf-sort", onchange: showFirst }, [
     el("option", { value: "slot", textContent: t("sampleset.sort.slot") }),
     el("option", { value: "name", textContent: t("sampleset.sort.name") }),
@@ -174,10 +158,11 @@ export function samplesFilePage(root, { device = null } = {}) {
     ...CATEGORIES.map((name, i) => el("option", { value: String(i), textContent: name })).slice(FIRST_CATEGORY),
   ]), t("sampleset.category.set"));
   const batchOptimize = el("button", { type: "button", className: "btn sm", textContent: t("sampleset.optimize"), onclick: () => optimize([...selected]) });
+  const batchTempo = el("button", { type: "button", className: "btn sm", textContent: t("tempo.change"), onclick: () => void otherTempo([...selected]) });
   const batch = el("div", { className: "cee-sf-batch", id: "cee-sf-batch", hidden: true }, [
-    batchCount, batchCategory, batchOptimize,
+    batchCount, batchCategory, batchTempo, batchOptimize,
     el("button", { type: "button", className: "btn sm", textContent: t("sampleset.saveWav"), onclick: () => saveWavs([...selected]) }),
-    el("button", { type: "button", className: "btn sm danger", textContent: t("common.remove"), onclick: () => { edits.remove([...selected]); selected.clear(); render(); } }),
+    el("button", { type: "button", className: "btn sm danger", textContent: t("common.remove"), onclick: () => void drop([...selected]) }),
     iconButton("x", t("sampleset.select.none"), { onclick: () => { selected.clear(); render(); } }),
   ]);
   const filters = iconButton("slidersHorizontal", t("sampleset.filters"), { id: "cee-sf-filters", onclick: () => { filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true")); } });
@@ -185,7 +170,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   const changes = el("div", { className: "cee-sf-tool-row cee-sf-changes" }, [el("span", { className: "cee-sf-undo" }, [undo, redo]), el("span", { className: "cee-sf-push" }), reset, save]);
   const tools = el("div", { className: "cee-sf-tools" }, [
     changes,
-    el("div", { className: "cee-sf-tool-row" }, [search, filters, categoryFilter, sort]),
+    el("div", { className: "cee-sf-tool-row" }, [search, filters, categoryFilter, usedFilter, sort]),
     batch,
   ]);
 
@@ -208,36 +193,90 @@ export function samplesFilePage(root, { device = null } = {}) {
   const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", onclick: () => { shown += PAGE; render(); } });
   const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
 
-  root.replaceChildren(el("div", { className: "actions" }, [fromDevice, openFile, download, pageMenu]), pickZone, intro, job, room, tools, wavs, table, none);
+  root.replaceChildren(el("div", { className: "actions" }, [addButton, writeButton, download, pageMenu]), job, room, tools, wavs, table, none);
 
   /**
-   * Adds WAVs from `slot` on (the first free user slot without one), each on the next free slot; `replace` puts the first one on `slot`
-   * whatever is there. True when at least one went in.
+   * Adds sounds: each on the slot it had while that is free, the others on the next free ones from `slot` on; `replace` puts the first
+   * one on `slot` whatever is there. True when at least one went in.
+   * @param {import("./sound-files.mjs").Sound[]} sounds
    */
-  function addWavs(files, { slot = FIRST_USER, replace = false } = {}) {
+  function addSounds(sounds, { slot = FIRST_USER, replace = false } = {}) {
     const taken = edits.taken();
     if (replace) taken.delete(slot);
+    const { placed, left } = giveSlots(replace ? [{ ...sounds[0], slot }] : sounds, taken, slot);
     const items = [];
-    for (const { wav, name } of files) {
-      let to = slot;
-      while (taken.has(to)) to++;
-      if (to > LAST_USER) { toast(t("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error"); break; }
+    for (const { sound: { wav, name, values, bpm }, slot: to } of placed) {
       try {
-        const item = itemFromWav(wav, to, cleanSampleName(name.replace(/\.wav$/i, "")) || `Sample${to + 1}`);
-        items.push(item);
-        taken.add(to);
-      } catch (e) {
-        toast(t("sampleset.rejected", { name, error: e.message }), "error");
-      }
+        const item = itemFromWav(wav, to, cleanSampleName(name) || `Sample${to + 1}`);
+        items.push({ ...item, ...values, ...(bpm ? { bpm } : {}) });
+      } catch (e) { toast(t("sampleset.rejected", { name, error: e.message }), "error"); }
     }
+    if (left.length) toast(t("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error");
     if (items.length) edits.put(items);
     return items.length > 0;
   }
 
   async function addFiles(files, target) {
-    const read = [];
-    for (const file of files) read.push({ wav: new Uint8Array(await file.arrayBuffer()), name: file.name });
-    if (addWavs(read, target ?? {})) render();
+    const { groups, broken } = await readFiles(files);
+    for (const { name, problem } of broken) toast(t("sampleset.rejected", { name, error: problem }), "error");
+    const sounds = groups.flatMap(group => group.sounds);
+    if (sounds.length && addSounds(sounds, target ?? {})) render();
+  }
+
+  /** More sounds from files or other catalogs; `options` as in catalog-add.mjs. */
+  async function addMore(options = {}) {
+    player.stop();
+    try {
+      const sounds = await add.more({ id: catalog?.id, present, ...options });
+      if (sounds.length && addSounds(sounds)) render();
+    } catch (e) { toast(e?.message ?? String(e), "error"); }
+  }
+
+  /** Which of the audio named by `wanted` (audioKey) the list has. Audio on the Electribe is asked for its checksum only where length and format fit. */
+  async function present(wanted) {
+    const shapes = new Set([...wanted].map(key => key.slice(8)));
+    const here = new Set();
+    const release = source === "device" ? session()?.reserve({ wait: true }) : null;
+    try {
+      for (const item of edits.items) {
+        if (item.problem) continue;
+        const key = known.get(item.entry)?.key ?? await keyOf(item, shapes);
+        if (wanted.has(key)) here.add(key);
+      }
+    } finally { release?.(); }
+    return here;
+  }
+  async function keyOf(item, shapes) {
+    const from = item.entry ?? item.bytes;
+    if (audioKeys.has(from)) return audioKeys.get(from);
+    const bytes = bytesHere(item);
+    if (bytes) audioKeys.set(from, soundFacts(bytes).key);
+    else {
+      const shape = { size: item.dataSize, channels: item.channels, rate: item.rate };
+      if (item.bits !== 16 || !shapes.has(audioKey({ crc: 0, ...shape }).slice(8))) return null;
+      audioKeys.set(from, audioKey({ crc: await deviceSampleCrc(session(), { offset: item.entry.offset + ENTRY_HEAD, length: item.dataSize }), ...shape }));
+    }
+    return audioKeys.get(from);
+  }
+
+  /** Asks before samples on these slots change that patterns of the catalog play. */
+  async function sureOf(slots, confirmLabel) {
+    const played = slots.filter(slot => edits.at(slot) && patternsOn(slot).length);
+    if (!played.length) return true;
+    return !!await window.ui?.confirm({
+      title: t("catalogs.used.title"),
+      text: t("catalogs.used.text", { slots: slotList(played), count: new Set(played.flatMap(patternsOn)).size }),
+      confirmLabel, danger: true,
+    });
+  }
+  /** Slots by their numbers, a long list shortened. */
+  const slotList = slots => `${slots.slice(0, 8).map(slot => slot + 1).join(", ")}${slots.length > 8 ? ", …" : ""}`;
+
+  async function drop(ids) {
+    if (!await sureOf(ids.map(id => edits.get(id).slot), t("common.remove"))) return;
+    edits.remove(ids);
+    for (const id of ids) selected.delete(id);
+    render();
   }
 
   /** Runs `show` once the pointer is up: leaving a field for a button stages the field between press and release, and a redraw then moves the button away. */
@@ -247,8 +286,9 @@ export function samplesFilePage(root, { device = null } = {}) {
   const afterPress = show => (pressed ? window.addEventListener("pointerup", () => setTimeout(show), { once: true }) : show());
 
   /** Puts a sample on another slot, or swaps two; says why when the slot does not take it. */
-  function moveTo(id, slot) {
+  async function moveTo(id, slot) {
     const from = edits.get(id).slot;
+    if (slot !== from && slot >= FIRST_USER && slot <= LAST_USER && !await sureOf([from, slot], t("sampleset.move"))) { showDetail(); render(); return; }
     const result = Number.isInteger(slot) ? edits.move(id, slot) : "range";
     if (result === "range") toast(t("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
     if (result === "taken") toast(t("samplefile.slotTaken", { slot: slot + 1 }), "error");
@@ -318,6 +358,37 @@ export function samplesFilePage(root, { device = null } = {}) {
     else saveFile(zipFiles(files), "e2s-samples.zip", { type: "application/zip", analytics });
   }
 
+  async function openInEditor(id) {
+    const raw = await entriesOf([id]);
+    if (!raw) return;
+    const item = edits.get(id);
+    const over = source === "catalog" && item.entry?.slot === item.slot ? { catalog: catalog.id, title: catalog.name, slot: item.slot, name: title(item) } : null;
+    toEditor(new File([edits.entryBytes(item, raw.get(id))], fileName(item), { type: "audio/wav" }), bpmOf(item), over);
+  }
+
+  /** Copies of the picked loops at another tempo; those whose tempo is not known stay out. */
+  async function otherTempo(ids) {
+    player.stop();
+    const loops = ids.map(edits.get).filter(bpmOf);
+    const raw = await entriesOf(loops.map(i => i.id));
+    if (!raw) return;
+    const pcm = i => pcmOf(raw.get(i.id));
+    await changeTempo({ tempos: loops.map(bpmOf), hear: async () => pcm(loops[0]) }, async ({ to, samePitch }, step) => {
+      const ending = `_${Math.round(to)}`;
+      const made = [];
+      for (const [i, item] of loops.entries()) {
+        step(title(item), i, loops.length);
+        await new Promise(next => setTimeout(next));
+        const { channels, rate } = pcm(item);
+        const { category, tune, level, oneShot } = item;
+        const name = item.name.replace(new RegExp(`[ _-]?${Math.round(bpmOf(item))}$`), "").slice(0, NAME_MAX - ending.length);
+        made.push({ name: `${name}${ending}`, wav: toWav16(atTempo(channels, rate, { from: bpmOf(item), to, samePitch }), rate), values: { ...(category === null ? {} : { category }), tune, level, oneShot }, bpm: to });
+      }
+      selected.clear();
+      if (addSounds(made)) render();
+    });
+  }
+
   /** Makes samples again from their own audio: at half the length, or as they are in the format every Electribe loads. */
   async function remake(picked, options) {
     const ids = picked.filter(id => edits.get(id).slot >= FIRST_USER);
@@ -346,8 +417,9 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (!canvases.length) return;
     const key = item.entry ?? item.bytes;
     if (!peaks.has(key)) {
-      const bytes = bytesHere(item);
-      if (bytes) peaks.set(key, peaksOf(bytes));
+      const bytes = known.has(item.entry) ? null : bytesHere(item);
+      if (known.has(item.entry)) peaks.set(key, known.get(item.entry).peaks);
+      else if (bytes) peaks.set(key, peaksOf(bytes));
     }
     for (const canvas of canvases) window.ui?.drawWave(canvas, peaks.get(key) ?? null, { progress });
   }
@@ -384,26 +456,25 @@ export function samplesFilePage(root, { device = null } = {}) {
 
   /** The samples the search and the category leave, in the chosen order. */
   function visible() {
-    const query = search.value.trim().toLowerCase();
+    const query = search.value.trim();
+    const wanted = searched(query);
     const category = categoryFilter.value;
-    return edits.items.filter(s => (!query || s.name.toLowerCase().includes(query) || String(s.slot + 1).includes(query)) && (category === "" || s.category === Number(category))).sort(SORTS[sort.value]);
+    const used = usedFilter.hidden ? "" : usedFilter.value;
+    return edits.items.filter(s => (wanted(aboutOf(s)) || String(s.slot + 1).includes(query)) && (category === "" || s.category === Number(category))
+      && (used === "" || (used === "1") === patternsOn(s.slot).length > 0)).sort(SORTS[sort.value]);
   }
 
   /** The summary, the memory bar and the buttons. */
   function renderHead() {
-    openFile.hidden = pageMenu.hidden = !parsed;
-    pageMenu.disabled = busy;
-    root.toggleAttribute("data-attached", !!session());
-    pickZone.hidden = intro.hidden = !!parsed;
+    pageMenu.hidden = addButton.hidden = download.hidden = !parsed;
+    writeButton.hidden = !parsed || source !== "catalog";
+    pageMenu.disabled = addButton.disabled = writeButton.disabled = download.disabled = busy;
     room.hidden = tools.hidden = !parsed;
-    fromDevice.disabled = busy || !session();
-    download.hidden = !session();
-    download.disabled = busy;
-    pick.disabled = openFile.disabled = busy;
+    usedFilter.hidden = !(source === "catalog" && catalog.patterns);
     wavs.disabled = !parsed || busy;
     if (!parsed) { batch.hidden = true; return null; }
     const dirty = edits.dirty();
-    save.textContent = source === "file" ? t("common.save") : t("sampleset.device.write");
+    save.textContent = source === "catalog" ? t("common.save") : t("sampleset.device.write");
     save.disabled = reset.disabled = !dirty || busy;
     undo.disabled = !edits.canUndo || busy;
     redo.disabled = !edits.canRedo || busy;
@@ -423,6 +494,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     batchCount.textContent = t("sampleset.selected", { count: selected.size });
     for (const control of batch.querySelectorAll("button, select")) control.disabled = busy;
     batchOptimize.hidden = blue;
+    batchTempo.hidden = !items.some(i => selected.has(i.id) && bpmOf(i));
     return load;
   }
 
@@ -438,6 +510,12 @@ export function samplesFilePage(root, { device = null } = {}) {
         act ? labelled(el("button", { type: "button", className: "btn sm", textContent: t(label), title: t(title), disabled: busy, onclick: () => act(list.map(s => s.id)) }), t(title)) : null,
       ]);
     }));
+    const taken = edits.taken();
+    const gaps = source === "catalog" ? [...catalog.patterns?.used.keys() ?? []].filter(slot => !taken.has(slot)).sort((a, b) => a - b) : [];
+    if (gaps.length) {
+      const fill = el("button", { type: "button", className: "btn sm", id: "cee-sf-fill", textContent: t("sounds.gaps.fill"), disabled: busy, onclick: () => void addMore({ only: new Set(gaps) }) });
+      skips.append(el("div", { className: "cee-sf-skip", id: "cee-sf-gaps" }, [stateText("warn", t("catalogs.gaps", { slots: slotList(gaps) })), fill]));
+    }
     skips.hidden = !skips.childElementCount;
   }
 
@@ -470,7 +548,13 @@ export function samplesFilePage(root, { device = null } = {}) {
   }
 
   /** A sample in one line, for a phone's row. */
-  const brief = s => (s.problem ? "" : [CATEGORIES[s.category], seconds(s), size(s.length)].filter(Boolean).join(", "));
+  const brief = s => (s.problem ? "" : [CATEGORIES[s.category], seconds(s), ...extras(s)].filter(Boolean).join(", "));
+  /** Tempo, key and patterns of a sample, as far as they are known. */
+  function extras(s) {
+    const { bpm, tone } = aboutOf(s);
+    const patterns = patternsOn(s.slot).length;
+    return [bpm && `${Math.round(bpm)} BPM`, tone && keyName(tone), patterns && t("sounds.usedBy", { count: patterns })].filter(Boolean);
+  }
 
   /** Picks a sample or drops it; the bar that comes with the first one must not push the row away from the finger. */
   function setSelected(id, on) {
@@ -481,40 +565,6 @@ export function samplesFilePage(root, { device = null } = {}) {
     row.querySelector(".cee-sf-pick input").checked = on;
     renderHead();
     window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: "instant" });
-  }
-
-  /** A press that stays on a row picks it; while samples are picked a tap picks too, else it opens the sample. */
-  function pressable(row, s) {
-    const control = "input, select, label, canvas, .cee-sf-grip, button:not(.cee-sf-title)";
-    let timer = 0;
-    let held = false;
-    let touch = false;
-    let start = null;
-    const cancel = () => { clearTimeout(timer); timer = 0; };
-    const toggle = () => { if (!busy && s.editable) setSelected(s.id, !selected.has(s.id)); };
-    const hold = () => { cancel(); held = true; toggle(); navigator.vibrate?.(10); };
-    row.addEventListener("pointerdown", e => {
-      cancel();
-      held = false;
-      touch = e.pointerType !== "mouse";
-      if (e.button || !e.isPrimary || e.target.closest(control)) return;
-      start = e;
-      timer = setTimeout(hold, HOLD_MS);
-    });
-    row.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > HOLD_SLOP) cancel(); });
-    for (const type of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(type, cancel);
-    row.addEventListener("click", e => {
-      // The path, not the target: the play button has already swapped its icon, so the target may be out of the page.
-      if (busy || held || e.composedPath().some(n => n.matches?.(control))) return;
-      if (selected.size) toggle(); else openDetail(s.id);
-    });
-    row.addEventListener("contextmenu", e => {
-      if (busy || e.target.closest("input, select")) return;
-      e.preventDefault();
-      // Android reports a long touch as a context menu, sometimes before the timer ends.
-      if (touch) { if (timer) hold(); return; }
-      rowMenu(s, e.clientX, e.clientY, row.querySelector(".cee-sf-menu-cell button"));
-    });
   }
 
   /** Brings the open window up to date with its sample. */
@@ -552,15 +602,17 @@ export function samplesFilePage(root, { device = null } = {}) {
           field("sampleset.col.tune", fields.tune),
           ...[["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"]].map(([name, key]) => { fields[name].append(t(key)); return fields[name]; }),
         ]),
-        s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length)].join(", ") }),
+        s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length), ...extras(s)].join(", ") }),
         el("div", { className: "actions" }, [
           action("sampleset.replace", () => pickWavs({ slot: edits.get(id).slot, replace: true }), { disabled: s.slot < FIRST_USER }),
+          action("editor.open", () => openInEditor(id), { disabled: !!s.problem }),
           action("sampleset.saveWav", () => saveWavs([id]), { disabled: !!s.problem }),
+          bpmOf(s) ? action("tempo.change", () => void otherTempo([id])) : null,
           blue ? null : action("sampleset.optimize", () => optimize([id]), { disabled: !s.editable || s.slot < FIRST_USER }),
         ]),
       ]),
       el("footer", { className: "ui-dialog-foot" }, [
-        action("common.remove", () => { edits.remove([id]); render(); }, { className: "btn danger" }),
+        action("common.remove", () => void drop([id]), { className: "btn danger" }),
         action("common.close", () => {}, { className: "btn cee-primary" }),
       ]),
     ]));
@@ -577,10 +629,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     openMenu(x, y, [
       [t("common.edit"), () => openDetail(s.id)],
       [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
+      [t("editor.open"), () => openInEditor(s.id), { disabled: !!s.problem }],
       [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
+      ...(bpmOf(s) ? [[t("tempo.change"), () => void otherTempo([s.id])]] : []),
       [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
       [t("sampleset.move"), () => { if (!rowOf(s.id).querySelector(".cee-sf-nr input").offsetParent) openDetail(s.id); (detail?.slot ?? rowOf(s.id).querySelector(".cee-sf-nr input")).select(); }, { disabled: !s.editable }],
-      [t("common.remove"), () => { edits.remove([s.id]); selected.delete(s.id); render(); }],
+      [t("common.remove"), () => void drop([s.id])],
     ], opener);
   }
 
@@ -662,10 +716,10 @@ export function samplesFilePage(root, { device = null } = {}) {
     const menuButton = iconButton("more", t("sampleset.menu", { name }), { disabled: busy });
     menuButton.setAttribute("aria-haspopup", "menu");
     menuButton.addEventListener("click", () => { const box = menuButton.getBoundingClientRect(); rowMenu(s, box.right, box.bottom, menuButton); });
-    const open = labelled(el("button", { type: "button", className: "cee-sf-title" }, [
+    const open = el("button", { type: "button", className: "cee-sf-title" }, [
       el("span", { className: "cee-sf-title-name", textContent: name }),
       el("span", { className: "cee-sf-brief", textContent: brief(s) }),
-    ]), t("sampleset.edit", { name }));
+    ]);
     open.setAttribute("aria-haspopup", "dialog");
     const canvas = el("canvas", { onclick: () => { if (!busy && !s.problem) play(id); } });
     canvas.setAttribute("aria-hidden", "true");
@@ -679,10 +733,14 @@ export function samplesFilePage(root, { device = null } = {}) {
       cell("tune", fields.tune, "sampleset.col.tune"),
       cell("level", fields.level, "sampleset.col.level"),
       cell("shot", fields.shot, "sampleset.col.oneShot"),
-      cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
+      cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` }), extras(s).length ? el("span", { textContent: extras(s).join(", ") }) : null]),
       cell("menu-cell", menuButton),
     ]);
-    pressable(row, s);
+    pressable(row, {
+      busy: () => busy, picking: () => selected.size > 0, open: () => openDetail(id),
+      toggle: () => { if (!busy && s.editable) setSelected(id, !selected.has(id)); },
+      menu: (x, y) => rowMenu(s, x, y, menuButton),
+    });
     row.dataset.id = String(id);
     row.dataset.slot = String(s.slot);
     row.dataset.state = s.problem ? "problem" : edits.state(s);
@@ -713,11 +771,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     const load = renderHead();
     table.hidden = !parsed;
     none.hidden = true;
+    watch(titleHere());
     if (!parsed) { body.replaceChildren(); return; }
     selected = new Set([...selected].filter(edits.get));
     const matches = visible();
     const list = matches.slice(0, shown);
-    const plain = sort.value === "slot" && !search.value.trim() && categoryFilter.value === "";
+    const plain = sort.value === "slot" && !search.value.trim() && categoryFilter.value === "" && (usedFilter.hidden || usedFilter.value === "");
     const focus = body.contains(document.activeElement) ? { id: document.activeElement.closest("tr").dataset.id, cell: document.activeElement.closest("td").cellIndex } : null;
     const rows = [];
     let next = FIRST_USER;
@@ -749,26 +808,43 @@ export function samplesFilePage(root, { device = null } = {}) {
     selected = new Set();
     openGaps = new Set();
     shown = PAGE;
-    if (waiting.length) addWavs(waiting.splice(0));
     render();
   }
 
-  /** A loop of the page BPM & Loops: into the open file, or into the next one that is opened. */
-  function addFromLoop(file) {
-    if (!parsed || busy) {
-      waiting.push(file);
-      toast(t("sampleset.loop.pending", { name: file.name }), "info");
-    } else if (addWavs([file])) {
-      render();
-      toast(t("sampleset.loop.added", { name: file.name }), "ok");
-    }
+  const titleHere = () => (source === "catalog" ? catalog.name : source === "card" ? copy.path.split("/").at(-1) : source === "device" ? "Electribe" : null);
+  /** Whether the open list can go; asks before staged changes are lost. */
+  const canGo = async () => !busy && (!edits?.dirty() || !!await window.ui?.confirm({ title: t("card.discard.title"), text: t(source === "catalog" ? "editor.discard" : "card.discard.text"), confirmLabel: t("card.discard.confirm"), danger: true }));
+  function close() {
+    player.stop();
+    source = catalog = copy = base = parsed = edits = null;
+    selected = new Set();
+    for (const filter of [search, categoryFilter, usedFilter]) filter.value = "";
+    render();
   }
 
-  function load(bytes, from = null) {
-    const file = parseSampleFile(bytes);
-    source = from ? "card" : "file";
-    copy = from;
-    show(bytes, file);
+  async function openCatalog(id) {
+    try {
+      const [list, facts, bytes] = await Promise.all([catalogs.list(), catalogs.facts(), catalogs.read(id)]);
+      const next = list.find(c => c.id === id);
+      const file = parseSampleFile(bytes);
+      const names = new Map(next.samples.map(s => [s.slot, s.audio]));
+      for (const sample of file.samples) if (!sample.problem && facts.has(names.get(sample.slot))) known.set(sample, facts.get(names.get(sample.slot)));
+      source = "catalog";
+      catalog = next;
+      copy = null;
+      show(bytes, file);
+    } catch (e) { toast(e?.message ?? String(e), "error"); }
+  }
+  catalogs.listen(async () => {
+    if (source !== "catalog" || busy || edits.dirty()) return;
+    if ((await catalogs.list()).some(c => c.id === catalog?.id)) await openCatalog(catalog.id);
+    else if (source === "catalog") close();
+  });
+
+  /** A sound of the editor: into the open list, `over` in place of the sample on that slot. */
+  function addSound({ name, wav, bpm }, over = null) {
+    const old = over === null ? null : edits.at(over);
+    if (addSounds([{ name: old?.name ?? name, wav, bpm, ...(old ? { values: { category: old.category, tune: old.tune, level: old.level, oneShot: old.oneShot } } : {}) }], old ? { slot: over, replace: true } : {})) render();
   }
 
   /** The progress of a running job in the page: its phase and how far it is; `cancel` adds a button that stops it. */
@@ -793,7 +869,7 @@ export function samplesFilePage(root, { device = null } = {}) {
   async function busyWith(name, work, stop) {
     busy = true;
     render();
-    const release = session()?.reserve({ wait: true }) ?? (() => {});
+    const release = source === "catalog" ? () => {} : session()?.reserve({ wait: true }) ?? (() => {});
     const p = progress(name, stop && (() => stop.abort()));
     try { return await work(p); }
     catch (e) {
@@ -813,26 +889,36 @@ export function samplesFilePage(root, { device = null } = {}) {
     const s = session();
     if (!s) return;
     await busyWith(t("sampleset.device.reading"), async p => {
-      let got = await readDeviceSamples(s, (done, total) => p.step(t("sampleset.device.readStep", { done, total }), done, total));
-      if (got.temp) {
-        const state = await inspectTemp(s);
-        if (state === "finished") {
-          const yes = await window.ui?.confirm({ title: t("sampleset.temp.finished.title"), text: t("sampleset.temp.finished.text"), confirmLabel: t("sampleset.temp.finished.confirm") });
-          if (yes) {
-            await finishTemp(s, q => p.step(q.phase, q.done, q.total));
-            toast(t("sampleset.temp.finishedDone", { restart: restart() }), "ok");
-            got = await readDeviceSamples(s);
-          } else toast(t("sampleset.temp.kept"), "info");
-        } else if (state === "broken") {
-          const yes = await window.ui?.confirm({ title: t("sampleset.temp.broken.title"), text: t("sampleset.temp.broken.text"), confirmLabel: t("sampleset.temp.broken.confirm"), danger: true });
-          if (yes) await discardTemp(s);
-        }
-      }
-      source = "device";
-      copy = null;
+      const got = await openDeviceSamples(s, p.step, toast);
       show(got.header, got.parsed);
       toast(t("sampleset.device.read.done", { count: parsed.samples.length }), "ok");
     });
+    if (!parsed) close();
+  }
+
+  async function openDevice() {
+    if (!session() || !await canGo()) return;
+    close();
+    source = "device";
+    await loadFromDevice();
+  }
+
+  async function saveToCatalog() {
+    const { id } = catalog;
+    const bpm = new Map(edits.items.filter(i => i.bpm).map(i => [i.slot, i.bpm]));
+    const ok = await busyWith(t("catalogs.saving"), async p => { await catalogs.store({ id }, applyPlan(base, edits.plan()), { step: p.step, bpm }); return true; });
+    if (ok) await openCatalog(id);
+    return !!ok;
+  }
+  /** What is in the list is what is written, so open changes are saved first. */
+  async function writeCatalog() {
+    player.stop();
+    if (edits.dirty() && !await saveToCatalog()) return;
+    await write(catalog);
+  }
+  async function saveAsFile() {
+    if (source === "device") { await downloadFromDevice(); return; }
+    saveFile(edits.dirty() ? applyPlan(base, edits.plan()) : base, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
   }
 
   /** The whole sample file of the card as a file on the computer, checked block by block and as a whole before it is saved. */
@@ -862,7 +948,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (!yes) { finish("cancelled"); return; }
     let outdated = false;
     const ok = await busyWith(t("sampleset.device.write"), async p => {
-      try { await writeDeviceChange(s, parsed, plan, q => p.step(q.phase, q.done, q.total)); }
+      try { await writeDeviceSamples(s, parsed, plan, p.step); }
       catch (e) { outdated = e instanceof SamplesChanged; throw e; }
       return true;
     });
@@ -885,8 +971,16 @@ export function samplesFilePage(root, { device = null } = {}) {
       return true;
     }, stop);
     if (!ok) return;
-    load(out, to);
+    showCopy(out, to);
     toast(t("card.written", { name: to.path }), "ok");
+  }
+
+  function showCopy(bytes, from) {
+    const file = parseSampleFile(bytes);
+    source = "card";
+    catalog = null;
+    copy = from;
+    show(bytes, file);
   }
 
   /**
@@ -895,32 +989,17 @@ export function samplesFilePage(root, { device = null } = {}) {
    */
   async function openFromCard(from) {
     if (busy) return true;
-    if (edits?.dirty()) {
-      if (from ? copy?.path === from.path : source === "device") return true;
-      if (!(await window.ui?.confirm({ title: t("card.discard.title"), text: t("card.discard.text"), confirmLabel: t("card.discard.confirm"), danger: true }))) return false;
-    }
-    if (!from) { void loadFromDevice(); return true; }
+    if (edits?.dirty() && (from ? copy?.path === from.path : source === "device")) return true;
+    if (!from) { await openDevice(); return source === "device"; }
+    if (!await canGo()) return false;
     const bytes = await from.read();
     if (!bytes) return false;
-    try { load(bytes, from); }
+    try { showCopy(bytes, from); }
     catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
     toast(t("sampleset.read", { name: from.path, count: parsed.samples.length }), "ok");
     return true;
   }
 
-  async function openPicked(file) {
-    try {
-      load(new Uint8Array(await file.arrayBuffer()));
-      toast(t("sampleset.read", { name: file.name, count: parsed.samples.length }), "ok");
-    } catch (e) {
-      toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error");
-    }
-  }
-  pick.addEventListener("change", () => {
-    const file = pick.files?.[0];
-    pick.value = "";
-    if (file) openPicked(file);
-  });
   wavs.addEventListener("change", () => {
     const files = [...(wavs.files ?? [])];
     wavs.value = "";
@@ -943,15 +1022,15 @@ export function samplesFilePage(root, { device = null } = {}) {
     e.preventDefault();
     const slot = dropRow(e)?.dataset.slot;
     markDrop(null);
-    addFiles([...e.dataTransfer.files], slot && { slot: Number(slot) });
+    const files = [...e.dataTransfer.files];
+    if (files.every(file => /\.wav$/i.test(file.name))) void addFiles(files, slot && { slot: Number(slot) });
+    else void addMore({ files });
   });
 
   save.addEventListener("click", () => {
-    if (source === "device") { saveToDevice(); return; }
-    if (source === "card") { saveToCard(); return; }
-    const out = applyPlan(base, edits.plan());
-    saveFile(out, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
-    load(out);
+    if (source === "device") void saveToDevice();
+    else if (source === "card") void saveToCard();
+    else void saveToCatalog();
   });
   /** A connected Electribe says which one it is: the blue's search reply carries model 0x23. */
   let attached = null;
@@ -966,5 +1045,18 @@ export function samplesFilePage(root, { device = null } = {}) {
     render();
   };
   sessionChanged();
-  return { sessionChanged, openFromCard, addFromLoop };
+  const shows = at => (at === null ? source === "device" : source === "card" && copy.root === at);
+  return {
+    sessionChanged, openCatalog, openDevice, openFromCard, addSound,
+    /** `watcher` is told the name of what is open after every change, null when nothing is. */
+    watch(watcher) { watch = watcher; },
+    /** Closes the list, after a question when changes are open. */
+    async leave() { if (await canGo()) close(); },
+    /** Whether this catalog is open with changes, so that a new sound belongs into the list. */
+    holds: id => source === "catalog" && catalog.id === id && (busy || edits.dirty()),
+    /** Whether changes to the sample file of this card (`root`, null for the connected Electribe) wait here to be written. */
+    pending: at => shows(at) && !!edits?.dirty(),
+    /** The file of this card was written by another page; `state` is what it holds now. */
+    written(at, { header, parsed: now }) { if (shows(at)) show(header, now); },
+  };
 }

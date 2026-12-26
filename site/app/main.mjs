@@ -16,8 +16,15 @@ import { levelsPanel } from "./levels.mjs";
 import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
-import { loopPage } from "./loop-page.mjs";
+import { sampleEditorPage } from "./sample-editor-page.mjs";
+import { catalogAdd } from "./catalog-add.mjs";
+import { catalogPage } from "./catalog-page.mjs";
+import { catalogWriter } from "./catalog-write.mjs";
+import { catalogKeeper, soundSaver } from "./sound-save.mjs";
+import { samplePlaces } from "./sample-places.mjs";
+import { catalogStore } from "./catalogs.mjs";
 import { aiClient } from "./ai-client.mjs";
+import { aiSounds } from "./ai-sounds.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
 import { canOpen } from "./open-file.mjs";
@@ -732,7 +739,8 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
-  let loops = null;
+  let editor = null;
+  let catalog = null;
   let stems = null;
   let sampleAi = null;
   let card = null;
@@ -750,7 +758,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); card?.sessionChanged(); backups?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); catalog?.sessionChanged(); card?.sessionChanged(); backups?.sessionChanged(); splash?.sessionChanged(); animations?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -791,6 +799,10 @@ function boot() {
     }
     if (closed) areas.select("emu", { focus: false });
   };
+  // The page BPM & Loops is part of the editor; its old address leads there.
+  if (location.hash === "#loop") history.replaceState(null, "", "#sample-editor");
+  // The list of a sample file opens in the catalog.
+  if (location.hash === "#sampleset") history.replaceState(null, "", "#sample-catalog");
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
@@ -809,7 +821,8 @@ function boot() {
       if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
-      if (id !== "loop") loops?.stop();
+      editor?.select(id === "sample-editor");
+      catalog?.select(id === "sample-catalog");
       stems?.select(id === "stems");
       sampleAi?.select(id === "sample-ai");
       if (id === "changelog") changelog.opened();
@@ -880,14 +893,33 @@ function boot() {
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
-  sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
-  loops = loopPage($("#cee-loop"), { toSamples });
-  if (canOpen()) {
-    const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
-    // The tabs have opened their page already.
+  const toEditor = (file, bpm = null, over = null) => { areas?.select("sample-editor"); void editor.open(file, { bpm, over }); };
+  const catalogs = catalogStore({ loose: () => t("catalogs.mine") });
+  const inEmulator = async () => {
+    const there = await sd.card();
+    return there && { card: there, blue: emulator.build === "synth" };
+  };
+  const places = () => samplePlaces({ session: cabled(), emulator: inEmulator, toast });
+  const restart = () => (emulator.port.running ? () => emulator.restart() : null);
+  const openSamples = () => areas?.select("sample-catalog");
+  const ai = canOpen() ? aiClient() : null;
+  const add = catalogAdd({ catalogs, places, made: ai ? aiSounds(ai) : async () => [], toEditor });
+  const write = chosen => writer(chosen);
+  sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write, toEditor });
+  const writer = catalogWriter({ catalogs, places, samples: sampleset, restart });
+  const keeper = catalogKeeper({ catalogs, samples: sampleset, openSamples });
+  const save = soundSaver({ places, catalogs, keeper, samples: sampleset, openSamples, restart });
+  editor = sampleEditorPage($("#cee-sample-editor"), { save });
+  catalog = catalogPage($("#cee-sample-catalog"), {
+    list: $("#cee-sampleset"), samples: sampleset, catalogs, add, write,
+    connected: () => !!device.session && !device.session.sender.disconnected, trail: (parts, home) => nav.trail("sample-catalog", parts, home),
+  });
+  // The tabs have opened their page already.
+  editor.select(areas?.current === "sample-editor");
+  catalog.select(areas?.current === "sample-catalog");
+  if (ai) {
+    stems = stemsPage($("#cee-stems"), { client: ai, toEditor, toCatalog: keeper.ask });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client: ai, toEditor, toCatalog: keeper.ask });
     stems.select(areas?.current === "stems");
     sampleAi.select(areas?.current === "sample-ai");
   }
@@ -963,7 +995,7 @@ function boot() {
     // As on the emulator page: a page with neither the app nor `npm start` behind it is the website.
     web: async () => !window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !emu.link && !(await served()),
     go: id => areas?.select(id),
-    openSamples: async copy => { if (await sampleset.openFromCard(copy)) areas?.select("sampleset"); },
+    openSamples: async copy => { if (await sampleset.openFromCard(copy)) openSamples(); },
     emulatorCard: () => sd.card(),
   });
   card.select(areas?.current === "card");

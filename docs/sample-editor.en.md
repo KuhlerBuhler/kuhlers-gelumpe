@@ -1,0 +1,63 @@
+# Sample editor
+
+[Deutsche Version](sample-editor.md) | English version
+
+The page Editor in the Sample Manager cuts and edits sounds and puts them on the Electribe. It is in the Studio, too.
+
+## Open a sound
+
+- Drop a file on the page or pick one: WAV, MP3 and other audio files, up to 10 minutes long.
+- In the [catalogue](sample-catalog.en.md) every sample has the entry "Open in the editor".
+- In the Stem Extractor and in Sample AI the scissors lead here.
+
+## Cut
+
+Drag across the waveform with the mouse or a finger. The two handles move the ends of what you selected.
+
+| Button | What happens |
+|---|---|
+| Cut out | the stretch goes and the rest closes up, in the middle of a sound too |
+| Keep only this | everything but the selection goes |
+| Copy, Paste | the stretch goes to the place you tap |
+| Hear it without the selection | plays the place as it sounds after cutting out |
+| Three dots | silence, louder, quieter, even out the volume, fade in and out, reverse |
+
+Without a selection the tools behind the three dots change the whole sound. Every step can be undone and redone.
+
+| Key | Effect |
+|---|---|
+| Space | play, stop |
+| Del | cut out |
+| Ctrl or Cmd + Z, with Shift | undo, redo |
+| Ctrl or Cmd + X, C, V | cut, copy, paste |
+| Ctrl or Cmd + A | select everything |
+| Esc | clear the selection |
+
+## BPM & loops
+
+The page finds tempo and key. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
+the handles on the nearest beat. The metronome lets you hear whether the tempo is right. "Change the tempo" makes the
+sound faster or slower, the pitch stays the same or follows.
+
+## Save
+
+"Save" asks for name, stretch and channels and shows where the sound can go:
+
+| Target | When it is there |
+|---|---|
+| Electribe | it is connected over USB |
+| Card | an SD card is in the computer |
+| Emulator | the app's emulator is running |
+| Catalogue | always, you pick which one |
+| Save as WAV | always |
+
+For the Electribe, a card and the emulator you pick the slot, the next free one is suggested. You can also replace a sample that is
+there. The other samples stay as they are. The Electribe only loads samples at startup: switch it off and on again afterwards.
+
+A sample can be up to 25 MB, a good 4 minutes in mono or 2 minutes in stereo. The blue Electribe loads 64 samples of your own at
+most. When one no longer fits, the window says so before it writes.
+
+## Catalogue
+
+A [catalogue](sample-catalog.en.md) collects samples for your Electribe. When you opened a sample from there, "Save" can put it in the place
+of the old one.

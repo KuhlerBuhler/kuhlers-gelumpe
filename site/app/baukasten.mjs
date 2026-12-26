@@ -126,10 +126,10 @@ const HOME = [
   ] },
   { id: "workflow", title: "studio.workflow", cards: [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
-    { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings", area: "loop" },
+    { id: "editor", title: "plugins.page.editor", text: "studio.editor.text", icon: "scissors", area: "sample-editor" },
     { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", desktop: true },
     { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", desktop: true },
-    { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
+    { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sample-catalog" },
   ] },
 ];
 

@@ -72,3 +72,6 @@ export function* detectKeySteps(mono, rate) {
 
 /** Same as detectKeySteps, in one go. */
 export const detectKey = (mono, rate) => runSync(detectKeySteps(mono, rate));
+
+/** A key moved by semitones, to the nearest note. */
+export const transposed = ({ key, mode }, semitones) => ({ key: NOTES[(((NOTES.indexOf(key) + Math.round(semitones)) % 12) + 12) % 12], mode });

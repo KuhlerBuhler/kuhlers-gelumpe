@@ -90,6 +90,16 @@ export function readDeviceEntry(session, { offset, length }, onProgress = () => 
   });
 }
 
+/** The CRC-32 of a stretch of the sample file, read by the device itself: the bytes do not travel. */
+export function deviceSampleCrc(session, { offset, length }) {
+  return session.exclusive(async () => {
+    const { model, sender } = await prepareSamples(session);
+    const crcs = [];
+    for (const piece of pieces(offset, length)) crcs.push({ crc: await sender.sampleFileCrc(piece.at, piece.length, model), length: piece.length });
+    return crc32Join(crcs);
+  });
+}
+
 /** A run of kept bytes cut where `patches` (ascending) replace some of them: pieces to copy, and pieces with `bytes` to send. */
 function cutAtPatches(run, patches) {
   const out = [];
@@ -126,9 +136,11 @@ export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) 
         let done = 0;
         for (const a of sends) {
           await sender.sampleFileWrite(a.at, a.bytes, model, n => onProgress({ phase: render(text("usbsamples.phase.send")), done: done + n, total }));
+          await checkRange(sender, model, a.at, a.bytes);
           done += a.bytes.length;
         }
         await sender.sampleFileWrite(0, plan.header, model, n => onProgress({ phase: render(text("usbsamples.phase.header")), done: done + n, total }));
+        await checkRange(sender, model, 0, plan.header);
       });
     }
     // the new file is made once beside the old one and copied over it: twice its size for the device's display
@@ -188,6 +200,14 @@ export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) 
       }
     });
   });
+}
+
+/** Compares what the card holds at `at` with the bytes that were sent there, by the CRC-32 the device makes of it. */
+async function checkRange(sender, model, at, bytes) {
+  for (const piece of pieces(0, bytes.length)) {
+    const crc = await sender.sampleFileCrc(at + piece.at, piece.length, model);
+    if (crc !== crc32(bytes.subarray(piece.at, piece.at + piece.length))) throw new SampleFileError("usbsamples.crc");
+  }
 }
 
 /** The size and the CRC-32 of a file on the card, read by the device itself in pieces; throws when they are not the expected ones. */

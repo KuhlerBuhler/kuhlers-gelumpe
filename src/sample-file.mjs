@@ -167,9 +167,10 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
 /**
  * One sample entry out of a WAV: fmt, data and the "korg" chunk with its 1172-byte "esli" record. An esli the WAV
  * brings is kept and only gets the slot, its import number and the name; without one the record is the one tools/emu/sampleset.py builds.
+ * `record` is used in place of either.
  * 24 bit becomes 16 bit: the red's loader keeps only 16 (docs/messungen/2026-10-15-sample-fehler.md), the blue's skips 24.
  */
-export function entryFromWav(wav, slot, name, { tune } = {}) {
+export function entryFromWav(wav, slot, name, { tune, record: given = null } = {}) {
   const c = wavChunks(wav);
   if (!c.fmt || c.fmt.size < 16 || !c.data) throw new SampleFileError("samplefile.chunks");
   const d = describe(wav, 0, wav.length);
@@ -182,7 +183,8 @@ export function entryFromWav(wav, slot, name, { tune } = {}) {
   if (pcm.length > SAMPLE_MAX) throw new SampleFileError("samplefile.tooBig", { size: Math.round(pcm.length / 1048576), max: 25 });
   const record = new Uint8Array(ESLI);
   const kept = d.esli !== null && c.korg.size >= 8 + ESLI;
-  if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
+  if (given) record.set(given);
+  else if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
   else {
     const frameBytes = d.channels * 2;
     const bytesOf16 = d.frames * frameBytes;
@@ -254,6 +256,13 @@ export function editEntry(entry, fields) {
   return out;
 }
 
+/** One entry with the import number of its slot, which a file made elsewhere may not have. */
+export function numberedEntry(entry, slot) {
+  const { korg } = wavChunks(entry);
+  const right = slot < FIRST_USER || !korg || korg.size < 8 + RECORD_HEAD || u16(entry, korg.at + 8 + 20) === importNumber(slot);
+  return right ? entry : editEntry(entry, { slot });
+}
+
 /**
  * What a change to the file comes to, as little as possible to move: the new header, the entries that stay and where they
  * go (compacted, in the order they lie in the file), and the new entries appended behind them. Removing leaves no gap. A sample
@@ -261,17 +270,17 @@ export function editEntry(entry, fields) {
  * and so does the record of a user sample whose import number is not its slot's.
  * @param {Uint8Array} header the first 4096 bytes of the old file (or the whole file)
  * @param {{ samples: { slot: number, offset: number, length: number }[], size: number }} parsed
- * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[] }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots
+ * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[], anySlot?: boolean }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots. `anySlot`: new entries may lie below the user slots too
  * @returns {{ header: Uint8Array, keeps: { from: number, to: number, length: number }[], moves: { from: number, to: number, length: number }[], patches: { at: number, bytes: Uint8Array }[], appends: { at: number, bytes: Uint8Array }[], size: number }}
  */
-export function planChange(header, parsed, { remove = [], edit = [], add = [] } = {}) {
+export function planChange(header, parsed, { remove = [], edit = [], add = [], anySlot = false } = {}) {
   const gone = new Set(remove);
   const edits = new Map([...edit].filter(([slot]) => !gone.has(slot)));
   const target = new Map([...edits].map(([from, { slot = from }]) => [from, slot]).filter(([from, to]) => from !== to));
   const slots = new Set(parsed.samples.map(s => s.slot).filter(s => !gone.has(s) && !target.has(s)));
   const claim = slot => {
     if (slots.has(slot)) throw new SampleFileError("samplefile.slotTaken", { slot: slot + 1 });
-    if (slot < FIRST_USER || slot > LAST_USER) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
+    if (!anySlot && (slot < FIRST_USER || slot > LAST_USER)) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
     slots.add(slot);
   };
   for (const to of target.values()) claim(to);

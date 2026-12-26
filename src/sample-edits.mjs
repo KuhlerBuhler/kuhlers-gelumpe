@@ -107,7 +107,7 @@ export function sampleEdits(header, parsed) {
         if (!i.wav || !i.optimize || i.skip) return i;
         if (!made.has(i)) {
           const next = itemFromWav(i.wav, i.first.slot, i.first.name, { optimize: on });
-          made.set(i, { ...next, ...pick(i, FIELDS), id: i.id, optimize: true, tune: i.tune + next.first.tune - i.first.tune });
+          made.set(i, { ...next, ...pick(i, FIELDS), id: i.id, bpm: i.bpm, optimize: true, tune: i.tune + next.first.tune - i.first.tune });
         }
         return made.get(i);
       };

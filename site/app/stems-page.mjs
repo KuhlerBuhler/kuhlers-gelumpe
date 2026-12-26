@@ -18,13 +18,13 @@ import { toWav16 } from "../../src/loop-cut.mjs";
 
 const toast = toastFor("h:wavs");
 /** What the models work with. */
-const RATE = 44100;
+export const RATE = 44100;
 const MAX_SECONDS = 600;
 /** The song goes to the app in pieces of this many seconds. */
 const PIECE = 20;
 const JUMP = 5;
 const PICKED = "cee.ai.stems";
-const STEMS = { vocals: "stems.vocals", drums: "stems.drums", bass: "stems.bass", other: "stems.other", piano: "stems.piano", accompaniment: "stems.accompaniment" };
+export const STEMS = { vocals: "stems.vocals", drums: "stems.drums", bass: "stems.bass", other: "stems.other", piano: "stems.piano", accompaniment: "stems.accompaniment" };
 const MODELS = {
   "stems-2": { title: "stems.model2", text: "stems.model2.text" },
   "stems-4": { title: "stems.model4", text: "stems.model4.text" },
@@ -32,6 +32,8 @@ const MODELS = {
 };
 
 const day = when => new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(when);
+/** The name of a track as a sample: the track first, for a sample keeps only the start. */
+export const stemTitle = (stem, song) => `${t(STEMS[stem])} ${song.title}`;
 const plainName = name => name.replace(/\.[^.]+$/, "");
 
 /** The file as two channels at the models' rate, null when it is too long. */
@@ -55,9 +57,9 @@ function piece([left, right], from, to) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toLoop: (file: File, bpm?: number) => void }} options toLoop: opens a track on the page BPM & Loops
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, toCatalog: (sound: { name: string, wav: Uint8Array, bpm?: number }) => Promise<void> }} options toEditor: opens a track in the editor; toCatalog: asks for a catalog and puts it in
  */
-export function stemsPage(root, { client, toLoop }) {
+export function stemsPage(root, { client, toEditor, toCatalog }) {
   let shown = false;
   /** The song that is being read; a newer one or a stop makes the older run end. */
   let reading = null;
@@ -226,11 +228,13 @@ export function stemsPage(root, { client, toLoop }) {
     const save = iconButton("", "download", t("stems.save", { name: label }));
     save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
-    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toLoop(file, open.song.bpm); }));
+    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
+    const keep = iconButton("", "archive", t("catalog.put", { name: label }));
+    keep.addEventListener("click", () => void attempt(async () => toCatalog({ name: stemTitle(name, open.song), wav: new Uint8Array(await bytesOf(name)), bpm: open.song.bpm })));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,
-      el("div", { className: "cee-stems-acts" }, [save, cut]),
+      el("div", { className: "cee-stems-acts" }, [save, cut, keep]),
     ]);
     node.dataset.stem = name;
     const track = { node, canvas, head, loading, range, gain: 1, muted: false, buffer: null, raw: null, peaks: null };

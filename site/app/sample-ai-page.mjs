@@ -33,9 +33,9 @@ const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().sli
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toSamples: (file: { wav: Uint8Array, name: string }) => void }} options toSamples: hands a sound to the Samples page and opens it
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<void> }} options toEditor: opens a sound in the editor; toCatalog: asks for a catalog and puts it in
  */
-export function sampleAiPage(root, { client, toSamples }) {
+export function sampleAiPage(root, { client, toEditor, toCatalog }) {
   let shown = false;
   let step = null;
   let sending = false;
@@ -78,8 +78,12 @@ export function sampleAiPage(root, { client, toSamples }) {
     const read = () => client.read("ai_result_read", { tool: "samples", id: sound.id, name: "sound" });
     const player = soundPlayer({ name: sound.title, seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
     const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
+    const cut = iconButton("", "scissors", t("editor.open"));
+    cut.addEventListener("click", attempt(async () => { const file = new File([await read()], fileName(sound.title), { type: "audio/wav" }); player.stop(); toEditor(file); }));
     const save = iconButton("", "download", t("loop.save"));
     save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
+    const keep = iconButton("", "archive", t("catalog.put", { name: t("soundai.sound") }));
+    keep.addEventListener("click", attempt(async () => toCatalog({ name: sound.title, wav: new Uint8Array(await read()) })));
     const again = iconButton("", "pencil", t("soundai.again"));
     again.addEventListener("click", () => { prompt.value = sound.title; window.ui?.setFieldError(prompt, null); prompt.scrollIntoView({ block: "center" }); prompt.focus(); });
     const name = t("soundai.sound");
@@ -94,12 +98,11 @@ export function sampleAiPage(root, { client, toSamples }) {
       target.focus({ preventScroll: true });
       await removal;
     }));
-    const pass = el("button", { type: "button", className: "btn", textContent: t("loop.toSamples"), onclick: attempt(async () => { const wav = new Uint8Array(await read()); player.stop(); toSamples({ wav, name: sound.title }); }) });
     const node = el("li", { className: "ui-card cee-sample-ai-card" }, [
       el("p", { className: "cee-sample-ai-text", title: sound.title, textContent: sound.title }),
       player.node,
       el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
-      el("div", { className: "actions" }, [pass, save, again, drop]),
+      el("div", { className: "actions" }, [cut, keep, save, again, drop]),
     ]);
     return { node, drop, stop: player.stop };
   }

@@ -27,10 +27,10 @@ const wavShape = bytes => { const v = new DataView(bytes.buffer, bytes.byteOffse
 test("the website and the phone list neither page", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#stems`);
-  await page.locator("#cee-tab-loop").waitFor();
+  await page.locator("#cee-tab-sample-editor").waitFor();
   assert.equal(await page.locator("#cee-tab-stems, #cee-tab-sample-ai").count(), 0);
   await page.goto(`${h.url}#baukasten`);
-  await page.locator("#cee-studio-card-tools").waitFor();
+  await page.locator("#cee-studio-card-editor").waitFor();
   assert.equal(await page.locator("#cee-studio-card-stems, #cee-studio-card-sample-ai").count(), 0);
 });
 
@@ -99,7 +99,7 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.equal(wavShape(mix).channels, 2);
   await page.click("#cee-stems-play");
   await page.locator("#cee-stems-play[title=Pause]").waitFor();
-  await page.click("#cee-tab-loop");
+  await page.click("#cee-tab-sample-editor");
   await page.click("#cee-tab-stems");
   await page.locator("#cee-stems-play[title=Abspielen]").waitFor();
   for (const mute of await page.locator(".cee-stems-channel button").all()) await mute.click();
@@ -108,14 +108,14 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.deepEqual(page.errors, []);
 });
 
-test("a track goes on to BPM & Loops, a song leaves the list when it is deleted", async () => {
+test("a track goes on to the editor, a song leaves the list when it is deleted", async () => {
   const page = await open("stems", { installed: ["stems-2"] }, { stems: [{ id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 97.4, bytes: 2e6, stems: ["vocals", "accompaniment"] }] });
   await page.locator(".cee-stems-open", { hasText: "Alter Song" }).click();
   await page.locator("#cee-stems-play:enabled").waitFor();
   await page.getByRole("button", { name: "Loop aus Begleitung schneiden" }).click();
-  await page.locator("#cee-loop-result").waitFor();
-  assert.match(await page.locator("#cee-loop-name").textContent(), /^Alter Song Begleitung/);
-  assert.equal(await page.locator("#cee-loop-bpm").inputValue(), "97.4");
+  await page.locator("#cee-edit-result").waitFor();
+  assert.match(await page.locator("#cee-edit-name").textContent(), /^Alter Song Begleitung/);
+  assert.equal(await page.locator("#cee-edit-bpm").inputValue(), "97.4");
   await page.click("#cee-tab-stems");
   await page.click("#cee-stems-new");
   await page.getByRole("button", { name: "Alter Song löschen" }).click();
@@ -139,7 +139,7 @@ test("a sound model asks for its licence once, and the page names Stability AI",
   assert.equal(await page.locator("#cee-ai-licence").count(), 0);
 });
 
-test("a description becomes a sound to hear, save and hand to the samples", async () => {
+test("a description becomes a sound to hear and save", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] });
   await page.click("#cee-sample-ai-go");
   await page.getByText("Beschreib, was zu hören sein soll.").waitFor();
@@ -155,9 +155,6 @@ test("a description becomes a sound to hear, save and hand to the samples", asyn
   assert.deepEqual(await severeViolations(page), []);
   const wav = await h.download(page, () => card.getByRole("button", { name: "Als WAV speichern" }).click());
   assert.equal(wavShape(wav).seconds, 2);
-  await card.getByRole("button", { name: "Zu den Samples" }).click();
-  await page.locator("#cee-area-sampleset").waitFor();
-  await toast(page, "dann kommt tiny click dazu");
   assert.deepEqual(page.errors, []);
 });
 
@@ -235,4 +232,28 @@ test("a job that fails says why and leaves the page ready for the next", async (
   await toast(page, "Der Arbeitsspeicher hat nicht gereicht.");
   await page.locator("#cee-sample-ai-go:enabled").waitFor();
   assert.equal(await page.locator("#cee-sample-ai-job").isVisible(), false);
+});
+
+test("a track and a made sound go into a catalogue, the last one used is offered first", async () => {
+  const song = { id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 97.4, bytes: 2e6, stems: ["vocals", "accompaniment"] };
+  const page = await open("stems", { installed: ["stems-2", "sound-sfx"] }, { stems: [song] });
+  await page.locator(".cee-stems-open", { hasText: "Alter Song" }).click();
+  await page.locator("#cee-stems-play:enabled").waitFor();
+  await page.getByRole("button", { name: "Begleitung in den Katalog" }).click();
+  await page.fill("#cee-to-name", "Tracks");
+  await page.click("#cee-keep-go");
+  await toast(page, "Begleitung Alte ist in Tracks.");
+  await page.click("#cee-tab-sample-ai");
+  await page.fill("#cee-sample-ai-prompt", "tiny click");
+  await page.click("#cee-sample-ai-go");
+  await page.locator("#cee-sample-ai-new .cee-sample-ai-card", { hasText: "tiny click" }).getByRole("button", { name: "Sound in den Katalog" }).click();
+  assert.equal(await page.locator("#cee-to-catalog option:checked").textContent(), "Tracks");
+  await page.click("#cee-keep-go");
+  await toast(page, "tiny click ist in Tracks.");
+  await page.click("#cee-tab-sample-catalog");
+  await page.getByRole("button", { name: /^Tracks/ }).click();
+  await page.locator("#cee-sampleset .cee-sf-row").nth(1).waitFor();
+  const names = page.locator("#cee-sampleset .cee-sf-name input");
+  assert.deepEqual((await names.evaluateAll(list => list.map(i => i.value))).sort(), ["Begleitung Alte", "tiny click"]);
+  assert.deepEqual(page.errors, []);
 });

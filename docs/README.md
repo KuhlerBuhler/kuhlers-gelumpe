@@ -4,7 +4,7 @@ Deutsche Version | [English version](README.en.md)
 
 Einstieg in alles unter `docs/`. Fang mit dem [Glossar](glossary.md) an, wenn dir ein Begriff neu ist: Jede Seite verlinkt die Begriffe, die sie benutzt, bei der ersten Verwendung. Nutzer starten mit der [README](../README.md) ([English](../README.en.md)).
 
-Sprache: Die meisten Seiten sind auf Deutsch, das Deutsche ist die Referenz. Englische Fassungen gibt es für [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md), diesen Index ([README.en.md](README.en.md)) und das [Glossar](glossary.en.md). Die Plugins-Seite gibt es außerdem auf [Französisch](plugins.fr.md).
+Sprache: Die meisten Seiten sind auf Deutsch, das Deutsche ist die Referenz. Englische Fassungen gibt es für [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md), [sample-editor](sample-editor.en.md), [sample-catalog](sample-catalog.en.md), diesen Index ([README.en.md](README.en.md)) und das [Glossar](glossary.en.md). Die Plugins-Seite gibt es außerdem auf [Französisch](plugins.fr.md).
 
 Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit und ohne Hacktribe, sofern eine Seite nichts anderes sagt. Fakten tragen einen Marker: **gemessen**, **offline** (Code oder ein Dump wurde gelesen), **hergeleitet**, **offen**. Der Code in `tools/` hat eigene kurze READMEs: [tools/emu/README.md](../tools/emu/README.md) und [tools/alsa-sysex.md](../tools/alsa-sysex.md). Woher die mitgelieferten Teile stammen, steht in [NOTICE](../NOTICE), die Regeln für Agents und Mitwirkende in [AGENTS.md](../AGENTS.md).
 
@@ -17,6 +17,8 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [test-modus.md](test-modus.md) | Test-Modus (das Gerät sieht ausgeschaltet aus) und Bedienung des Geräts über USB |
 | [plugins.md](plugins.md) | Plugins: das erste eigene Plugin, Rezepte und die Liste aller Seiten in [plugins/](plugins/): jeder Aufruf mit Beispiel, das BLECH-Menü, Karte, Editor, Teststand ([English](plugins.en.md), [Französisch, nur der Einstieg](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
+| [sample-editor.md](sample-editor.md) | Der Sample-Editor: schneiden, Loops finden, auf Electribe, Karte oder in den Katalog speichern ([English](sample-editor.en.md)) |
+| [sample-catalog.md](sample-catalog.md) | Der Katalog: Samples und Patterns pro Liveset sammeln, ändern und auf die Electribe schreiben ([English](sample-catalog.en.md)) |
 | [ki-werkzeuge.md](ki-werkzeuge.md) | Stem Extractor und Sample AI: Modelle, was der Rechner braucht, wo die Dateien liegen, Lizenzen ([English](ki-werkzeuge.en.md)) |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
@@ -57,6 +59,7 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/huellkurve.md](hintergrund/huellkurve.md) | ATTACK, DECAY/RELEASE und AMP EG: Aufbau, Zeiten, Release trennen |
 | [hintergrund/oszillator-wellen.md](hintergrund/oszillator-wellen.md) | Die Wellen der Oszillatoren als Formeln: was OSC EDIT an jeder ändert |
 | [hintergrund/sample-datei.md](hintergrund/sample-datei.md) | Das Format `e2sSample.all` und die Übertragung über USB mit einer Swap-Datei |
+| [hintergrund/esx-datei.md](hintergrund/esx-datei.md) | Wie die Samples in einer `.esx`-Datei der ESX-1 und EMX-1 liegen |
 | [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md) | Das Startbild im Flash und sein Editor |
 | [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md) | Das Dateiformat der Ladeanimation und der GIF-Import |
 | [hintergrund/blech-theme.md](hintergrund/blech-theme.md) | Eigene Schriften und Symbole für das Display |
