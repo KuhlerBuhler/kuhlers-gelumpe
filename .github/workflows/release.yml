@@ -1,5 +1,6 @@
 # The release, started by the merge of the release pull request into main (docs/development.md, "Release"): when
-# package.json names a version without a tag and release-notes/<version>.md exists with a German and an English part, it builds the apps, checks the BLECH
+# package.json names a version without a tag and release-notes/<version>.md exists with a German and an English part, it builds the apps
+# (the Android APK in android-apk.yml), checks the BLECH
 # set on Korg's three 2.02 files and the ESX-1 on its three files in the emulator, builds BLECH.patch, publishes the release,
 # the container image and the Discord post.
 # Any other push to main ends after the first job.
@@ -59,6 +60,17 @@ jobs:
       contents: read
       actions: write
 
+  # The signed APK for Android. Without it there is no release, as with the files of the other systems.
+  android:
+    needs: due
+    if: needs.due.outputs.release == 'true'
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      version: ${{ needs.due.outputs.version }}
+      ref: ${{ github.sha }}
+      artifact: app-android
+    secrets: inherit
+
   # The full emulator check (tools/emu/check.py) of the set on each of Korg's 2.02 files, side by side with the build.
   # It starts with no kept task results (no actions/cache, unlike the develop pull requests in verify-patches.yml), so
   # every case of the release runs.
@@ -113,7 +125,7 @@ jobs:
           JS
 
   release:
-    needs: [due, build, verify, verify-esx, verified-pairs]
+    needs: [due, build, android, verify, verify-esx, verified-pairs]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

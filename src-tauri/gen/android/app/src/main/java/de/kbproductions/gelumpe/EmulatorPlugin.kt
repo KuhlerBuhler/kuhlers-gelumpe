@@ -13,12 +13,14 @@ import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.File
 
 @InvokeArg
 class DeviceArgs {
@@ -28,6 +30,11 @@ class DeviceArgs {
 @InvokeArg
 class BrowseArgs {
   lateinit var url: String
+}
+
+@InvokeArg
+class InstallArgs {
+  lateinit var path: String
 }
 
 @InvokeArg
@@ -92,6 +99,24 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve()
     } catch (error: ActivityNotFoundException) {
       invoke.reject("Kein Browser gefunden.")
+    }
+  }
+
+  /**
+   * Opens Android's install dialog for a new version of the app (update.rs). While the app may not install apps yet,
+   * Android leads to that setting itself and goes on with the installation afterwards.
+   */
+  @Command
+  fun install(invoke: Invoke) {
+    val apk = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(invoke.parseArgs(InstallArgs::class.java).path))
+    val show = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(apk, "application/vnd.android.package-archive")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+      activity.startActivity(show)
+      invoke.resolve()
+    } catch (error: ActivityNotFoundException) {
+      invoke.reject("Android öffnet die Installation nicht.")
     }
   }
 

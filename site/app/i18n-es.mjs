@@ -111,7 +111,7 @@ export default {
   "settings.autoConnect": "Conectar automáticamente",
   "settings.autoConnect.hint": "Con «Dispositivo real» activado en «Ajustes» en el área Emulador, la app se conecta sola con la Electribe en cuanto está conectada y encendida, también después de desconectarla. Vale mientras no desactives tú mismo el interruptor.",
   "settings.beta": "Instalar versiones beta",
-  "settings.beta.hint": "Una beta es la versión de prueba más nueva, antes de estar terminada, y aún puede tener errores. La app recibe entonces cada nueva beta por sí sola, y el patcher crea BLECHTRIBE como beta. Si lo vuelves a desactivar, la beta se queda hasta que salga una versión terminada más nueva. Esa llega entonces por sí sola.",
+  "settings.beta.hint": "Una beta es la versión de prueba más nueva, antes de estar terminada, y aún puede tener errores. La app te muestra entonces cada nueva beta, y el patcher crea BLECHTRIBE como beta. Si lo vuelves a desactivar, la beta se queda hasta que salga una versión terminada más nueva. La app te muestra entonces también esa.",
   "device.auto.retry": "No se pudo conectar, lo intento de nuevo.",
   "device.auto.still": "Sigue sin conexión.",
   "device.auto.gaveUp": "No se pudo conectar. Mira el diagnóstico MIDI en los ajustes.",

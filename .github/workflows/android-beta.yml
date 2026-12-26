@@ -1,12 +1,11 @@
-# Signs a release APK of the Android app, with the emulator in it, and puts it next to the files of the beta.
+# Puts the signed APK of the Android app (android-apk.yml) next to the files of the beta.
 # Starts when the workflow "Beta" has published a beta on develop, or by hand (Actions > Android beta > Run workflow on
 # develop). GitHub starts a workflow_run only from the default branch's copy of this file, so until it is on main it
 # runs by hand after a beta. It builds the commit of the published beta with the beta's version.
-# A pull request that changes this file builds the same signed APK as an artifact and publishes nothing, and so does a
-# run started by hand on any branch but develop.
-# Secrets: ANDROID_KEYSTORE_BASE64 (the PKCS12 keystore, base64) and ANDROID_KEYSTORE_PASSWORD (store and key, alias
-# "gelumpe"). docs/development.md, "Android". beta.yml stays as it is; tools/beta-release.mjs deletes the APK of the
-# beta before together with its other files, this workflow then adds the new one.
+# A pull request that changes one of the two files builds the same signed APK as an artifact and publishes nothing, and
+# so does a run started by hand on any branch but develop.
+# tools/beta-release.mjs deletes the APK of the beta before together with its other files, this workflow then adds the
+# new one. The app offers a beta on Android only once its APK is there (site/app/update.mjs).
 name: Android beta
 
 on:
@@ -17,6 +16,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/android-beta.yml
+      - .github/workflows/android-apk.yml
   workflow_dispatch:
 
 permissions:
@@ -26,19 +26,18 @@ concurrency:
   group: android-beta-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
-env:
-  TAURI_CLI_VERSION: 2.12.4
-
 jobs:
-  apk:
+  beta:
     # Only a beta that was published: Beta publishes for a start by hand on develop, never for a pull request.
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.beta.outputs.version }}
+      sha: ${{ steps.beta.outputs.sha }}
+      publish: ${{ steps.beta.outputs.publish }}
     steps:
       - name: Which beta
         id: beta
@@ -59,149 +58,38 @@ jobs:
             echo "publish=$PUBLISH"
           } >> "$GITHUB_OUTPUT"
           echo "Beta $version, commit $sha, publish: $PUBLISH"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.beta.outputs.sha }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: android-release
-          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-      - run: npm ci
-      # Tauri's own prebuilt cargo-tauri, as in build-apps.yml.
-      - name: Tauri CLI
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          archive="cargo-tauri-x86_64-unknown-linux-gnu.tgz"
-          prebuilt() {
-            gh release download "tauri-cli-v$TAURI_CLI_VERSION" --repo tauri-apps/tauri --pattern "$archive" --dir "$RUNNER_TEMP/tauri-cli" &&
-              mkdir -p "$RUNNER_TEMP/tauri-cli/bin" &&
-              tar xzf "$RUNNER_TEMP/tauri-cli/$archive" -C "$RUNNER_TEMP/tauri-cli/bin" &&
-              mv "$RUNNER_TEMP"/tauri-cli/bin/cargo-tauri* ~/.cargo/bin/
-          }
-          prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
-          cargo tauri --version
-      - uses: actions/cache/restore@v6
-        id: emulator-cache
-        with:
-          path: build/android-emulator/cache
-          key: android-emulator-${{ hashFiles('tools/emu/build-android.mjs') }}
-      # What Gradle downloads from Google's repository and Maven Central, which now and then answers 429. The gradle
-      # files of Tauri's plugins come with their crates, so Cargo.lock is part of the key.
-      - uses: actions/cache/restore@v6
-        id: gradle-cache
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: gradle-android-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', 'src-tauri/Cargo.lock') }}
-          restore-keys: gradle-android-
-      - name: Emulator for arm64
-        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" node tools/emu/build-android.mjs
-      - run: node tools/set-version.mjs "$VERSION"
-        env:
-          VERSION: ${{ steps.beta.outputs.version }}
-      # build.gradle.kts reads keystore.properties; without it the release build would stay unsigned.
-      - name: Keystore
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
-            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are missing"
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/gelumpe-android.p12"
-          printf 'storeFile=%s\nkeyAlias=gelumpe\npassword=%s\n' "$RUNNER_TEMP/gelumpe-android.p12" "$PASSWORD" \
-            > src-tauri/gen/android/keystore.properties
-      # Only arm64, as in build-android.yml.
-      - name: Build the APK
-        run: |
-          NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo tauri android build --apk --target aarch64 --ci
-          node tools/verify-account-build.mjs
-          node tools/verify-analytics-build.mjs
-        env:
-          GELUMPE_ANALYTICS_BETA_ENABLED: ${{ vars.GELUMPE_ANALYTICS_BETA_ENABLED }}
-          GELUMPE_ANALYTICS_PROJECT_KEY: ${{ vars.GELUMPE_ANALYTICS_PROJECT_KEY }}
-          GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
-          GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
-          GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
-      # As with rust-cache: a cache saved by a pull request would be readable by that pull request alone.
-      - uses: actions/cache/save@v6
-        if: steps.emulator-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-        with:
-          path: build/android-emulator/cache
-          key: ${{ steps.emulator-cache.outputs.cache-primary-key }}
-      - uses: actions/cache/save@v6
-        if: steps.gradle-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-        with:
-          path: ~/.gradle/caches/modules-2
-          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
-      - name: Check the signature
-        id: apk
-        env:
-          VERSION: ${{ steps.beta.outputs.version }}
-        run: |
-          rm -f src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/gelumpe-android.p12"
-          apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
-          apksigner=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          echo "apksigner: $apksigner"
-          ls -l "$apk"
-          if ! out=$("$apksigner" verify --print-certs "$apk" 2>&1); then
-            echo "$out"
-            echo "::error::The APK is not signed"
-            exit 1
-          fi
-          echo "$out"
-          echo "$out" | grep -q "certificate SHA-256" || { echo "::error::No signer certificate in the APK"; exit 1; }
-          name="Kuhlers.GELUMPE_${VERSION}_arm64.apk"
-          mkdir -p dist-android
-          cp "$apk" "dist-android/$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - name: Check size and contents
-        env:
-          APK: dist-android/${{ steps.apk.outputs.name }}
-          MAX_BYTES: 95000000
-        run: |
-          size=$(stat -c %s "$APK")
-          echo "$size of at most $MAX_BYTES bytes"
-          [ "$size" -le "$MAX_BYTES" ] || { echo "::error::The APK is too large"; exit 1; }
-          apk="$RUNNER_TEMP/apk"
-          unzip -q "$APK" -d "$apk"
-          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_core,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_sh3,gelumpe_starter}.so; do
-            [ -s "$apk/$f" ] || { echo "::error::$f is not in the APK"; exit 1; }
-          done
-          unzip -q "$apk/assets/emulator.zip" -d "$apk/emulator"
-          # The page is compressed inside the Rust library, so its files are checked where the build took them from.
-          find "$apk" dist -type f -print0 | xargs -0 -P 4 -n 400 node tools/korg-guard.mjs
-      - uses: actions/upload-artifact@v7
+
+  apk:
+    needs: beta
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      version: ${{ needs.beta.outputs.version }}
+      ref: ${{ needs.beta.outputs.sha }}
+      artifact: gelumpe-android-beta
+    secrets: inherit
+
+  publish:
+    needs: [beta, apk]
+    if: needs.beta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
         with:
           name: gelumpe-android-beta
-          path: dist-android/${{ steps.apk.outputs.name }}
-          if-no-files-found: error
-          retention-days: 14
+          path: dist-android
       # A newer beta published meanwhile has a different version; its own run brings its APK.
       - name: Add the APK to the beta
-        if: steps.beta.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          VERSION: ${{ steps.beta.outputs.version }}
-          NAME: ${{ steps.apk.outputs.name }}
+          VERSION: ${{ needs.beta.outputs.version }}
         run: |
           now=$(gh release view beta --repo "$REPO" --json name --jq .name)
           if [ "$now" != "$VERSION" ]; then
             echo "::warning::The beta is now $now, not $VERSION; the APK is not added"
             exit 0
           fi
-          gh release upload beta "dist-android/$NAME" --repo "$REPO" --clobber
+          gh release upload beta "dist-android/Kuhlers.GELUMPE_${VERSION}_arm64.apk" --repo "$REPO" --clobber

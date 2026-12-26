@@ -400,6 +400,47 @@ test("the settings page names the app's version in the app, and has no such line
   assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.2.0");
 });
 
+test("the Android app names its version, offers the beta once its APK is there and hands it to Android's install dialog", async () => {
+  const name = version => `Kuhlers.GELUMPE_${version}_arm64.apk`;
+  const beta = { tag_name: "beta", name: "1.5.0-beta.12", prerelease: true, html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/beta", assets: [] };
+  const latest = { tag_name: "v1.4.11", prerelease: false, html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/v1.4.11", assets: [{ name: "Kuhlers.GELUMPE_1.4.11_x64.dmg" }] };
+  const app = await h.page();
+  await app.route("https://api.github.com/**", route => {
+    const url = route.request().url();
+    const body = url.endsWith("/releases/latest") ? latest : url.endsWith("/releases/tags/beta") ? beta : [];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await app.addInitScript(() => {
+    window.__GELUMPE_MOBILE = { version: "1.4.10", platform: "android" };
+    window.__updates = [];
+    window.__TAURI__ = { core: { Channel: class {}, invoke: async (command, args) => {
+      if (command !== "update_install") throw new Error(`no ${command} here`);
+      window.__updates.push(args.tag);
+      args.events.onmessage({ stage: "download", received: 1, total: 4 });
+      await new Promise(resolve => { window.__installed = resolve; });
+      return { file: null, quits: false, restarts: false };
+    } } };
+  });
+  const checked = () => app.waitForResponse(r => r.url().endsWith("/releases/tags/beta"));
+  await app.goto(`${h.url}#settings`);
+  assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.4.10");
+  const entry = app.locator("#cee-update");
+  const hidden = () => entry.evaluate(link => link.hidden);
+  const toggle = () => app.locator("#cee-set-beta").evaluate(box => box.click());
+  await Promise.all([checked(), toggle()]);
+  await app.waitForTimeout(200);
+  assert.equal(await hidden(), true, "neither the release nor the beta has an APK yet");
+  beta.assets = [{ name: name("1.5.0-beta.11") }, { name: name("1.5.0-beta.12") }];
+  await toggle();
+  await Promise.all([checked(), toggle()]);
+  await app.waitForFunction(() => !document.getElementById("cee-update").hidden);
+  await entry.evaluate(link => link.click());
+  await app.waitForFunction(() => document.querySelector("#cee-update span").textContent === "Lade … 25 %");
+  await app.evaluate(() => window.__installed());
+  await app.waitForFunction(() => document.querySelector("#cee-update span").textContent === "Neue Version verfügbar");
+  assert.deepEqual(await app.evaluate(() => window.__updates), ["beta"]);
+});
+
 test("the settings page shows the licences inside the page", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#settings`);

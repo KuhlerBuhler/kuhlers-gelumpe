@@ -98,4 +98,6 @@ test("downloads go away for the installed release and for a newer one the update
   assert.equal(hasIt("v1.4.2", "v1.4.6", "1.4.5"), false, "an older release keeps its downloads");
   assert.equal(hasIt("v1.4.7-beta", "v1.4.6", "1.4.5"), false, "a prerelease the update button does not offer");
   assert.equal(hasIt("v1.4.5", "v1.4.5", undefined), false, "a browser has no installed version");
+  globalThis.__GELUMPE_MOBILE = { version: "1.4.5", platform: "android" };
+  try { assert.equal(hasIt("v1.4.5", "v1.4.5"), true, "the Android app has one"); } finally { delete globalThis.__GELUMPE_MOBILE; }
 });
