@@ -4,6 +4,7 @@
  * one to come (subnav.mjs).
  */
 import { el } from "./fields.mjs";
+import { twoClickDelete } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 import { toast } from "./toast.mjs";
@@ -21,11 +22,15 @@ export function recordingsPage(root) {
   /** The one take held in memory after "Anhören", `{ name, url, player }`. The player stays the same while the list is drawn anew, so it keeps running. */
   let open = null;
 
-  const summary = el("p", { className: "muted", id: "cee-rec-summary", role: "status" });
-  const list = el("ul", { className: "ui-list", id: "cee-rec-list", hidden: true });
+  const list = el("ul", { className: "ui-card-grid", id: "cee-rec-list" });
   const folder = el("button", { type: "button", className: "btn", id: "cee-rec-folder", onclick: () => busyWith(() => source.openFolder()) }, [icon("folder"), t("recordings.usb.folder")]);
   const sound = usbSoundPanel(invoke, { onRecorded: load });
-  root.replaceChildren(el("p", { textContent: t("recordings.usb.intro") }), ...sound.nodes, summary, list, el("div", { className: "actions" }, [folder]));
+  const kept = el("section", { className: "ui-section", id: "cee-rec-kept", hidden: true }, [
+    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("recordings.usb.kept") }), el("div", { className: "ui-section-actions" }, [folder])]),
+    list,
+  ]);
+  root.replaceChildren(sound.node);
+  root.after(kept);
 
   function forget() {
     if (open) URL.revokeObjectURL(open.url);
@@ -54,7 +59,7 @@ export function recordingsPage(root) {
     render();
   }
 
-  async function play(take) {
+  async function listen(take) {
     const blob = await busyWith(() => source.read(take));
     if (!blob) return;
     forget();
@@ -69,35 +74,30 @@ export function recordingsPage(root) {
   }
 
   async function remove(take) {
-    const yes = await window.ui?.confirm({ title: t("recordings.delete.title", { name: take.name }), text: t("recordings.usb.deleteText"), confirmLabel: t("plugins.remove"), danger: true });
-    if (!yes) return;
+    const at = takes.indexOf(take);
     const gone = await busyWith(async () => { await source.remove(take); return true; });
     if (!gone) return;
     if (open?.name === take.name) forget();
     takes = takes.filter(other => other !== take);
     render();
-    toast(t("recordings.deleted", { name: take.name }), "ok");
+    // the keyboard goes on with the next one
+    (list.children[Math.min(at, takes.length - 1)]?.querySelector('[data-action="trash"]') ?? root.querySelector("button"))?.focus({ preventScroll: true });
   }
 
-  function row(take) {
-    const meta = [t("recordings.length", { time: clock(take.info.seconds) }), megabytes(take.size)].join(", ");
-    const button = (label, name, run) => {
-      const node = el("button", { type: "button", className: "btn", disabled: busy, onclick: () => run(take) }, [icon(name), label]);
-      node.dataset.action = name;
-      node.setAttribute("aria-label", `${label}: ${take.name}`);
-      return node;
-    };
+  function card(take) {
+    const play = el("button", { type: "button", className: "btn", disabled: busy, onclick: () => listen(take) }, [icon("play"), t("recordings.play")]);
+    play.setAttribute("aria-label", `${t("recordings.play")}: ${take.name}`);
+    play.dataset.action = "play";
+    const drop = twoClickDelete(t("recordings.delete", take), t("recordings.delete.sure", take), () => remove(take));
+    drop.disabled = busy;
+    drop.dataset.action = "trash";
     const player = open?.name === take.name ? open.player : null;
-    const node = el("li", { className: "ui-row cee-rec-row" }, [
-      el("span", { className: "ui-row-text" }, [
-        el("span", { className: "ui-row-title", textContent: take.name }),
-        ...[meta, ...faultsOf(take.name)].map(textContent => el("span", { className: "ui-row-meta", textContent })),
-      ]),
-      el("div", { className: "ui-row-actions" }, [
-        player ? null : button(t("recordings.play"), "play", play),
-        button(t("plugins.remove"), "trash", remove),
-      ].filter(Boolean)),
+    const meta = [t("recordings.length", { time: clock(take.info.seconds) }), megabytes(take.size)].join(", ");
+    const node = el("li", { className: "ui-card ui-card--static" }, [
+      el("h3", { className: "ui-break", textContent: take.name.replace(/\.wav$/i, "") }),
+      ...[meta, faultsOf(take.name).join(" ")].filter(Boolean).map(textContent => el("p", { textContent })),
       player,
+      el("div", { className: "actions" }, player ? [drop] : [play, drop]),
     ].filter(Boolean));
     node.dataset.take = take.name;
     return node;
@@ -105,9 +105,8 @@ export function recordingsPage(root) {
 
   function render() {
     folder.disabled = busy;
-    folder.hidden = list.hidden = !takes?.length;
-    list.replaceChildren(...(takes ?? []).map(row));
-    summary.textContent = !takes ? "" : !takes.length ? t("recordings.usb.empty") : t("recordings.usb.count", { count: takes.length });
+    kept.hidden = !takes?.length;
+    list.replaceChildren(...(takes ?? []).map(card));
   }
 
   render();

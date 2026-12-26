@@ -60,9 +60,9 @@ const toast = (page, part) => page.locator("#app-toasts .cee-toast", { hasText: 
 test("Recordings: listen, record, and the file stands in the list with what it lacks", async () => {
   const page = await open();
   assert.equal(await page.locator("#cee-soon-recordings").count(), 0, "the entry to come is a page here");
-  await says(page, "#cee-recordings-source", "bereit");
-  await says(page, "#cee-rec-summary", "Hier stehen deine Aufnahmen");
-  assert.equal(await page.locator("#cee-rec-folder").isVisible(), false);
+  await page.waitForFunction(() => !document.querySelector("#cee-recordings-listen").disabled);
+  assert.equal(await page.locator("#cee-recordings-source").isVisible(), false, "nothing to do, nothing to read");
+  assert.equal(await page.locator("#cee-rec-kept").isVisible(), false);
   assert.equal(await page.locator("#cee-recordings-level").isVisible(), false);
   await page.click("#cee-recordings-listen");
   await says(page, "#cee-recordings-listen", "Ton aus");
@@ -74,40 +74,43 @@ test("Recordings: listen, record, and the file stands in the list with what it l
   assert.match(name, /^Electribe \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.wav$/);
   await page.evaluate(() => { Object.assign(window.__sound, { length: 65_000, state: 2, faults: { gaps: 2, lostFrames: 480, pausedMs: 3000 } }); });
   await says(page, "#cee-recordings-source", "selbst");
-  await says(page, "#cee-recordings-time", "Aufnahme: 1:05. Aussetzer: 2, zusammen 10 ms. Pause durch das Gerät: 0:03.");
+  await says(page, "#cee-recordings-title", "Aufnahme: 1:05");
+  await says(page, "#cee-recordings-faults", "Aussetzer: 2, zusammen 10 ms. Pause durch das Gerät: 0:03.");
   await page.click("#cee-recordings-record");
   await toast(page, `${name} ist gespeichert. Aussetzer: 2`);
-  const row = page.locator(".cee-rec-row");
-  assert.equal(await row.locator(".ui-row-title").textContent(), name);
-  assert.deepEqual((await row.locator(".ui-row-meta").allTextContents()), ["1:05 min, 11,9 MB", "Aussetzer: 2, zusammen 10 ms.", "Pause durch das Gerät: 0:03."]);
-  assert.equal(await page.locator("#cee-recordings-time").isVisible(), false);
+  const card = page.locator("[data-take]");
+  assert.equal(await card.locator("h3").textContent(), name.replace(".wav", ""));
+  assert.deepEqual((await card.locator("p").allTextContents()), ["1:05 min, 11,9 MB", "Aussetzer: 2, zusammen 10 ms. Pause durch das Gerät: 0:03."]);
+  assert.equal(await page.locator("#cee-recordings-title").textContent(), "Ton über USB");
   await page.click("#cee-recordings-listen");
   await says(page, "#cee-recordings-listen", "Hören");
   assert.deepEqual((await calls(page)).map(c => c[0]), ["sound_listen", "sound_record", "sound_record_stop", "sound_listen"]);
   assert.deepEqual(page.errors, []);
 });
 
-test("Recordings: a take plays in its row and goes only after the question, a long one opens in the computer's program", async () => {
+test("Recordings: a take plays in its card and goes with a second click, a long one opens in the computer's program", async () => {
   const [short, long] = ["Electribe 2026-12-26 15-04-05.wav", "Electribe 2026-12-26 14-00-00.wav"];
   const page = await open({ files: [{ name: short, bytes: 384_044, length: 2000, changed: 2 }, { name: long, bytes: 691_200_044, length: 3_600_000, changed: 1 }] });
   await page.evaluate(b64 => { window.__wav = b64; }, wav(2).toString("base64"));
-  await says(page, "#cee-rec-summary", "Aufnahmen auf diesem Rechner: 2");
   await page.click(`[data-take="${long}"] [data-action="play"]`);
   await page.waitForFunction(() => window.__calls.length === 1);
   assert.equal(await page.locator("audio").count(), 0);
   await page.click(`[data-take="${short}"] [data-action="play"]`);
-  await page.waitForFunction(() => document.querySelector(".cee-rec-row audio")?.readyState > 0);
+  await page.waitForFunction(() => document.querySelector("[data-take] audio")?.readyState > 0);
   assert.equal(Math.round(await page.locator(`[data-take="${short}"] audio`).evaluate(a => a.duration)), 2);
   await page.evaluate(() => { const player = document.querySelector("audio"); player.loop = true; return player.play(); });
   await page.click(`[data-take="${long}"] [data-action="play"]`);
   await page.waitForFunction(() => window.__calls.length === 2);
   assert.equal(await page.locator("audio").evaluate(a => a.paused), false, "drawing the list anew leaves the player running");
-  await page.click(`[data-take="${short}"] [data-action="trash"]`);
-  await page.locator("dialog[open]").getByRole("button", { name: "Abbrechen" }).click();
-  assert.equal(await page.locator(".cee-rec-row").count(), 2);
-  await page.click(`[data-take="${short}"] [data-action="trash"]`);
-  await page.locator("dialog[open]").getByRole("button", { name: "Löschen" }).click();
+  const trash = page.locator(`[data-take="${short}"] [data-action="trash"]`);
+  await trash.click();
+  assert.equal(await trash.getAttribute("aria-label"), `${short} wirklich löschen`);
+  await page.keyboard.press("Escape");
+  await trash.click();
+  assert.equal(await page.locator("[data-take]").count(), 2, "Escape takes the first click back");
+  await trash.click();
   await page.locator(`[data-take="${short}"]`).waitFor({ state: "detached" });
+  await page.waitForFunction(long => document.activeElement.closest("[data-take]")?.dataset.take === long, long);
   await page.click("#cee-rec-folder");
   await page.waitForFunction(() => window.__calls.length === 4);
   assert.deepEqual(await calls(page), [["recordings_open", { name: long }], ["recordings_open", { name: long }], ["recordings_delete", { name: short }], ["recordings_open", { name: null }]]);
@@ -130,7 +133,7 @@ test("Recordings: says what is missing without an Electribe, with USB AUDIO off 
   await toast(page, "nicht mehr da");
   await toast(page, "ist gespeichert");
   await page.click("#cee-tab-recordings");
-  await page.locator(".cee-rec-row").waitFor();
+  await page.locator("[data-take]").waitFor();
   await says(page, "#cee-recordings-source", "USB-Kabel");
 });
 

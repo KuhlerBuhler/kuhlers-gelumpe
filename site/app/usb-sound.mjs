@@ -49,39 +49,52 @@ export const faultsOf = name => faultLines(saved()[name]);
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(FAULTS)) ?? {}; } catch { return {}; } };
 
-/** `{ nodes, select(shown), shown, recording }`; `onRecorded` runs after a recording ended. */
+/** `{ node, select(shown), shown, recording }`, `node` is its card; `onRecorded` runs after a recording ended. */
 export function usbSoundPanel(invoke, { onRecorded }) {
   let shown = false;
   let busy = false;
   let now = null;
   let timer = null;
 
+  const dot = el("span", { className: "status-dot danger", hidden: true });
+  const title = el("h2", { className: "ui-card-title", id: "cee-recordings-title" });
   const source = el("p", { id: "cee-recordings-source", role: "status" });
+  const faults = el("p", { id: "cee-recordings-faults" });
   const command = el("pre", { className: "ui-break", id: "cee-recordings-udev", hidden: true }, [el("code", { textContent: UDEV })]);
   const listen = el("button", { type: "button", className: "btn", id: "cee-recordings-listen" });
   const record = el("button", { type: "button", className: "btn", id: "cee-recordings-record" });
   const meter = el("div", { className: "ui-meter", id: "cee-recordings-level" });
-  const time = el("p", { id: "cee-recordings-time" });
-  const label = (button, glyph, key, on) => {
+  meter.dataset.size = "lg";
+  const level = el("div", { className: "ui-field", hidden: true }, [el("span", { className: "ui-field-label", textContent: t("recordings.usb.level") }), meter]);
+  const label = (button, glyph, key, tone) => {
     if (button.dataset.key === key) return;
     button.dataset.key = key;
-    button.classList.toggle("cee-primary", on);
+    button.classList.toggle("cee-primary", tone === "cee-primary");
+    button.classList.toggle("danger", tone === "danger");
     button.replaceChildren(icon(glyph), el("span", { textContent: t(key) }));
   };
-  const put = (node, line) => { if (node.textContent !== line) node.textContent = line; };
+  const put = (node, line) => {
+    if (node.textContent !== line) node.textContent = line;
+    node.hidden = !line;
+  };
 
   function draw() {
     const running = !!now && (now.listening || !!now.recording);
     const ready = now?.device === "ready";
-    label(listen, now?.listening ? "stop" : "headphones", now?.listening ? "recordings.usb.listenStop" : "recordings.usb.listen", !now?.listening);
-    label(record, now?.recording ? "stop" : "rec", now?.recording ? "recordings.usb.recordStop" : "recordings.usb.record", !!now?.recording);
+    label(listen, now?.listening ? "stop" : "headphones", now?.listening ? "recordings.usb.listenStop" : "recordings.usb.listen", now?.listening ? "" : "cee-primary");
+    label(record, now?.recording ? "stop" : "rec", now?.recording ? "recordings.usb.recordStop" : "recordings.usb.record", now?.recording ? "danger" : "");
     listen.disabled = record.disabled = busy || !(ready || running);
-    put(source, !now ? "" : running ? t(STATES[now.state] ?? "recordings.usb.running") : t(ready ? "recordings.usb.ready" : now.device === "off" ? "recordings.usb.off" : "recordings.usb.none"));
+    const missing = running ? STATES[now.state] : !now || ready ? null : now.device === "off" ? "recordings.usb.off" : "recordings.usb.none";
+    put(source, missing ? t(missing) : "");
+    dot.hidden = !now?.recording;
+    put(title, now?.recording ? t("recordings.usb.time", { time: clock(now.length / 1000) }) : t("recordings.usb.title"));
+    put(faults, now?.recording ? faultLines(now.faults).join(" ") : "");
     if (ready) command.hidden = command.hidden || running;
-    meter.hidden = !running;
-    if (running) window.ui?.setMeter(meter, loudness(now.level), { label: t("recordings.usb.level"), warnAt: 90, errorAt: 99.5 });
-    time.hidden = !now?.recording;
-    if (now?.recording) put(time, [t("recordings.usb.time", { time: clock(now.length / 1000) }), ...faultLines(now.faults)].join(" "));
+    level.hidden = !running;
+    if (running) {
+      const loud = loudness(now.level);
+      window.ui?.setMeter(meter, loud, { label: t("recordings.usb.level"), tone: loud >= 99.5 ? "error" : loud >= 90 ? "warn" : "ok" });
+    }
   }
 
   function failed(e) {
@@ -137,7 +150,9 @@ export function usbSoundPanel(invoke, { onRecorded }) {
   draw();
 
   return {
-    nodes: [source, command, el("div", { className: "actions" }, [listen, record]), meter, time],
+    node: el("div", { className: "ui-card ui-card--static", id: "cee-recordings-sound" }, [
+      el("div", { className: "ui-card-head" }, [dot, title]), source, command, level, faults, el("div", { className: "actions" }, [listen, record]),
+    ]),
     get shown() { return shown; },
     /** The name of the recording that runs, null without one. */
     get recording() { return now?.recording ?? null; },
