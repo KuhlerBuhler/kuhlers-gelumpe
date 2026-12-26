@@ -2,11 +2,13 @@
 //! Where tauri-plugin-updater can update this install (`route`), it downloads the signed update named in the release's
 //! latest.json, replaces the app where it is installed and the app starts again. Otherwise, or when the release has no
 //! latest.json for this system, the command downloads the installer that fits into the Downloads folder and starts it.
+//! On Android the installer is the release's APK, it goes into the app's cache and Android's own install dialog takes it.
 //! Progress goes to the page; any failure comes back as text and the page opens the release page instead.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "android"))]
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -90,6 +92,11 @@ pub fn wanted(os: &str, arch: &str, appimage: bool) -> Option<Wanted> {
         ("linux", "x86_64") => Some(Wanted {
             arch: "amd64",
             ext: if appimage { "AppImage" } else { "deb" },
+            setup: false,
+        }),
+        ("android", "aarch64") => Some(Wanted {
+            arch: "arm64",
+            ext: "apk",
             setup: false,
         }),
         _ => None,
@@ -233,8 +240,18 @@ fn replace_appimage(file: &Path, target: &Path) -> Result<(), String> {
         .map_err(|e| format!("Die neue Version ließ sich nicht starten: {e}"))
 }
 
+/// Opens Android's install dialog for `file`. Android ends the whole app when the person agrees, so a running emulator
+/// saves its card and flash and ends first.
+#[cfg(target_os = "android")]
+fn install(app: &AppHandle, file: &Path) -> Result<bool, String> {
+    crate::emulator::stop_all(app)?;
+    crate::emulator::install(app, file)?;
+    Ok(false)
+}
+
 /// Starts the installation of `file`. True when this app has to quit for it.
-fn install(file: &Path) -> Result<bool, String> {
+#[cfg(not(target_os = "android"))]
+fn install(_app: &AppHandle, file: &Path) -> Result<bool, String> {
     let opened = |result: std::io::Result<std::process::Child>| {
         result
             .map(|_| ())
@@ -255,6 +272,38 @@ fn install(file: &Path) -> Result<bool, String> {
     }
     opened(Command::new("xdg-open").arg(file).spawn())?;
     Ok(false)
+}
+
+/// Where the file goes: the Downloads folder, on Android the app's cache, from which file_paths.xml lets it be shared.
+fn folder(app: &AppHandle) -> Result<PathBuf, String> {
+    if cfg!(target_os = "android") {
+        let folder = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| format!("Den Zwischenspeicher der App gibt es nicht: {e}"))?
+            .join("update");
+        fs::create_dir_all(&folder)
+            .map_err(|e| format!("{} ließ sich nicht anlegen: {e}", folder.display()))?;
+        return Ok(folder);
+    }
+    app.path()
+        .download_dir()
+        .map_err(|e| format!("Den Downloads-Ordner gibt es nicht: {e}"))
+}
+
+/// Deletes the files in `folder`: APKs of earlier updates and what a cut download left.
+fn clear(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let _ = fs::remove_file(entry.path());
+    }
+}
+
+/// Deletes the APK of the last update, called when the Android app starts.
+#[cfg(target_os = "android")]
+pub fn forget_apk(app: &AppHandle) {
+    if let Ok(folder) = folder(app) {
+        clear(&folder);
+    }
 }
 
 fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf, bool), String> {
@@ -302,16 +351,20 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
     let name = Path::new(names[pick])
         .file_name()
         .ok_or("Das Release nennt keinen Dateinamen.")?;
-    let folder = app
-        .path()
-        .download_dir()
-        .map_err(|e| format!("Den Downloads-Ordner gibt es nicht: {e}"))?;
+    let folder = folder(app)?;
     let dest = folder.join(name);
-    download(&agent, url, &dest, |received, total| {
-        report(Progress::Download { received, total })
-    })?;
+    // Android's dialog can be cancelled or miss its permission: the next tap takes the APK that is already here.
+    let kept = cfg!(target_os = "android") && dest.exists();
+    if !kept {
+        if cfg!(target_os = "android") {
+            clear(&folder);
+        }
+        download(&agent, url, &dest, |received, total| {
+            report(Progress::Download { received, total })
+        })?;
+    }
     report(Progress::Install { in_place: false });
-    let quit = install(&dest)?;
+    let quit = install(app, &dest)?;
     Ok((dest, quit))
 }
 
@@ -375,7 +428,7 @@ async fn update_in_place(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
-    /// The downloaded installer; none for an update in place.
+    /// The downloaded installer; none for an update in place and on Android, where its dialog is open.
     file: Option<String>,
     quits: bool,
     restarts: bool,
@@ -425,7 +478,7 @@ pub async fn update_install(
         });
     }
     Ok(Installed {
-        file: Some(file.display().to_string()),
+        file: (!cfg!(target_os = "android")).then(|| file.display().to_string()),
         quits,
         restarts: false,
     })
@@ -469,6 +522,31 @@ mod tests {
     fn linux_picks_appimage_or_deb_by_how_it_was_installed() {
         assert_eq!(pick("linux", "x86_64", true, "1.3.2"), Some(NAMES[3]));
         assert_eq!(pick("linux", "x86_64", false, "1.3.2"), Some(NAMES[4]));
+    }
+
+    #[test]
+    fn an_android_phone_gets_the_apk_of_exactly_its_version() {
+        let names = [
+            "Kuhlers.GELUMPE_1.5.0-beta.12_aarch64.dmg",
+            "Kuhlers.GELUMPE_1.5.0-beta.11_arm64.apk",
+            "Kuhlers.GELUMPE_1.5.0-beta.12_arm64.apk",
+        ];
+        let phone = wanted("android", "aarch64", false).unwrap();
+        assert_eq!(pick_asset(&names, "1.5.0-beta.12", phone), Some(2));
+        assert_eq!(pick_asset(&names, "1.5.0", phone), None);
+        assert_eq!(wanted("android", "x86_64", false), None);
+    }
+
+    #[test]
+    fn clearing_the_folder_leaves_nothing() {
+        let dir = scratch("clear");
+        for name in ["a_1.5.0-beta.11_arm64.apk", "a_1.5.0_arm64.apk.part"] {
+            fs::write(dir.join(name), b"x").unwrap();
+        }
+        clear(&dir);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        clear(&dir.join("missing"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

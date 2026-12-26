@@ -10,7 +10,7 @@ import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toast } from "./toast.mjs";
 import { t, tNodes, locale, language } from "./i18n.mjs";
-import { BETA_TAG, isNewer } from "./update.mjs";
+import { BETA_TAG, installedApp, isNewer } from "./update.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 
 const REPO = "KuhlerBuhler/kuhlers-gelumpe";
@@ -167,7 +167,7 @@ function downloadCard(r) {
 }
 
 // The blocks tools/release-lib.mjs (downloadBlock) puts above the notes of each language: links, install hints, the patch.
-const DOWNLOAD_BLOCK = [/^\*\*(Herunterladen|Download)\b/, /^- \*\*(Windows|Mac|Linux)\b/, /^(Auf dem Mac nach|On the Mac, after)\b/,
+const DOWNLOAD_BLOCK = [/^\*\*(Herunterladen|Download)\b/, /^- \*\*(Windows|Mac|Linux|Android)\b/, /^(Auf dem Mac nach|On the Mac, after)\b/,
   /^(Die vielen Dateien|You do not need the many files)\b/, /^\*\*(Ohne App patchen|Patch without the app)\*\*/];
 
 /** A release body without the download blocks at the top of each language, for the release the person already has. */
@@ -181,10 +181,10 @@ export function withoutDownloads(body) {
 }
 
 /**
- * True for the release the desktop app runs, and for the newest release when it is newer: the update button in the
+ * True for the release the installed app runs, and for the newest release when it is newer: the update button in the
  * navbar brings that one. Neither needs its downloads here. A browser has no installed version and keeps them all.
  */
-export function hasIt(tag, latest, installed = globalThis.window?.__GELUMPE_APP?.version) {
+export function hasIt(tag, latest, installed = installedApp()?.version) {
   if (!installed) return false;
   const same = !isNewer(tag, installed) && !isNewer(installed, tag);
   return same || (tag === latest && isNewer(latest, installed));

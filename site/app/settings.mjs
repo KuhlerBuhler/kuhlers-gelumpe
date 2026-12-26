@@ -9,6 +9,7 @@ import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, tran
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
 import { createAnalyticsSettings } from "./analytics-settings.mjs";
+import { installedApp } from "./update.mjs";
 
 const KEY = "cee.settings";
 
@@ -26,7 +27,7 @@ const FIELDS = [
     id: "autoConnect", type: "switch", default: true,
     label: "settings.autoConnect", hint: "settings.autoConnect.hint",
   },
-  // Only in the desktop app, which updates itself (update.mjs): the beta built from develop when started by hand.
+  // Only in the installed app, which updates itself (update.mjs): the beta built from develop when started by hand.
   {
     id: "beta", type: "switch", default: false, app: true,
     label: "settings.beta", hint: "settings.beta.hint",
@@ -83,9 +84,9 @@ export function set(id, value) {
 }
 
 /** The settings page in the main content. */
-/** The installed app's version, from the desktop app (src-tauri); a browser has none, and the line stays away. */
+/** The installed app's version, from the app (src-tauri); a browser has none, and the line stays away. */
 /** `midi`: the transport, the browser's permissions and the USB watch, for the MIDI report; without it the section stays away. */
-export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
+export function settingsPage(root, app = installedApp(), midi = null) {
   const rows = FIELDS.filter(field => field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
     if (field.type === "switch") {
       const input = el("input", { type: "checkbox", id: `cee-set-${field.id}`, checked: !!get(field.id) });
@@ -149,7 +150,7 @@ function midiSection({ transport, permissions, usb }, app) {
   let turn = 0;
   const read = async ask => {
     const mine = ++turn;
-    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app: app ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent });
+    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app, agent: navigator.userAgent });
     if (mine !== turn) return;
     last = report;
     text.textContent = midiReport(report);

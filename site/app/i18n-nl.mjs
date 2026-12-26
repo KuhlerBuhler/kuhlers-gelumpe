@@ -111,7 +111,7 @@ export default {
   "settings.autoConnect": "Automatisch verbinden",
   "settings.autoConnect.hint": "Staat „Echt apparaat” in het gebied Emulator onder „Instellingen” aan, dan verbindt de app vanzelf met de Electribe zodra hij aangesloten en aan is, ook na het loskoppelen. Dat geldt zolang je de schakelaar niet zelf uitzet.",
   "settings.beta": "Bètaversies installeren",
-  "settings.beta.hint": "Een bèta is de nieuwste testversie voordat die klaar is, en kan nog fouten hebben. De app haalt dan elke nieuwe bèta vanzelf op, en de patcher bouwt BLECHTRIBE als bèta. Zet je het weer uit, dan blijft de bèta tot er een afgeronde versie verschijnt die nieuwer is. Die komt dan vanzelf.",
+  "settings.beta.hint": "Een bèta is de nieuwste testversie voordat die klaar is, en kan nog fouten hebben. De app laat je dan elke nieuwe bèta zien, en de patcher bouwt BLECHTRIBE als bèta. Zet je het weer uit, dan blijft de bèta tot er een afgeronde versie verschijnt die nieuwer is. Ook die laat de app je dan zien.",
   "device.auto.retry": "Verbinden lukte niet, probeer opnieuw.",
   "device.auto.still": "Nog steeds geen verbinding.",
   "device.auto.gaveUp": "Verbinden is niet gelukt. Kijk in de MIDI-diagnose in de instellingen.",
