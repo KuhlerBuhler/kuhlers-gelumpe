@@ -1849,6 +1849,7 @@ export default {
   "recordings.usb.lost": "Electribe больше не видно. Проверь USB-кабель и включена ли она.",
   "recordings.usb.busy": "Звук Electribe использует другая программа. Закрой её и попробуй ещё раз.",
   "recordings.usb.permission": "Linux пока не даёт GELUMPE доступ к звуку. Выполни один раз в терминале команду с этой страницы и подключи Electribe заново.",
+  "recordings.usb.denied": "Чтобы получать звук, GELUMPE нужно твоё разрешение. Попробуй ещё раз и нажми ОК, когда Android спросит.",
   "recordings.usb.noOutput": "На этом компьютере нет выхода звука. Подключи колонки или наушники.",
   "recordings.usb.failed": "Не получилось: {error}",
   "recordings.usb.folder": "Открыть папку",

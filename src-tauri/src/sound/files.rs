@@ -1,7 +1,7 @@
-//! The recordings: WAV files in the folder GELUMPE of the user's music folder.
+//! The recordings: WAV files in the folder GELUMPE of the user's music folder, on a phone in the app's own files.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -9,9 +9,12 @@ use serde::Serialize;
 use tauri::{ipc::Response, WebviewWindow};
 
 use super::{allow, FRAME, RATE};
+#[cfg(desktop)]
 use crate::open_file::launch;
 
 const HEADER: usize = 44;
+/// So much of a recording goes to the page at once when it asks piece by piece.
+const PIECE: u64 = 8 << 20;
 /// The header is brought up to date this often, so a crash leaves a file that plays.
 const SAVE_EVERY: u64 = RATE as u64 * FRAME as u64;
 
@@ -111,6 +114,10 @@ fn checked(name: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("{name} ist kein Name für eine Aufnahme."))
 }
 
+#[cfg(target_os = "android")]
+pub use super::android::folder;
+
+#[cfg(desktop)]
 pub fn folder() -> Result<PathBuf, String> {
     let music = dirs::audio_dir().or_else(|| dirs::home_dir().map(|home| home.join("Music")));
     Ok(music.ok_or("Der Ordner für Musik fehlt.")?.join("GELUMPE"))
@@ -183,18 +190,41 @@ pub async fn recordings_list(window: WebviewWindow) -> Result<Recordings, String
     .await
 }
 
-/// The whole file, for the player of the page.
+/// The whole file, or the piece that begins at `from`; behind the end it is empty.
+fn read(path: &Path, from: Option<u64>) -> io::Result<Vec<u8>> {
+    let Some(from) = from else {
+        return fs::read(path);
+    };
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut piece = Vec::new();
+    file.take(PIECE).read_to_end(&mut piece)?;
+    Ok(piece)
+}
+
+/// For the player of the page. A phone asks piece by piece: Android hands an answer over in the memory of its Java side, which is small.
 #[tauri::command]
-pub async fn recordings_read(window: WebviewWindow, name: String) -> Result<Response, String> {
+pub async fn recordings_read(
+    window: WebviewWindow,
+    name: String,
+    from: Option<u64>,
+) -> Result<Response, String> {
     work(window, move || {
-        fs::read(folder()?.join(checked(&name)?))
+        read(&folder()?.join(checked(&name)?), from)
             .map(Response::new)
             .map_err(|e| format!("{name}: {e}"))
     })
     .await
 }
 
+/// A recording to copy elsewhere (recordings_save in mobile.rs).
+#[cfg(target_os = "android")]
+pub fn recording(name: &str) -> Result<File, String> {
+    File::open(folder()?.join(checked(name)?)).map_err(|e| format!("{name}: {e}"))
+}
+
 /// Opens a recording in the program the computer plays WAV files with; without a name the folder.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn recordings_open(window: WebviewWindow, name: Option<String>) -> Result<(), String> {
     work(window, move || {
@@ -247,6 +277,16 @@ mod tests {
             (&b"RIFF"[..], &b"WAVEfmt "[..])
         );
         assert_eq!(bytes[24..28], 48000u32.to_le_bytes());
+        let path = folder.join("One.wav");
+        assert_eq!(read(&path, None).unwrap(), bytes);
+        assert_eq!(read(&path, Some(100)).unwrap(), &bytes[100..]);
+        assert!(read(&path, Some(bytes.len() as u64)).unwrap().is_empty());
+        let long = File::create(folder.join("Long.bin")).unwrap();
+        long.set_len(PIECE + 5).unwrap();
+        for (from, length) in [(0, PIECE), (PIECE, 5), (PIECE + 5, 0)] {
+            let piece = read(&folder.join("Long.bin"), Some(from)).unwrap();
+            assert_eq!(piece.len() as u64, length);
+        }
         fs::write(folder.join("Notes.txt"), b"x").unwrap();
         let files = list(&folder).unwrap();
         assert_eq!(files.len(), 1);

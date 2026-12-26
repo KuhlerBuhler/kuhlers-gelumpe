@@ -1849,6 +1849,7 @@ export default {
   "recordings.usb.lost": "A Electribe já não está ligada. Verifica o cabo USB e se ela está acesa.",
   "recordings.usb.busy": "Outro programa está a usar o som da Electribe. Fecha-o e tenta de novo.",
   "recordings.usb.permission": "O Linux ainda não deixa o GELUMPE aceder ao som. Executa uma vez num terminal o comando desta página e volta a ligar a Electribe.",
+  "recordings.usb.denied": "O GELUMPE precisa da tua autorização para receber o som. Tenta de novo e toca em OK quando o Android perguntar.",
   "recordings.usb.noOutput": "Este computador não tem saída de som. Liga colunas ou auscultadores.",
   "recordings.usb.failed": "Não resultou: {error}",
   "recordings.usb.folder": "Abrir pasta",

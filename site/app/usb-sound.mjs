@@ -17,11 +17,11 @@ const UDEV = `echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0944", TAG+="uaccess"' | 
 /** The app names what it could not do; anything else is the system's own words. */
 const ERRORS = {
   "usb-none": "recordings.usb.none", "usb-off": "recordings.usb.off", "usb-busy": "recordings.usb.busy",
-  "usb-permission": "recordings.usb.permission", "usb-output": "recordings.usb.noOutput",
+  "usb-permission": "recordings.usb.permission", "usb-denied": "recordings.usb.denied", "usb-output": "recordings.usb.noOutput",
 };
 const STATES = { 2: "recordings.usb.blocked", 3: "recordings.usb.noTap", 4: "recordings.usb.noAnswer" };
 
-export const usbSound = () => globalThis.__GELUMPE_APP?.usbSound === true;
+export const usbSound = () => (globalThis.__GELUMPE_APP ?? globalThis.__GELUMPE_MOBILE)?.usbSound === true;
 
 export const clock = seconds => {
   const s = Math.max(0, Math.round(seconds));

@@ -1849,6 +1849,7 @@ export default {
   "recordings.usb.lost": "L'Electribe n'est plus là. Vérifie le câble USB et si elle est allumée.",
   "recordings.usb.busy": "Un autre programme utilise le son de l'Electribe. Ferme-le et réessaie.",
   "recordings.usb.permission": "Linux ne laisse pas encore GELUMPE accéder au son. Lance une fois la commande de cette page dans un terminal et rebranche l'Electribe.",
+  "recordings.usb.denied": "GELUMPE a besoin de ton autorisation pour recevoir le son. Réessaie et touche OK quand Android te le demande.",
   "recordings.usb.noOutput": "Cet ordinateur n'a pas de sortie audio. Branche des enceintes ou un casque.",
   "recordings.usb.failed": "Ça n'a pas marché : {error}",
   "recordings.usb.folder": "Ouvrir le dossier",

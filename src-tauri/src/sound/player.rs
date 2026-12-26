@@ -6,7 +6,9 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+#[cfg(not(target_os = "android"))]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+#[cfg(not(target_os = "android"))]
 use cpal::{ErrorKind, StreamConfig};
 
 use super::usb::Click;
@@ -16,6 +18,8 @@ use super::{FRAME, RATE};
 const TARGET: usize = RATE as usize * 60 / 1000;
 /// So much too long is given up at once, after the output stood still.
 const MOST: usize = TARGET * 5;
+/// A queue that stays longer than this is cut to `TARGET`: the step alone takes 15 s for 60 ms.
+const LATE: f64 = TARGET as f64 * 2.0;
 /// The step moves by at most 0.4 %, 7 cents.
 const BEND: f64 = 0.004;
 
@@ -79,8 +83,7 @@ impl Queue {
                 .map(|f| [value(f[0], f[1]), value(f[2], f[3])]),
         );
         if self.frames.len() > MOST {
-            self.drop_front(self.frames.len() - TARGET);
-            self.fill = TARGET as f64;
+            self.cut();
         }
     }
 
@@ -90,6 +93,11 @@ impl Queue {
             let at = self.frames.len() as i64 + i64::from(click.ahead);
             self.clicks.push((at, click.first));
         }
+    }
+
+    fn cut(&mut self) {
+        self.drop_front(self.frames.len().saturating_sub(TARGET));
+        self.fill = self.frames.len() as f64;
     }
 
     fn drop_front(&mut self, frames: usize) {
@@ -123,9 +131,12 @@ impl Queue {
                 return;
             }
             self.going = true;
-            self.fill = self.frames.len() as f64;
+            self.cut();
         }
         self.fill += (self.frames.len() as f64 - self.fill) * 0.05;
+        if self.fill > LATE {
+            self.cut();
+        }
         let bend = ((self.fill / TARGET as f64 - 1.0) * BEND).clamp(-BEND, BEND);
         let step = f64::from(RATE) / f64::from(rate) * (1.0 + bend);
         for one in out.chunks_exact_mut(channels.max(1)) {
@@ -169,9 +180,20 @@ pub struct Player {
 
 enum Say {
     Stop,
+    /// Android's output finds its way back by itself (UsbSound.kt).
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     Again,
 }
 
+#[cfg(target_os = "android")]
+fn stream(
+    queue: &Arc<Mutex<Queue>>,
+    _say: &mpsc::Sender<Say>,
+) -> Result<super::android::Output, String> {
+    super::android::play(queue.clone())
+}
+
+#[cfg(not(target_os = "android"))]
 fn stream(queue: &Arc<Mutex<Queue>>, say: &mpsc::Sender<Say>) -> Result<cpal::Stream, String> {
     let output = cpal::default_host()
         .default_output_device()
@@ -340,6 +362,31 @@ mod tests {
     }
 
     #[test]
+    fn what_waits_too_long_is_not_heard_late() {
+        let mut queue = Queue::default();
+        queue.want(true);
+        let mut out = vec![0f32; 480 * 2];
+        // The output begins 200 ms after the sound.
+        queue.push(&tone(0, 9600));
+        queue.play(&mut out, 2, RATE);
+        assert!(queue.frames.len() <= TARGET);
+        // It stands still for another 200 ms and goes on.
+        queue.push(&tone(9600, 9600));
+        for n in 0..100 {
+            if n % 2 == 0 {
+                queue.push(&tone(19200 + n * 480, 960));
+            }
+            queue.play(&mut out, 2, RATE);
+        }
+        assert!(queue.going);
+        assert!(
+            queue.frames.len() < TARGET * 3 / 2,
+            "{}",
+            queue.frames.len()
+        );
+    }
+
+    #[test]
     fn the_queue_does_not_grow_while_the_output_stands_still() {
         let mut queue = Queue::default();
         queue.push(&tone(0, 960));
@@ -356,6 +403,7 @@ mod tests {
         for rate in [48000, 44100] {
             let mut queue = Queue::default();
             queue.want(true);
+            queue.going = true;
             queue.push(&vec![0u8; 960 * FRAME]);
             queue.click(Click {
                 ahead: 700,

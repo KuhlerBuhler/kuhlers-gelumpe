@@ -1849,6 +1849,7 @@ export default {
   "recordings.usb.lost": "Electribe už není připojená. Zkontroluj USB kabel a jestli je zapnutá.",
   "recordings.usb.busy": "Zvuk Electribe právě používá jiný program. Zavři ho a zkus to znovu.",
   "recordings.usb.permission": "Linux zatím GELUMPE ke zvuku nepustí. Spusť jednou v terminálu příkaz z této stránky a Electribe znovu připoj.",
+  "recordings.usb.denied": "GELUMPE potřebuje ke zvuku tvoje povolení. Zkus to znovu a klepni na OK, až se Android zeptá.",
   "recordings.usb.noOutput": "Tento počítač nemá zvukový výstup. Připoj reproduktory nebo sluchátka.",
   "recordings.usb.failed": "Nepovedlo se to: {error}",
   "recordings.usb.folder": "Otevřít složku",
