@@ -187,6 +187,10 @@ test("clicking on in one place deletes one sound after the other, each with a se
   const cards = page.locator("#cee-sample-ai-list .cee-sample-ai-sound");
   const trash = card => card.getByRole("button", { name: "Sound löschen", exact: true });
   const tick = page.getByRole("button", { name: "Sound wirklich löschen" });
+  assert.equal(await cards.count(), 5, "a history shows five at first");
+  await page.getByRole("button", { name: "Weitere laden (7)" }).click();
+  await page.getByRole("button", { name: "Weitere laden (2)" }).click();
+  await page.getByRole("button", { name: "Weitere laden" }).waitFor({ state: "hidden" });
   await trash(cards.nth(0)).click();
   await tick.waitFor();
   assert.deepEqual(await severeViolations(page), []);

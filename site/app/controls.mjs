@@ -1,6 +1,7 @@
 /** Small controls several pages build the same way. */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
+import { t } from "./i18n.mjs";
 
 /** A ui-segmented choice; `options` as [value, text, icon?], the first one is chosen. */
 export function segmented(name, options, label) {
@@ -68,4 +69,26 @@ export function trashButton(label, onclick) {
   const b = el("button", { type: "button", className: "btn icon sm cee-bk-trash", title: label, onclick }, [icon("trash")]);
   b.setAttribute("aria-label", label);
   return b;
+}
+
+/**
+ * A history in `list` that shows five at a time (site/design/COMPONENTS.md, Lange Listen). `cut` gives the rows to show,
+ * `render` is called when more are asked for.
+ */
+export function loadMore(list, render) {
+  const STEP = 5;
+  let shown = STEP;
+  const button = el("button", { type: "button", className: "btn sm", onclick: () => {
+    const next = list.children.length;
+    shown += STEP;
+    render();
+    // The button is gone with the last rows; the keyboard goes on in the first new one.
+    if (node.hidden) list.children[next]?.querySelector("button")?.focus({ preventScroll: true });
+  } });
+  const node = el("div", { className: "actions", hidden: true }, button);
+  return { node, cut(rows) {
+    node.hidden = rows.length <= shown;
+    button.textContent = t("sampleset.more", { count: rows.length - shown });
+    return rows.slice(0, shown);
+  } };
 }

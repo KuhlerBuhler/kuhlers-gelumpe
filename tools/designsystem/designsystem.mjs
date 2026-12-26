@@ -8,7 +8,7 @@ import { icon, ICON_NAMES } from "/app/icons.mjs";
 import { stateText } from "/app/state.mjs";
 import { toast } from "/app/toast.mjs";
 import { choiceGroup, choiceCard, markChoices } from "/app/patcher-cards.mjs";
-import { iconButton, twoClickDelete } from "/app/controls.mjs";
+import { iconButton, loadMore, twoClickDelete } from "/app/controls.mjs";
 import { dropzoneClear } from "/app/dropzone-clear.mjs";
 import { catalogBrowse } from "/app/catalog-browse.mjs";
 import { knob } from "/app/fx-knob.mjs";
@@ -114,6 +114,14 @@ const DEMOS = {
     const player = more => soundPlayer({ name: "Beispiel", seconds: 2, load: async () => toWav16(sound, rate), onError: error => toast(error.message, "error"), ...more }).node;
     const list = el("ul", { className: "ui-list ui-list-plain" }, el("li", {}, player({ title: "Beispiel in einer Liste", meta: "2 s · Mono", actions: [iconButton("", "download", "Speichern")] })));
     return el("div", { className: "cee-sec" }, [player(), list]);
+  },
+  loadMore() {
+    const names = Array.from({ length: 12 }, (_, i) => `Eintrag ${i + 1}`);
+    const list = el("ul", { className: "ui-list ui-list-plain" });
+    const render = () => list.replaceChildren(...more.cut(names).map(name => el("li", { className: "ui-row" }, el("span", { className: "ui-row-text" }, el("span", { className: "ui-row-title", textContent: name })))));
+    const more = loadMore(list, render);
+    render();
+    return el("div", { className: "cee-sec" }, [list, more.node]);
   },
   twoClickDelete() {
     return twoClickDelete("Sound löschen", "Sound wirklich löschen", () => toast("Gelöscht", "ok"));

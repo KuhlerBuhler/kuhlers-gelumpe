@@ -5355,8 +5355,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-ai-model { padding: var(--space-3) 0; }
 :is(.cee-ai-model, .cee-sample-ai-sound):last-child { border-bottom: 0; }
 .cee-ai-model .ui-row-text { color: var(--color-text-secondary); }
-.cee-ai-model .ui-row-title { margin: 0; color: var(--color-text-primary); }
-.cee-ai-model .ui-row-meta { white-space: normal; }
+.cee-ai-model .ui-row-title { color: var(--color-text-primary); }
+.cee-ai-facts { font-size: var(--text-sm); color: var(--color-text-muted); }
 .cee-ai-model .ui-job { flex: 1 1 100%; padding: 0; border: 0; background: none; }
 .cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
 .cee-two-click > svg { pointer-events: none; }

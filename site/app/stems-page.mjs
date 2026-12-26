@@ -4,7 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
-import { iconButton } from "./controls.mjs";
+import { iconButton, loadMore } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -82,11 +82,11 @@ export function stemsPage(root, { client, toLoop }) {
   const panel = modelPanel(client, { tool: "stems", toast, words: Object.fromEntries(Object.entries(MODELS).map(([id, { title, text }]) => [id, { title: t(title), text: t(text) }])) });
   const used = el("span", { className: "ui-section-meta" });
   const list = el("ul", { className: "ui-list", id: "cee-stems-list" });
-  const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list]);
-  const home = el("div", { className: "cee-sec" }, [
-    el("h1", { className: "cee-home-title", textContent: t("nav.stems") }),
-    el("p", { textContent: t("stems.intro") }),
-    work, panel.node, past,
+  const more = loadMore(list, () => showSongs(results.list));
+  const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list, more.node]);
+  const home = el("div", { className: "cee-home" }, [
+    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), work]),
+    panel.node, past,
   ]);
 
   const songMeta = song => [clock(song.seconds), song.bpm ? `${Math.round(song.bpm)} BPM` : null].filter(Boolean).join(" · ");
@@ -103,12 +103,13 @@ export function stemsPage(root, { client, toLoop }) {
     return el("li", { className: "ui-row" }, [link, drop]);
   }
 
+  function showSongs(songs) {
+    past.hidden = !songs.length;
+    used.textContent = size(songs.reduce((all, song) => all + song.bytes, 0));
+    list.replaceChildren(...more.cut(songs).map(row));
+  }
   const results = aiResults(client, "stems", {
-    show(songs) {
-      past.hidden = !songs.length;
-      used.textContent = size(songs.reduce((all, song) => all + song.bytes, 0));
-      list.replaceChildren(...songs.map(row));
-    },
+    show: showSongs,
     done(id) {
       const song = results.list.find(entry => entry.id === id);
       if (!song) return;

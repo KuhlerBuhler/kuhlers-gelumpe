@@ -4,7 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
-import { iconButton, twoClickDelete } from "./controls.mjs";
+import { iconButton, loadMore, twoClickDelete } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -64,11 +64,11 @@ export function sampleAiPage(root, { client, toSamples }) {
   const newPart = el("div", { className: "cee-sec", hidden: true }, [el("h2", { className: "ui-section-title", textContent: t("soundai.new") }), newest]);
   const used = el("span", { className: "ui-section-meta" });
   const list = el("ul", { className: "ui-list ui-list-plain cee-sample-ai-sounds", id: "cee-sample-ai-list" });
-  const past = el("div", { className: "cee-sec", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list]);
-  const page = el("div", { className: "cee-sec" }, [
-    el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }),
-    el("p", { textContent: t("soundai.intro") }),
-    work, panel.node, newPart, past, stabilityLine(),
+  const more = loadMore(list, () => show(results.list));
+  const past = el("div", { className: "cee-sec", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list, more.node]);
+  const page = el("div", { className: "cee-home" }, [
+    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }), el("p", { textContent: t("soundai.intro") }), work]),
+    newPart, panel.node, past, stabilityLine(),
   ]);
   /** Keeps the page's height and place, so the next trash can comes to lie under the mouse. */
   const hold = on => { page.style.minHeight = on ? `${page.offsetHeight}px` : ""; page.style.overflowAnchor = on ? "none" : ""; };
@@ -105,12 +105,14 @@ export function sampleAiPage(root, { client, toSamples }) {
 
   /** Rows that are there stay as they are, so a sound that plays goes on. */
   function show(sounds) {
-    for (const [id, { node, stop }] of rows) if (!sounds.some(sound => sound.id === id)) { stop(); node.remove(); rows.delete(id); }
-    for (const sound of sounds) if (!rows.has(sound.id)) rows.set(sound.id, row(sound));
     const others = sounds.filter(sound => sound.id !== fresh);
+    const first = more.cut(others);
+    const seen = [...sounds.filter(sound => sound.id === fresh), ...first];
+    for (const [id, { node, stop }] of rows) if (!seen.some(sound => sound.id === id)) { stop(); node.remove(); rows.delete(id); }
+    for (const sound of seen) if (!rows.has(sound.id)) rows.set(sound.id, row(sound));
     const place = (host, wanted) => { if (host.children.length !== wanted.length || wanted.some((node, i) => host.children[i] !== node)) host.replaceChildren(...wanted); };
     place(newest, sounds.filter(sound => sound.id === fresh).map(sound => rows.get(sound.id).node));
-    place(list, others.map(sound => rows.get(sound.id).node));
+    place(list, first.map(sound => rows.get(sound.id).node));
     newPart.hidden = !newest.children.length;
     past.hidden = !others.length;
     used.textContent = size(others.reduce((all, sound) => all + sound.bytes, 0));

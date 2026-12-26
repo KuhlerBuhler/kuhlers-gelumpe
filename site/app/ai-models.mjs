@@ -93,13 +93,13 @@ export function modelPanel(client, { tool, words, toast, stability = false }) {
   }
 
   function row(model) {
-    const facts = el("span", { className: "ui-row-meta" });
+    const facts = el("span", { className: "cee-ai-facts" });
     const job = el("div", { className: "ui-job", hidden: true });
     const get = el("button", { type: "button", className: "btn", id: `cee-ai-get-${model.id}`, onclick: () => void install(model.id) });
     const drop = el("button", { type: "button", className: "btn", id: `cee-ai-drop-${model.id}`, textContent: t("ai.remove"), onclick: () => void remove(model.id) });
     const actions = el("div", { className: "ui-row-actions" }, [get, drop]);
     const item = el("li", { className: "ui-row cee-ai-model", id: `cee-ai-model-${model.id}` }, [
-      el("div", { className: "ui-row-text" }, [el("h3", { className: "ui-row-title", textContent: words[model.id].title }), el("span", { textContent: words[model.id].text }), facts]),
+      el("div", { className: "ui-row-text" }, [el("span", { className: "ui-row-title", textContent: words[model.id].title }), el("span", { textContent: words[model.id].text }), facts]),
       actions, job,
     ]);
     let step = null;
