@@ -132,6 +132,9 @@ ua_send_next:
     ldrh r0, [r5, #2]
     tst r0, #0x11               ; TXPKTRDY: no buffer free; SENDSTALL: halted
     popne {r4-r9, pc}
+    ldr r0, [r4, #UL_CLICK]
+    cmp r0, #0
+    bne ua_send_click
     ldr r0, [r4, #UA_MADE]
     ldr r6, [r4, #UA_SENT]
     sub r0, r0, r6
@@ -159,9 +162,20 @@ ua_send_frame:
     subs r8, r8, #1
     bne ua_send_frame
     str r6, [r4, #UA_SENT]
+ua_send_ready:
     ldr r0, =0x2001             ; MODE (transmit) and TXPKTRDY
     strh r0, [r5, #2]
     b ua_send_next
+ua_send_click:                  ; a packet of 8 bytes between the full ones: UL_CLICK_MARK, then how many frames further on the click is
+    ldr r2, =UA_FIFO2
+    str r0, [r2]
+    ldr r0, [r4, #UL_CLICK+4]
+    ldr r6, [r4, #UA_SENT]
+    sub r0, r0, r6
+    str r0, [r2]
+    mov r0, #0
+    str r0, [r4, #UL_CLICK]
+    b ua_send_ready
 .pool
 
 ; ---- the USB interrupt handler, behind EOIR: in place of mov r3, #0. The sources it read are at [fp, #-0xc]; its own loop

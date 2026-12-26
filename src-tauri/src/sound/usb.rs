@@ -21,6 +21,32 @@ const STALE: usize = 1024;
 /// The device's state 2: a plugin or Korg's own sampling has the sound, the computer gets silence.
 pub const BLOCKED: u8 = 2;
 
+/// A click of the Electribe's metronome, which its sound over USB does not have (tools/patch/script_usb_sound.s, ul_click_hook).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Click {
+    /// So many frames behind the ones that came before it.
+    pub ahead: i32,
+    /// The first beat of a bar.
+    pub first: bool,
+}
+
+/// The smallest packet of the endpoint. Sound comes in full packets, a click in one of 8 bytes, which ends the transfer.
+const PACKET: usize = 64;
+const CLICK: usize = 8;
+
+/// A transfer: its sound and the click behind it.
+fn split(bytes: &[u8]) -> (&[u8], Option<Click>) {
+    let (sound, rest) = bytes.split_at(bytes.len() - bytes.len() % PACKET);
+    let click = match *rest {
+        [b'C', b'L', b'K', first, a, b, c, d] if rest.len() == CLICK => Some(Click {
+            ahead: i32::from_le_bytes([a, b, c, d]),
+            first: first != 0,
+        }),
+        _ => None,
+    };
+    (sound, click)
+}
+
 /// The answer to the vendor request 0x22 of interface 1 (tools/patch/script_usb_audio.s, ua_answer_sound).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Answer {
@@ -67,7 +93,7 @@ pub fn device() -> &'static str {
     }
 }
 
-/// `usb.…` is a text of the page (site/app/recordings.mjs).
+/// `usb-…` names a text of the page (site/app/usb-sound.mjs).
 fn refused(e: &nusb::Error) -> String {
     match e.kind() {
         ErrorKind::PermissionDenied => "usb-permission".into(),
@@ -101,7 +127,11 @@ impl Source {
     }
 
     /// Reads until `stop`; an error when the device is gone.
-    pub fn read(&self, stop: &AtomicBool, mut take: impl FnMut(&[u8])) -> Result<(), String> {
+    pub fn read(
+        &self,
+        stop: &AtomicBool,
+        mut take: impl FnMut(&[u8], Option<Click>),
+    ) -> Result<(), String> {
         let mut endpoint = self
             .0
             .endpoint::<Bulk, In>(ENDPOINT)
@@ -116,10 +146,10 @@ impl Source {
                 continue;
             };
             done.status.map_err(|e| e.to_string())?;
-            let bytes = &done.buffer[..];
-            let skip = stale.min(bytes.len());
+            let (sound, click) = split(&done.buffer[..]);
+            let skip = stale.min(sound.len());
             stale -= skip;
-            take(&bytes[skip..]);
+            take(&sound[skip..], click.filter(|_| stale == 0));
             endpoint.submit(done.buffer);
         }
         Ok(())
@@ -148,6 +178,21 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_is_taken_out_of_the_sound() {
+        let mut bytes = vec![7u8; 1024];
+        assert_eq!(split(&bytes), (&bytes[..], None));
+        bytes.extend(b"CLK\x01\x80\x02\0\0");
+        let click = Click {
+            ahead: 640,
+            first: true,
+        };
+        assert_eq!(split(&bytes), (&bytes[..1024], Some(click)));
+        assert_eq!(split(&bytes[1024..]), (&[][..], Some(click)));
+        bytes[1024] = 0;
+        assert_eq!(split(&bytes), (&bytes[..1024], None));
+    }
 
     #[test]
     fn the_devices_answer_is_read_as_the_firmware_writes_it() {

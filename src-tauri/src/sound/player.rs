@@ -9,6 +9,7 @@ use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, StreamConfig};
 
+use super::usb::Click;
 use super::{FRAME, RATE};
 
 /// 60 ms: the device sends every 20 ms, a transfer holds 11.
@@ -17,6 +18,11 @@ const TARGET: usize = RATE as usize * 60 / 1000;
 const MOST: usize = TARGET * 5;
 /// The step moves by at most 0.4 %, 7 cents.
 const BEND: f64 = 0.004;
+
+/// Korg's click as its DSP makes it: a sawtooth of 20 ms at a quarter of full scale, an octave higher on the first beat of a bar.
+const CLICK_FRAMES: f64 = 962.0;
+const CLICK_LEVEL: f64 = 0.25;
+const CLICK_STEP: f64 = 1197.0 / 65536.0;
 
 type Frame = [f32; 2];
 
@@ -30,6 +36,8 @@ pub struct Queue {
     going: bool,
     /// Without a player nothing is kept.
     wanted: bool,
+    /// Frames until each click that is still to sound, counted from the front of the queue; below 0 it sounds.
+    clicks: Vec<(i64, bool)>,
 }
 
 impl Default for Queue {
@@ -40,6 +48,7 @@ impl Default for Queue {
             fill: TARGET as f64,
             going: false,
             wanted: false,
+            clicks: Vec::new(),
         }
     }
 }
@@ -70,9 +79,40 @@ impl Queue {
                 .map(|f| [value(f[0], f[1]), value(f[2], f[3])]),
         );
         if self.frames.len() > MOST {
-            self.frames.drain(..self.frames.len() - TARGET);
+            self.drop_front(self.frames.len() - TARGET);
             self.fill = TARGET as f64;
         }
+    }
+
+    /// A click of the metronome, right behind the sound pushed before it.
+    pub fn click(&mut self, click: Click) {
+        if self.wanted {
+            let at = self.frames.len() as i64 + i64::from(click.ahead);
+            self.clicks.push((at, click.first));
+        }
+    }
+
+    fn drop_front(&mut self, frames: usize) {
+        self.frames.drain(..frames);
+        self.clicks.retain_mut(|(at, _)| {
+            *at -= frames as i64;
+            *at as f64 > -CLICK_FRAMES
+        });
+    }
+
+    /// The clicks at the place that is played now: `between` reads one frame behind the front.
+    fn clicking(&self) -> f32 {
+        self.clicks
+            .iter()
+            .map(|&(at, first)| {
+                let n = 1.0 + self.at - at as f64;
+                if !(0.0..CLICK_FRAMES).contains(&n) {
+                    return 0.0;
+                }
+                let step = if first { 2.0 * CLICK_STEP } else { CLICK_STEP };
+                (((n * step + 0.5).fract() * 2.0 - 1.0) * CLICK_LEVEL) as f32
+            })
+            .sum()
     }
 
     /// Fills the output's buffer: left and right on the first two channels, both on the one of a mono output.
@@ -104,7 +144,8 @@ impl Queue {
                     self.at as f32,
                 )
             };
-            let (left, right) = (side(0), side(1));
+            let click = self.clicking();
+            let (left, right) = (side(0) + click, side(1) + click);
             if let [l, r, ..] = one {
                 (*l, *r) = (left, right);
             } else {
@@ -112,7 +153,7 @@ impl Queue {
             }
             self.at += step;
             while self.at >= 1.0 && !self.frames.is_empty() {
-                self.frames.pop_front();
+                self.drop_front(1);
                 self.at -= 1.0;
             }
         }
@@ -308,6 +349,39 @@ mod tests {
             queue.push(&tone(n * 960, 960));
         }
         assert!(queue.frames.len() <= MOST);
+    }
+
+    #[test]
+    fn a_click_sounds_at_its_frame_and_only_there() {
+        for rate in [48000, 44100] {
+            let mut queue = Queue::default();
+            queue.want(true);
+            queue.push(&vec![0u8; 960 * FRAME]);
+            queue.click(Click {
+                ahead: 700,
+                first: false,
+            });
+            queue.push(&vec![0u8; 9000 * FRAME]);
+            let mut out = vec![0f32; 2 * 4000];
+            queue.play(&mut out, 2, rate);
+            let loud: Vec<usize> = (0..4000).filter(|i| out[2 * i].abs() > 0.01).collect();
+            let place = |frame: f64| (frame * f64::from(rate) / 48000.0) as usize;
+            let (from, to) = (place(1660.0), place(1660.0 + CLICK_FRAMES));
+            assert!(loud[0].abs_diff(from) < 12, "{rate} {} {from}", loud[0]);
+            assert!(loud[loud.len() - 1].abs_diff(to) < 40, "{rate} {to}");
+            assert!(out.iter().fold(0f32, |a, v| a.max(*v)) <= 0.25);
+            assert!(queue.clicks.is_empty());
+        }
+    }
+
+    #[test]
+    fn nobody_listens_and_no_click_waits() {
+        let mut queue = Queue::default();
+        queue.click(Click {
+            ahead: 1,
+            first: true,
+        });
+        assert!(queue.clicks.is_empty());
     }
 
     #[test]

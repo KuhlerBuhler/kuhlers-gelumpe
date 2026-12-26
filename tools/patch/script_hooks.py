@@ -187,6 +187,8 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0019970,0xE92D4800,'ua_ep_hook'),
          (0xC00231E8,0xE92D4800,'ua_setup_hook'),
          (0xC00234A0,0xE92D4800,'ua_answer_hook'),
+         # USB AUDIO (script_usb_sound.s): the entry of Korg's metronome click, whose only caller is the sequencer
+         (0xC0014198,0xE92D4800,'ul_click_hook'),
          # korg.audio (script_audio_service.s): CommandTask's call of its command handler, bl 0xC002D844; the synth has no capture
          (0xC002A628,0xEB000C85,'audio_command_hook'),
          # the Patterns folder (script_patterns.s): EXPORT PATTERN's and EXPORT ALL PATTERN's bl 0xC0035720 (the folder string)

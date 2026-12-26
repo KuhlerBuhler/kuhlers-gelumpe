@@ -21,6 +21,9 @@
 .equ UL_INFO, 0xC0              ; the DSP's capture state as read, UL_INFO_HALFWORDS: +0 on, +4 the ring's size, +8 where it writes,
                                 ; +12 the source, +40 (Sampler) Korg's sampling
 .equ UL_TEMP, 0xEC
+.equ UL_ZERO, 0xF0              ; the count of frames at tick 0, as the last read shows it; 0 before the first one
+.equ UL_CLICK, 0xF4             ; 8 bytes: UL_CLICK_MARK of a click that is not sent yet, else 0, and its place in the count of frames
+.equ UL_CLICK_MARK, 0x004B4C43  ; "CLK", bit 24 on the first beat of a bar
 .equ UL_TINIB, 0x100            ; the kernel's description of the task, 8 words
 .equ UL_END, 0x120
 .equ UL_WAITING, 0              ; nobody reads
@@ -269,6 +272,8 @@ ul_begin_source:
     str r5, [r4, #UL_TICK]
     ldr r0, [r4, #UL_INFO+8]
     str r0, [r4, #UL_CURSOR]
+    mov r0, #0
+    str r0, [r4, #UL_ZERO]
     mov r0, #UL_SOUND
     b ul_begin_port
 ul_begin_fail:                  ; the start may still be on its way: the stop goes after it
@@ -365,6 +370,13 @@ ul_poll_chunk:
 ul_poll_done:
     str r6, [r4, #UL_CURSOR]
     str r11, [r4, #UL_TICK]
+    subs r8, r8, r6             ; what the DSP was ahead at r11
+    addlo r8, r8, #UL_DSP_BYTES
+    ldr r0, [r4, #UA_MADE]
+    add r0, r0, r8, lsr #2
+    add r1, r11, r11, lsl #1    ; 48 frames a tick
+    sub r0, r0, r1, lsl #4
+    str r0, [r4, #UL_ZERO]
     ldr r0, =LM_OS_TICKS        ; the DSP may have gone over the oldest frames while they were copied
     ldr r0, [r0]
     sub r0, r0, r9
@@ -383,6 +395,31 @@ ul_gap:
     add r0, r0, #1
     str r0, [r4, #UL_GAPS]
     bx lr
+.pool
+
+; ---- Korg's metronome click, r0 = 1 on the first beat of a bar: SeqTask calls it for every click that is to be heard. The master does
+; not have the click, so the computer makes its own: ua_send puts it into the stream, before the sound of its moment is read.
+ul_click_hook:
+    ldr r3, =USB_AUDIO
+    ldr r1, [r3, #UL_STATE]
+    cmp r1, #UL_SOUND
+    ldreq r2, [r3, #UL_ZERO]
+    cmpeq r2, #0
+    beq ul_click_korg
+    cmp r1, #UL_SOUND
+    bne ul_click_korg
+    ldr r1, =LM_OS_TICKS
+    ldr r1, [r1]
+    add r1, r1, r1, lsl #1
+    add r2, r2, r1, lsl #4
+    ldr r1, =UL_CLICK_MARK
+    cmp r0, #0
+    orrne r1, r1, #0x1000000
+    add r3, r3, #UL_CLICK
+    stmia r3, {r1, r2}          ; at once: the USB interrupt sends it
+ul_click_korg:
+    push {fp, lr}
+    ldr pc, =0xC001419C
 .pool
 
 ; One DSP read as Korg's 0xC001488C drives the host port, under the firmware's DSP lock (UL_FW_LOCK 1): wait for GPIO 6.1

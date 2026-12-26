@@ -124,7 +124,7 @@ class Usb:
                     self.check(code, "read endpoint 2")
                 away, came = asked - came, time.monotonic()
                 this = (round(away * 1000, 1), round((came - asked) * 1000, 1))
-                feed(bytes(buffer[:got.value]), (round(came - begun, 2), [last, this]))
+                feed(bytes(buffer[:got.value & -64]), (round(came - begun, 2), [last, this]))
                 last = this
             return time.monotonic() - begun, timeouts
         finally:

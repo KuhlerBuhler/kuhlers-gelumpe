@@ -68,8 +68,8 @@ Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdesse
 FEATURES > USB AUDIO im BLECH-Menü (ab Werk OFF) meldet das Gerät mit einer zweiten Schnittstelle an: Klasse `0xFF`, EP2 IN Bulk, 512 Byte
 (Full Speed 64). Die App findet sie über die GUID in `ua_ms_guid`. Darüber geht Stereo mit 16 Bit und 48000 Frames je Sekunde (192 KB/s)
 an die GELUMPE-App, MIDI bleibt auf Schnittstelle 0. Für andere Programme ist das keine Soundkarte. Der Code liegt in
-`tools/patch/script_usb_audio.s` (USB) und `tools/patch/script_usb_sound.s` (Ton). Zu hören ist die Summe hinter dem Master-Effekt, ohne AUDIO IN und
-Metronom, auf der blauen mono.
+`tools/patch/script_usb_audio.s` (USB) und `tools/patch/script_usb_sound.s` (Ton). Zu hören ist die Summe hinter dem Master-Effekt, ohne AUDIO IN, auf
+der blauen mono. Den Klick des Metronoms macht die App ([Metronom](#usb-audio-metronom)).
 
 | Stelle | Haken | Aufgabe |
 |---|---|---|
@@ -78,6 +78,7 @@ Metronom, auf der blauen mono.
 | Anfragen ohne Antwort (`0xC00231E8`) | `ua_setup_hook` | `SET_CONFIGURATION` startet den Ton, `SET_INTERFACE` 0, Halt von EP2 |
 | Anfragen mit Antwort (`0xC00234A0`) | `ua_answer_hook` | Konfiguration mit zwei Schnittstellen, Status, Microsofts Deskriptoren (`WINUSB`) |
 | 2-ms-Tick von PeriodicTask (`0xC002A824`) | `ua_tick_hook` | Frames zählen, neu anmelden |
+| Klick des Metronoms (`0xC0014198`) | `ul_click_hook` | den Klick mit seinem Frame an den Rechner melden |
 
 - **Anmeldung:** Die Firmware meldet sich rund 145 ms nach dem Einschalten am Bus, die Einstellungen liest BLECH erst rund 240 ms später.
   Mit der Einstellung nimmt `ua_start` das Gerät deshalb für 200 ms vom Bus, danach fragt der Rechner die zwei Schnittstellen ab.
@@ -117,6 +118,20 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
   3 DSP ohne Abgriff, 4 Host-Port gestört), Kanäle, 0, dann je 32 Bit zu spät gelesene Ringe, ausgelassene Frames, gesendete Frames.
 - **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
   Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot; am Gerät offen.
+
+### <a id="usb-audio-metronom"></a>Metronom
+
+- **Auslöser:** Der Sequencer ruft für jeden hörbaren Klick `0xC003FC60` auf (blau `0xC003A898`), r0 = 1 auf der Eins. Einstellung, Vorzähler und
+  Aufnahme sind dort schon geprüft. **gelesen**
+- **Klang:** Korgs DSP spielt einen Sägezahn von 962 Frames (20 ms) mit einem Viertel der vollen Lautstärke, 1753 Hz auf der Eins, sonst 877 Hz. Er
+  kommt erst hinter dem Abgriff dazu. **gemessen** am DSP-Code auf Hacktribe und blau
+- **Meldung im Ton:** Ein Paket mit 8 Byte zwischen den vollen Paketen: `CLK`, ein Byte mit 1 auf der Eins, dann 32 Bit mit Vorzeichen: so viele Frames
+  hinter dem bisher gesendeten Ton liegt der Klick. Das Paket kommt 5 bis 27 ms vor seinem Frame an. Es beendet den Bulk-Transfer, seine Länge ist
+  kein Vielfaches von 64.
+- **Genauigkeit:** Der gemeldete Frame liegt höchstens 41 Frames (0,9 ms) neben dem Aufruf, auch während eine Datei über MIDI geht. **im Emulator
+  gemessen** auf Hacktribe, Korg rot und blau. In der Ausgabe des DSP-Codes beginnt Korgs Klick genau auf dem gemeldeten Frame. **im Emulator
+  gemessen** auf Hacktribe; am Gerät offen.
+- **App:** `player.rs` mischt den Klick nur beim Hören dazu, Aufnahmen bleiben ohne Klick.
 
 ### <a id="usb-audio-app"></a>In der App
 

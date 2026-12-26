@@ -157,6 +157,7 @@ class MUSB:
         self.queue2 = []                 # packets handed over with TXPKTRDY, not fetched yet: two with double buffering
         self.reads_sound = False         # a program on the computer reads endpoint 2
         self.sound = bytearray()         # what it read
+        self.marks = []                  # its short packets: (bytes of sound in front, the packet)
         self.sound_next = False          # its turn on the bus: MIDI and sound take turns
         self.faults = []                 # what a real controller or host would not get along with
 
@@ -292,9 +293,9 @@ class MUSB:
                 self.kick(now)
 
     def _reset_module(self):
-        held = (self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound)
+        held = (self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound, self.marks)
         self.__init__()
-        self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound = held
+        self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound, self.marks = held
 
     def _csr0_write(self, v):
         c = self.csr0
@@ -531,7 +532,11 @@ class MUSB:
             self.src |= SRC_TX1
             self.packets_in += 1
         elif kind == "in2" and self.queue2:
-            self.sound += self.queue2.pop(0)
+            packet = self.queue2.pop(0)
+            if len(packet) % 64:
+                self.marks.append((len(self.sound), bytes(packet)))
+            else:
+                self.sound += packet
             self._sent2()
         elif kind == "out1":
             n = min(self._maxp(1, 4) or 512, len(self.out))

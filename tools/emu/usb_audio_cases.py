@@ -20,6 +20,8 @@ import sys
 import zlib
 from pathlib import Path
 
+import unicorn
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -57,6 +59,12 @@ GET_MS_COMPAT = bytes.fromhex("c022000004002800")
 GET_MS_GUID = bytes.fromhex("c122010005009200")
 GET_SOUND = bytes.fromhex("c122000001001000")
 FRAMES_A_SECOND = 48000
+CLICK = 0xC0014198                               # Korg's metronome click, r0 = 1 on the first beat of a bar
+SET_METRONOME = 0xC00471B0                       # (globals, 0 off to 4 on)
+GLOBALS = 0xC0691324
+STOP, PLAY = 0x01, 0x02                          # keys
+CLICK_MARK = int.from_bytes(b"CLK", "little")    # script_usb_sound.s:UL_CLICK_MARK
+CLICK_OFF = 96                                   # 2 ms: a tick of the OS and the way to the DSP's pointer
 TRANSFER_BYTES = 300_000                         # a file read and written while the sound runs, about 15 s of device time
 
 
@@ -521,7 +529,58 @@ def update_cases(payload, flash):
                   f"{(m.time_ns - begun) / 1e9:.0f} s, asserts {m.asserts}")]
 
 
-GROUPS = (off_cases, on_cases, cable_cases, tone_cases, reader_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
+def metronome_cases(payload, flash):
+    """The metronome of the device clicks: each click goes into the stream as a packet of its own, and names the frame the DSP made at that moment.
+    Also while a file comes in over MIDI; with the metronome off, and while nobody reads, there is no such packet."""
+    out = []
+    dev, line = start(payload, flash, 7, files={f"KORG/{cardstore.card_folder(bytes(payload))}/System/SYSTEM.VSB": bytes(TRANSFER_BYTES)})
+    usb, dsp, clicks = dev.m.usb, dev.m.dsp_model, []
+    link = usbfile.Link(line.ask, line.pipe())
+    at = dev.a(CLICK)
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: clicks.append((dsp.frame(), uc.reg_read(dev.m.A.UC_ARM_REG_R0))), begin=at, end=at)
+
+    def metronome(value):
+        dev.call(SET_METRONOME, dev.u32(GLOBALS), value)
+
+    def play(seconds, meanwhile=None):
+        """(clicks of the firmware, how far the frame each packet names is from the one made at its click, the accents of both)"""
+        clicks.clear()
+        usb.marks.clear()
+        first = len(usb.sound)
+        dev.press(PLAY, seconds)
+        if meanwhile:
+            meanwhile()
+        dev.press(STOP, 1.0)
+        named = []
+        for bytes_before, packet in usb.marks:
+            mark, ahead = struct.unpack("<Ii", packet)
+            frame = bytes_before // 4 + ahead
+            named.append((struct.unpack_from("<H", usb.sound, frame * 4 + 2)[0], mark >> 24, ahead, mark & 0xFFFFFF))
+        off = [(made - frame + 0x8000 & 0xFFFF) - 0x8000 for (frame, *_), (made, _) in zip(named, clicks)]
+        good = (len(named) == len(clicks) and all(abs(o) <= CLICK_OFF for o in off) and [n[1] for n in named] == [c[1] for c in clicks]
+                and all(n[3] == CLICK_MARK and 0 < n[2] < FRAMES_A_SECOND // 20 for n in named))
+        return good, f"{len(clicks)} clicks, {len(named)} packets, off by {off} frames, sent ahead by {[n[2] for n in named]}, accents {[n[1] for n in named]}, bytes {len(usb.sound) - first}"
+
+    metronome(4)
+    play(1.2)
+    unread = len(clicks), len(usb.marks)
+    usb.read_sound(True, dev.m.time_ns)
+    dev.run(0.3)
+    del usb.sound[:len(usb.sound) % 4]
+    good, detail = play(4.5)
+    accents = [c[1] for c in clicks]
+    out.append(entry("metronome_on_its_frame", good and len(clicks) >= 6 and accents[:5] == [1, 0, 0, 0, 1] and unread[0] and not unread[1]
+                     and not usb.faults and not dev.m.asserts,
+                     f"{detail}; nobody reads: {unread[0]} clicks, {unread[1]} packets; faults {usb.faults}, asserts {dev.m.asserts}"))
+    good, detail = play(0.2, lambda: usbfile.read(link, 0, TRANSFER_BYTES))
+    out.append(entry("metronome_during_a_file", good and len(clicks) >= 2 and not usb.faults and not dev.m.asserts, detail))
+    metronome(0)
+    good, detail = play(1.5)
+    out.append(entry("metronome_off", good and not clicks and not dev.m.asserts, detail))
+    return out
+
+
+GROUPS = (off_cases, on_cases, cable_cases, tone_cases, metronome_cases, reader_cases, page_cases, update_cases)   # each boots its own devices, so they run side by side
 
 
 def main():

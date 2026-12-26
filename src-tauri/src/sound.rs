@@ -315,10 +315,13 @@ fn start() -> Result<Running, String> {
     let reader = {
         let (stop, stats, tap, queue) = (stop.clone(), stats.clone(), tap.clone(), queue.clone());
         thread::spawn(move || {
-            let ended = source.read(&stop, |bytes| {
+            let ended = source.read(&stop, |bytes, click| {
                 stats.level.fetch_max(peak(bytes), Relaxed);
                 if let Ok(mut queue) = queue.lock() {
                     queue.push(bytes);
+                    if let Some(click) = click {
+                        queue.click(click);
+                    }
                 }
                 if let Ok(tap) = tap.lock() {
                     if let Some(tap) = &*tap {
