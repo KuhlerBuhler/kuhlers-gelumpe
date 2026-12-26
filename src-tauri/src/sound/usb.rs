@@ -4,12 +4,20 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 use nusb::transfer::{Bulk, ControlIn, ControlType, In, Recipient};
-use nusb::{DeviceInfo, ErrorKind, Interface, MaybeFuture};
+#[cfg(not(target_os = "android"))]
+use nusb::DeviceInfo;
+use nusb::{Device, ErrorKind, Interface, MaybeFuture};
 
+#[cfg(target_os = "android")]
+pub use super::android::device;
+
+#[cfg(not(target_os = "android"))]
 const KORG: u16 = 0x0944;
 /// The red and the blue Electribe 2.
+#[cfg(not(target_os = "android"))]
 const ELECTRIBES: [u16; 2] = [0x012E, 0x012D];
 const INTERFACE: u8 = 1;
+#[cfg(not(target_os = "android"))]
 const VENDOR_CLASS: u8 = 0xFF;
 const ENDPOINT: u8 = 0x82;
 /// 11 ms of sound a transfer, 170 ms of them with the system: that long the thread may be late.
@@ -70,6 +78,7 @@ fn parse(bytes: &[u8]) -> Option<Answer> {
     })
 }
 
+#[cfg(not(target_os = "android"))]
 fn electribe() -> Option<DeviceInfo> {
     nusb::list_devices()
         .wait()
@@ -77,6 +86,7 @@ fn electribe() -> Option<DeviceInfo> {
         .find(|d| d.vendor_id() == KORG && ELECTRIBES.contains(&d.product_id()))
 }
 
+#[cfg(not(target_os = "android"))]
 fn has_sound(device: &DeviceInfo) -> bool {
     device
         .interfaces()
@@ -84,6 +94,7 @@ fn has_sound(device: &DeviceInfo) -> bool {
 }
 
 /// Looks at what the system lists, opens nothing.
+#[cfg(not(target_os = "android"))]
 pub fn device() -> &'static str {
     match electribe() {
         None => "none",
@@ -102,6 +113,22 @@ fn refused(e: &nusb::Error) -> String {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+fn connect() -> Result<Device, String> {
+    let device = electribe().ok_or("usb-none")?;
+    if !has_sound(&device) {
+        return Err("usb-off".into());
+    }
+    device.open().wait().map_err(|e| refused(&e))
+}
+
+#[cfg(target_os = "android")]
+fn connect() -> Result<Device, String> {
+    Device::from_fd(super::android::open()?)
+        .wait()
+        .map_err(|e| refused(&e))
+}
+
 pub struct Source(Interface);
 
 /// Asks beside the reading, on the same interface.
@@ -109,12 +136,7 @@ pub struct Question(Interface);
 
 impl Source {
     pub fn open() -> Result<Self, String> {
-        let device = electribe().ok_or("usb-none")?;
-        if !has_sound(&device) {
-            return Err("usb-off".into());
-        }
-        let opened = device.open().wait().map_err(|e| refused(&e))?;
-        let interface = opened
+        let interface = connect()?
             .claim_interface(INTERFACE)
             .wait()
             .map_err(|e| refused(&e))?;

@@ -2592,6 +2592,7 @@ dependencies = [
  "dbus-secret-service-keyring-store",
  "dirs",
  "getrandom 0.4.3",
+ "jni 0.21.1",
  "keyring-core",
  "libc",
  "midir",

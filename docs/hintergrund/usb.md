@@ -136,7 +136,7 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 
 ### <a id="usb-audio-app"></a>In der App
 
-Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS und Linux. Der Schalter
+Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS, Linux und Android. Der Schalter
 "Ton über USB" im Menü Einstellungen der Seite Emulator ist dasselbe wie Hören und nur bei "Echtes Gerät" bedienbar. Wird das
 ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
 
@@ -150,6 +150,13 @@ ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
   während der Aufnahme und danach bei der Datei.
 - **Linux:** Das Gerät gehört dort `root`. Das deb-Paket bringt die udev-Regel `src-tauri/linux/70-gelumpe.rules` mit, beim AppImage zeigt die Seite
   den Befehl dafür.
+- **Android:** `UsbSound.kt` findet die Electribe, holt die Erlaubnis und gibt `sound/android.rs` den geöffneten Zugang. Android fragt nach jedem
+  Einstecken neu. `nusb` liest ihn vorher mit `GET_CONFIGURATION` aus, das Hacktribe und blau mit 1 beantworten. **im Emulator gemessen**. Den Ton gibt `AudioTrack` aus: `cpal`
+  braucht dort AAudio, das Android 7 fehlt. Solange Ton läuft, halten ein Vordergrunddienst (`connectedDevice`) und ein Wakelock App und Prozessor wach,
+  auch bei ausgeschaltetem Bildschirm. Wird das Kabel gezogen oder die App weggewischt, ist die Aufnahme gleich abgeschlossen. Aufnahmen liegen in den
+  Dateien der App (`no_backup/recordings`), "Speichern" kopiert eine über den Dialog des Systems.
+- **Android geprüft:** in einem virtuellen Android 15 mit einer nachgebauten Electribe über USB/IP, die die Deskriptoren der Firmware nutzt: 72 Sekunden
+  Aufnahme ohne fehlenden Frame, davon 40 mit ausgeschaltetem Bildschirm. **gemessen**. Ein Handy mit einer Electribe daran ist offen.
 
 ## Im Emulator
 

@@ -2,6 +2,8 @@
 //! second interface with 16 bit stereo at 48 kHz. The app reads it, plays it on the computer's output and writes recordings.
 //! The device leaves out what nobody fetches in time, so the reading has a thread of its own and hands on without waiting.
 
+#[cfg(target_os = "android")]
+pub mod android;
 mod files;
 mod player;
 mod usb;
@@ -307,6 +309,8 @@ fn running(inner: &mut Inner) -> Result<&mut Running, String> {
 fn start() -> Result<Running, String> {
     let source = usb::Source::open()?;
     let asked = source.question();
+    #[cfg(target_os = "android")]
+    android::stay_awake();
     let stop = Arc::new(AtomicBool::new(false));
     let stats = Arc::new(Stats::default());
     let tap: Tap = Arc::default();
@@ -330,8 +334,14 @@ fn start() -> Result<Running, String> {
                 }
             });
             if ended.is_err() {
+                // The recording is whole from here on, however late the page asks.
+                if let Ok(mut tap) = tap.lock() {
+                    *tap = None;
+                }
                 stats.lost.store(true, Relaxed);
             }
+            #[cfg(target_os = "android")]
+            android::rest();
         })
     };
     let asker = {

@@ -6,7 +6,9 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+#[cfg(not(target_os = "android"))]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+#[cfg(not(target_os = "android"))]
 use cpal::{ErrorKind, StreamConfig};
 
 use super::usb::Click;
@@ -169,9 +171,20 @@ pub struct Player {
 
 enum Say {
     Stop,
+    /// Android's output finds its way back by itself (UsbSound.kt).
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     Again,
 }
 
+#[cfg(target_os = "android")]
+fn stream(
+    queue: &Arc<Mutex<Queue>>,
+    _say: &mpsc::Sender<Say>,
+) -> Result<super::android::Output, String> {
+    super::android::play(queue.clone())
+}
+
+#[cfg(not(target_os = "android"))]
 fn stream(queue: &Arc<Mutex<Queue>>, say: &mpsc::Sender<Say>) -> Result<cpal::Stream, String> {
     let output = cpal::default_host()
         .default_output_device()
