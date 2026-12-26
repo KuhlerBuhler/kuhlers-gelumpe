@@ -308,11 +308,12 @@ def case_refused(payload):
     checks["note_gone"] = box.word("NOTE") == 0
     page = menu_cases.frame(box.dev)
     checks["page_back"] = box.open_menu_page()[0] == "BUILD MODE" and menu_cases.frame(box.dev) == page
+    before = [page for page in menu_cases.feature_pages() if page != "BUILD MODE"][-1]
     for name, at in (("mark", spec.MAGIC_AT), ("swap", spec.SWAP_MARK), ("switch", spec.SWITCH_MARK)):
         kept = bytes(box.m.uc.mem_read(at, 4))
         box.m.uc.mem_write(at, b"\xff" * 4)
         box.m.uc.ctl_flush_tb()
-        checks[f"no_{name}_no_page"] = box.m.uc.mem_read(at, 4) == b"\xff" * 4 and box.open_menu_page()[0] == "GLIDE SWITCH"
+        checks[f"no_{name}_no_page"] = box.m.uc.mem_read(at, 4) == b"\xff" * 4 and box.open_menu_page()[0] == before
         box.m.uc.mem_write(at, kept)
         box.m.uc.ctl_flush_tb()
     checks["page_there"] = box.open_menu_page()[0] == "BUILD MODE"
