@@ -142,7 +142,7 @@ ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
 
 - **Lesen:** `nusb` öffnet nur Schnittstelle 1, MIDI bleibt beim System. 16 Transfers zu 2048 Byte liegen immer bereit, zusammen 170 ms. Das Gerät
   lässt aus, was niemand abholt, deshalb liest ein eigener Thread und reicht die Daten ohne Warten weiter.
-- **Hören:** `cpal` gibt auf der Standardausgabe aus, mit 60 ms Vorlauf. Die Uhren von Gerät und Rechner laufen nicht gleich: die App liest die
+- **Hören:** `cpal` gibt auf der Standardausgabe aus, mit 60 ms Vorlauf. Was sich darüber hinaus anstaut (Start der Ausgabe, Stillstand), verwirft die App. Die Uhren von Gerät und Rechner laufen nicht gleich: die App liest die
   Warteschlange um höchstens 0,4 % schneller oder langsamer aus und rechnet dabei auf die Rate der Ausgabe um.
 - **Aufnehmen:** Ein weiterer Thread schreibt die Daten unverändert als WAV in `GELUMPE` im Musikordner. Der Kopf der Datei wird jede Sekunde
   erneuert, nach einem Absturz ist sie abspielbar. Eine WAV fasst 6,2 Stunden.
@@ -151,7 +151,7 @@ ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
 - **Linux:** Das Gerät gehört dort `root`. Das deb-Paket bringt die udev-Regel `src-tauri/linux/70-gelumpe.rules` mit, beim AppImage zeigt die Seite
   den Befehl dafür.
 - **Android:** `UsbSound.kt` findet die Electribe, holt die Erlaubnis und gibt `sound/android.rs` den geöffneten Zugang. Android fragt nach jedem
-  Einstecken neu. `nusb` liest ihn vorher mit `GET_CONFIGURATION` aus, das Hacktribe und blau mit 1 beantworten. **im Emulator gemessen**. Den Ton gibt `AudioTrack` aus: `cpal`
+  Einstecken neu. `nusb` liest ihn vorher mit `GET_CONFIGURATION` aus, das Hacktribe und blau mit 1 beantworten. **im Emulator gemessen**. Den Ton gibt `AudioTrack` aus, mit 20 ms Puffer und nach jeder Lücke 10 ms mehr: `cpal`
   braucht dort AAudio, das Android 7 fehlt. Solange Ton läuft, halten ein Vordergrunddienst (`connectedDevice`) und ein Wakelock App und Prozessor wach,
   auch bei ausgeschaltetem Bildschirm. Wird das Kabel gezogen oder die App weggewischt, ist die Aufnahme gleich abgeschlossen. Aufnahmen liegen in den
   Dateien der App (`no_backup/recordings`), "Speichern" kopiert eine über den Dialog des Systems.

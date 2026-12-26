@@ -123,8 +123,14 @@ class SoundPlugin(private val activity: Activity) : Plugin(activity) {
       Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
       val block = FloatArray(BLOCK * 2)
       var output: AudioTrack? = first
+      var gaps = 0
       while (UsbSound.fill(turn, block)) {
-        if ((output?.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING) ?: -1) >= 0) continue
+        if ((output?.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING) ?: -1) >= 0) {
+          val now = output?.underrunCount ?: 0
+          if (now > gaps) output?.let { it.setBufferSizeInFrames(it.bufferSizeInFrames + BLOCK) }
+          gaps = now
+          continue
+        }
         // Android's sound service began anew
         output?.release()
         output = try { output() } catch (error: RuntimeException) { null }
@@ -135,7 +141,10 @@ class SoundPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
-  /** Android brings the sound to the speaker or the headphones, and moves it when that changes. */
+  /**
+   * Android brings the sound to the speaker or the headphones, and moves it when that changes. A full buffer is delay, so
+   * only 20 ms of it are used at first and 10 ms more after each gap.
+   */
   private fun output(): AudioTrack {
     val least = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
     val builder = AudioTrack.Builder()
@@ -143,7 +152,10 @@ class SoundPlugin(private val activity: Activity) : Plugin(activity) {
       .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
       .setBufferSizeInBytes(maxOf(least, 4 * BLOCK * FRAME))
     if (Build.VERSION.SDK_INT >= 26) builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-    return builder.build().apply { play() }
+    return builder.build().apply {
+      setBufferSizeInFrames(2 * BLOCK)
+      play()
+    }
   }
 
   private companion object {
