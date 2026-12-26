@@ -422,7 +422,7 @@ startet `tools/esx/emu/server.py` mit
 `E2_EMU_PYTHON`, sonst der venv in `tools/emu/.venv`, sonst `python3` (unter Windows
 `tools/emu/.venv/Scripts/python.exe`).
 
-In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt das Menü "Einstellungen" oben rechts das Gerät,
+In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt das Zahnrad-Menü oben rechts das Gerät,
 zuerst die Electribe 2. "ESX-1" zeigt ihre Front auch ohne ihre Dateien: Das Display bietet dann `.BFS .BSS .BDS`
 an, und der Ein/Aus-Taster zeigt einige Sekunden "NO FILES", wie die Electribe 2 ohne VSB "NO FIRMWARE". Davor öffnet
 sich bei beiden ein Dialog (`site/app/firmware-dialog.mjs`): Er nimmt eine eigene Datei oder Korgs Zip und schaltet das

@@ -2300,19 +2300,26 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   cursor: pointer;
 }
 
-/* The SD card menu of the emulator: the card switch, its folder and the emulator's own window, one row each. */
+/* The settings menu: the account on top, the open page's rows, the way to the settings page at the end. */
 .cee-sd-menu-box {
   position: relative;
-}
-
-.cee-sd-menu-box[hidden] {
-  display: none;
 }
 
 .cee-sd-menu {
   left: auto;
   right: 0;
-  min-width: 15rem;
+  min-width: 18rem;
+  /* It ends above the toasts at the bottom of a low window and scrolls. */
+  box-sizing: border-box;
+  max-height: max(12rem, calc(100dvh - var(--cee-navbar-real, var(--cee-navbar-h)) - var(--toast-room, 0px) - var(--space-4)));
+  overflow-y: auto;
+}
+
+.cee-menu-row {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .cee-emu-rows,
@@ -2323,7 +2330,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: 0;
 }
 
-/* On a phone the SD card button sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
+/* On a phone the panel spans the width under the navbar. */
 @media (max-width: 40rem) {
   .cee-sd-menu {
     position: fixed;
@@ -2343,7 +2350,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: flex;
 }
 
-.cee-mode-switch[hidden],
 .cee-usb[hidden] {
   display: none;
 }
@@ -2366,7 +2372,47 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-2);
 }
 
-.cee-mode-item:hover {
+.cee-menu-account {
+  overflow-wrap: anywhere;
+}
+
+.cee-menu-account:not(:hover) {
+  color: var(--color-text-primary);
+}
+
+.cee-menu-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.cee-menu-avatar img {
+  border-radius: var(--radius-pill);
+}
+
+.cee-menu-avatar [hidden] {
+  display: none;
+}
+
+/* The arrow at the end of a row: it leads to another page. */
+.cee-menu-account > .cee-icon,
+.cee-menu-more > .cee-icon:last-child {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+.cee-menu-page {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-1);
+  padding-block: var(--space-1);
+  border-block: 1px solid var(--color-border-muted);
+}
+
+.cee-menu-page[hidden] {
+  display: none;
+}
+
+.cee-mode-item:hover:not(:disabled) {
   background: var(--color-surface-item-muted);
   color: var(--color-text-primary);
 }
@@ -4998,7 +5044,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB state, the mode switch and the SD card button together at the right edge. One auto margin for all three, since a
+/* The end of the navbar: the USB state and the settings menu together at the right edge. One auto margin for both, since a
    second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;
@@ -5007,36 +5053,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
-.cee-account-button {
+.cee-menu-gear {
   margin-block: calc(var(--space-1) * -1);
-}
-
-.cee-account-box {
-  position: relative;
-}
-
-.cee-account-menu {
-  left: auto;
-  right: 0;
-  min-width: min(13rem, calc(100vw - var(--space-6) * 2));
-}
-
-.cee-account-menu .cee-mode-item[hidden] {
-  display: none;
-}
-
-.cee-account-identity:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-muted);
-  overflow-wrap: anywhere;
-}
-
-.cee-account-identity img {
-  flex: none;
-  border-radius: var(--radius-pill);
 }
 
 .cee-visitor-profile {
@@ -5385,3 +5403,65 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-loop-key { display: flex; align-items: center; min-height: var(--space-10); font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text-primary); }
 .cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
+
+/* Stem Extractor and Sample AI: the models with their load, the song on its mixer, the sounds made. */
+.cee-ai-model .actions,
+.cee-sample-ai-card .actions { margin-top: auto; }
+.cee-ai-model[data-best] { border-color: var(--color-border-accent-strong); }
+.cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
+/* The card is the frame already. */
+.cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+.cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
+.cee-two-click > svg { pointer-events: none; }
+.cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
+button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
+
+.cee-stems-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+.cee-stems-head .btn { flex: none; }
+.cee-stems-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-titles > * { margin: 0; }
+.cee-stems-mixer { overflow: hidden; border: 1px solid var(--color-border-muted); border-radius: var(--radius-xl); background: var(--color-surface-panel-alt); }
+.cee-stems-track {
+  --stem: var(--chart-2);
+  display: grid;
+  grid-template: "name wave acts" auto "channel wave acts" 1fr / calc(var(--space-12) * 2) minmax(0, 1fr) var(--control-target-min);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+}
+.cee-stems-track + .cee-stems-track { border-top: 1px solid var(--color-border-faint); }
+.cee-stems-track[data-stem="vocals"] { --stem: var(--chart-1); }
+.cee-stems-track[data-stem="drums"] { --stem: var(--chart-4); }
+.cee-stems-track[data-stem="bass"] { --stem: var(--chart-3); }
+.cee-stems-track[data-stem="piano"] { --stem: var(--color-chart-blue); }
+.cee-stems-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--color-text-primary); }
+.cee-stems-channel { grid-area: channel; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* A level slider turned upright; the page sets its length to the height it stands in. */
+.cee-stems-fader { --color-accent-primary: var(--stem); position: relative; flex: 1; width: var(--control-target-min); min-height: var(--space-16); border: 1px solid var(--color-border-muted); border-radius: var(--radius-xs); background: var(--color-surface-soft); }
+.cee-stems-fader .ui-range { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
+.cee-stems-acts { grid-area: acts; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-track .btn.icon { border-color: transparent; background: none; }
+.cee-stems-channel .btn[aria-pressed="true"] { color: var(--color-text-danger); }
+.cee-stems-wave { grid-area: wave; position: relative; min-height: calc(var(--space-12) * 3); color: var(--stem); cursor: pointer; touch-action: pan-y; }
+.cee-stems-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cee-stems-wave .ui-skeleton { position: absolute; inset: var(--space-2) 0; }
+.cee-stems-playhead { position: absolute; inset-block: calc(var(--space-4) * -1); width: 2px; margin-left: -1px; background: var(--color-text-primary); pointer-events: none; }
+.cee-stems-track[data-silent] :is(.cee-stems-name, .cee-stems-wave) { color: var(--color-text-muted); }
+.cee-stems-track[data-silent] :is(canvas, .cee-stems-fader) { opacity: .5; }
+.cee-stems-transport { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border-muted); background: var(--color-bg-page); }
+.cee-stems-play { min-width: calc(var(--space-12) * 2); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+
+.cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
+.cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
+.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+
+@media (max-width: 720px) {
+  .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }
+  .cee-stems-name { align-self: center; overflow: visible; }
+  .cee-stems-acts { flex-direction: row; justify-content: flex-end; }
+  .cee-stems-playhead { inset-block: 0; }
+  .cee-stems-transport { flex-wrap: wrap; }
+  .cee-stems-transport .cee-primary { flex: 1 1 100%; }
+}

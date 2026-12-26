@@ -57,7 +57,7 @@ export const COVERAGE = Object.freeze([
   row("fx", "IFX: an, Typ, Edit", "IFX: on, type, edit", ["korg.read.patternValue"], ["korg.seq.setPartValue"]),
   row("sound", "Ausgangspegel wie die Pegelanzeige", "Output level as the level meter", ["korg.audio.level"]),
   row("sound", "Spektrum, Wellenform", "Spectrum, waveform",
-    ["korg.audio.capture", "korg.audio.spectrum", "korg.audio.wave"]),
+    ["korg.audio.capture", "korg.audio.spectrum", "korg.audio.frequency", "korg.audio.wave"]),
   row("sound", "Eigene MIDI-Nachrichten senden, MIDI empfangen", "Sending own MIDI messages, receiving MIDI",
     [], ["korg.midi.cc", "korg.midi.noteOn", "korg.midi.noteOff", "korg.midi.program", "korg.midi.hold"], ["midiIn"]),
   row("sound", "Name und Daten eines Samples", "Name and data of a sample", ["korg.read.sampleName", "korg.read.sampleInfo"]),

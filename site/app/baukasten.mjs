@@ -11,6 +11,7 @@ import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
+import { canOpen } from "./open-file.mjs";
 import { nameField, startCard, trashButton } from "./controls.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
@@ -111,7 +112,7 @@ const CREATORS = {
 };
 /** The sub-items in the sidebar. The home opens with the entry itself; splash and anim are pages of the app. */
 const PAGES = [["splash", "nav.splash", "image"], ["anim", "nav.anim", "film"], ...Object.entries(CREATORS).map(([id, c]) => [id, c.title, c.icon]), ["export", "bk.page.export", "download"]];
-/** The home, section by section: a card opens a page of the app (`area`) or a creator (`creator`); without either the page is still to come. */
+/** The home, section by section: a card opens a page of the app (`area`) or a creator (`creator`); without either the page is still to come. `desktop`: only in the app for a computer. */
 const HOME = [
   { id: "design", title: "nav.groupDesign", cards: [
     { id: "splash", title: "nav.splash", text: "studio.splash.text", icon: "image", area: "splash" },
@@ -126,6 +127,8 @@ const HOME = [
   { id: "workflow", title: "studio.workflow", cards: [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
     { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings", area: "loop" },
+    { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", desktop: true },
+    { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", desktop: true },
     { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
   ] },
 ];
@@ -222,7 +225,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     ]);
   }
   const homePage = el("div", { className: "cee-home", id: "cee-bk-page-home" }, HOME.map(({ id, title, cards }) => el("section", { className: "cee-sec", id: `cee-studio-${id}` }, [
-    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.map(homeCard)),
+    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.filter(card => !card.desktop || canOpen()).map(homeCard)),
   ])));
 
   // ---- Presets ------------------------------------------------------------------------
@@ -1352,8 +1355,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       if (units && shownFrom() !== factoryShown) renderExport();
     },
     page,
-    /** Opens the creator that holds own pieces, the first of them when several do. */
-    mine() { create(Object.keys(CREATORS).find(k => ownList().some(o => o.kind === k)) ?? "ifx"); },
     /** Opens the page of a catalog effect. */
     open(id) { const item = FX_CATALOG.find(x => x.id === id); if (item) openDetail(item); },
   };

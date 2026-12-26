@@ -89,6 +89,7 @@ export const API_DOCS = Object.freeze({
   "korg.audio.capture": text("api.korg.audio.capture"),
   "korg.audio.spectrum": text("api.korg.audio.spectrum"),
   "korg.audio.wave": text("api.korg.audio.wave"),
+  "korg.audio.frequency": text("api.korg.audio.frequency"),
   "korg.file.read": text("api.korg.file.read"),
   "korg.file.write": text("api.korg.file.write"),
   "korg.read.sampleName": text("api.korg.read.sampleName"),

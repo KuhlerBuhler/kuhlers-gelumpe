@@ -46,6 +46,8 @@ jobs:
       - if: matrix.part == 1
         run: npx --yes @google/design.md@0.4.0 lint DESIGN.md
       - run: python3 -m pip install -r tools/emu/requirements.txt
+      # test/ai-worker.test.mjs runs the Python tests of the Stem Extractor.
+      - run: python3 -m pip install -r tools/ai/requirements.txt
       # The runtime patches are built, not committed (tools/patch/ensure-runtime.mjs); a sharded run does not go
       # through tools/test-runner.mjs, which builds them otherwise. Python 3 comes with the runner image.
       - run: node tools/patch/ensure-runtime.mjs

@@ -57,8 +57,10 @@ dann "bereit". Das dauert im Emulator rund 123 ms, länger als die Frist von 100
 | mit Korrektur | Fehler gesetzt nach 100 ms, MODE 2 | läuft durch, kein Fehler, MODE bleibt 1 |
 
 Die Frist gilt jetzt nur, solange MODE 1 ist und der Befehlsschritt des Swaps läuft (Statuswort
-`INSTEP`). Alle anderen nativen DSP-Aufrufe laufen wie in Korgs Firmware. Die 100 ms selbst sind
-weiter nicht am Gerät gemessen. **offen**
+`INSTEP`). Ausgenommen sind Sample lesen und Sample schreiben, für sie gilt sie immer
+([Der Baustein `native_dsp_scope`](../hintergrund/sample-swap.md#der-baustein-native_dsp_scope)). Alle
+anderen nativen DSP-Aufrufe laufen wie in Korgs Firmware. Die 100 ms selbst sind weiter nicht am Gerät
+gemessen. **offen**
 
 ## Gemessen: ein gesetzter DSP-Fehler sperrte auch Werkssamples
 

@@ -383,6 +383,8 @@ Rot, ein Part mit einem Sample von etwa einer Sekunde:
 5. Ein Oszillator mit AMP EG an: ein Block, der ausklingt. Mit AMP EG aus bleibt das Fenster der Firmware.
 6. Ein volles Pattern spielt, DECAY/RELEASE eine Minute lang schnell drehen: kein Aussetzer, kein Knacken, alles bleibt bedienbar.
 7. Rechts neben dem Wert steht der Titel: GATE TIME ohne AMP EG, DECAY RELEASE mit AMP EG, SAMPLE START beim Regler OSC EDIT.
+8. Die Electribe hängt per USB am Rechner, in der App ist die Seite des Geräts mit dem Display offen. OSC EDIT und DECAY/RELEASE
+   drehen: das Bild in der App läuft mit und blinkt nicht.
 
 Blau: Schritt 5 und 6, dazu die Titel DECAY RELEASE und OSC EDIT.
 
@@ -498,6 +500,47 @@ Emulator: `tools/emu/rec_chain_cases.py`, Hacktribe, Korg rot und blau. Rot und 
 
 Quelle: Emulator 2026-12-24
 
+## 9. Build Mode
+
+Klärt, was der Emulator nicht zeigt: Klang, Wartezeiten und Bedienung. Erwartung aus [Build Mode](../hintergrund/build-mode.md). Rote
+Electribe, Karte mit eigenen Samples. Die Reihenfolge ist wichtig: 1 bis 8 entscheiden, ob Build Mode in 1.5 kommt.
+
+**Zuerst sichern:** Karte in den Computer, den Ordner `KORG` komplett kopieren. Darin liegt `Sample/e2sSample.all` mit allen Samples.
+
+1. Build Mode noch nicht öffnen. Fünf Minuten wie immer spielen: Patterns wechseln, eine Kette laufen lassen, Samples mit dem OSC-Regler
+   wählen. Alles klingt und lädt wie vorher.
+2. An einem Pattern mit eigenen Samples etwas ändern, ohne WRITE. `BLECH > FEATURES > BUILD MODE`: Ein leeres Pattern öffnet sich. Zeit bis dahin
+   notieren. EXIT, `LEAVE BUILD` bestätigen: Das Pattern ist samt Änderung wieder da und klingt wie vorher.
+3. Wieder hinein, einen kurzen Klang auf 4 Steps bauen, PLAY, dann WRITE. Die Aufnahme endet von selbst, `CONTINUE?` erscheint, jedes Pad
+   spielt den Klang. Er beginnt ohne Pause und ohne abgeschnittenen Anschlag.
+4. YES. Einem Part ein großes Sample geben, das noch nicht geladen ist, und sofort WRITE: `WORKING...`, dann die Aufnahme, und das Sample
+   ist darin zu hören. Dauer notieren.
+5. YES, eine dritte Schicht aufnehmen, dann noch einmal YES. Drehrad auf Schritt 1: MENU blinkt. MENU drücken: Der Klang von Schritt 1 spielt,
+   das Blinken hört auf.
+6. In Schritt 1 etwas ändern, zurück zum letzten Schritt: `RESAMPLE NEEDED`, WRITE blinkt. WRITE nimmt die Schritte neu auf, die Änderung ist
+   zu hören, und keine Schicht fehlt.
+7. WRITE, `CONTINUE?` mit NO, Namen und Platz wählen, WRITE. Aus- und einschalten: Das Sample ist auf der Karte, genau eines mehr als vorher, und
+   die anderen Samples klingen wie vorher.
+8. Danach Patterns wechseln und Korgs RESAMPLING (SHIFT + REC) länger als die letzte Build-Aufnahme laufen lassen: Die Patterns laden wie
+   immer, die Aufnahme hält nicht von selbst an.
+
+Danach, wenn 1 bis 8 gehen:
+
+9. Während einer Aufnahme STOP, danach dasselbe mit EXIT: Die Aufnahme ist weg, der Schritt bleibt offen, die nächste Aufnahme geht.
+10. GLOBAL PARAMETERS, METRONOME an, aufnehmen: Der Klick ist in der Aufnahme nicht zu hören.
+11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
+    Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
+12. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
+13. Auf der Seite BUILD viermal EDIT◄: `COPY PART`. Ein Pad mit Klang drücken, mit dem Drehrad ein leeres Ziel wählen, MENU: Das Ziel klingt
+    genauso und spielt dieselben Schritte.
+14. Einmal EDIT►: `SAVE PRESET`. MENU, Namen eingeben, WRITE. Aus- und einschalten, Build Mode öffnen, zweimal EDIT◄:
+    `LOAD PRESET`. MENU: Pads, Klänge und STEPS sind wie gespeichert. Dauer von Speichern und Laden notieren.
+15. Mit Spettro auf der Karte: Pattern spielen lassen, auf der Seite BUILD einmal EDIT◄: `PLUGINS`. Spettro wählen, MENU: Das Spektrum bewegt
+    sich, ein Druck auf ein anderes Pad zeigt dessen Spektrum, noch einmal MENU zeigt mit `ALL` alles zusammen. Mit offener App Pads spielen und
+    mit SEQUENCER einen Step setzen. EXIT zweimal, sofort WRITE: Die Aufnahme klingt wie sonst.
+
+Quelle: Emulator 2026-12-25 (`tools/emu/build_mode_cases.py`), Klang und Wartezeiten hergeleitet
+
 ## 10. SD-Karte in der App
 
 Emulator auf Hacktribe, Korg rot und blau (`tools/emu/card_file_cases.py`). Vorher die Karte am Rechner komplett sichern. Rot und blau,
@@ -561,3 +604,16 @@ liest dabei nur. Rot und blau, jeweils mit der App am USB-Kabel, Seite `Gerät -
     Electribe die Dateien von einer Karte am Handy auswählen.
 
 Quelle: Emulator 2026-12-25
+
+## 13. Spettro: alles zusammen, Hz und freie Tasten
+
+Rote Electribe, Spettro aus dem Katalog auf der Karte, ein Pattern mit mindestens vier Parts läuft:
+
+1. BLECH > TOOLS > Spettro: `PART` und die Nummer des gewählten Parts, Balken im Takt. MENU: `ALL`, die Balken zeigen alle Parts zusammen.
+2. Einen Part mit einem reinen Ton spielen (Sinus-Welle, tiefe und hohe Note): Die Zahl über dem Balken stimmt auf 1 Hz mit einem
+   Stimmgerät am Rechner überein, ab 1 kHz auf die gezeigte Stelle.
+3. Mit offener App: Pads spielen, SEQUENCER und einen Step setzen, PART MUTE, CUTOFF drehen, BAR drücken. Alles wirkt wie ohne App.
+4. Fünf Minuten laufen lassen, dabei zehnmal MENU drücken: kein Aussetzer im Klang, die App bleibt offen, im Menü BLECH steht kein Fehler.
+5. EXIT, dann sofort eine Aufnahme mit RESAMPLING: Sie klingt wie sonst.
+
+Quelle: Emulator 2026-12-26 mit ausgeführtem DSP-Code, Klang am Gerät hergeleitet

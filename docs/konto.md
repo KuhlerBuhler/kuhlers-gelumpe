@@ -6,7 +6,7 @@ Anmelden schaltet keine Analyse ein und verbindet keine bisherigen Analysekennun
 
 ## In der App
 
-Das Konto-Symbol oben rechts öffnet ein kleines Menü über der aktuellen Ansicht. „Konto“ öffnet die Kontoseite mit Sitzungsdetails und Kontolöschung. „Mit Discord anmelden“ startet den Vorgang und öffnet die Kontoseite für die weiteren Schritte. Nach der Anmeldung zeigt das Menü den Discord-Namen und das Profilbild an und bietet „Abmelden“ an. „Im Browser mit Discord fortfahren“
+Das Zahnrad oben rechts öffnet auf jeder Seite das Einstellungsmenü. Seine erste Zeile zeigt Profilbild und Discord-Namen oder „Nicht angemeldet“ und öffnet die Kontoseite. Dort stehen „Login with Discord“, nach der Anmeldung die Sitzungsdetails, „Abmelden“ und die Kontolöschung. Darunter folgen die Einstellungen der offenen Seite, am Ende „Erweiterte Einstellungen“ für die ganze App. „Im Browser mit Discord fortfahren“
 öffnet die Anmeldung außerhalb der App. Die App wartet höchstens fünf Minuten auf die Antwort.
 Die Zustimmung bei Discord umfasst Identität, Mitgliedschaft und Beitritt zum BLECHTRIBE-Discord.
 Abbrechen beendet das Warten und widerruft den offenen Anmeldevorgang beim Server. Eine spätere

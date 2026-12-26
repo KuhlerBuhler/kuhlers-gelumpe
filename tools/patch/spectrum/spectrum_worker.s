@@ -26,7 +26,7 @@ scope_service:
     cmp r6, #15
     bhi sp_bad
     ldr r7, [r4, #44]
-    cmp r7, #1
+    cmp r7, #MIX_SELECT
     bhi sp_bad
     ldr r0, [r4, #48]
     cmp r0, #2
@@ -36,6 +36,9 @@ scope_service:
     blo sp_bad
     cmp r0, #15
     bhi sp_bad
+    cmp r7, #MIX_SELECT              ; BLECH: opened as part 1, then turned to the mix (audio_mix_switch)
+    ldreq r8, =MIX_WORD
+    beq sp_source
     cmp r7, #0
     ldreq r0, =0x118
     moveq r1, r6
@@ -45,19 +48,28 @@ scope_service:
     ldreq r0, =0xFF90197C
     ldrne r0, =0xFF901A98
     add r8, r8, r0
+sp_source:
     ldr r0, [r4, #4]
     cmp r0, #1
     bne sp_begin
     ldr r0, [r4, #8]
     cmp r0, r8
     beq sp_poll
+    cmp r7, #MIX_SELECT
+    bne sp_other
+    bl audio_mix_switch
+    cmp r0, #1
+    beq sp_waiting
+    mov r0, #3
+    b sp_lost
+sp_other:
     mov r0, r4
     bl scope_close
 sp_begin:
     bl sp_reset
     mov r0, r4
     mov r1, r6
-    mov r2, r7
+    and r2, r7, #1
     bl scope_begin
     b sp_return
 sp_poll:
@@ -68,6 +80,7 @@ sp_poll:
     beq sp_append
     cmp r0, #1
     beq sp_waiting
+sp_lost:
     cmp r0, #3
     moveq r1, #0
     streq r1, [r4, #4]
@@ -178,16 +191,19 @@ sp_draw:
     cmp r0, r8
     ldreq r1, =FRAME_B
     addeq r8, r4, r1
-    ; BLECH: the frame holds 128 columns of the full range, 128 of the bass range and 256 frames of wave for korg.audio.
+    ; BLECH: the frame holds 128 columns of the full range, 128 of the bass range, 256 frames of wave and the columns' Hz for
+    ; korg.audio.
     ldr r0, =SP_POWER
     add r0, r4, r0
     mov r1, r8
     ldr r2, =spectrum_bins_full
+    add r3, r8, #AU_HZ
     bl audio_columns
     ldr r0, =SP_POWER
     add r0, r4, r0
     add r1, r8, #128
     ldr r2, =spectrum_bins_bass
+    add r3, r8, #AU_HZ + 256
     bl audio_columns
     add r0, r4, #SP_STREAM
     add r0, r0, #128
