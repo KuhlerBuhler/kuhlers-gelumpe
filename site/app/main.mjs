@@ -20,7 +20,7 @@ import { loopPage } from "./loop-page.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
-import { canOpen } from "./open-file.mjs";
+import { canOpen, inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -776,8 +776,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
-  // Their models run on a computer only, so the website and the phone do not list them.
-  if (!canOpen()) for (const tab of document.querySelectorAll("#cee-areas [data-desktop]")) tab.remove();
+  // The app runs their models: Stem Extractor on a computer and the phone, Sample AI on a computer only.
+  for (const [kind, here] of [["app", inApp()], ["desktop", canOpen()]]) if (!here) for (const tab of document.querySelectorAll(`#cee-areas [data-${kind}]`)) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -891,13 +891,13 @@ function boot() {
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
   const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
   loops = loopPage($("#cee-loop"), { toSamples });
-  if (canOpen()) {
+  if (inApp()) {
     const client = aiClient();
     stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    if (canOpen()) sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
-    sampleAi.select(areas?.current === "sample-ai");
+    sampleAi?.select(areas?.current === "sample-ai");
   }
   let fxFirmware = null;
   let modFirmware = null;

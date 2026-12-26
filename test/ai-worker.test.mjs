@@ -26,7 +26,7 @@ test("every file the app may load has an https address, a size and a SHA-256", (
   walk(JSON.parse(readFileSync(new URL("../data/ai-models.json", import.meta.url), "utf8")));
   assert.ok(files.length > 20);
   for (const file of files) {
-    assert.match(file.url, /^https:\/\/(github\.com|raw\.githubusercontent\.com|huggingface\.co|files\.pythonhosted\.org)\//);
+    assert.match(file.url, /^https:\/\/(github\.com|raw\.githubusercontent\.com|huggingface\.co|files\.pythonhosted\.org|repo1\.maven\.org)\//);
     assert.match(file.sha256, /^[0-9a-f]{64}$/, file.url);
     assert.ok(Number.isInteger(file.size) && file.size > 0, file.url);
   }

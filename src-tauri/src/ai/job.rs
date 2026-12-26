@@ -1,10 +1,11 @@
-//! One job at a time: the song or the description goes to tools/ai/worker.py, its messages come back as lines of JSON,
+//! One job at a time: the song or the description goes to tools/ai/worker.py (on the phone to splitter.rs), its messages come back as lines of JSON,
 //! and what it made moves to `results/<tool>/<id>/` together with an info.json for the page.
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+#[cfg(desktop)]
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -13,9 +14,17 @@ use serde_json::{json, Map, Value};
 use super::download::place;
 use super::hardware::Hardware;
 use super::lock::{Model, Plan};
+#[cfg(desktop)]
 use super::runtime::quiet;
 
+/// What runs a job: Python on a computer, the app itself on the phone.
+#[cfg(target_os = "android")]
+pub use super::splitter::Worker as Child;
+#[cfg(desktop)]
+pub use std::process::Child;
+
 /// The worker's files, part of the app.
+#[cfg(desktop)]
 const WORKER: [(&str, &str); 5] = [
     ("worker.py", include_str!("../../../tools/ai/worker.py")),
     ("splitter.py", include_str!("../../../tools/ai/splitter.py")),
@@ -125,7 +134,7 @@ pub fn song(root: &Path, first: bool, bytes: &[u8]) -> Result<(), String> {
     out.write_all(bytes).map_err(|_| "write".into())
 }
 
-/// Starts Python with the job; also returns what the result's info.json says about it.
+/// Starts the job; also returns what the result's info.json says about it.
 pub fn spawn(
     root: &Path,
     model: &Model,
@@ -156,22 +165,7 @@ pub fn spawn(
         // The other half stays for the app and everything else on this computer.
         "threads": (hardware.cores / 2).max(1),
     });
-    fs::write(folder.join("job.json"), task.to_string()).map_err(|_| "write")?;
-    let worker = root.join("worker");
-    fs::create_dir_all(&worker).map_err(|_| "write")?;
-    for (name, text) in WORKER {
-        fs::write(worker.join(name), text).map_err(|_| "write")?;
-    }
-    let log = fs::File::create(folder.join("worker.log")).map_err(|_| "write")?;
-    let child = quiet(plan.python(root))
-        .arg("-I")
-        .arg(worker.join("worker.py"))
-        .arg(folder.join("job.json"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(log)
-        .spawn()
-        .map_err(failed)?;
+    let child = begin(root, plan, task)?;
     let mut info = order.notes.clone();
     info.insert("title".into(), title.into());
     info.insert("model".into(), order.model.clone().into());
@@ -179,6 +173,32 @@ pub fn spawn(
         info.insert("seed".into(), order.seed.into());
     }
     Ok((child, info))
+}
+
+#[cfg(target_os = "android")]
+fn begin(_: &Path, _: &Plan, task: Value) -> Result<Child, String> {
+    Child::start(task).map_err(failed)
+}
+
+#[cfg(desktop)]
+fn begin(root: &Path, plan: &Plan, task: Value) -> Result<Child, String> {
+    let folder = work(root);
+    fs::write(folder.join("job.json"), task.to_string()).map_err(|_| "write")?;
+    let worker = root.join("worker");
+    fs::create_dir_all(&worker).map_err(|_| "write")?;
+    for (name, text) in WORKER {
+        fs::write(worker.join(name), text).map_err(|_| "write")?;
+    }
+    let log = fs::File::create(folder.join("worker.log")).map_err(|_| "write")?;
+    quiet(plan.python(root).ok_or("missing")?)
+        .arg("-I")
+        .arg(worker.join("worker.py"))
+        .arg(folder.join("job.json"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(log)
+        .spawn()
+        .map_err(failed)
 }
 
 /// Reads the worker's messages to the end: what it made, or the code of what went wrong.

@@ -2,12 +2,13 @@
 
 Deutsche Version | [English version](ki-werkzeuge.en.md)
 
-Zwei Seiten der Desktop-App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren, Sample AI macht aus
-einer Beschreibung einen Sound. Beide rechnen auf deinem Computer: Songs, Beschreibungen und Ergebnisse verlassen ihn nicht.
+Zwei Seiten der App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren, am Computer und auf dem
+Android-Handy. Sample AI macht am Computer aus einer Beschreibung einen Sound. Beide rechnen auf deinem Gerät: Songs,
+Beschreibungen und Ergebnisse verlassen es nicht.
 
 ## Ein Modell laden
 
-Beim ersten Öffnen zeigt die Seite deinen Computer und die Modelle dafür. Eines ist als passend markiert. "Laden" holt es aus dem
+Beim ersten Öffnen zeigt die Seite dein Gerät und die Modelle dafür. Eines ist als passend markiert. "Laden" holt es aus dem
 Internet, danach geht alles ohne Verbindung. Ein abgebrochener Download geht dort weiter, wo er aufgehört hat. Unter "Modelle" kannst
 du später andere laden oder eines löschen.
 
@@ -21,7 +22,7 @@ du später andere laden oder eines löschen.
 | Groß | Sounds und Musik | 4,8 GB, sonst 6,4 GB | ab 16 GB |
 
 Bei Sample AI gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen. Zum ersten Modell jeder Seite
-kommen 50 bis 80 MB für Python und die Programme, mit denen es rechnet.
+kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rechnet, auf dem Handy 14 MB.
 
 | System | Stem Extractor | Sample AI |
 |---|---|---|
@@ -29,10 +30,11 @@ kommen 50 bis 80 MB für Python und die Programme, mit denen es rechnet.
 | Mac mit Intel | ab macOS 13 | nein |
 | Windows (64 Bit) | ja | ja |
 | Linux (64 Bit, x86) | ja | ja |
+| Android (64 Bit) | ja | nein |
 
 ## Stem Extractor
 
-Zieh einen Song auf die Seite, bis zu 10 Minuten lang. Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
+Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang. Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
 Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
 Schere gibt eine Spur an BPM & Loops, dort schneidest du einen Loop und legst ihn zu deinen Samples.
 

@@ -10,6 +10,9 @@ pub struct File {
     /// Its place below `ai/files`.
     pub path: String,
     pub url: String,
+    /// Where it begins in what the address serves: a phone needs one of the libraries in the package of ONNX Runtime.
+    #[serde(default)]
+    pub offset: u64,
     pub size: u64,
     pub sha256: String,
 }
@@ -63,7 +66,7 @@ impl Model {
     /// What the first engine that runs on this computer needs; None when there is none.
     pub fn plan(&'static self, platform: &str, major: u32) -> Option<Plan<'static>> {
         let lock = lock();
-        let python = lock.python.get(platform)?;
+        let python = lock.python.get(platform);
         self.variants.iter().find_map(|variant| {
             let pack = lock.engines.get(&variant.engine)?.get(platform)?;
             (pack.min_os <= major || !platform.starts_with("macos")).then(|| Plan {
@@ -80,7 +83,8 @@ impl Model {
 #[derive(Clone, Copy)]
 pub struct Plan<'a> {
     pub engine: &'a str,
-    pub python: &'a File,
+    /// None on the phone, where the app itself runs the networks (splitter.rs).
+    pub python: Option<&'a File>,
     pub packs: &'a [File],
     pub files: &'a BTreeMap<String, File>,
 }
@@ -131,5 +135,7 @@ mod tests {
         assert_eq!(engine("stems-4", "macos-aarch64", 12), None);
         assert_eq!(engine("stems-4", "linux-x86_64", 0), Some("onnx"));
         assert_eq!(engine("stems-4", "linux-aarch64", 0), None);
+        assert_eq!(engine("stems-4", "android-aarch64", 0), Some("onnx"));
+        assert_eq!(engine("sound-sfx", "android-aarch64", 0), None);
     }
 }

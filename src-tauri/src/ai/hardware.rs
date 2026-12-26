@@ -38,6 +38,8 @@ const PLATFORM: &str = if cfg!(all(target_os = "macos", target_arch = "aarch64")
     "windows-x86_64"
 } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
     "linux-x86_64"
+} else if cfg!(all(target_os = "android", target_arch = "aarch64")) {
+    "android-aarch64"
 } else {
     "other"
 };
@@ -130,17 +132,42 @@ fn system() -> Hardware {
         chip: field(&read("/proc/cpuinfo"), "model name", ':')
             .unwrap_or_default()
             .into(),
-        memory: field(&read("/proc/meminfo"), "MemTotal", ':')
-            .and_then(|v| v.split(' ').next()?.parse::<u64>().ok())
-            .unwrap_or(0)
-            * 1024,
+        memory: memory(),
         graphics: nvidia.or_else(|| pci_graphics(&output("lspci", &[]))),
         ..Hardware::default()
     }
 }
 
+#[cfg(target_os = "android")]
+fn system() -> Hardware {
+    let of = |name| output("getprop", &[name]);
+    let named = [of("ro.soc.manufacturer"), of("ro.soc.model")];
+    let chip = named.join(" ").trim().to_string();
+    Hardware {
+        system: format!("Android {}", of("ro.build.version.release")),
+        // Named since Android 12.
+        chip: if chip.is_empty() {
+            of("ro.hardware")
+        } else {
+            chip
+        },
+        memory: memory(),
+        ..Hardware::default()
+    }
+}
+
+/// MemTotal of /proc/meminfo in bytes.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn memory() -> u64 {
+    let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    field(&text, "MemTotal", ':')
+        .and_then(|v| v.split(' ').next()?.parse::<u64>().ok())
+        .unwrap_or(0)
+        * 1024
+}
+
 /// The value of the first line that starts with `name`.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "android", test))]
 fn field<'a>(text: &'a str, name: &str, sign: char) -> Option<&'a str> {
     text.lines().find_map(|line| {
         let (key, value) = line.split_once(sign)?;
@@ -149,7 +176,7 @@ fn field<'a>(text: &'a str, name: &str, sign: char) -> Option<&'a str> {
 }
 
 /// "NVIDIA GeForce RTX 3060, 12288" from nvidia-smi.
-#[cfg(any(not(target_os = "macos"), test))]
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn nvidia_graphics(text: &str) -> Option<Graphics> {
     let (name, memory) = text.lines().next()?.rsplit_once(',')?;
     Some(Graphics {

@@ -2,12 +2,13 @@
 
 [Deutsche Version](ki-werkzeuge.md) | English version
 
-Two pages of the desktop app in the Sample Manager section. The Stem Extractor splits a song into its tracks, Sample AI turns a
-description into a sound. Both work on your computer: songs, descriptions and results do not leave it.
+Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks, on a computer and on an
+Android phone. Sample AI turns a description into a sound on a computer. Both work on your device: songs, descriptions and results
+do not leave it.
 
 ## Download a model
 
-When you first open a page it shows your computer and the models for it. One is marked as the best fit. The download needs the
+When you first open a page it shows your device and the models for it. One is marked as the best fit. The download needs the
 internet, after that everything works offline. A download that was interrupted goes on where it stopped. Under "Models" you can
 download others later or delete one.
 
@@ -21,7 +22,7 @@ download others later or delete one.
 | Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
 For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all others. The first model of each page
-brings another 50 to 80 MB for Python and the programs that run it.
+brings another 50 to 80 MB on a computer for Python and the programs that run it, and 14 MB on a phone.
 
 | System | Stem Extractor | Sample AI |
 |---|---|---|
@@ -29,10 +30,11 @@ brings another 50 to 80 MB for Python and the programs that run it.
 | Mac with Intel | from macOS 13 | no |
 | Windows (64 bit) | yes | yes |
 | Linux (64 bit, x86) | yes | yes |
+| Android (64 bit) | yes | no |
 
 ## Stem Extractor
 
-Drop a song on the page, up to 10 minutes long. The tracks then lie below each other with level, mute and waveform. "Save mix" saves
+Drop a song on the page or choose one, up to 10 minutes long. The tracks then lie below each other with level, mute and waveform. "Save mix" saves
 what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors hand a track to BPM & Loops, where you
 cut a loop and add it to your samples.
 

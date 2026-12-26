@@ -23,6 +23,7 @@ serde = { version = "1", features = ["derive"] }
 tauri-plugin-dialog = "2"
 sha2 = "0.10"
 snow = { version = "0.10.3", default-features = false, features = ["std", "use-chacha20poly1305", "use-curve25519", "use-getrandom", "use-sha2"] }
+flate2 = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -33,9 +34,19 @@ tauri-plugin-updater = "2"
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-fs = "2"
 android-native-keyring-store = "2"
+# The Stem Extractor on the phone (src/ai/splitter.rs, src/ai/spleeter.rs)
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+rustfft = "6"
+tar = { version = "0.4", default-features = false }
 # The sound (src/sound/android.rs); jni in the version tauri takes.
 jni = "0.21"
 nusb = "0.2.10"
+
+# Their tests run on the computer.
+[dev-dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+rustfft = "6"
+tar = { version = "0.4", default-features = false }
 
 # The Electribe's sound over USB (src/sound.rs).
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
