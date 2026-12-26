@@ -35,7 +35,7 @@ async function permission(permissions) {
 export async function collectMidi({ transport, permissions = null, ask = false, usb = "unknown", app = null, agent = "" }) {
   const report = { transport: transport.native ? "native" : "web", access: "unknown", error: null, inputs: [], outputs: [], pairs: [], usb, version: app?.version ?? null, agent };
   if (!transport.supported) { report.access = "unsupported"; return report; }
-  if (!transport.native) {
+  if (!transport.native && !transport.granted) {
     report.access = await permission(permissions);
     if (report.access !== "granted" && !ask) return report;
   }

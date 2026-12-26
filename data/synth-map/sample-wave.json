@@ -1,0 +1,52 @@
+{
+ "entries": [
+  {
+   "from": "0xC0083708",
+   "to": "0xC0073D0C",
+   "kind": "code",
+   "why": "`pop {r4, lr}` at the end of the screen manager's frame function, one instruction before its tail call 0xC008370C / 0xC0073D10: ten words from 0xC00836F0 / 0xC0073CF4 equal but for the branch targets"
+  },
+  {
+   "from": "0xC00E3538",
+   "to": "0xC00C9C88",
+   "kind": "data",
+   "why": "method table of the value window of the knobs: its constructor 0xC00654E0 / 0xC005B8FC has twelve equal words; the window over the main screen starts with it in the emulator while a knob is turned"
+  },
+  {
+   "from": "0xC06BD828",
+   "to": "0xC058E988",
+   "kind": "ram",
+   "why": "the value the window of the knobs shows: the only word that is 8, 1, 6, 7, 8 after DECAY, OSC EDIT, CUTOFF, RESONANCE and DECAY were turned in the emulator, on both; written at 0xC0078DAC / 0xC006B4F0"
+  },
+  {
+   "from": "0xC0078744",
+   "to": "0xC006B404",
+   "kind": "code",
+   "why": "title of the knobs' value window: reads the value at +0x318 of the window's object and returns the text from the table of titles; called at 0xC008A1C8 / 0xC0079AD8 before the title is drawn; the synth's has no other title for a sample or a gate, read"
+  },
+  {
+   "from": "0xC0096704",
+   "to": "0xC0083FAC",
+   "kind": "code",
+   "why": "rate of a value of DECAY/RELEASE: the same clamp 0x8B to 0x5B6DB6 on a table of 128 (0xC00E89E0 / 0xC00CED48), read; the synth's has no test for a value below 0"
+  },
+  {
+   "from": "0xC0095E74",
+   "to": "0xC008372C",
+   "kind": "code",
+   "why": "envelope curve (place, which curve): 20 equal words, its eight curves at 0xC00E7D50 / 0xC00CE0B8 hold the same values for 1 and 5"
+  },
+  {
+   "from": "0xC00E901A",
+   "to": "0xC00CD55C",
+   "kind": "data",
+   "why": "OSC PITCH in 256ths of a semitone, the middle of a table of 128: its 256 bytes from 0xC00E8F9A / 0xC00CD4DC are the same"
+  },
+  {
+   "from": "0xC00E7604",
+   "to": "0xC00CD214",
+   "kind": "data",
+   "why": "how long CHIP-NOISE holds a pulse, 128 words for OSC EDIT 0 to 127: the same 512 bytes"
+  }
+ ]
+}

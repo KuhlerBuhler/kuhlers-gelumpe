@@ -1,13 +1,20 @@
-/** The Startbild page: any picture to splash.bmp for the card (SPLASH IMPORT in the BLECH menu). Logic: src/splash-bmp.mjs. */
+/**
+ * The Splash Screen page: draw a start image, take one of the app's or import a picture; it becomes <name>.bmp in the card's
+ * Media folder, where SPLASH IMPORT on the device takes it. Logic: src/splash-bmp.mjs, the board: pixel-editor.mjs.
+ */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
+import { writeMedia } from "./card-access.mjs";
+import { mediaUsbButton } from "./media-usb.mjs";
 import { toastFor } from "./toast.mjs";
-import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FILE, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
+import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
+import { splashFileName } from "../../src/usb-update.mjs";
+import { BLECH } from "../../src/protocol.mjs";
 import { t, tNodes } from "./i18n.mjs";
-import { loadingAnimSection } from "./loading-anim.mjs";
-import { pictureFileSection } from "./picture-file.mjs";
 import { icon } from "./icons.mjs";
-import { dropzoneClear } from "./dropzone-clear.mjs";
+import { nameField, startCard, trashButton } from "./controls.mjs";
+import { pixelEditor, readPictures } from "./pixel-editor.mjs";
 import { creatorLine, creatorName } from "./creator.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:splash");
@@ -39,13 +46,16 @@ const OWN = "cee.splash.own";
 
 /** 0/1 per pixel to base64 of 1024 bytes and back: how an own picture is kept in this browser. */
 export const packBits = pixels => btoa(String.fromCharCode(...Array.from({ length: pixels.length / 8 }, (_, i) => pixels.slice(i * 8, i * 8 + 8).reduce((b, p, k) => b | (p ? 0x80 >> k : 0), 0))));
-export const unpackBits = text => Uint8Array.from({ length: SPLASH_W * SPLASH_H }, (_, i) => (atob(text).charCodeAt(i >> 3) >> (7 - (i & 7))) & 1);
+export const unpackBits = text => {
+  const bytes = atob(text);
+  return Uint8Array.from({ length: SPLASH_W * SPLASH_H }, (_, i) => (bytes.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1);
+};
 
 const readOwn = () => { try { return JSON.parse(localStorage.getItem(OWN) ?? "[]"); } catch { return []; } };
 const writeOwn = list => { try { localStorage.setItem(OWN, JSON.stringify(list)); return true; } catch { return false; } };
 
-function saveBmp(pixels, name = SPLASH_FILE) {
-  saveFile(encodeBmp(pixels), name, { type: "image/bmp" });
+function saveBmp(pixels, name) {
+  saveFile(encodeBmp(pixels), name, { type: "image/bmp", analytics: { feature: "splash", item_id: "custom" } });
 }
 
 /** A picture drawn to 128 x 64 and cut to one bit, the way the page and the device see it. */
@@ -63,17 +73,35 @@ export function pixelsOf(picture, { cover = false, threshold = 128, dither = fal
   return toMono(grayOf(g.getImageData(0, 0, SPLASH_W, SPLASH_H).data), { threshold, dither, invert });
 }
 
-/** Draws 0/1 pixels in the colours of the emulator's display. */
-export function paint(canvas, pixels) {
-  const style = getComputedStyle(canvas);
-  const c = canvas.getContext("2d");
-  c.fillStyle = style.getPropertyValue("--cee-splash-paper").trim() || "white";
-  c.fillRect(0, 0, SPLASH_W, SPLASH_H);
-  c.fillStyle = style.getPropertyValue("--cee-splash-ink").trim() || "black";
-  for (let i = 0; i < pixels.length; i++) if (pixels[i]) c.fillRect(i % SPLASH_W, Math.floor(i / SPLASH_W), 1, 1);
+/** A picture stretched to `width` x `height` and cut to one bit: a piece on the drawing board. */
+export function piecePixels(picture, { width, height, threshold, dither }) {
+  const work = document.createElement("canvas");
+  work.width = width;
+  work.height = height;
+  const g = work.getContext("2d");
+  g.drawImage(picture, 0, 0, width, height);
+  return toMono(grayOf(g.getImageData(0, 0, width, height).data), { threshold, dither, width, height });
 }
 
-const loadImage = src => new Promise((resolve, reject) => {
+/**
+ * Draws 0/1 pixels in the colours of the emulator's display. `dark` (the gallery) draws every picture on black ground:
+ * the value most pixels have is the ground, the others are drawn light.
+ */
+export function paint(canvas, pixels, { dark = false } = {}) {
+  const style = getComputedStyle(canvas);
+  const c = canvas.getContext("2d");
+  const paper = style.getPropertyValue("--cee-splash-paper").trim() || "white";
+  const ink = style.getPropertyValue("--cee-splash-ink").trim() || "black";
+  let set = 0;
+  if (dark) for (const p of pixels) if (p) set++;
+  const ground = dark ? (set * 2 > pixels.length ? 1 : 0) : 0;
+  c.fillStyle = dark ? ink : paper;
+  c.fillRect(0, 0, SPLASH_W, SPLASH_H);
+  c.fillStyle = dark ? paper : ink;
+  for (let i = 0; i < pixels.length; i++) if ((pixels[i] ? 1 : 0) !== ground) c.fillRect(i % SPLASH_W, Math.floor(i / SPLASH_W), 1, 1);
+}
+
+export const loadImage = src => new Promise((resolve, reject) => {
   const img = new Image();
   img.onload = () => resolve(img);
   img.onerror = () => reject(new Error(t("splash.loadFailed", { src })));
@@ -85,238 +113,247 @@ export function switchOf(id, text) {
   return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]) };
 }
 
-export function splashPage(root) {
+/** The page Splash Screen in `root`. */
+export function splashPage(root, { trail: setTrail = () => {}, device = null } = {}) {
+  const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   if (!document.querySelector("link[data-cee-splash]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
     css.setAttribute("data-cee-splash", "");
     document.head.append(css);
   }
-  let picture = null;
-  let pixels = null;
 
-  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-splash-file", accept: "image/*" });
-  const files = el("span", { className: "ui-dropzone-files" });
-  const drop = el("label", { className: "ui-dropzone" }, [
-    fileInput,
-    icon("image"),
-    el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("splash.drop.drag") }), t("common.pick")]),
-    el("span", { className: "ui-dropzone-hint", textContent: t("splash.drop.hint") }),
-    files,
-  ]);
-
-  const canvas = el("canvas", { className: "cee-splash-preview", id: "cee-splash-preview", width: SPLASH_W, height: SPLASH_H });
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", t("splash.preview"));
-
-  const fitName = "cee-splash-fit";
-  const fits = [["contain", t("splash.fit.contain")], ["cover", t("splash.fit.cover")]].map(([value, text], i) => {
-    const input = el("input", { type: "radio", name: fitName, value, checked: i === 0 });
-    input.addEventListener("change", render);
-    return { input, node: el("label", { className: "ui-segmented-option" }, [input, el("span", { textContent: text })]) };
-  });
-  const fit = el("div", { className: "ui-segmented", id: "cee-splash-fit" }, fits.map(f => f.node));
-  fit.setAttribute("role", "radiogroup");
-  fit.setAttribute("aria-label", t("splash.fit"));
-
-  const threshold = el("input", { type: "range", className: "ui-range", id: "cee-splash-threshold", min: 1, max: 254, value: 128 });
-  const thresholdOut = el("output", { className: "ui-range-value", htmlFor: "cee-splash-threshold", textContent: "128" });
-  threshold.addEventListener("input", render);
-  const dither = switchOf("cee-splash-dither", t("splash.dither"));
-  const invert = switchOf("cee-splash-invert", t("splash.invert"));
-  dither.input.addEventListener("change", render);
-  invert.input.addEventListener("change", render);
-
-  const download = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-download", textContent: t("common.download", { file: SPLASH_FILE }), disabled: true });
-  download.addEventListener("click", () => { if (pixels) saveBmp(pixels); });
-  const keep = el("button", { type: "button", className: "btn", id: "cee-splash-keep", textContent: t("splash.keep"), disabled: true });
-  let pictureName = "";
-  keep.addEventListener("click", () => {
-    if (!pixels) return;
-    const list = readOwn();
-    list.push({ id: `own-${Date.now()}`, title: pictureName || t("splash.ownPicture"), bits: packBits(pixels) });
-    if (!writeOwn(list)) { toast(t("splash.noStorage"), "error"); return; }
-    drawGallery();
-    show("gallery");
-    document.getElementById("cee-splash-gallery").lastElementChild?.scrollIntoView?.({ block: "nearest" });
-  });
-
-  // The gallery: the pictures of the app and the own ones of this browser. A picture is drawn once it scrolls into view.
-  const gallery = el("ul", { className: "cee-catalog cee-splash-gallery", id: "cee-splash-gallery" });
+  // ---- The pictures: the app's and the own ones of this browser ------------------------
+  // One is drawn once it scrolls into view.
   const later = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
     for (const e of entries) if (e.isIntersecting) { later.unobserve(e.target); e.target.draw(); }
   }, { rootMargin: "200px" }) : null;
-  /** Pixels of a picture and a canvas that draws them: the gallery card and the picture's own page share it. */
-  const bitsOf = new Map();
-  const ready = async item => { if (!bitsOf.has(item.id)) bitsOf.set(item.id, item.bits ? unpackBits(item.bits) : pixelsOf(await loadImage(item.src))); return bitsOf.get(item.id); };
-  function thumb(item) {
-    const c = el("canvas", { className: "cee-splash-thumb", width: SPLASH_W, height: SPLASH_H });
+  const drawn = new Map();
+  const pixelsFor = async item => {
+    if (item.bits) return unpackBits(item.bits);
+    if (!drawn.has(item.id)) drawn.set(item.id, pixelsOf(await loadImage(item.src)));
+    return drawn.get(item.id);
+  };
+  // The app's pictures all stand on black in the gallery; an own one and a big one look as on the device.
+  function thumb(item, dark) {
+    const c = el("canvas", { className: "cee-splash-thumb ui-card-media", width: SPLASH_W, height: SPLASH_H });
     c.setAttribute("role", "img");
     c.setAttribute("aria-label", t("splash.thumb", { title: item.title }));
-    c.draw = () => ready(item).then(p => paint(c, p)).catch(() => {});
+    c.draw = () => pixelsFor(item).then(p => paint(c, p, { dark })).catch(() => {});
     return c;
   }
-  const tagOf = (item, own) => (item.note ? t(item.note) : own ? t("splash.ownTag") : null);
-  /** A card like the plugin catalog's (scripts.mjs catalogCard): the whole card opens the picture's page. */
-  function card(item, own) {
-    const canvas = thumb(item);
-    const tag = tagOf(item, own);
-    const li = el("li", { className: "cee-catalog-card cee-splash-item", id: `cee-splash-item-${item.id}` }, [
-      canvas,
-      el("h3", {}, el("button", { type: "button", className: "cee-catalog-open", textContent: item.title, onclick: () => openDetail(item, own) })),
-      tag ? el("p", { className: "cee-catalog-category", textContent: tag }) : null,
+  /** A card like the plugin catalog's (scripts.mjs catalogCard): the whole card opens the picture; `extra` sits on top of it. */
+  function card(item, onOpen, extra = null) {
+    const picture = thumb(item, !item.bits);
+    if (later) later.observe(picture); else picture.draw();
+    return el("li", { className: "ui-card ui-card--media", id: `cee-splash-item-${item.id}` }, [
+      picture,
+      el("h3", {}, el("button", { type: "button", className: "ui-card-link", textContent: item.title, onclick: onOpen })),
+      item.note ? el("p", { className: "cee-catalog-category", textContent: t(item.note) }) : null,
       creatorLine(item.creator),
+      extra,
     ]);
-    if (later) later.observe(canvas); else canvas.draw();
-    return li;
-  }
-  function drawGallery() {
-    gallery.replaceChildren(...GALLERY.map(item => card(item, false)), ...readOwn().map(item => card(item, true)));
   }
 
-  // Three tabs, each its own section: the start image for the card, the loading animation for the Patcher, and pictures for the Image Viewer.
-  const tabs = el("div", { className: "ui-tabs", id: "cee-design-tabs" });
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", t("nav.splash"));
-  const panels = [["splash", t("splash.title")], ["anim", t("splash.anim.title")], ["pics", t("pics.title")]].map(([id, text], i) => {
-    const tab = el("button", { type: "button", className: "ui-tab", id: `cee-design-tab-${id}`, textContent: text });
-    tab.setAttribute("role", "tab");
-    tab.dataset.tab = id;
-    tab.setAttribute("aria-controls", `cee-design-panel-${id}`);
-    tab.setAttribute("aria-selected", String(i === 0));
-    if (i) tab.tabIndex = -1;
-    tabs.append(tab);
-    const panel = el("div", { className: "ui-tabpanel", id: `cee-design-panel-${id}`, tabIndex: 0, hidden: i > 0 });
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
-    return panel;
-  });
+  /** How a picture gets onto the device, folded away: one click on the chevron opens it. */
+  const howto = id => el("details", { className: "ui-details", id }, [
+    el("summary", { textContent: t("splash.howto") }),
+    el("div", { className: "ui-details-body" }, [el("ol", { className: "cee-splash-steps" }, [
+      el("li", {}, tNodes("splash.step.copy", { folder: el("code", { textContent: SPLASH_FOLDER }) })),
+      el("li", { textContent: t("splash.step.import") }),
+      el("li", { textContent: t("splash.step.see") }),
+      el("li", {}, tNodes("splash.step.viewer", { folder: el("code", { textContent: SPLASH_FOLDER }) })),
+    ])]),
+  ]);
 
-  const dropZone = dropzoneClear(fileInput, () => {
-    picture = null;
-    pictureName = "";
-    document.getElementById("cee-splash-work").hidden = true;
-    download.disabled = true;
-    keep.disabled = true;
-    render();
-  }).node;
-  // The Startbild tab has three pages: the gallery, one picture's page, and the editor that turns any picture into one.
-  const back = id => el("button", { type: "button", className: "cee-text-link cee-detail-back", id, textContent: t("splash.back"), onclick: () => show("gallery") });
-  const makeOwn = el("button", { type: "button", className: "btn", id: "cee-splash-make", textContent: t("splash.make"), onclick: () => show("editor") });
-  const steps = () => el("ol", { className: "cee-splash-steps" }, [
-    el("li", {}, tNodes("splash.step.copy", { file: el("code", { textContent: SPLASH_FILE }), folder: el("code", { textContent: SPLASH_FOLDER }) })),
-    el("li", { textContent: t("splash.step.import") }),
-    el("li", { textContent: t("splash.step.see") }),
-  ]);
-  const galleryPage = el("div", { className: "cee-splash-page", id: "cee-splash-page-gallery" }, [
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("splash.title") }), makeOwn]),
-    el("p", { className: "cee-splash-lead", textContent: t("splash.lead") }),
-    gallery,
-    el("h3", { className: "cee-splash-head", textContent: t("splash.howto") }),
-    Object.assign(steps(), { id: "cee-splash-steps" }),
-  ]);
-  const detailHead = el("div", { className: "cee-detail-head", id: "cee-splash-detail-head" });
-  const detailPage = el("div", { className: "cee-splash-page cee-detail", id: "cee-splash-page-detail", hidden: true }, [back("cee-splash-detail-back"), detailHead]);
-  const editorTitle = el("h2", { className: "ui-section-title", id: "cee-splash-editor-title", textContent: t("splash.ownPicture") });
-  const editorPage = el("div", { className: "cee-splash-page", id: "cee-splash-page-editor", hidden: true }, [
-    back("cee-splash-editor-back"),
-    el("div", { className: "ui-section-head" }, [editorTitle]),
-    dropZone,
-    el("div", { className: "cee-splash-work", hidden: true, id: "cee-splash-work" }, [
-      canvas,
-      el("div", { className: "cee-splash-controls" }, [
-        el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("splash.fit") }), fit]),
-        el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: "cee-splash-threshold" }, tNodes("splash.threshold", { value: thresholdOut })), threshold]),
-        dither.node,
-        invert.node,
-        el("div", { className: "actions" }, [download, keep]),
+  // ---- Start: how to begin, and the own pictures ----------------------------------------
+  const fileInput = el("input", { type: "file", id: "cee-splash-file", accept: "image/*", multiple: true, hidden: true });
+  const importCard = startCard("cee-splash-import", "folder", t("splash.create.import"), t("splash.create.import.text"), () => fileInput.click());
+  importCard.addEventListener("dragover", e => e.preventDefault());
+  importCard.addEventListener("drop", e => { e.preventDefault(); void importPictures([...e.dataTransfer?.files ?? []]); });
+  const mine = el("ul", { className: "ui-card-grid cee-grid-screens", id: "cee-splash-mine" });
+  const mineEmpty = el("p", { className: "muted", id: "cee-splash-mine-empty", textContent: t("splash.mine.empty") });
+  const startPage = el("div", { className: "cee-home", id: "cee-splash-page-start" }, [
+    el("div", { className: "cee-sec" }, [
+      el("h1", { className: "cee-home-title", textContent: t("nav.splash") }),
+      el("p", { textContent: t("studio.splash.text") }),
+      el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-splash-start" }, [
+        startCard("cee-splash-new", "plus", t("bk.create.new"), t("splash.create.new.text"), async () => { if (await mayReplace()) openEditor({}); }),
+        startCard("cee-splash-from-presets", "grid", t("bk.create.preset"), t("splash.create.preset.text"), () => show("presets")),
+        importCard,
       ]),
+      fileInput,
     ]),
-    steps(),
+    el("section", { className: "cee-catalog-group", id: "cee-splash-own" }, [el("h2", { className: "cee-catalog-group-title", textContent: t("splash.mine") }), mineEmpty, mine]),
   ]);
-  const PAGES = { gallery: galleryPage, detail: detailPage, editor: editorPage };
-  function show(id) {
-    for (const [k, node] of Object.entries(PAGES)) node.hidden = k !== id;
-    PAGES[id].scrollIntoView?.({ block: "nearest" });
+  function renderMine() {
+    const list = readOwn();
+    mine.hidden = !list.length;
+    mineEmpty.hidden = !mine.hidden;
+    mine.replaceChildren(...list.map(item => card(item, async () => {
+      if (await mayReplace()) openEditor({ name: item.title, bits: unpackBits(item.bits), id: item.id });
+    }, trashButton(t("bk.remove", { name: item.title }), () => remove(item)))));
   }
-  /** One picture's page: big, with its creator, download and Bearbeiten, and Entfernen for an own one. */
-  function openDetail(item, own) {
-    const big = thumb(item);
-    big.classList.add("cee-splash-big");
-    const get = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-detail-download", textContent: t("common.download", { file: SPLASH_FILE }) });
-    get.addEventListener("click", async () => saveBmp(await ready(item)));
-    const edit = el("button", { type: "button", className: "btn", id: "cee-splash-detail-edit", textContent: t("common.edit") });
+  async function remove(item) {
+    const yes = window.ui?.confirm ? await window.ui.confirm({ title: t("bk.remove.title", { name: item.title }), text: t("splash.remove.text"), confirmLabel: t("common.remove"), danger: true }) : true;
+    if (!yes) return;
+    writeOwn(readOwn().filter(o => o.id !== item.id));
+    if (ownId === item.id) ownId = null;
+    renderMine();
+    toast(t("bk.removed", { name: item.title }), "ok");
+  }
+
+  // ---- Presets --------------------------------------------------------------------------
+  const presetsPage = el("div", { className: "cee-home", id: "cee-splash-page-presets" }, [
+    el("div", { className: "cee-sec" }, [
+      el("h1", { className: "cee-home-title", textContent: t("splash.presets") }),
+      el("ul", { className: "ui-card-grid cee-grid-screens", id: "cee-splash-gallery" }, GALLERY.map(item => card(item, () => openDetail(item)))),
+    ]),
+  ]);
+
+  /** One picture of the app: big, with its creator, the ways to the device, and the editor to change it. */
+  let detailUsb = null;
+  let detailName = "";
+  const detailHead = el("div", { className: "cee-detail-head", id: "cee-splash-detail-head" });
+  const detailPage = el("div", { className: "cee-bk-page cee-detail", id: "cee-splash-page-detail" }, [
+    el("button", { type: "button", className: "cee-text-link cee-detail-back", id: "cee-splash-detail-back", textContent: t("plugins.back"), onclick: () => show("presets") }),
+    detailHead,
+    howto("cee-splash-detail-howto"),
+  ]);
+  function openDetail(item) {
+    const big = thumb(item, false);
+    const file = splashFileName(item.title);
+    const download = el("button", { type: "button", className: "btn", id: "cee-splash-detail-download", textContent: t("common.download", { file }), onclick: async () => saveBmp(await pixelsFor(item), file) });
+    const edit = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-detail-edit", textContent: t("common.edit") });
     edit.addEventListener("click", async () => {
-      const p = await ready(item);
-      const c = el("canvas", { width: SPLASH_W, height: SPLASH_H });
-      const g = c.getContext("2d");
-      const img = g.createImageData(SPLASH_W, SPLASH_H);
-      p.forEach((v, i) => img.data.set(v ? [0, 0, 0, 255] : [255, 255, 255, 255], i * 4));
-      g.putImageData(img, 0, 0);
-      open(c, item.title);
+      const bits = await pixelsFor(item);
+      if (await mayReplace()) openEditor({ name: item.title, bits });
     });
-    const actions = [get, edit];
-    if (own) {
-      const remove = el("button", { type: "button", className: "btn", id: "cee-splash-detail-remove", textContent: t("common.remove") });
-      remove.addEventListener("click", () => { writeOwn(readOwn().filter(o => o.id !== item.id)); bitsOf.delete(item.id); drawGallery(); show("gallery"); });
-      actions.push(remove);
-    }
-    const tag = tagOf(item, own);
+    detailUsb = mediaUsbButton({ id: "cee-splash-detail-usb", file, bytes: async () => encodeBmp(await pixelsFor(item)), session, toast, done: () => t("splash.usbWritten", { file }) });
     detailHead.replaceChildren(big, el("div", { className: "cee-detail-text" }, [
       el("h2", { className: "cee-detail-title", id: "cee-splash-detail-title", textContent: item.title }),
       el("dl", { className: "cee-detail-facts" }, [
-        el("dt", { textContent: t("plugins.by") }), el("dd", {}, creatorName(item.creator) ?? (own ? t("splash.ownTag") : "?")),
-        ...(tag && !own ? [el("dt", { textContent: t("splash.fact.kind") }), el("dd", { textContent: tag })] : []),
-        el("dt", { textContent: t("splash.fact.size") }), el("dd", { textContent: t("splash.fact.sizeValue", { file: SPLASH_FILE }) }),
+        el("dt", { textContent: t("plugins.by") }), el("dd", {}, creatorName(item.creator)),
+        ...(item.note ? [el("dt", { textContent: t("splash.fact.kind") }), el("dd", { textContent: t(item.note) })] : []),
+        el("dt", { textContent: t("splash.fact.size") }), el("dd", { textContent: t("splash.fact.sizeValue", { file }) }),
       ]),
-      el("div", { className: "actions" }, actions),
+      el("div", { className: "actions" }, [edit, detailUsb.node, download]),
     ]));
     big.draw();
+    detailName = item.title;
     show("detail");
   }
-  panels[0].append(el("section", { className: "ui-section", id: "cee-splash-section" }, [galleryPage, detailPage, editorPage]));
-  panels[1].append(loadingAnimSection());
-  panels[2].append(pictureFileSection());
-  root.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }), tabs, ...panels);
-  window.ui?.tabs?.(tabs, { persist: "cee.design.tab", hash: false });
 
-  /** Puts a picture into the editor: a dropped file or one of the gallery. */
-  function open(img, name) {
-    picture = img;
-    pictureName = name;
-    editorTitle.textContent = name;
-    show("editor");
-    files.textContent = name;
-    document.getElementById("cee-splash-work").hidden = false;
-    download.disabled = false;
-    keep.disabled = false;
-    render();
-    document.getElementById("cee-splash-work").scrollIntoView?.({ block: "nearest" });
-  }
-  drawGallery();
+  // ---- Editor ---------------------------------------------------------------------------
+  let ownId = null;      // the own picture that is open
+  let kept = null;       // what was open or saved last, to tell unsaved changes
+  let editing = false;
+  const name = el("input", { className: "cee-bk-name", id: "cee-splash-name", type: "text", maxLength: BLECH.NAME_MAX, spellcheck: false, autocomplete: "off", placeholder: t("splash.ownPicture") });
+  name.setAttribute("aria-label", t("splash.name"));
+  const title = () => name.value.trim() || t("splash.ownPicture");
+  const file = () => splashFileName(title());
+  const board = pixelEditor({ id: "cee-splash", toast });
 
-  fileInput.addEventListener("change", () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      open(img, file.name.replace(/\.[^.]+$/, ""));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      toast(t("splash.notImage", { name: file.name }), "error");
-    };
-    img.src = url;
+  const bytes = () => encodeBmp(board.pixels());
+  const save = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-keep", textContent: t("common.save"), onclick: keep });
+  const download = el("button", { type: "button", className: "btn", id: "cee-splash-download", onclick: () => saveBmp(board.pixels(), file()) });
+  const toCard = el("button", { type: "button", className: "btn", id: "cee-splash-write", onclick: writeCard }, [icon("folder"), t("splash.write")]);
+  const usb = mediaUsbButton({ id: "cee-splash-usb", file, bytes, session, toast, done: written => t("splash.usbWritten", { file: written }) });
+  const editorPage = el("div", { className: "cee-bk-page", id: "cee-splash-page-editor" }, [
+    el("div", { className: "cee-bk-head" }, nameField(name)),
+    board.node,
+    el("div", { className: "actions" }, [save, download, toCard, usb.node, el("button", { type: "button", className: "btn", id: "cee-splash-cancel", textContent: t("common.cancel"), onclick: leave })]),
+    howto("cee-splash-howto"),
+  ]);
+  name.addEventListener("input", renderName);
+  document.addEventListener("keydown", e => {
+    if (!editorPage.hidden && editorPage.getClientRects().length && !e.target.closest?.("input[type=text], textarea, dialog")) board.key(e);
   });
 
-  function render() {
-    thresholdOut.textContent = threshold.value;
-    if (!picture) return;
-    pixels = pixelsOf(picture, {
-      cover: fits.find(f => f.input.checked)?.input.value === "cover",
-      threshold: Number(threshold.value), dither: dither.input.checked, invert: invert.input.checked,
-    });
-    paint(canvas, pixels);
+  function renderName() {
+    download.textContent = t("common.download", { file: file() });
+    updateTrail();
   }
+  const snapshot = () => JSON.stringify([name.value, packBits(board.pixels())]);
+  const unsaved = () => editing && snapshot() !== kept;
+  /** Whether the picture in the editor may go: unsaved changes ask first. */
+  async function mayReplace() {
+    if (!unsaved()) return true;
+    return window.ui?.confirm ? window.ui.confirm({ title: t("bk.discard.title"), text: t("bk.discard.text"), confirmLabel: t("bk.discard"), danger: true }) : true;
+  }
+  /** Opens the editor: empty, with `bits` (one of the app's pictures or the own one `id`), or with imported `pictures`. */
+  function openEditor({ name: called = "", bits = null, id = null, pictures = null }) {
+    ownId = id;
+    name.value = called.slice(0, name.maxLength);
+    board.open(bits, t("draw.board"));
+    if (pictures) board.insert(pictures);
+    // An imported picture is not kept anywhere yet, so leaving it asks.
+    kept = pictures ? null : snapshot();
+    editing = true;
+    renderName();
+    show("editor");
+  }
+  /** Saves into this browser: over the own picture it came from, or as a new one. */
+  function keep() {
+    const list = readOwn();
+    const at = list.findIndex(o => o.id === ownId);
+    const entry = { id: at >= 0 ? ownId : `own-${Date.now()}`, title: title(), bits: packBits(board.pixels()) };
+    if (at >= 0) list[at] = entry; else list.push(entry);
+    if (!writeOwn(list)) { toast(t("splash.noStorage"), "error"); return; }
+    ownId = entry.id;
+    kept = snapshot();
+    renderMine();
+    toast(t("splash.saved", { name: entry.title }), "ok");
+  }
+  /** Abbrechen: closes the open picture and goes back to the start of the page. */
+  async function leave() {
+    if (!await mayReplace()) return;
+    editing = false;
+    show("start");
+  }
+  async function writeCard() {
+    const target = file();
+    const finish = beginTransfer({ feature: "splash", route: "sd" });
+    try {
+      const done = await writeMedia(target, bytes());
+      finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
+      if (done === "written") toast(t("splash.written", { file: target, folder: SPLASH_FOLDER }), "ok");
+      else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(board.pixels(), target); }
+    } catch (e) {
+      finish("error", { error_code: "failed" });
+      toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
+    }
+  }
+  async function importPictures(files) {
+    if (!files?.length || !await mayReplace()) return;
+    const pictures = await readPictures(files, toast);
+    if (pictures.length) openEditor({ name: files[0].name.replace(/\.[^.]+$/, ""), pictures });
+  }
+  fileInput.addEventListener("change", () => {
+    void importPictures([...fileInput.files]).finally(() => { fileInput.value = ""; });
+  });
+
+  // ---- pages ----------------------------------------------------------------------------
+  const PAGES = { start: startPage, presets: presetsPage, detail: detailPage, editor: editorPage };
+  let shown = "start";
+  function updateTrail() {
+    const catalog = { text: t("plugins.page.catalog"), go: () => show("presets") };
+    const parts = { start: [], presets: [catalog.text], detail: [catalog, detailName], editor: [title()] }[shown];
+    setTrail(parts, () => (shown === "editor" ? leave() : show("start")));
+  }
+  function show(id) {
+    shown = id;
+    for (const [k, node] of Object.entries(PAGES)) node.hidden = k !== id;
+    updateTrail();
+    if (root.getClientRects().length) window.scrollTo?.({ top: 0, behavior: "instant" });
+  }
+  root.replaceChildren(...Object.values(PAGES));
+  renderMine();
+  show("start");
+
+  return {
+    /** The start of the page; a picture with unsaved changes stays open. */
+    home() { show(unsaved() ? "editor" : "start"); },
+    /** The USB buttons follow the connected Electribe. */
+    sessionChanged() { usb.render(); detailUsb?.render(); },
+  };
 }

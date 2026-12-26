@@ -7,6 +7,23 @@ import { ramEntry } from "./map/address.mjs";
 
 export const SAMPLE_COUNT = BLOCKS.get("sampleName").meta.table.count;
 
+/** The category texts of the firmware, as on its display (docs/messungen/2026-11-21-sample-kategorie.md). */
+export const CATEGORIES = ["Analog", "Audio In", "Kick", "Snare", "Clap", "HiHat", "Cymbal", "Hits", "Shots", "Voice", "SE", "FX", "Tom", "Perc.", "Phrase", "Loop", "PCM", "User"];
+/** Hacktribe replaced five of them. */
+const CATEGORIES_HACKTRIBE = CATEGORIES.map((name, i) => ({ 8: "Instr", 10: "FM", 14: "Sample", 16: "VPM", 17: "Wave" })[i] ?? name);
+/** Samples of the first 50 import numbers are the synth's oscillators, which have no category. */
+const OSCILLATORS = 50;
+
+/**
+ * The category as the firmware shows it, "---" for an oscillator slot, and the number for a value it has no text for.
+ * @param {{ category: number, importNumber: number }} sample
+ * @param {string} [build] "stock" for Korg's own firmware, else Hacktribe's
+ */
+export function categoryName({ category, importNumber }, build) {
+  if (importNumber < OSCILLATORS) return "---";
+  return (build === "stock" ? CATEGORIES : CATEGORIES_HACKTRIBE)[category] ?? String(category);
+}
+
 const CHUNK = 0x1000;
 /** The metadata entry is 0x45C bytes; the fields read here end with the repeated index at +22. */
 const META_HEAD = 24;

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The RAM entries of a patch (`ram`, `shares`; src/ramspans.mjs), written the same way by every builder."""
 
 

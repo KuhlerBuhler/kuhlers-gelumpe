@@ -113,5 +113,12 @@ blechy_leave:
     ldr r3, =HOOK_POOL
     cmp r2, r3
     bxhs lr
+    ldr r0, =MG_VRAM                ; his last picture leaves the frame at once: the next page may draw its widgets before the whole
+    mov r1, #0                      ; new frame comes, which on the device's pace is 20 ms later and would show them over him
+    mov r2, #1024
+blechy_wipe:
+    subs r2, r2, #4
+    str r1, [r0, r2]
+    bne blechy_wipe
     b script_app_close
 .pool

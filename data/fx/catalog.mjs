@@ -5,6 +5,7 @@
  */
 export const FX_CATALOG = Object.freeze([
  {
+  "id": "mfx-big-hall",
   "kind": "mfx",
   "name": "Big Hall",
   "description": "Nach Hacktribes Big Hall: ein großer, langer Hall, dunkler als Korgs Wet Reverb. Der Effekt-Schalter blendet den Hall ein, X macht ihn länger, Y nach oben mehr Hall, nach unten weniger.",
@@ -60,6 +61,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "mfx-plate-reverb",
   "kind": "mfx",
   "name": "Plate Reverb",
   "description": "Nach Hacktribes Plate Reverb: ein dichter Plattenhall, eingestellt wie Korgs Hall Reverb. Der Effekt-Schalter blendet den Hall ein, X macht ihn länger, Y nach oben mehr Hall, nach unten weniger.",
@@ -115,6 +117,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "mfx-tap-delay-sync",
   "kind": "mfx",
   "name": "Tap Delay Sync",
   "description": "Nach Hacktribes Tap Delay Sync: Korgs Tape Delay mit einem anderen Notenwert für das erste Echo, etwas leiser und mit leichtem Leiern. X stellt die Zeit, Y oben mehr Wiederholungen und Sättigung, unten weniger Pegel.",
@@ -199,6 +202,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "mfx-tube-drive",
   "kind": "mfx",
   "name": "Tube Drive",
   "description": "Nach Hacktribes Tube Drive: Korgs Tube EQ ohne Filter, als Röhrenverzerrer. Y zerrt stärker und nimmt dabei den Pegel etwas zurück, X nimmt Bass raus.",
@@ -300,6 +304,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "mfx-short-delay",
   "kind": "mfx",
   "name": "Short Delay",
   "description": "Ein kurzes Stereo-Echo, die Wiederholungen leicht versetzt. Das Touchpad mischt das Echo dazu und verschiebt die Zeiten.",
@@ -375,6 +380,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-lag",
   "kind": "ifx",
   "name": "Lag",
   "description": "Nach Hacktribes Lag: nur das Echo, ohne das trockene Signal, der Part kommt etwas später. Der Regler stellt die Verzögerung.",
@@ -418,6 +424,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-kp2-comp",
   "kind": "ifx",
   "name": "KP2 Comp",
   "description": "Nach Hacktribes KP2 Comp: der Kompressor aus dem Kaoss Pad 2. Der Regler drückt stärker und nimmt dabei den Pegel zurück.",
@@ -466,6 +473,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-lp-drive",
   "kind": "ifx",
   "name": "LP Drive",
   "description": "Nach Hacktribes LP Drive: ein Tiefpass, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -504,6 +512,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-lp-drive-res",
   "kind": "ifx",
   "name": "LP Drive Res",
   "description": "Nach Hacktribes LP Drive Res: ein Tiefpass mit Resonanz, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -542,6 +551,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-hp-drive",
   "kind": "ifx",
   "name": "HP Drive",
   "description": "Nach Hacktribes HP Drive: ein Hochpass, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -580,6 +590,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-hp-res-drive",
   "kind": "ifx",
   "name": "HP Res Drive",
   "description": "Nach Hacktribes HP Res Drive: ein Hochpass mit Resonanz, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -618,6 +629,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-bp-drive",
   "kind": "ifx",
   "name": "BP Drive",
   "description": "Nach Hacktribes BP Drive: ein Bandpass, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -656,6 +668,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-bp-drive-res",
   "kind": "ifx",
   "name": "BP Drive Res",
   "description": "Nach Hacktribes BP Drive Res: ein Bandpass mit Resonanz, dahinter der Acid-Verzerrer. Der Regler fährt die Filterfrequenz.",
@@ -694,6 +707,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-9-32-delay",
   "kind": "ifx",
   "name": "9/32 Delay",
   "description": "Nach Hacktribes 9/32 Delay: Echo auf neun Zweiunddreißigstel, viele Wiederholungen. Regler links nimmt das Echo raus, rechts mehr Wiederholungen, die zugleich dunkler und dünner werden.",
@@ -772,6 +786,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-3-32-delay",
   "kind": "ifx",
   "name": "3/32 Delay",
   "description": "Nach Hacktribes 3/32 Delay: Echo auf drei Zweiunddreißigstel. Regler links nimmt das Echo raus, rechts mehr Wiederholungen, die zugleich dunkler und dünner werden.",
@@ -850,6 +865,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-1-12-delay",
   "kind": "ifx",
   "name": "1/12 Delay",
   "description": "Nach Hacktribes 1/12 Delay: Echo auf Achteltriolen. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -914,6 +930,7 @@ export const FX_CATALOG = Object.freeze([
   "hacktribe": true
  },
  {
+  "id": "ifx-1-6-delay",
   "kind": "ifx",
   "name": "1/6 Delay",
   "description": "Echo auf Vierteltriolen. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -970,6 +987,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-1-24-delay",
   "kind": "ifx",
   "name": "1/24 Delay",
   "description": "Echo auf Sechzehnteltriolen, rollt schnell. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -1026,6 +1044,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-5-32-delay",
   "kind": "ifx",
   "name": "5/32 Delay",
   "description": "Ein Achtel mal 5/4: das Echo kommt etwas nach der Achtel und schiebt. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -1082,6 +1101,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-3-64-delay",
   "kind": "ifx",
   "name": "3/64 Delay",
   "description": "Ein sehr kurzes Echo, eine Zweiunddreißigstel mal 3/2. Klingt metallisch, fast wie ein Kammfilter.",
@@ -1138,6 +1158,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-slap-delay",
   "kind": "ifx",
   "name": "Slap Delay",
   "description": "Ein kurzes Echo, eine Zweiunddreißigstel lang, wenig Wiederholungen. Dickt den Ton an wie ein Slapback. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -1194,6 +1215,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-long-delay",
   "kind": "ifx",
   "name": "Long Delay",
   "description": "Ein langes Echo, eine punktierte Viertel, dunkel und mit vielen Wiederholungen. Regler links nimmt das Echo raus, rechts mehr Wiederholungen.",
@@ -1250,6 +1272,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-loud-distortion",
   "kind": "ifx",
   "name": "Loud Distortion",
   "description": "Weniger Verzerrung als das Werkspreset (Gain 64 statt 100), der Ausgangspegel etwas darüber (15 statt 11). Der Regler dreht die Verzerrung.",
@@ -1295,6 +1318,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-fuzz",
   "kind": "ifx",
   "name": "Fuzz",
   "description": "Volle Verzerrung mit vorgeschobenen Mitten, weniger Bass und Höhen.",
@@ -1340,6 +1364,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-crunch",
   "kind": "ifx",
   "name": "Crunch",
   "description": "Leicht angezerrt, etwas mehr Bass. Gut auf Drums und Bass.",
@@ -1385,6 +1410,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-hot-overdrive",
   "kind": "ifx",
   "name": "Hot Overdrive",
   "description": "Der Overdrive weiter aufgedreht. Der Regler dreht den Drive und nimmt dabei den Pegel zurück, wie Korgs Overdrive.",
@@ -1424,6 +1450,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-tri-ping-pong",
   "kind": "mfx",
   "name": "Tri Ping Pong",
   "description": "Links Vierteltriolen, rechts Achteltriolen. X mischt das Echo dazu, Y die Wiederholungen.",
@@ -1485,6 +1512,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-dub-echo",
   "kind": "mfx",
   "name": "Dub Echo",
   "description": "Ein Bandecho mit vielen, dunkler werdenden Wiederholungen und etwas Leiern. X mischt das Echo dazu, Y die Wiederholungen.",
@@ -1547,6 +1575,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-master-pumper",
   "kind": "mfx",
   "name": "Master Pumper",
   "description": "Pumpen auf der ganzen Summe, auf Viertel. X stellt die Tiefe, Play setzt den Takt neu an. Ein Baustein, den Hacktribe in keinem Preset benutzt.",
@@ -1604,6 +1633,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-tremolo-1-8",
   "kind": "mfx",
   "name": "Tremolo 1/8",
   "description": "Die ganze Summe schwankt in Achteln in der Lautstärke. X stellt die Tiefe. Ein Baustein, der in keinem Preset steht.",
@@ -1662,6 +1692,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-wah-1-8",
   "kind": "mfx",
   "name": "Wah 1/8",
   "description": "Ein Wah, das im Takt auf Achteln auf und zu geht. X stellt die Mitte, Y die Tiefe. Ein Baustein, den Hacktribe in keinem Preset benutzt.",
@@ -1724,6 +1755,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-small-plate",
   "kind": "mfx",
   "name": "Small Plate",
   "description": "Ein kurzer, heller Plattenhall. X mischt den Hall dazu. Ein Baustein, der in keinem Preset steht.",
@@ -1764,6 +1796,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-master-limiter",
   "kind": "mfx",
   "name": "Master Limiter",
   "description": "Ein Limiter auf der Summe, macht sie dichter. X dreht die Schwelle runter. Ein Baustein, der in keinem Preset steht.",
@@ -1810,6 +1843,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-bounce-gate-16",
   "kind": "ifx",
   "name": "Bounce Gate 16",
   "description": "Macht aus jeder Note einen kurzen Schlag auf Sechzehntel: schneller Anschlag, kurzes Abklingen. Für knackige Bässe im Bouncy Techno. Der Takt läuft mit, Noten neben dem Raster werden angeschnitten. Regler von sanft bis hart, Play setzt den Takt neu an.",
@@ -1858,6 +1892,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-bounce-gate-8",
   "kind": "ifx",
   "name": "Bounce Gate 8",
   "description": "Wie Bounce Gate 16, aber auf Achtel: ein längerer Schlag pro Note, für Bässe, die auf den Achteln springen. Der Takt läuft mit, Noten neben dem Raster werden angeschnitten. Regler von sanft bis hart, Play setzt den Takt neu an.",
@@ -1906,6 +1941,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-bass-enhancer",
   "kind": "ifx",
   "name": "Bass Enhancer",
   "description": "Viel Bass dazu und trotzdem sauber: ein Tiefen-Regal hebt an, die Tiefmitten gehen etwas zurück, der Limiter dahinter hält den Pegel. Der Regler dreht den Bass auf und nimmt dabei den Eingangspegel zurück.",
@@ -1961,6 +1997,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-hardtekk-kick",
   "kind": "ifx",
   "name": "Hardtekk Kick",
   "description": "Ein Kick, der hart angezerrt wird: der Bass wird vor der Verzerrung angehoben und danach wieder aufgefüllt. Der Regler dreht die Verzerrung auf und nimmt dabei den Pegel zurück.",
@@ -2013,6 +2050,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-tekk-kick-soft",
   "kind": "ifx",
   "name": "Tekk Kick Soft",
   "description": "Der weichere Kick: Acid Drive, dahinter ein EQ, der den Bass anhebt und oben einen Klick dazugibt. Der Regler dreht den Drive auf und nimmt dabei den Pegel zurück.",
@@ -2062,6 +2100,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-warm-drive",
   "kind": "ifx",
   "name": "Warm Drive",
   "description": "Leichte Sättigung, die den Klang wärmer und dichter macht: Acid Drive mit wenig Drive, dahinter ein EQ, der den Bass anhebt und die Höhen etwas nimmt. Der Regler dreht den Drive auf und nimmt dabei den Pegel zurück.",
@@ -2111,6 +2150,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-bass-drive",
   "kind": "ifx",
   "name": "Bass Drive",
   "description": "Verzerrung, die den Bass stehen lässt: mäßig Gain, der Tiefbass wird nach der Verzerrung wieder hochgezogen, das Zischeln oben gedämpft. Der Regler dreht den Gain auf.",
@@ -2163,6 +2203,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-scream-drive",
   "kind": "ifx",
   "name": "Scream Drive",
   "description": "Eine Verzerrung mit kräftig angehobenen Mitten, schreit nach vorn. Für Leads und Acid-Linien. Der Regler dreht den Gain auf.",
@@ -2208,6 +2249,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-tight-fuzz",
   "kind": "ifx",
   "name": "Tight Fuzz",
   "description": "Ein Fuzz mit weggenommenem Bass, klingt eng und bissig statt breit. Gut auf Drums und hohen Linien. Der Regler dreht den Gain auf.",
@@ -2253,6 +2295,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-bit-grinder",
   "kind": "ifx",
   "name": "Bit Grinder",
   "description": "Zerhackt die Bittiefe, rau und digital. Der Regler geht von sauber bis kaputt und nimmt dabei etwas Pegel zurück.",
@@ -2298,6 +2341,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-alias-crush",
   "kind": "ifx",
   "name": "Alias Crush",
   "description": "Senkt die Abtastrate: Aliasing, metallisch und hell. Der Regler dreht die Abtastrate runter.",
@@ -2336,6 +2380,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-glue-comp",
   "kind": "ifx",
   "name": "Glue Comp",
   "description": "Ein sanfter Kompressor, der Bass und Drums zusammenhält, auf Korgs Kompressor-Baustein mit den Werten des Werkspresets Sustainer. Der Regler fährt die Hüllkurve wie beim Werkspreset.",
@@ -2370,6 +2415,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-tilt-eq",
   "kind": "ifx",
   "name": "Tilt EQ",
   "description": "Kippt den Klang: links Tiefen runter und Höhen hoch (heller), rechts umgekehrt (dunkler). In der Mitte bleibt er, wie er ist.",
@@ -2416,6 +2462,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-mix-clean-up",
   "kind": "ifx",
   "name": "Mix Clean Up",
   "description": "Räumt eine Spur auf: nimmt das Rumpeln ganz unten und das Dröhnen in den Tiefmitten raus und gibt oben einen Hauch Luft dazu. Der Regler nimmt mehr aus den Tiefmitten.",
@@ -2463,6 +2510,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "ifx-ultra-loud",
   "kind": "ifx",
   "name": "ULTRA LOUD",
   "description": "Volle Verzerrung (Acid Drive, Drive 127), dahinter ein Limiter mit Röhrensättigung voll und dem höchsten Ausgangspegel, den der Linter noch nicht als zu laut meldet; er fängt die Spitzen, bevor es hart clippt. Der Regler nimmt die Verzerrung etwas zurück.",
@@ -2504,6 +2552,7 @@ export const FX_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mfx-master-glue",
   "kind": "mfx",
   "name": "Master Glue",
   "description": "Ein Kompressor auf der Summe, hält den Mix zusammen. X dreht die Schwelle runter. Ein Baustein, den Hacktribe in keinem Preset benutzt.",
@@ -2555,6 +2604,7 @@ export const FX_CATALOG = Object.freeze([
 
 export const MOD_CATALOG = Object.freeze([
  {
+  "id": "mod-filter-wobble",
   "kind": "mod",
   "name": "Filter Wobble",
   "description": "Eine Sinuswelle bewegt den Filter auf und zu. Klassischer Wobble-Bass.",
@@ -2601,6 +2651,7 @@ export const MOD_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mod-soft-vibrato",
   "kind": "mod",
   "name": "Soft Vibrato",
   "description": "Die Tonhöhe schwankt leicht hin und her, wie ein Sänger mit Vibrato.",
@@ -2647,6 +2698,7 @@ export const MOD_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mod-bounce-pluck",
   "kind": "mod",
   "name": "Bounce Pluck",
   "description": "Jede Note bekommt eine kurze Hüllkurve auf den Filter und einen kleinen Schub auf die Lautstärke: der Filter schnappt auf und gleich wieder zu. Macht lange Bässe zu kurzen Plucks. MOD. DEPTH stellt die Stärke, MOD. SPEED die Länge. Auf einen Platz der EG+-Arten legen (1 bis 6).",
@@ -2693,6 +2745,7 @@ export const MOD_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mod-bounce-pitch",
   "kind": "mod",
   "name": "Bounce Pitch",
   "description": "Jede Note springt kurz um etwa einen Halbton nach oben und fällt zurück, dazu ein kleiner Lautstärke-Schub. Gibt dem Bass ein Federn. Auf einen Platz der EG+-Arten legen (1 bis 6).",
@@ -2739,6 +2792,7 @@ export const MOD_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mod-kick-drop",
   "kind": "mod",
   "name": "Kick Drop",
   "description": "Die Tonhöhe startet hoch und fällt in Millisekunden ab, dazu ein Schub auf die Lautstärke: baut den Schlag eines Kicks. Auf einen Platz der EG+-Arten legen (1 bis 6).",
@@ -2785,6 +2839,7 @@ export const MOD_CATALOG = Object.freeze([
   "creator": "Kuhler Buhler"
  },
  {
+  "id": "mod-kick-click",
   "kind": "mod",
   "name": "Kick Click",
   "description": "Ein sehr kurzer, hoher Pitch-Sprung am Anfang: der Klick vorn am Kick. Mit Kick Drop auf zwei Parts oder allein auf einem Kick mit eigenem Körper. Auf einen Platz der EG+-Arten legen (1 bis 6).",

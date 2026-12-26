@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">"Kuhlers GELUMPE"</string>
+    <string name="main_activity_title">"Kuhlers GELUMPE"</string>
+    <string name="emulator_running">The emulator is running</string>
+    <string name="emulator_running_esx">The emulated ESX-1 is running</string>
+    <string name="emulator_stop">Stop</string>
+    <string name="usb_sound">Sound over USB</string>
+    <string name="usb_sound_running">The Electribe\'s sound is running</string>
+    <string name="card_name">Electribe SD card</string>
+    <string name="card_name_esx">ESX-1 SmartMedia card</string>
+</resources>

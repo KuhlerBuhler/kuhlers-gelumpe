@@ -12,6 +12,9 @@ import { prepare } from "./usb-update.mjs";
 import { HEADER, SampleFileError, emptySampleFile, parseRemote, parseSampleFile, planChange } from "./sample-file.mjs";
 import { render, text, TextError } from "./text.mjs";
 
+/** The file on the card is no longer the one the list was read from; nothing was written. */
+export class SamplesChanged extends SampleFileError {}
+
 /** The error of a swap that went wrong after the old file was deleted: the temp file on the card holds the finished file. */
 export class SwapInterrupted extends TextError {}
 
@@ -56,87 +59,134 @@ export function downloadDeviceSamples(session, onProgress = () => {}, signal) {
     if (!size) return null;
     const bytes = new Uint8Array(size);
     onProgress(0, size);
-    for (const piece of pieces(0, size)) {
-      signal?.throwIfAborted();
-      const got = await sender.sampleFileRead(piece.at, piece.length, model);
-      if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size })));
-      bytes.set(got, piece.at);
-      onProgress(piece.at + piece.length, size);
-    }
+    await sender.transferRead(size, model, async () => {
+      for (const piece of pieces(0, size)) {
+        signal?.throwIfAborted();
+        const got = await sender.sampleFileRead(piece.at, piece.length, model);
+        if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size })));
+        bytes.set(got, piece.at);
+        onProgress(piece.at + piece.length, size);
+      }
+    });
     const after = await sender.sampleFileSize(model);
     if (after !== size) throw new SampleFileError(render(text("usbsamples.download.changed", { size, after })));
     return { bytes, parsed: parseSampleFile(bytes) };
   });
 }
 
+/** One entry of the sample file from the card, audio and all, to hear it or save it as a WAV. `onProgress(done, total)` in bytes. */
+export function readDeviceEntry(session, { offset, length }, onProgress = () => {}, signal) {
+  return session.exclusive(async () => {
+    const { model, sender } = await prepareSamples(session);
+    const bytes = new Uint8Array(length);
+    for (const piece of pieces(0, length)) {
+      signal?.throwIfAborted();
+      const got = await sender.sampleFileRead(offset + piece.at, piece.length, model, n => onProgress(piece.at + n, length));
+      if (got.length !== piece.length) throw new SampleFileError(render(text("usbsamples.download.short", { at: piece.at + got.length, size: length })));
+      bytes.set(got, piece.at);
+    }
+    onProgress(length, length);
+    return bytes;
+  });
+}
+
+/** A run of kept bytes cut where `patches` (ascending) replace some of them: pieces to copy, and pieces with `bytes` to send. */
+function cutAtPatches(run, patches) {
+  const out = [];
+  let done = 0;
+  for (const p of patches.filter(p => p.at >= run.to && p.at < run.to + run.length)) {
+    const at = p.at - run.to;
+    out.push({ from: run.from + done, to: run.to + done, length: at - done }, { to: p.at, length: p.bytes.length, bytes: p.bytes });
+    done = at + p.bytes.length;
+  }
+  out.push({ from: run.from + done, to: run.to + done, length: run.length - done });
+  return out;
+}
+
 /** What the plan needs on the card: only the header and the new samples when nothing is removed, else a compaction. */
 export const needsCompaction = (parsed, plan) => plan.moves.length > 0 || plan.size < parsed.size;
 
 /**
- * Puts a change on the card. `plan` is planChange(...). `onProgress({ phase, done, total })` says which part is running.
+ * Puts a change on the card. `parsed` is the list readDeviceSamples gave, `plan` is planChange(...). `onProgress({ phase, done, total })`
+ * says which part is running. The Electribe writes the file too (recording, TURN MONO, SAMPLE EDIT), so its size and header are
+ * compared first: a plan for an older file would undo that.
  * Returns when the card holds the new file and the temp file is gone.
  */
 export function writeDeviceChange(session, parsed, plan, onProgress = () => {}) {
   return session.exclusive(async () => {
     const { model, sender } = await prepareSamples(session);
+    const size = await sender.sampleFileSize(model);
+    const header = size ? await sender.sampleFileRead(0, HEADER, model) : emptySampleFile();
+    if (size !== parsed.size || header.some((byte, i) => byte !== parsed.header[i])) throw new SamplesChanged("usbsamples.changed");
     if (!needsCompaction(parsed, plan)) {
       // new samples behind the old ones first, the header last: a cut-off leaves samples nobody lists, never a list without its samples
-      const total = plan.appends.reduce((n, a) => n + a.bytes.length, 0) + HEADER;
-      let done = 0;
-      for (const a of plan.appends) {
-        await sender.sampleFileWrite(a.at, a.bytes, model, n => onProgress({ phase: render(text("usbsamples.phase.send")), done: done + n, total }));
-        done += a.bytes.length;
-      }
-      await sender.sampleFileWrite(0, plan.header, model, n => onProgress({ phase: render(text("usbsamples.phase.header")), done: done + n, total }));
-      return;
-    }
-    const keptBytes = plan.keeps.reduce((n, k) => n + k.length, 0);
-    const sent = plan.appends.reduce((n, a) => n + a.bytes.length, 0);
-    const total = HEADER + keptBytes + sent + plan.size * 3;
-    let done = 0;
-    const report = phase => { onProgress({ phase, done, total }); };
-    const parts = [];
-    try {
-      report(render(text("usbsamples.phase.build")));
-      await sender.sampleFileWrite(0, plan.header, model, null, true);
-      parts.push({ crc: crc32(plan.header), length: plan.header.length });
-      done += HEADER;
-      // kept samples that lie next to each other in the old file are copied in one go
-      const runs = [];
-      for (const k of plan.keeps) {
-        const last = runs.at(-1);
-        if (last && last.from + last.length === k.from) last.length += k.length;
-        else runs.push({ from: k.from, to: k.to, length: k.length });
-      }
-      for (const run of runs) {
-        for (const piece of pieces(0, run.length)) {
-          const crc = await sender.sampleFileCopy({ at: run.from + piece.at }, { at: run.to + piece.at, temp: true }, piece.length, model);
-          parts.push({ crc, length: piece.length });
-          done += piece.length;
-          report(render(text("usbsamples.phase.build")));
+      const sends = [...plan.appends, ...plan.patches];
+      const total = sends.reduce((n, a) => n + a.bytes.length, 0) + HEADER;
+      return sender.transfer(total, model, async () => {
+        let done = 0;
+        for (const a of sends) {
+          await sender.sampleFileWrite(a.at, a.bytes, model, n => onProgress({ phase: render(text("usbsamples.phase.send")), done: done + n, total }));
+          done += a.bytes.length;
         }
-      }
-      for (const a of plan.appends) {
-        await sender.sampleFileWrite(a.at, a.bytes, model, null, true);
-        parts.push({ crc: crc32(a.bytes), length: a.bytes.length });
-        done += a.bytes.length;
-        report(render(text("usbsamples.phase.send")));
-      }
-      const expected = crc32Join(parts);
-      if (parts.reduce((n, p) => n + p.length, 0) !== plan.size) throw new SampleFileError("usbsamples.partsSize");
-      await checkFile(sender, model, true, plan.size, expected, n => { done += n; report(render(text("usbsamples.phase.check"))); });
-      // from here on the old file goes: a failure leaves the finished temp file on the card
-      try {
-        if (parsed.size) await sender.sampleFileDelete(model, false);
-        await copyBack(sender, model, plan.size, expected, n => { done += n; report(render(text("usbsamples.phase.copyBack"))); });
-        await sender.sampleFileDelete(model, true);
-      } catch (e) {
-        throw new SwapInterrupted("usbsamples.interrupted", { error: e.text ?? e.message }, { cause: e });
-      }
-    } catch (e) {
-      if (!(e instanceof SwapInterrupted)) await sender.sampleFileDelete(model, true).catch(() => {});
-      throw e;
+        await sender.sampleFileWrite(0, plan.header, model, n => onProgress({ phase: render(text("usbsamples.phase.header")), done: done + n, total }));
+      });
     }
+    // the new file is made once beside the old one and copied over it: twice its size for the device's display
+    return sender.transfer(plan.size * 2, model, async () => {
+      const keptBytes = plan.keeps.reduce((n, k) => n + k.length, 0);
+      const sent = plan.appends.reduce((n, a) => n + a.bytes.length, 0);
+      const total = HEADER + keptBytes + sent + plan.size * 3;
+      let done = 0;
+      const report = phase => { onProgress({ phase, done, total }); };
+      const parts = [];
+      try {
+        report(render(text("usbsamples.phase.build")));
+        await sender.sampleFileWrite(0, plan.header, model, null, true);
+        parts.push({ crc: crc32(plan.header), length: plan.header.length });
+        done += HEADER;
+        // kept samples that lie next to each other in the old file are copied in one go
+        const runs = [];
+        for (const k of plan.keeps) {
+          const last = runs.at(-1);
+          if (last && last.from + last.length === k.from) last.length += k.length;
+          else runs.push({ from: k.from, to: k.to, length: k.length });
+        }
+        for (const run of runs.flatMap(r => cutAtPatches(r, plan.patches))) {
+          if (run.bytes) {
+            await sender.sampleFileWrite(run.to, run.bytes, model, null, true);
+            parts.push({ crc: crc32(run.bytes), length: run.length });
+            done += run.length;
+            continue;
+          }
+          for (const piece of pieces(0, run.length)) {
+            const crc = await sender.sampleFileCopy({ at: run.from + piece.at }, { at: run.to + piece.at, temp: true }, piece.length, model);
+            parts.push({ crc, length: piece.length });
+            done += piece.length;
+            report(render(text("usbsamples.phase.build")));
+          }
+        }
+        for (const a of plan.appends) {
+          await sender.sampleFileWrite(a.at, a.bytes, model, null, true);
+          parts.push({ crc: crc32(a.bytes), length: a.bytes.length });
+          done += a.bytes.length;
+          report(render(text("usbsamples.phase.send")));
+        }
+        const expected = crc32Join(parts);
+        if (parts.reduce((n, p) => n + p.length, 0) !== plan.size) throw new SampleFileError("usbsamples.partsSize");
+        await checkFile(sender, model, true, plan.size, expected, n => { done += n; report(render(text("usbsamples.phase.check"))); });
+        // from here on the old file goes: a failure leaves the finished temp file on the card
+        try {
+          if (parsed.size) await sender.sampleFileDelete(model, false);
+          await copyBack(sender, model, plan.size, expected, n => { done += n; report(render(text("usbsamples.phase.copyBack"))); });
+          await sender.sampleFileDelete(model, true);
+        } catch (e) {
+          throw new SwapInterrupted("usbsamples.interrupted", { error: e.text ?? e.message }, { cause: e });
+        }
+      } catch (e) {
+        if (!(e instanceof SwapInterrupted)) await sender.sampleFileDelete(model, true).catch(() => {});
+        throw e;
+      }
+    });
   });
 }
 
@@ -188,7 +238,7 @@ export function finishTemp(session, onProgress = () => {}) {
     const expected = crc32Join(crcs);
     if (await sender.sampleFileSize(model)) await sender.sampleFileDelete(model, false);
     let done = 0;
-    await copyBack(sender, model, size, expected, n => { done += n; onProgress({ phase: render(text("usbsamples.phase.copyBack")), done, total: size * 2 }); });
+    await sender.transfer(size, model, () => copyBack(sender, model, size, expected, n => { done += n; onProgress({ phase: render(text("usbsamples.phase.copyBack")), done, total: size * 2 }); }));
     await sender.sampleFileDelete(model, true);
   });
 }

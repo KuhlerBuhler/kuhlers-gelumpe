@@ -30,6 +30,8 @@ from machine import load_flash  # noqa: E402
 from mfx_cases import DspLog  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import Dev  # noqa: E402
+import lifetime  # noqa: E402
+import parallel  # noqa: E402
 
 IMAGE = 0xC0000000
 META = 0xC036AD88               # the sample table, 0x45C bytes per sample: +0 the audio's DSP offset, +9 stereo (docs/messungen/2026-10-07-sample-metadaten-ram.md)
@@ -99,10 +101,16 @@ class Box:
         return struct.unpack("<H", self.dev.read(self.record(part) + 8, 2))[0]
 
     def set_sample(self, part, slot):
-        """Part `part` selected, its sample one below `slot`, then the SAMPLE dial one step up: the firmware's own change."""
+        """Part `part` selected, its sample one below `slot`, then the SAMPLE dial one step up: the firmware's own change. The
+        sample swap starts with the live pattern only, so the sample comes from the card once the dial asks for it: up to 5 s
+        until it is in use."""
         self.dev.m.uc.mem_write(self.record(part) + 8, struct.pack("<H", slot - 1))
         self.dev.m.send([0x01, 0x01, 0x00, 0x01, 0])
         self.dev.run(0.4)
+        for _ in range(20):
+            if self.dev.read(META + slot * 0x45C + 11, 1) == b"\1":
+                break
+            self.dev.run(0.25)
 
     def selected(self):
         return self.dev.u32(self.dev.call(SEQUENCER) + 0x320)
@@ -276,7 +284,6 @@ def group_entries(payload, flash, i):
 
 def cases_task(i):
     """group_entries in a worker (parallel.py)."""
-    import parallel
     return group_entries(parallel.shared["payload"], parallel.shared["flash"], i)
 
 
@@ -285,7 +292,6 @@ def cases(payload, flash=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

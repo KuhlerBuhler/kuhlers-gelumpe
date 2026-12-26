@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import unicorn  # noqa: E402
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1  # noqa: E402
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP  # noqa: E402
 from tools.patch import script_hooks  # noqa: E402
 import menu_cases  # noqa: E402
 import plugin_api15_cases as api15  # noqa: E402
@@ -28,9 +28,12 @@ import plugin_edit_cases as edit  # noqa: E402
 import remote_cases  # noqa: E402
 from firmware import identify  # noqa: E402
 from machine import UART1, load_flash  # noqa: E402
+import lifetime  # noqa: E402
 
 COMMAND = 9                     # the stored pattern whose part 0 carries the command: filter type a counter, then op and arguments
 LEDMGR = 0xC0345A1C             # the LED manager; +0xB58 the pad mode: 0 PART MUTE, 3 TRIGGER, 4 SEQUENCER, 5 KEYBOARD
+LED_WANTED = 0x4E               # in the LED manager, + 8 * LED: the brightness the firmware wants
+LED_SEND, LED_SENDER = 0xC00875F4, 0xC0087578   # Korg's LED send: + 0x60 it starts the message (r1 the LED); + 0x3C it has read it back (r1, r2)
 OBJECT = 0x4274
 REC, STOP, PLAY, MENU, SHIFT, EXIT, PART_MUTE = 0, 1, 2, 9, 10, 13, 16
 TRIGGER, SEQUENCER, KEYBOARD, CHORD, TOUCH_SCALE, MASTER_FX, TOUCH = 19, 21, 23, 24, 5, 6, 34
@@ -80,6 +83,25 @@ def entry(name, ok, detail):
     return {"id": f"plugin_api25:{name}", "ok": bool(ok), "detail": str(detail)}
 
 
+def mixed_leds(dev):
+    """The LEDs whose last message Korg mixed up: its send builds every message in one buffer without a lock, so a task that sends
+    while another is between build and read leaves that one with the wrong LED or brightness. -> a set, kept up to date."""
+    mixed, building, last = set(), {}, [None]
+    build, read = dev.a(LED_SEND) + 0x60, dev.a(LED_SENDER) + 0x3C
+
+    def send(uc, addr, *_):
+        sp, led = uc.reg_read(UC_ARM_REG_SP), uc.reg_read(UC_ARM_REG_R1)
+        if addr == build:
+            building[sp], last[0] = led, sp
+        elif last[0] != sp and sp in building:
+            mixed.update((led, building[sp]))
+        else:
+            mixed.discard(led)
+    for at in (build, read):
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, send, begin=at, end=at)
+    return mixed
+
+
 class World:
     """A booted device with the plugin running. `panel` sends the messages of a step, `plugin` has the plugin make the calls."""
 
@@ -97,6 +119,7 @@ class World:
         def dispatch(uc, *_):
             self.seen.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R0) + 0xC, 8)))
         dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, dispatch, begin=dev.a(remote_cases.DISPATCH), end=dev.a(remote_cases.DISPATCH))
+        self.mixed = mixed_leds(dev)
         dev.m.uc.ctl_flush_tb()
 
     def poke(self, seq, op, p, d, y):
@@ -136,6 +159,9 @@ class World:
 
 def differ(a, b, settled=True):
     sa, sb = a.state(), b.state()
+    for led in a.mixed | b.mixed:
+        for w, s in ((a, sa), (b, sb)):
+            s["leds"][led] = w.dev.read(w.dev.u32(w.dev.a(LEDMGR)) + LED_WANTED + 8 * led, 1)[0]
     if not settled:
         for s in (sa, sb):
             s["leds"] = {k: v > 0 for k, v in s["leds"].items()} | {k: v for k, v in s["leds"].items() if k not in FADING}
@@ -345,7 +371,6 @@ def cases(vsb, flash=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

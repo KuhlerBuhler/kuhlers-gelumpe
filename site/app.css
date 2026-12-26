@@ -2,8 +2,11 @@
    design/root.min.css werden hier nicht umdefiniert. */
 :root {
   --cee-navbar-h: var(--space-16);
-  /* Room the folded sidebar's title and toggle take in the navbar row. */
-  --cee-folded-title: 22rem;
+  /* Room the folded sidebar's toggle takes in the navbar row: the navbar's own inset, the toggle, a gap. */
+  --cee-folded-title: calc(var(--space-6) + var(--space-10) + var(--space-3));
+  --cee-card: #232728cc;
+  --cee-card-hover: #2f3435cc;
+  --cee-card-dashed: color-mix(in srgb, var(--color-bg-page) 80%, transparent);
 }
 
 /* Anchors and scrollIntoView land below the sticky navbar; main.mjs sets its real height, which grows when it wraps. */
@@ -61,6 +64,24 @@ html {
   z-index: -1;
   pointer-events: none;
   image-rendering: pixelated;
+}
+
+/* The design's card is a faint white tint; over the pixel background it needs a denser ground to be readable. */
+.ui-card {
+  background-color: var(--cee-card);
+}
+
+.ui-card:hover {
+  background-color: var(--cee-card-hover);
+}
+
+.ui-card:is(.ui-card--static, [aria-disabled="true"], :has(> input:disabled)):hover {
+  background-color: var(--cee-card);
+}
+
+.ui-card.ui-card--dashed,
+.ui-card.ui-card--dashed:hover {
+  background-color: var(--cee-card-dashed);
 }
 
 .cee-visually-hidden {
@@ -252,6 +273,26 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   }
 }
 
+/* A button row stays a row on a phone, where the design system stacks .actions: two buttons share a line at equal
+   width, a long label wraps, an odd last one takes the full line. A single button keeps its own width. */
+@media (max-width: 640px) {
+  .actions {
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  :where(.actions:has(> .btn:not([hidden]) ~ .btn:not([hidden]))) > .btn:not(:where(.sm, .icon)) {
+    box-sizing: border-box;
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 0;
+    padding-inline: var(--space-3);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
+
 .cee-pattern-actions {
   margin-bottom: var(--space-4);
 }
@@ -378,10 +419,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-lcd-off: var(--color-print-ink);
 }
 
-.cee-emu-export {
-  margin-top: var(--space-8);
-}
-
 .cee-icon {
   flex-shrink: 0;
   width: var(--space-5);
@@ -406,13 +443,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin-bottom: var(--space-4);
 }
 
-.cee-emu-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .cee-emu-status {
   margin: 0;
 }
@@ -427,8 +457,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-emu-web[hidden],
-[data-web] > .cee-emu-device,
-[data-web] #cee-emu-start {
+[data-web] > .cee-emu-device {
   display: none;
 }
 
@@ -562,7 +591,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-e2-section {
   border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   pointer-events: none;
 }
 
@@ -637,7 +666,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   min-height: 0;
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  /* scales with the drawing, else the keys of a small one turn round */
+  border-radius: min(var(--radius-sm), 0.7cqw);
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
@@ -696,7 +726,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-pad {
   --cee-e2-base: color-mix(in srgb, var(--color-bg-page-deep) 80%, transparent);
   position: absolute;
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--cee-e2-base);
 }
 
@@ -807,7 +837,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-e2-x: 0.5;
   --cee-e2-y: 0.5;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--color-bg-page-deep);
   cursor: crosshair;
   touch-action: none;
@@ -832,7 +862,68 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   opacity: 1;
 }
 
-.cee-e2-pop {
+/* A phone held upright: the frames' titles shrink with the drawing like every other label. */
+@media (max-width: 40rem) {
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+}
+
+/* A phone on its side: the whole device fits below the top bar, and the bar folds away for more room. */
+.cee-nav-fold {
+  display: none;
+}
+
+@media (min-width: 40.01rem) and (max-height: 30rem) {
+  .cee-e2-body {
+    --cee-e2-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-block: var(--space-2);
+  }
+
+  .ui-section:has(.cee-emu-device) {
+    gap: 0;
+  }
+
+  .cee-emu-device,
+  .cee-emu-bar {
+    margin: 0;
+  }
+
+  .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-2);
+  }
+
+  .cee-nav-fold {
+    display: inline-flex;
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 12;
+  }
+
+  .cee-app .cee-navbar {
+    padding-block: var(--space-2);
+    padding-inline-end: calc(var(--control-target-min) + var(--space-6));
+  }
+
+  .cee-app[data-bar-folded] .cee-navbar {
+    display: none;
+  }
+
+  .cee-app[data-bar-folded] .cee-nav-fold .cee-icon {
+    rotate: 180deg;
+  }
+}
+
+.cee-e2-pop,
+.cee-esx-pop {
   position: absolute;
   z-index: 5;
   display: flex;
@@ -849,16 +940,703 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   user-select: auto;
 }
 
-.cee-e2-pop[hidden] {
+.cee-e2-pop[hidden],
+.cee-esx-pop[hidden] {
   display: none;
 }
 
-.cee-e2-pop-title {
+.cee-e2-pop-title,
+.cee-esx-pop-title {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Die ESX-1 im Emulator (panel-esx.mjs): eigene schematische Zeichnung aus Tokenfarben, kein Bild, keine Marke.
+   Positionen im 1280 x 900 Raum (esx-layout.mjs), die Lage nach der Abbildung der Front im Handbuch. Die Zeichnung skaliert mit
+   ihrer Breite (cqw) und behält ihr Seitenverhältnis. */
+.cee-esx {
+  --cee-tone-red: var(--color-status-error);
+  --cee-tone-green: var(--color-chart-green);
+  --cee-tone-amber: var(--color-status-warn);
+  min-width: 0;
+}
+
+.cee-esx[hidden] {
+  display: none;
+}
+
+.cee-esx-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.cee-esx-body {
+  --cee-esx-fill: var(--color-surface-item);
+  --cee-esx-chrome: 14rem;
+  container-type: inline-size;
+  position: relative;
+  box-sizing: border-box;
+  /* 24 of the 924 units of height are the power switch that stands out over the upper edge. */
+  --cee-esx-width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 924);
+  width: var(--cee-esx-width);
+  margin: calc(var(--cee-esx-width) * 24 / 1280) auto 0;
+  aspect-ratio: 1280 / 900;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-panel);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cee-emu-window .cee-esx-body {
+  --cee-esx-chrome: calc(2 * var(--space-3));
+}
+
+/* The ESX-1's front is taller than the Electribe 2's, so the height limits it: it takes all of it below the navbar. */
+@media (min-height: 30.01rem) {
+  .cee-app .cee-esx-body {
+    --cee-esx-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-6));
+  }
+
+  .cee-main.ui-page:has(> #cee-area-emu:not([hidden]) [data-model="esx"]) {
+    padding-block: var(--space-6);
+  }
+
+  .ui-section[data-model="esx"] {
+    gap: 0;
+  }
+
+  [data-model="esx"] > .cee-emu-device,
+  [data-model="esx"] > .cee-emu-bar {
+    margin: 0;
+  }
+
+  [data-model="esx"] > .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* A phone on its side: as much of the height as the Electribe 2 gets (above). */
+@media (min-width: 40.01rem) and (max-height: 30rem) {
+  .cee-esx-body {
+    --cee-esx-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+}
+
+.cee-esx-at {
+  position: absolute;
+  left: calc(var(--x) / 1280 * 100%);
+  top: calc(var(--y) / 900 * 100%);
+  width: calc(var(--w) / 1280 * 100%);
+  height: calc(var(--h) / 900 * 100%);
+  box-sizing: border-box;
+}
+
+/* What is printed on the case: the face plate, the window with the tubes, the plates of the display and the transport keys. */
+.cee-esx-chassis {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.cee-esx-plate {
+  fill: var(--color-surface-panel-alt);
+}
+
+.cee-esx-window,
+.cee-esx-dark-plate {
+  fill: var(--color-bg-page-deep);
+}
+
+.cee-esx-tube {
+  fill: var(--color-surface-panel-alt);
+}
+
+.cee-esx-anode {
+  fill: var(--color-surface-item);
+}
+
+.cee-esx-print {
+  stroke: var(--color-text-muted);
+}
+
+.cee-esx-print text {
+  fill: var(--color-text-secondary);
+  stroke: none;
+  font-family: var(--font-mono);
+  /* raw-ok: units of the drawing, as large as the names beside the LEDs. */
+  font-size: 9.2px;
+  text-anchor: middle;
+}
+
+.cee-esx-shape {
+  width: 1.7cqw;
+  height: 1cqw;
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 1.5;
+}
+
+.cee-esx-section {
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.cee-esx-section-line {
+  border-width: 1px 0 0;
+  border-color: var(--color-border-strong);
+  border-radius: 0;
+}
+
+.cee-esx-section-name {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 0.2cqw);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.95cqw;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cee-esx-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.8cqw;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.cee-esx-alt {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.62cqw;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-alt-below {
+  white-space: pre-line;
+}
+
+/* The pages of a mode above its key: a line each, a rule on the left as on the front. */
+.cee-esx-pages {
+  padding-inline-start: 0.35cqw;
+  border-inline-start: 1px solid var(--color-border-strong);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.66cqw;
+  line-height: calc(100cqw * 72 / 7 / 1280);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* A name in the middle of a bracket that opens upwards, to the keys or bars it is for. */
+.cee-esx-bracket {
+  display: flex;
+  align-items: center;
+  gap: 0.3cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62cqw;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-bracket::before,
+.cee-esx-bracket::after {
+  content: "";
+  flex: 1;
+  align-self: flex-start;
+  height: 50%;
+  border: 0 solid var(--color-border-strong);
+  border-bottom-width: 1px;
+}
+
+.cee-esx-bracket::before {
+  border-left-width: 1px;
+}
+
+.cee-esx-bracket::after {
+  border-right-width: 1px;
+}
+
+.cee-esx-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.cee-esx-btn {
+  transition: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  /* raw-ok: the corners shrink with the drawing, else the small keys turn into circles on a phone. */
+  border-radius: min(var(--radius-xs), 0.9cqw);
+  background: color-mix(in srgb, var(--cee-tone-red) calc(var(--cee-esx-glow, 0) * 75%), var(--cee-esx-fill));
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* The step keys that are black keys of the keyboard are dark, as on the front. */
+.cee-esx-btn[data-dark] {
+  --cee-esx-fill: var(--color-bg-page-deep);
+}
+
+.cee-esx-btn-round {
+  border-radius: 50%;
+}
+
+.cee-esx-btn .cee-esx-label {
+  color: inherit;
+  white-space: pre-line;
+}
+
+.cee-esx-btn .cee-icon {
+  width: 1.4cqw;
+  height: 1.4cqw;
+}
+
+.cee-esx-btn-fit .cee-esx-label {
+  font-size: 0.72cqw;
+  white-space: nowrap;
+}
+
+.cee-esx-btn-large .cee-esx-label {
+  font-size: 1.15cqw;
+  font-weight: 600;
+}
+
+.cee-esx-unnamed > .cee-esx-label {
+  display: none;
+}
+
+/* A lit key keeps its LED colour under the pointer; the standard hover grey would read as off. */
+.cee-esx-btn:hover {
+  background: color-mix(in srgb, var(--cee-tone-red) calc(var(--cee-esx-glow, 0) * 75%), var(--cee-esx-fill));
+  filter: brightness(1.12);
+}
+
+.cee-esx-btn[data-down="true"] {
+  border-color: var(--color-accent-primary);
+}
+
+/* A latched key, and one held for the start while the ESX-1 is off (panel-esx.mjs). */
+.cee-esx-btn:is([data-latched="true"], [data-held="true"]) {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: -3px;
+}
+
+.cee-esx-btn:focus-visible,
+.cee-esx-dial:focus-visible,
+.cee-esx-ribbon:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* An LED beside a key: a dot and, next to it or above it, what is printed there. */
+.cee-esx-lamp {
+  display: flex;
+  align-items: center;
+  gap: 0.4cqw;
+  pointer-events: none;
+}
+
+.cee-esx-lamp-above {
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  gap: 0.15cqw;
+}
+
+.cee-esx-lamp-name {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cee-esx-led {
+  flex: none;
+  width: 0.75cqw;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  --cee-esx-lit: var(--cee-tone-red);
+  background: color-mix(in srgb, var(--cee-esx-lit) calc(var(--cee-esx-glow, 0) * 100%), var(--color-bg-page-deep));
+  box-shadow: 0 0 0.6cqw 0.12cqw color-mix(in srgb, var(--cee-esx-lit) calc(var(--cee-esx-glow, 0) * 70%), transparent);
+}
+
+.cee-esx-led[data-color="green"] {
+  --cee-esx-lit: var(--cee-tone-green);
+}
+
+.cee-esx-control {
+  display: block;
+}
+
+.cee-esx-control > .cee-esx-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.25cqw);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.cee-esx-dial {
+  --cee-esx-angle: 0;
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--cee-esx-fill);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.cee-esx-encoder {
+  border-width: 0.3cqw;
+  border-style: double;
+}
+
+.cee-esx-fixed {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cee-esx-mark {
+  position: absolute;
+  left: calc(50% - 0.125cqw);
+  top: 12%;
+  width: 0.25cqw;
+  height: 38%;
+  background: var(--color-text-primary);
+  transform-origin: 50% 100%;
+  transform: rotate(calc(var(--cee-esx-angle, 0) * 1deg));
+}
+
+/* The endless dial has no end stop, so no marker line. */
+.cee-esx-endless .cee-esx-mark {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cee-esx[data-settling] .cee-esx-mark {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+/* The 16 effects are printed around the switch; the one it points to is bright. */
+.cee-esx-switch {
+  border-width: 0.25cqw;
+}
+
+.cee-esx-effect-name {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6cqw;
+  line-height: 1.05;
+  pointer-events: none;
+}
+
+.cee-esx-effect-name[data-side="left"] {
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.cee-esx-effect-name[data-side="middle"] {
+  justify-content: center;
+}
+
+.cee-esx-effect-name[data-on="true"] {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+/* The slider is a knob drawn as a fader: the thumb sits where the knob's marker would point (-135 down, +135 up). */
+.cee-esx-fader .cee-esx-dial {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-page-deep);
+}
+
+.cee-esx-fader .cee-esx-mark {
+  left: 0;
+  width: 100%;
+  height: 4%;
+  top: calc((0.5 - var(--cee-esx-angle, 0) / 270) * 96%);
+  border-radius: var(--radius-xs);
+  transform: none;
+}
+
+.cee-esx-ribbon {
+  --cee-esx-y: 0.5;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-page-deep);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cee-esx-touchpoint {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--cee-esx-y) * 100%);
+  box-sizing: border-box;
+  width: 1.2cqw;
+  height: 1.2cqw;
+  border: 2px solid var(--color-text-muted);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+}
+
+.cee-esx-ribbon[data-down="true"] .cee-esx-touchpoint {
+  border-color: var(--color-accent-primary);
+  opacity: 1;
+}
+
+.btn.cee-esx-power {
+  left: calc(var(--x) / 1280 * 100%);
+  width: calc(var(--w) / 1280 * 100%);
+  height: calc(var(--h) / 900 * 100%);
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+
+/* The scrolling frame around the drawing would cut off a ring outside the switch. */
+.btn.cee-esx-power:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The case hides the part of the cap that is pressed in. */
+.cee-esx-power-well {
+  position: absolute;
+  inset: 0 30% 40%;
+  overflow: hidden;
+}
+
+.cee-esx-power-cap {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--color-text-muted);
+  border-bottom: 0;
+  border-radius: 0.4cqw 0.4cqw 0 0;
+  background: var(--color-surface-item-bright);
+}
+
+.cee-esx[data-power="on"] .cee-esx-power-cap {
+  transform: translateY(50%);
+}
+
+.cee-esx .cee-esx-power[data-down="true"] .cee-esx-power-cap {
+  border-color: var(--color-accent-primary);
+  transform: translateY(65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cee-esx-power-cap {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.cee-esx-power-print {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1cqw 0.3cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.6cqw;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-power-print .cee-esx-shape {
+  width: 1.2cqw;
+  height: 0.72cqw;
+}
+
+/* The display: the characters on the canvas, the symbols of the glass around them in the same colours. */
+.cee-esx-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25cqw;
+  padding: 0.6cqw;
+}
+
+.cee-esx-glass {
+  --cee-esx-ink: color-mix(in srgb, var(--color-print-ink) 60%, var(--color-print-paper));
+  --cee-esx-ghost: color-mix(in srgb, var(--color-print-ink) 12%, var(--color-print-paper));
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "lcd modes" "status status" "bars bars";
+  gap: 0.35cqw 0.6cqw;
+  box-sizing: border-box;
+  padding: 0.5cqw;
+  background: var(--color-print-paper);
+}
+
+.cee-esx-frame {
+  grid-area: lcd;
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+.cee-esx-lcd {
+  width: 100%;
+  aspect-ratio: 376 / 136;
+}
+
+.cee-esx-modes {
+  grid-area: modes;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.cee-esx-status {
+  grid-area: status;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Under each bar the case prints the name of its part. */
+.cee-esx-bars,
+.cee-esx-bar-names {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 0.2cqw;
+}
+
+.cee-esx-bars {
+  grid-area: bars;
+  height: 1cqw;
+}
+
+.cee-esx-bar-names {
+  padding-inline: 0.5cqw;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62cqw;
+  line-height: 1;
+  text-align: center;
+}
+
+/* A symbol that is off is not there, as on the glass; the place it takes stays. */
+.cee-esx-sym {
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+  color: var(--cee-esx-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cee-esx-sym .cee-icon {
+  width: 1cqw;
+  height: 1cqw;
+}
+
+.cee-esx-sym[data-lit="on"] {
+  visibility: visible;
+}
+
+.cee-esx-bar {
+  background: var(--cee-esx-ghost);
+}
+
+.cee-esx-bar[data-lit="on"] {
+  background: var(--cee-esx-ink);
+}
+
+/* Switched off, the glass shows nothing; the drop target for the firmware stays. */
+.cee-esx[data-power="off"] .cee-esx-glass {
+  background: transparent;
+}
+
+.cee-esx[data-power="off"] :is(.cee-esx-lcd, .cee-esx-modes, .cee-esx-status, .cee-esx-bars, .cee-esx-sym) {
+  visibility: hidden;
+}
+
+.cee-esx[data-power="off"] .cee-esx-frame {
+  grid-area: 1 / 1 / -1 / -1;
+}
+
+.cee-esx[data-power="off"] .cee-esx-lcd {
+  position: absolute;
+}
+
+.cee-esx,
+.cee-esx * {
+  -webkit-user-drag: none;
+}
+
+.cee-esx-pop,
+.cee-esx-pop * {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* App shell: full-height sidebar on the left, navbar and page to its right. */
@@ -868,7 +1646,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   min-height: 100vh;
 }
 
-/* Folded, the sidebar is no column any more: title and toggle float in the top left, in the navbar row. */
+/* Folded, the sidebar is no column any more: the toggle floats in the top left, in the navbar row. */
 .cee-app[data-collapsed] {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -889,6 +1667,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-app[data-collapsed] .cee-side-body {
+  display: none;
+}
+
+/* Folded, only the toggle stays: the title is gone for the eye, the tab order and screen readers alike. */
+.cee-app[data-collapsed] .cee-brand {
   display: none;
 }
 
@@ -976,6 +1759,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-primary);
 }
 
+.cee-nav-item:disabled,
 .cee-nav-item[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1019,10 +1803,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-.cee-settings-button {
-  margin-top: auto;
-}
-
 .cee-nav-badge {
   display: inline-grid;
   place-items: center;
@@ -1036,9 +1816,137 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   font-weight: 700;
 }
 
+/* While an entry shows its sub-items, the "!" stands on the sub-item it is about. */
+.cee-nav-item:is([aria-selected="true"], [data-active]) > .cee-nav-badge {
+  display: none;
+}
+
 .cee-releases {
   display: grid;
   gap: var(--space-6);
+}
+
+/* The download card of the newest release above the changelogs. */
+.cee-get-slot:empty {
+  display: none;
+}
+
+.cee-get {
+  gap: var(--space-3);
+  height: auto;
+  margin-block-end: var(--space-10);
+}
+
+.cee-get-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.cee-get-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+}
+
+.cee-get-kicker {
+  color: var(--color-accent-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cee-get-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.cee-get-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-height: var(--space-16);
+  padding-inline: var(--space-5);
+  text-align: start;
+}
+
+.cee-get-btn.cee-primary {
+  flex: 1 1 20rem;
+}
+
+@media (max-width: 640px) {
+  .cee-get-buttons > .cee-get-btn {
+    box-sizing: border-box;
+    flex: 1 1 calc(50% - var(--space-3));
+    min-width: 0;
+    padding-inline: var(--space-3);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.cee-get-label {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.cee-get-file {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.cee-get-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-page-deep);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.cee-get-hint span {
+  flex: 1 1 18rem;
+}
+
+.cee-get-hint code {
+  max-width: 100%;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+}
+
+.cee-get-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.cee-releases-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.cee-releases-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+}
+
+.cee-releases-older {
+  justify-self: center;
 }
 
 .cee-release {
@@ -1357,19 +2265,26 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   cursor: pointer;
 }
 
-/* The gear menu of the emulator: the mode switch, the SD card, its folder and the emulator's own window, one row each. */
-.cee-emu-menu-box {
+/* The settings menu: the account on top, the open page's rows, the way to the settings page at the end. */
+.cee-sd-menu-box {
   position: relative;
 }
 
-.cee-emu-menu-box[hidden] {
-  display: none;
-}
-
-.cee-emu-menu {
+.cee-sd-menu {
   left: auto;
   right: 0;
-  min-width: 15rem;
+  min-width: 18rem;
+  /* It ends above the toasts at the bottom of a low window and scrolls. */
+  box-sizing: border-box;
+  max-height: max(12rem, calc(100dvh - var(--cee-navbar-real, var(--cee-navbar-h)) - var(--toast-room, 0px) - var(--space-4)));
+  overflow-y: auto;
+}
+
+.cee-menu-row {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .cee-emu-rows,
@@ -1380,9 +2295,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: 0;
 }
 
-/* On a phone the gear sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
+/* On a phone the panel spans the width under the navbar. */
 @media (max-width: 40rem) {
-  .cee-emu-menu {
+  .cee-sd-menu {
     position: fixed;
     left: var(--space-4);
     right: var(--space-4);
@@ -1396,17 +2311,73 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   padding: var(--space-2) var(--space-3);
 }
 
-.cee-emu-menu .cee-emu-row,
-.cee-emu-menu .cee-mode-item {
+.cee-mode-switch {
+  display: flex;
+}
+
+.cee-usb[hidden] {
+  display: none;
+}
+
+.cee-emu-model {
+  margin: var(--space-2);
+}
+
+.cee-emu-model[hidden] {
+  display: none;
+}
+
+.cee-sd-menu .cee-emu-row,
+.cee-sd-menu .cee-mode-item {
   font-size: var(--text-sm);
 }
 
-.cee-emu-menu .cee-mode-item {
+.cee-sd-menu .cee-mode-item {
   justify-content: flex-start;
   gap: var(--space-2);
 }
 
-.cee-mode-item:hover {
+.cee-menu-account {
+  overflow-wrap: anywhere;
+}
+
+.cee-menu-account:not(:hover) {
+  color: var(--color-text-primary);
+}
+
+.cee-menu-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.cee-menu-avatar img {
+  border-radius: var(--radius-pill);
+}
+
+.cee-menu-avatar [hidden] {
+  display: none;
+}
+
+/* The arrow at the end of a row: it leads to another page. */
+.cee-menu-account > .cee-icon,
+.cee-menu-more > .cee-icon:last-child {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+.cee-menu-page {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-1);
+  padding-block: var(--space-1);
+  border-block: 1px solid var(--color-border-muted);
+}
+
+.cee-menu-page[hidden] {
+  display: none;
+}
+
+.cee-mode-item:hover:not(:disabled) {
   background: var(--color-surface-item-muted);
   color: var(--color-text-primary);
 }
@@ -1469,6 +2440,18 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-14);
 }
 
+.cee-home[hidden] {
+  display: none;
+}
+
+/* The heading of a part inside a section, one size below ui-section-title. */
+.cee-subtitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
 .cee-note {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-accent-strong);
@@ -1482,7 +2465,12 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-5);
 }
 
-/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin. */
+.cee-sec[hidden] {
+  display: none;
+}
+
+/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin.
+   A card does the same for its own children (ui-card), so a way on at its foot keeps its margin-top: auto. */
 .cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field) > * {
   margin-block: 0;
 }
@@ -1492,7 +2480,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   .cee-sec { gap: var(--space-3); }
 }
 
-.cee-sec p {
+/* A card's text keeps the card's own lines (ui-card). */
+.cee-sec p:where(:not(.ui-card *)) {
   line-height: 1.6;
   color: var(--color-text-secondary);
 }
@@ -1560,6 +2549,401 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-muted);
 }
 
+/* The start page (start.mjs) shows the hero, then one of its two views, the welcome or the hub. */
+.cee-start-view[hidden] {
+  display: none;
+}
+
+/* The top of the hub: the Electribe and something to try side by side, each under its title, the cards equally high. */
+.cee-start-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-8) var(--space-4);
+}
+
+.cee-start-pair .ui-card-grid {
+  flex: 1;
+  grid-template-columns: 1fr;
+}
+
+#cee-start-try-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.cee-start-try-go {
+  color: var(--color-text-accent);
+}
+
+#cee-start-status .cee-state[hidden],
+#cee-start-news[hidden] {
+  display: none;
+}
+
+/* The hero on top of both views (title, lead, two ways on) beside the tilted Electribe. */
+.cee-start-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow-x: clip;
+  container-type: inline-size;
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding: var(--space-16) var(--page-gutter) var(--space-10);
+}
+
+/* The cards below the hero sit above the floating Electribe, which reaches down into them. */
+.cee-start-view {
+  position: relative;
+  z-index: 2;
+}
+
+.cee-start-hero-text {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  max-width: min(36rem, 54%);
+}
+
+.cee-main .cee-start-hero-text > * {
+  margin-block: 0;
+}
+
+.cee-start-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  /* The column beside the sidebar is narrow on small screens: the title follows its width up to the display size. */
+  font-size: clamp(var(--text-4xl), 6.4cqi, var(--text-display));
+  line-height: 1.04;
+  letter-spacing: -0.022em;
+  color: var(--color-text-primary);
+}
+
+.cee-start-title-line > span {
+  display: inline-block;
+}
+
+/* One of the title's sentences shows, a new one each time the page is opened (start-hero.mjs), and the title is as
+   tall as that one, so the lead follows right below it. It comes in with the intro's animation. The heading's
+   aria-label names it by the first sentence. */
+.cee-start-title-line {
+  display: none;
+}
+
+.cee-start-title-line.is-on {
+  display: block;
+}
+
+.cee-start-word {
+  display: inline-block;
+}
+
+/* Reduced motion: still one sentence at a time, but it shows at once, no intro. */
+html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
+  animation: none;
+}
+
+.cee-start-title-e3,
+.cee-start-hl {
+  color: var(--color-accent-primary);
+}
+
+.cee-start-hl {
+  font-style: normal;
+}
+
+.cee-start-title-soft {
+  color: var(--color-text-muted);
+}
+
+.cee-start-lead {
+  max-width: 35rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1.6;
+}
+
+.cee-start-found {
+  white-space: normal;
+}
+
+.cee-start-found[hidden] {
+  display: none;
+}
+
+.cee-start-hero .actions {
+  gap: var(--space-3);
+}
+
+.cee-start-hero .btn[hidden] {
+  display: none;
+}
+
+.cee-start-hero .btn,
+.cee-start-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+.cee-start-hero .btn svg,
+.cee-start-more svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.cee-start-hero .btn:hover,
+.cee-start-more:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+  filter: brightness(1.1);
+}
+
+/* The hero's main way on is the one filled button of the app, as in the design. */
+.cee-start-hero .btn.cee-primary {
+  background: var(--color-button-accent-bg);
+  border-color: var(--color-button-accent-bg);
+  color: var(--color-button-accent-text);
+  font-weight: 600;
+}
+
+.cee-start-get:hover svg {
+  transform: translateY(2px);
+}
+
+.cee-start-more:hover svg {
+  transform: translateX(3px);
+}
+
+/* The Electribe of the emulator, tilted and floating, its display showing Blechy for a few seconds after the power key. */
+.cee-start-dev {
+  position: absolute;
+  z-index: 1;
+  left: 54%;
+  /* From the hero's top edge, not its middle: the hero is as tall as its sentence, the Electribe keeps its place. */
+  top: 0;
+  width: 78%;
+  /* On a wide screen it would reach far down behind the cards. */
+  max-width: 56rem;
+  translate: 0 -15%;
+  pointer-events: none;
+}
+
+.cee-start-dev::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  /* raw-ok: the glow behind the floating device, a drawing like the lit pad glow, not a surface gradient. */
+  background: radial-gradient(closest-side, var(--color-accent-primary-ring-soft), transparent);
+  filter: blur(30px);
+}
+
+.cee-start-dev-float {
+  position: relative;
+  transform: perspective(2200px) rotateX(14deg) rotateZ(-20deg);
+  border-radius: 2.2%;
+  box-shadow: 0 60px 120px var(--color-shadow-strong), 0 0 0 1px var(--color-border-faint);
+}
+
+.cee-start-dev-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2.2%;
+}
+
+/* Exactly over the round power key in the picture (66 to 126 px of 1400 x 778). */
+.cee-start-dev-power {
+  position: absolute;
+  left: calc(66 / 1400 * 100%);
+  top: calc(66 / 778 * 100%);
+  width: calc(60 / 1400 * 100%);
+  height: calc(60 / 778 * 100%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+
+.cee-start-dev-power:hover {
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--color-border-accent-strong);
+}
+
+.cee-start-dev-display {
+  position: absolute;
+  left: 4.68%;
+  top: 18.93%;
+  width: 20.53%;
+  height: 21.94%;
+  overflow: hidden;
+  background: var(--color-bg-page-deep);
+}
+
+.cee-start-dev-display .cee-bly-f {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  height: 92%;
+  width: auto;
+  translate: -50% 0;
+  visibility: hidden;
+}
+
+.cee-start-dev-display.is-on .cee-bly-f {
+  visibility: visible;
+}
+
+/* Blechy's four dance frames: one shows at a time, inverted to white, the black ground screened away. */
+.cee-bly-f {
+  image-rendering: pixelated;
+  filter: invert(1);
+  opacity: 0;
+}
+
+.cee-bly-f:first-child {
+  opacity: 1;
+}
+
+.cee-start-anim .cee-bly-f {
+  animation: cee-bly-frame 0.6s steps(1, end) infinite;
+}
+
+.cee-bly-f:nth-child(2) { animation-delay: -0.45s; }
+.cee-bly-f:nth-child(3) { animation-delay: -0.3s; }
+.cee-bly-f:nth-child(4) { animation-delay: -0.15s; }
+
+@keyframes cee-bly-frame {
+  0%, 24.9% { opacity: 1; }
+  25%, 100% { opacity: 0; }
+}
+
+/* The Blechy who stands at the end of the lead and falls onto the first card (start-hero.mjs moves a copy). */
+.cee-start-blechy {
+  display: none;
+}
+
+.cee-bly-fall {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.9;
+  mix-blend-mode: screen;
+  will-change: transform;
+  /* He is placed every frame; the reduce rule's short transition would keep him a frame behind. */
+  transition: none;
+}
+
+.cee-bly-fall .cee-bly-f {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cee-bly-fall.is-landed .cee-bly-f {
+  animation: none;
+}
+
+.cee-bly-fall[hidden] {
+  display: none;
+}
+
+/* What GELUMPE holds are ui-card cards (site/design/root.min.css); the ideas still to come are dashed ones under their title. */
+.cee-home .cee-start-ideas-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-2xl);
+  color: var(--color-text-secondary);
+}
+
+/* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. Each title
+   sentence plays its parts of it when its turn comes. */
+@keyframes cee-start-up { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes cee-start-reveal {
+  0% { opacity: 0; filter: blur(16px); transform: scale(1.12); letter-spacing: 0.08em; }
+  55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
+  100% { opacity: 1; filter: blur(0); transform: none; letter-spacing: -0.022em; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
+}
+/* The same for a word inside a running sentence: it stretches instead of spacing its letters, as a wider word would
+   break the line and move everything below. */
+@keyframes cee-start-reveal-word {
+  0% { opacity: 0; filter: blur(16px); transform: scale(1.2, 1.12); }
+  55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
+  100% { opacity: 1; filter: blur(0); transform: none; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
+}
+@keyframes cee-start-dev-in { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: none; } }
+@keyframes cee-start-float {
+  0%, 100% { transform: perspective(2200px) rotateX(14deg) rotateZ(-20deg) translateY(0); }
+  50% { transform: perspective(2200px) rotateX(12deg) rotateZ(-19deg) translateY(-10px); }
+}
+@keyframes cee-start-card-in { from { opacity: 0; translate: 0 28px; } to { opacity: 1; translate: 0 0; } }
+@keyframes cee-bly-in { from { opacity: 0; filter: blur(8px); } to { opacity: 0.9; filter: blur(0); } }
+
+.cee-start-anim .is-on > .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
+.cee-start-anim .is-on > .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
+.cee-start-anim .is-on > .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
+/* The other sentences, cut into words (start-hero.mjs sets when each part comes in): text rises, the blue part lights up. */
+.cee-start-anim .is-on .cee-start-word { animation: cee-start-up 700ms var(--ease-out) both; }
+.cee-start-anim .is-on .cee-start-hl > span { animation: cee-start-reveal-word 900ms var(--ease-out) both; }
+.cee-start-anim .cee-start-in4 { animation: cee-start-up 600ms ease-out 1800ms both; }
+.cee-start-anim .cee-start-dev { animation: cee-start-dev-in 1100ms var(--ease-out) 600ms both; }
+.cee-start-anim .cee-start-dev-float { animation: cee-start-float 9s ease-in-out infinite; }
+.cee-bly-fall.is-intro { animation: cee-bly-in 600ms ease-out 1800ms both; }
+
+@supports (animation-timeline: view()) {
+  /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
+  html:not([data-motion="reduce"]) .cee-start-anim #cee-start-welcome .ui-card {
+    animation: cee-start-card-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+
+@media (max-width: 820px) {
+  .cee-start-hero {
+    display: block;
+    padding-top: calc(var(--space-16) * 4.5);
+    padding-bottom: var(--space-8);
+  }
+
+  .cee-start-hero-text {
+    max-width: none;
+    gap: var(--space-6);
+  }
+
+  .cee-start-title {
+    font-size: var(--text-4xl);
+    letter-spacing: -1px;
+  }
+
+  .cee-start-lead {
+    font-size: var(--text-lg);
+  }
+
+  .cee-start-dev {
+    left: 18%;
+    top: -30px;
+    width: 150%;
+    /* As large as on a phone, so the text below never runs over its display. */
+    max-width: 37rem;
+    translate: none;
+  }
+
+  .cee-start-wide-only {
+    display: none;
+  }
+}
+
 @media (max-width: 60rem) {
   .cee-app {
     grid-template-columns: minmax(0, 1fr);
@@ -1575,9 +2959,15 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
     visibility: hidden;
   }
 
+  /* The drawer slides in and out; it only turns invisible once it is out. */
+  .cee-sidebar {
+    transition: transform var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-slow);
+  }
+
   .cee-sidebar[data-open] {
     transform: none;
     visibility: visible;
+    transition: transform var(--dur-slow) var(--ease-out), visibility 0s;
   }
 
   .cee-menu {
@@ -1599,6 +2989,45 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
   .cee-navbar {
     padding-inline: var(--space-4);
+  }
+
+  /* The bar is narrow: the USB state keeps its icons, its word goes. */
+  .cee-usb-word {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .cee-navbar {
+    column-gap: var(--space-3);
+  }
+
+  /* A long breadcrumb wraps in its own column, the plug and the account keep their place beside it. */
+  .cee-nav-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cee-nav-end {
+    gap: var(--space-1);
+  }
+
+  /* The page's buttons get one row of their own below. */
+  .cee-nav-state:has(.btn:not([hidden])) {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    gap: var(--space-2);
+  }
+
+  .cee-mode-button {
+    font-size: var(--text-sm);
+  }
+
+  .cee-mode-button {
+    padding-inline: var(--space-2);
+    white-space: nowrap;
   }
 }
 
@@ -1859,17 +3288,17 @@ select,
 
 /* Farben der Wörter: nur Tokens, in beiden Themen mit Kontrast für Text. */
 /* Token colours of the editor, and of a plugin's code on its page (src/script/highlight.mjs). */
-:is(.cee-script-editor, .cee-detail-code) .tok-keyword { color: var(--color-accent-primary); }
-:is(.cee-script-editor, .cee-detail-code) .tok-string { color: var(--color-text-success); }
-:is(.cee-script-editor, .cee-detail-code) .tok-number,
-:is(.cee-script-editor, .cee-detail-code) .tok-bool,
-:is(.cee-script-editor, .cee-detail-code) .tok-null { color: var(--color-text-warning); }
-:is(.cee-script-editor, .cee-detail-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
-:is(.cee-script-editor, .cee-detail-code) .tok-namespace { color: var(--color-text-accent-soft); }
-:is(.cee-script-editor, .cee-detail-code) .tok-atom { color: var(--color-chart-blue); }
-:is(.cee-script-editor, .cee-detail-code) .tok-definition { font-weight: 700; }
-:is(.cee-script-editor, .cee-detail-code) .tok-operator,
-:is(.cee-script-editor, .cee-detail-code) .tok-punctuation { color: var(--color-text-secondary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-keyword { color: var(--color-accent-primary); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-string { color: var(--color-text-success); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-number,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-bool,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-null { color: var(--color-text-warning); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-comment { color: var(--color-text-muted); font-style: italic; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-namespace { color: var(--color-text-accent-soft); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-atom { color: var(--color-chart-blue); }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-definition { font-weight: 700; }
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-operator,
+:is(.cee-script-editor, .cee-detail-code, .cee-doc-code) .tok-punctuation { color: var(--color-text-secondary); }
 
 .cee-script-editor .cm-lintRange-error {
   background-image: none;
@@ -2176,19 +3605,6 @@ select,
   color: var(--color-accent-primary);
 }
 
-/* Plugins-Seite: Typografie der Liste. Die Abschnittstitel sind Beschriftungen, keine Seitenüberschriften, und tragen ihren Abstand nach oben selbst. */
-.cee-list-title {
-  margin: var(--space-6) 0 var(--space-2);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.cee-list-title:first-child { margin-top: 0; }
-
 .cee-plugin-title {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -2400,6 +3816,11 @@ select,
   border-color: var(--color-border-accent-strong);
 }
 
+/* A sub page with options of its own below it: the open option has the frame. */
+.cee-nav-subitem[data-active] {
+  color: var(--color-text-accent);
+}
+
 /* One page of Plugins other than the editor: as tall as the editor workspace, scrolls inside. */
 .cee-plug-page {
   box-sizing: border-box;
@@ -2414,33 +3835,106 @@ select,
 
 .cee-ws-empty { margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
 
-/* The catalog: the bundled plugins as cards. */
-.cee-catalog {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The title of a catalog and, beside it, the way to one's own pieces. */
+.cee-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
-.cee-catalog-card {
-  position: relative;
+/* The catalog page: search and category chips on top, then the plugins by category. */
+.cee-catalog-browse {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-panel-alt);
-  transition: border-color var(--speed), background var(--speed);
+  gap: var(--space-6);
 }
 
-.cee-catalog-card:hover,
-.cee-catalog-card:focus-within {
-  border-color: var(--color-border-accent-strong);
-  background: var(--color-surface-panel);
+.cee-catalog-browse[hidden] {
+  display: none;
+}
+
+.cee-catalog-browse > p {
+  margin: 0;
+}
+
+.cee-catalog-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cee-catalog-tools .input {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.cee-catalog-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* On a phone the chips are one row to swipe, out to the screen edges, so the first cards stay in view. The edges fade
+   within the row's own inset: a chip that goes on is cut off softly, one at the start or the end is not. */
+@media (max-width: 720px) {
+  .cee-catalog-filter {
+    flex-wrap: nowrap;
+    margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-4));
+    padding: var(--space-1) var(--space-4);
+    overflow-x: auto;
+    scroll-padding-inline: var(--space-4);
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, black var(--space-4), black calc(100% - var(--space-4)), transparent);
+  }
+
+  .cee-catalog-filter::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cee-catalog-filter .cee-catalog-chip {
+    flex: none;
+  }
+}
+
+.cee-catalog-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.cee-catalog-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cee-catalog-group > .muted {
+  margin: 0;
+}
+
+.cee-catalog-group[hidden] {
+  display: none;
+}
+
+/* Three cards that belong together stand in one row beside the open sidebar, too. */
+.cee-grid-three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+/* A name one can click looks like the name of a card that is still to come; the Interface sets every button's font with !important. */
+.cee-grid-three button.ui-card-link {
+  font-family: var(--font-display) !important;
+}
+
+/* Between the page title and the cards' titles; `.cee-home .cee-sec h2` would make it as large as the page title. */
+.cee-catalog-group h2.cee-catalog-group-title {
+  font-size: var(--text-2xl);
+}
+
+.cee-catalog-more {
+  align-self: flex-start;
 }
 
 /* The creator stands last, at the bottom of the card. */
@@ -2485,9 +3979,6 @@ select,
   z-index: 1;
 }
 
-.cee-catalog-card h3 { margin: 0; font-size: var(--text-base); }
-.cee-catalog-card p { margin: 0; font-size: var(--text-sm); }
-
 .cee-catalog-thumb {
   box-sizing: border-box;
   width: 100%;
@@ -2519,11 +4010,9 @@ select,
 /* Settings (settings.mjs). */
 .cee-settings { display: flex; flex-direction: column; gap: var(--space-4); }
 .cee-settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.cee-settings-button { justify-content: flex-start; gap: var(--space-2); }
-.cee-donate { justify-content: center; text-decoration: none; }
-.cee-settings-button .cee-icon { flex: none; }
 .cee-midi { margin-top: var(--space-6); gap: var(--space-3); }
 .cee-midi-report { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cee-licence-text { max-height: 60vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cee-midi-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* Reduced motion: chosen in the settings, or the system setting while that choice stands. */
@@ -2531,6 +4020,8 @@ html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
 html[data-motion="reduce"] *::after {
   animation-duration: 0.01ms !important;
+  /* A delayed intro would otherwise hold its first frame until the delay ends. */
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
@@ -2538,13 +4029,12 @@ html[data-motion="reduce"] *::after {
 
 .cee-bg[hidden] { display: none; }
 
-/* The documentation page (scripts.mjs, markdown.mjs). */
+/* The documentation page (plugin-docs.mjs, markdown.mjs). */
 .cee-docs-head { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
 .cee-docs-head .input { width: 24rem; max-width: 100%; }
 .cee-docs { line-height: 1.7; color: var(--color-text-secondary); }
 .cee-docs-body { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--space-8); align-items: start; }
 .cee-docs-toc { position: sticky; top: 0; max-height: calc(100dvh - 12rem); overflow-y: auto; }
-.cee-docs-toc > summary { display: none; }
 .cee-docs-text { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .cee-docs-article { display: flex; flex-direction: column; gap: var(--space-8); }
 .cee-doc-section { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -2568,13 +4058,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 @media (max-width: 60rem) {
   .cee-docs-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .cee-docs-toc { position: static; max-height: none; }
-  .cee-docs-toc > summary { display: revert; }
+}
+@media (min-width: 60rem) {
+  .cee-docs-toc > summary { display: none; }
 }
 .cee-doc-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-6); }
 .cee-doc-code { margin: 0; padding: var(--space-3); overflow-x: auto; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.5; }
 .cee-docs code { font-family: var(--font-mono); }
 .cee-doc-code code { font-size: var(--text-sm); }
 .cee-doc-table { overflow-x: auto; }
+.cee-doc-table td { vertical-align: top; }
 .cee-doc-quote { margin: 0; padding-inline-start: var(--space-4); border-inline-start: 2px solid var(--color-border-strong); color: var(--color-text-secondary); }
 .cee-doc-jump { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .cee-doc-toc { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
@@ -2584,104 +4077,47 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 .cee-doc-toc .cee-text-link { color: var(--color-text-secondary); text-decoration: none; }
 .cee-doc-toc .cee-text-link:hover { color: var(--color-text-primary); }
 .cee-doc-toc .cee-text-link[aria-current] { color: var(--color-accent-primary); text-decoration: underline; }
+.cee-docs-toc > .ui-details-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.cee-docs-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-docs p.cee-docs-group-title { font-size: var(--text-xs); color: var(--color-text-muted); }
+.cee-doc-toc > li > .cee-doc-toc { margin-block: var(--space-1); padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+.cee-docs-article[hidden] { display: none; }
+/* The code scrolls beside the copy button, never below it. */
+.cee-doc-example { display: flex; align-items: flex-start; border: 1px solid var(--color-border-muted); border-radius: var(--radius-sm); background: var(--color-surface-faint); }
+.cee-doc-example > .cee-doc-code { flex: 1; min-width: 0; border: 0; background: none; }
+.cee-doc-copy { flex: none; margin: var(--space-1); }
+.cee-docs-hits { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.cee-docs-hits[hidden] { display: none; }
+.cee-docs-hit { display: flex; flex-direction: column; max-width: 68ch; }
+.cee-docs-hit-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.cee-docs-hit-head .cee-text-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-align: start; }
 
-/* The device area above the drawing: with the connect button in the navbar it is often empty (hidden fields,
+/* The device area above the drawing: with the switch in the navbar as the connection it is often empty (hidden fields,
    empty notes, an actions row whose buttons are all hidden). Then it takes no room, so the drawing sits where
    it sits on the emulator page. */
 #cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions), > .actions > :not([hidden]))) {
   display: none;
 }
 
-/* The start page's way in, above the text about the project. */
-.cee-entry {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
+/* While a device is connected it often holds only lines for screen readers: out of the flow, so the drawing does not
+   move down, but still read out. */
+#cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions):not(.ui-sr-only), > .actions > :not([hidden]))) {
+  position: absolute;
 }
 
-.cee-entry-lead {
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.5;
-}
+/* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
+[data-device="red"],
+[data-device="esx"] { --cee-device-tone: var(--color-status-error); }
+[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
+[data-device="neutral"],
+[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
+[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
 
-.cee-entry-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-entry-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  line-height: 1.5;
-}
-
-.cee-entry-step strong {
-  color: var(--color-text-primary);
-}
-
-.cee-entry-step:hover {
-  border-color: var(--color-border-accent-strong);
-}
-
-/* The device's colour, as on its case, in the border. */
-.cee-device-card[data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-device-card[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
-.cee-device-card[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
-.cee-device-card[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
-
-/* The device drawn in lines in its colour, left and centred beside the text. */
-.cee-device-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: calc(var(--space-16) * 1.5) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-4);
-  padding-right: var(--space-12);
-  transition: background var(--speed);
-}
-
-.cee-e2-outline {
+.cee-e2-outline,
+.cee-esx-outline {
   width: 100%;
   height: auto;
   color: var(--cee-device-tone);
-}
-
-.cee-device-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-/* Opens Korg's page outside the app. */
-.cee-device-card-out {
-  position: absolute;
-  top: 50%;
-  right: var(--space-4);
-  translate: 0 -50%;
-  color: var(--color-text-secondary);
-}
-
-.cee-device-card:hover .cee-device-card-out {
-  color: var(--cee-device-tone);
-}
-
-.cee-device-card:hover {
-  background: var(--color-surface-panel);
 }
 
 /* The install steps: numbered by their headings, one block each. */
@@ -2700,16 +4136,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 
 .cee-install p {
   margin: 0 0 var(--space-3);
-}
-
-/* In a step the cards take their own height: the 100% of the entry grid reached past the step. */
-.cee-install .cee-entry-step {
-  height: auto;
-}
-
-.cee-entry-step:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* Konsole: an entry of its own under Gerät. The terminal fills the window like the plugin pages. */
@@ -2731,47 +4157,68 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   #cee-console { height: auto; }
 }
 
-/* Features (features.mjs): one list per group, an entry is its name, what it does and what to press. */
-.cee-features {
-  display: grid;
-  /* at least 22rem a card, at most four in a row: wider cards read better than a row of thin ones */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22rem, (100% - 3 * var(--space-3)) / 4)), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Features (features.mjs): one card grid per group, a card is its name, what it does and what to press. */
+/* What to press: one line after what it does, the keys in the main text colour. */
+.ui-card .cee-feature-how {
+  color: var(--color-text-primary);
 }
 
-.cee-feature {
+/* Zubehör (accessories.mjs): the picture of the product. Its height is fixed, so a card without one is as high as the rest:
+   there the tile with the icon also takes the line of the source. */
+.cee-accessory-media {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
+  gap: var(--space-1);
+  aspect-ratio: 3 / 2;
 }
 
-.cee-feature > * {
-  margin: 0;
-}
-
-/* The picture of the display across the whole card, like a plugin's in the catalog. */
-.cee-feature canvas {
-  width: 100%;
-}
-
-.cee-feature h3 {
-  font-size: var(--text-md);
-}
-
-.cee-feature p {
+.cee-accessory-picture {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-item-muted);
   color: var(--color-text-secondary);
 }
 
-/* What to press: one line after what it does, the keys in the main text colour. */
-.cee-feature .cee-feature-how {
+.cee-accessory-picture .cee-icon {
+  width: var(--space-12);
+  height: var(--space-12);
+}
+
+/* The shop's pictures have a white ground: the tile is the same white, so the product stands on one even surface. */
+.cee-accessory-picture img {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  object-fit: contain;
+  background: var(--color-print-paper);
+  opacity: 0;
+}
+
+.cee-accessory-loaded img {
+  opacity: 1;
+}
+
+.cee-accessory-media figcaption {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* What to look out for, set like the line above. */
+.ui-card .cee-accessory-care {
   color: var(--color-text-primary);
+}
+/* The shop button stands at the foot of the card, so a row of cards has its buttons on one line. */
+.ui-card .cee-accessory-link {
+  align-self: flex-start;
+  margin-top: auto;
 }
 
 /* Which Electribe has it, at the foot of the card: a chip each, drawn in the colour of its case. */
@@ -2798,9 +4245,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   vector-effect: non-scaling-stroke;
   stroke-width: 1px;
 }
-
-.cee-feature-where [data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-feature-where [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
 
 /* The firmware goes onto the display of a switched-off Electribe (emulator.mjs): the display is the drop target. */
 .cee-e2-screen .cee-lcd-frame {
@@ -2896,19 +4340,10 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   outline-offset: 2px;
 }
 
-/* Katalog and Eigene Plugins (scripts.mjs): two buttons that belong together above the cards. */
-.cee-plug-page:not([hidden]):has(> .cee-shelf-tabs) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cee-shelf-tabs,
 .cee-bk-export-switch {
   align-self: flex-start;
 }
 
-.cee-catalog[hidden],
 .cee-own-shelf[hidden] {
   display: none;
 }
@@ -2927,57 +4362,12 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-accent-primary);
 }
 
-.cee-catalog-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* The title's button reaches over the whole card, so every part of it opens the plugin. */
-.cee-catalog-open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.cee-catalog-open:focus-visible {
-  outline: none;
-}
-
-/* Buttons that read as words (a card's title, the breadcrumbs, text links) take no button background on hover from
-   the design; they get underlined like a link. A card's title is underlined while the card is hovered. */
-.cee-catalog-open:hover,
+/* Buttons that read as words (the breadcrumbs, text links) take no button background on hover from the design; they get
+   underlined like a link. */
 .cee-crumb-link:hover,
 button.cee-text-link:hover {
   background: none;
-}
-
-.cee-catalog-card:hover .cee-catalog-open,
-.cee-catalog-open:focus-visible,
-.cee-crumb-link:hover,
-button.cee-text-link:hover {
   text-decoration: underline;
-}
-
-/* The design scales a pressed button; on the title that would shrink the cover to the title and lose the click. The card gives way instead. */
-.cee-catalog-card .cee-catalog-open:active:not(:disabled) {
-  scale: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cee-catalog-card:has(.cee-catalog-open:active) {
-    scale: var(--press-scale-wide);
-  }
-}
-
-.cee-catalog-card:has(.cee-catalog-open:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* A plugin's page: the picture top left, beside it title, description and details. */
@@ -3072,23 +4462,13 @@ button.cee-text-link:hover {
 
 .cee-bk > *,
 .cee-bk-page > *,
-.cee-bk-shelf > *,
 .cee-bk-builder > *,
-.cee-bk-steps > *,
-.cee-bk-mod-body > *,
-.cee-bk-block > *,
-.cee-bk-card > * {
+.cee-bk-mod-body > * {
   margin: 0;
 }
 
-.cee-bk-lead {
-  color: var(--color-text-secondary);
-}
-
 .cee-bk-page,
-.cee-bk-shelf,
 .cee-bk-builder,
-.cee-bk-steps,
 .cee-bk-blocks,
 .cee-bk-mod-body {
   display: flex;
@@ -3098,25 +4478,18 @@ button.cee-text-link:hover {
 
 .cee-bk-page[hidden],
 .cee-bk-builder[hidden],
-.cee-bk-catalog[hidden],
-.cee-bk-shelf[hidden],
-.cee-bk-steps[hidden] {
+.cee-bk-catalog[hidden] {
   display: none;
 }
 
-.cee-bk-title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
+/* The firmware's names are whole sentences: on a phone they wrap inside the switch. */
+.cee-bk-firmware-switch > .ui-segmented-option {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
-.cee-bk-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
+.cee-bk-firmware-switch > .ui-segmented-option > span {
+  white-space: normal;
 }
 
 /* The trash can sits above the button that reaches over the whole card. */
@@ -3138,35 +4511,12 @@ button.cee-text-link:hover {
 
 /* The pencil and a frame say the name can be edited; the frame is as wide as the longest name the device takes. */
 .cee-bk-name-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   align-self: flex-start;
   max-width: 100%;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  cursor: text;
-}
-
-.cee-bk-name-field:hover,
-.cee-bk-name-field:focus-within {
-  border-color: var(--color-border-strong);
-}
-
-.cee-bk-name-field .cee-icon {
-  flex: none;
 }
 
 .cee-bk-head .cee-bk-name {
   width: calc(var(--cee-name-length) * 1ch);
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--color-text-primary);
   font-family: var(--font-display);
   font-size: var(--text-xl);
   font-weight: 700;
@@ -3542,6 +4892,16 @@ button.cee-text-link:hover {
   color: var(--color-text-secondary);
 }
 
+.cee-emu-firmware-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cee-emu-firmware-body > p {
+  margin: 0;
+}
+
 .cee-bk-palette .ui-dialog-body {
   display: flex;
   flex-direction: column;
@@ -3649,42 +5009,428 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB icon and the language menu together at the right edge. One auto margin for both, since a
-   second one (.cee-nav-state) splits the free room and would put the icon in the middle of the bar. */
+/* The end of the navbar: the USB state and the settings menu together at the right edge. One auto margin for both, since a
+   second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-3);
   margin-left: auto;
 }
 
-/* USB status in the navbar: the plug icon is lit while an Electribe is on the USB port. */
+.cee-menu-gear {
+  margin-block: calc(var(--space-1) * -1);
+}
+
+.cee-visitor-profile {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+.cee-profile-avatar {
+  border-radius: var(--radius-pill);
+}
+.cee-profile-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.cee-profile-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cee-profile-link-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.cee-profile-link-list:empty {
+  display: none;
+}
+.cee-profile-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.cee-profile-link-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .cee-profile-link-row,
+  .cee-profile-link-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cee-profile-link-row > button {
+    justify-self: start;
+  }
+}
+
+/* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
+   next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
   display: inline-flex;
-  align-items: center;
   flex: none;
-  color: var(--color-text-muted);
 }
 
-.cee-usb[data-tone="ok"] { color: var(--color-status-ok-text); }
-
-/* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
-.cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
-.cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
-
-/* The language menu at the end of the navbar (settings.mjs, languageSwitch): the menu of the mode button, opened to the left. */
-/* The touch target stays full size; it reaches into the navbar's padding so the bar keeps its height. */
-/* It keeps to the right end also when the narrow navbar wraps it into a row of its own, so the menu stays on screen. */
-.cee-lang {
+.cee-usb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-target-min);
   margin-block: calc(var(--space-1) * -1);
-  margin-left: auto;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
 }
 
-.cee-lang-button {
+.cee-usb-button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
+
+/* Samples page: a table with one compact row per slot, its values edited in the cells. A cell's field shows its frame on hover and
+   focus. Where the page is narrow each row becomes a card. */
+#cee-sampleset { container-type: inline-size; }
+.cee-sf-room, .cee-sf-tools { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-sf-room .muted { margin: 0; padding: 0; }
+.cee-sf-skips { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-sf-skip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.cee-sf-skip .cee-state { font-weight: 400; white-space: normal; }
+.cee-sf-room-text { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.cee-sf-tools {
+  position: sticky;
+  top: var(--cee-navbar-h);
+  z-index: 5;
+  padding-block: var(--space-2);
+  background: var(--color-bg-page);
+}
+.cee-sf-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-sf-tool-row .btn { padding-inline: var(--space-4); }
+.cee-sf-tool-row .btn.icon { padding: var(--space-2); }
+.cee-sf-tool-row .input { flex: 1 1 calc(var(--space-16) * 3); width: auto; }
+.cee-sf-tool-row .select { flex: 0 1 auto; width: auto; }
+.cee-sf-push { flex: 1; }
+.cee-sf-undo { display: inline-flex; gap: var(--space-2); }
+
+/* Recordings page: the buttons of a row of cards on one line, and the browser's own player in the colours of the app. */
+#cee-rec-list p:last-of-type { flex: 1; }
+.cee-rec-player { color-scheme: dark; }
+
+.cee-sf-table, .cee-sf-table :is(thead, tbody) { display: block; }
+.cee-sf-table { font-size: var(--text-sm); }
+.cee-sf-table tr {
+  display: grid;
+  grid-template: "pick hear wave nr name category tune level shot format more" auto
+    / calc(var(--space-12) + var(--space-1)) var(--space-10) calc(var(--space-12) * 2) var(--space-12) minmax(0, 1fr) calc(var(--space-14) * 2) var(--space-12) var(--space-12) var(--space-16) calc(var(--space-12) * 3) var(--space-10);
+  align-items: center;
+  column-gap: var(--space-1);
+}
+.cee-sf-table :is(th, td) { padding: 0; }
+.cee-sf-table th { color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 500; text-align: start; white-space: nowrap; }
+.cee-sf-table tbody tr { padding-block: var(--space-1); border-top: 1px solid var(--color-border-faint); }
+.cee-sf-table tbody tr:hover { background: var(--color-surface-faint); }
+.cee-sf-table :is(.input, .select) {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-color: transparent;
+  background-color: transparent;
   font-size: var(--text-sm);
 }
+.cee-sf-table .select { padding-inline-end: var(--space-6); }
+.cee-sf-table :is(.input, .select):is(:hover, :focus):not(:disabled) { border-color: var(--color-border-strong); background-color: var(--color-surface-item-muted); }
+.cee-sf-table input[type="number"] { font-variant-numeric: tabular-nums; appearance: textfield; }
+.cee-sf-table input[type="number"]::-webkit-inner-spin-button { display: none; }
+.cee-sf-table .btn.icon { border-color: transparent; background: none; }
+.cee-sf-pick { grid-area: pick; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.cee-sf-grip { display: inline-flex; color: var(--color-text-muted); cursor: grab; touch-action: none; }
+.cee-sf-hear { grid-area: hear; }
+.cee-sf-wave { grid-area: wave; }
+.cee-sf-wave canvas { display: block; width: 100%; height: var(--space-8); color: var(--color-accent-primary); cursor: pointer; }
+.cee-sf-nr { grid-area: nr; font-variant-numeric: tabular-nums; }
+.cee-sf-name { grid-area: name; }
+.cee-sf-name .input { font-weight: 500; }
+.cee-sf-category { grid-area: category; }
+.cee-sf-tune { grid-area: tune; }
+.cee-sf-level { grid-area: level; }
+.cee-sf-shot { grid-area: shot; }
+.cee-sf-format { grid-area: format; color: var(--color-text-muted); font-size: var(--text-xs); }
+.cee-sf-format > span { display: block; }
+.cee-sf-menu-cell { grid-area: more; }
+.cee-sf-note { padding-inline: var(--space-2); color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
+.cee-sf-note:empty { display: none; }
+.cee-sf-title, .cee-sf-nr-text { display: none; }
+.cee-sf-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cee-sf-row .input { user-select: text; -webkit-user-select: text; }
+.cee-sf-table tbody tr[data-selected] { background: var(--color-accent-primary-ring-soft); }
+#cee-sf-page-menu, #cee-sf-filters { display: none; }
+.cee-sf-check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; }
+.cee-sf-listen { display: flex; align-items: center; gap: var(--space-3); }
+.cee-sf-listen canvas { display: block; flex: 1; min-width: 0; height: var(--space-16); color: var(--color-accent-primary); }
+.cee-sf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.cee-sf-field-wide { grid-column: 1 / -1; }
+#cee-sf-detail :is(.muted, .cee-sf-note) { margin: 0; padding: 0; }
+#cee-sf-detail .actions { flex-flow: row wrap; }
+#cee-sf-detail .actions > .btn { flex: 1 1 auto; padding-inline: var(--space-3); }
+.cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
+.cee-sf-table .cee-sf-name .input { padding-block: 0; }
+.cee-sf-table input[type="checkbox"] { display: block; }
+.cee-sf-table thead tr { padding-block-end: var(--space-2); }
+.cee-sf-table th:is(.cee-sf-nr, .cee-sf-name, .cee-sf-category, .cee-sf-tune), .cee-sf-free :is(.cee-sf-nr, .cee-sf-name) { padding-inline-start: var(--space-2); color: var(--color-text-muted); }
+.cee-sf-free { cursor: pointer; }
+.cee-sf-gap > td { grid-column: 1 / -1; }
+.cee-sf-table tbody tr.cee-sf-dragging { opacity: 0.4; }
+.cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-ring); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
 
-.cee-lang-menu {
-  left: auto;
-  right: 0;
+.cee-sf-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-page-alt);
+}
+:is(.cee-sf-room, .cee-sf-skips, .cee-sf-tools, .cee-sf-batch, .cee-sf-table)[hidden] { display: none; }
+.cee-sf-batch .select { width: auto; }
+
+.cee-sf-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-page-alt);
+  box-shadow: var(--shadow);
+}
+.cee-sf-menu button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+.cee-sf-menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--color-surface-item-strong); }
+.cee-sf-menu button:disabled { color: var(--color-text-muted); }
+
+@media (pointer: coarse) {
+  .cee-sf-menu button, .cee-sf-table .btn.icon, .cee-sf-skip .btn { min-height: var(--control-target-min); }
+  #cee-sf-page-menu, .cee-sf-tool-row .btn.icon { min-width: var(--control-target-min); min-height: var(--control-target-min); }
+  .cee-sf-grip, .cee-sf-check { min-height: var(--control-target-min); align-items: center; }
+}
+
+@container (max-width: 820px) {
+  /* Only the actions for the picked samples stay in view, the rest is too tall. */
+  .cee-sf-tools { display: contents; }
+  .cee-sf-batch { position: sticky; top: var(--cee-navbar-h); z-index: 5; }
+  .cee-sf-table thead { display: none; }
+  .cee-sf-table tbody tr {
+    grid-template: "pick hear nr name name name wave more" auto ". . category category tune level shot shot" auto ". . format format format format format format" auto
+      / calc(var(--space-12) + var(--space-1)) var(--space-10) var(--space-12) auto auto auto minmax(0, 1fr) var(--space-10);
+    column-gap: var(--space-2);
+  }
+  .cee-sf-table td[data-label] { display: flex; align-items: center; gap: var(--space-1); }
+  .cee-sf-table td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); font-size: var(--text-xs); white-space: nowrap; }
+  .cee-sf-table td[data-label] .select { width: calc(var(--space-14) * 2); }
+  .cee-sf-table .cee-sf-tune .input { width: var(--space-12); }
+  .cee-sf-format > span { display: inline; }
+  .cee-sf-format > span + span::before { content: ", "; }
+}
+/* A phone: the list comes first. A row shows its name and opens a window with its values, the bar for the staged changes or the
+   picked samples is at the bottom edge, the rarer actions are in a menu. */
+@container (max-width: 520px) {
+  #cee-sampleset > .actions { flex-flow: row nowrap; }
+  #cee-sampleset > .actions > .btn:not(.icon) { flex: 1; }
+  #cee-sampleset > .actions > .btn[hidden], #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
+  #cee-sampleset[data-attached] #cee-sf-open { display: none; }
+  #cee-sampleset:not([data-attached]) > .actions:has(#cee-sf-open:not([hidden])) #cee-sf-device { display: none; }
+  :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters) { display: inline-flex; }
+  .cee-sf-skip { flex-wrap: nowrap; }
+  .cee-sf-skip .cee-state { flex: 1; }
+  .cee-sf-tool-row .input { flex-basis: 0; }
+  .cee-sf-tool-row > .select { flex: 1; }
+  #cee-sf-filters[aria-expanded="false"] ~ .select { display: none; }
+  .cee-sf-changes {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    flex-wrap: nowrap;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border-faint);
+    background: var(--color-bg-page);
+  }
+  .cee-sf-changes[data-idle], .cee-sf-push { display: none; }
+  .cee-sf-changes > .btn { flex: 1 1 auto; padding-inline: var(--space-2); }
+
+  .cee-sf-batch { order: 1; top: auto; bottom: 0; }
+  .cee-sf-batch > * { flex: 1 1 auto; order: 1; }
+  .cee-sf-batch > span { flex-basis: calc(100% - var(--space-16)); order: 0; }
+  .cee-sf-batch > .btn.icon { flex: none; order: 0; }
+  .cee-sf-tools:has(.cee-sf-batch:not([hidden])) .cee-sf-changes { display: none; }
+
+  .cee-sf-table tbody tr {
+    grid-template: "pick hear nr name" auto / var(--space-10) var(--space-10) var(--space-10) minmax(0, 1fr);
+    column-gap: var(--space-1);
+  }
+  .cee-sf-pick { justify-content: center; }
+  .cee-sf-grip { width: 100%; justify-content: center; }
+  .cee-sf-table:not([data-selecting]) .cee-sf-pick .cee-sf-check, .cee-sf-table[data-selecting] .cee-sf-grip { display: none; }
+  .cee-sf-row { cursor: pointer; }
+  .cee-sf-table .cee-sf-row > :is(.cee-sf-wave, .cee-sf-category, .cee-sf-tune, .cee-sf-level, .cee-sf-shot, .cee-sf-format, .cee-sf-menu-cell), .cee-sf-table .cee-sf-row > :is(.cee-sf-nr, .cee-sf-name) > .input { display: none; }
+  .cee-sf-table .cee-sf-nr { padding-inline-start: 0; text-align: center; }
+  .cee-sf-nr-text { display: inline; }
+  .cee-sf-title, .cee-sf-title:hover { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 0 var(--space-2); border: 0; background: none; color: inherit; font: inherit; }
+  .cee-sf-title > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cee-sf-title-name { font-weight: 500; }
+  .cee-sf-brief { color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
+  .cee-sf-name:has(.cee-sf-note:not(:empty)) .cee-sf-brief { display: none; }
+}
+
+@media (min-width: 721px) {
+  .cee-analytics-consent {
+    margin: auto auto var(--space-4);
+  }
+}
+.cee-analytics-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+}
+.cee-analytics-actions > button {
+  min-width: 0;
+  min-height: var(--control-target-min);
+  padding-inline: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cee-analytics-privacy-frame {
+  display: block;
+  width: 100%;
+  height: 55vh;
+  border: 0;
+}
+.cee-analytics-privacy-notice {
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+/* SD card page: where one is and what to add on top, below it one tile per folder or file. */
+#cee-backups-source { margin: 0; }
+.cee-card-view { display: flex; flex-direction: column; gap: var(--space-5); border-radius: var(--radius-md); }
+.cee-card-view[hidden], .cee-card-bar[hidden] { display: none; }
+.cee-card-view[data-drag] { outline: 2px dashed var(--color-accent-primary); outline-offset: var(--space-2); }
+.cee-card-bar { display: flex; align-items: center; gap: var(--space-2); }
+.cee-card-where { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-card-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-card-path[hidden] { display: none; }
+#cee-card-old button.cee-text-link,
+.cee-card-path button.cee-text-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
+.cee-card-path .cee-text-link:not(:last-child)::after { content: "/"; display: inline-block; color: var(--color-text-muted); }
+.cee-card-path [aria-current] { color: var(--color-text-primary); text-decoration: none; }
+.cee-card-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-16) * 2.25)), 1fr)); gap: var(--space-3); }
+.cee-card-tiles:focus { outline: none; }
+.cee-card-icon svg { display: block; width: var(--space-8); height: var(--space-8); color: var(--color-text-secondary); }
+.cee-card-tile:is([data-kind="folder"], [data-kind="card"]) .cee-card-icon svg { color: var(--color-accent-primary); }
+.cee-card-where p { margin: 0; padding: 0; }
+.cee-card-tile button.ui-card-title { justify-content: flex-start; color: var(--color-text-primary); font-size: var(--text-md); overflow-wrap: anywhere; }
+.cee-card-meta { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.cee-card-tile .cee-card-more { position: absolute; z-index: 1; top: var(--space-2); inset-inline-end: var(--space-2); border-color: transparent; background: none; }
+.cee-card-title { overflow-wrap: anywhere; }
+.cee-card-acts { display: flex; flex-direction: column; gap: var(--space-2); }
+.cee-card-acts .btn { justify-content: flex-start; text-align: start; }
+.cee-card-text { min-height: 50vh; font-family: var(--font-mono); resize: vertical; }
+
+@media (max-width: 720px) {
+  .cee-card-view { gap: var(--space-3); }
+  .cee-card-drop,
+  .cee-card-path .cee-text-link:not([aria-current]) { display: none; }
+}
+
+/* BPM & Loops: what the track is on top, the loop and its picture below. */
+.cee-loop-head { display: flex; align-items: center; gap: var(--space-3); }
+.cee-loop-name { min-width: 0; overflow-wrap: anywhere; }
+.cee-loop-head .btn { flex: none; }
+.cee-loop-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-8); }
+.cee-loop-row .input { width: calc(var(--space-12) * 2); }
+.cee-loop-key { display: flex; align-items: center; min-height: var(--space-10); font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text-primary); }
+.cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
+
+/* Stem Extractor and Sample AI: the models with their load, the song on its mixer, the sounds made. */
+.cee-ai-model .actions,
+.cee-sample-ai-card .actions { margin-top: auto; }
+.cee-ai-model[data-best] { border-color: var(--color-border-accent-strong); }
+.cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
+/* The card is the frame already. */
+.cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+.cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
+.cee-two-click > svg { pointer-events: none; }
+.cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
+button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
+
+.cee-stems-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+.cee-stems-head .btn { flex: none; }
+.cee-stems-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-titles > * { margin: 0; }
+.cee-stems-mixer { overflow: hidden; border: 1px solid var(--color-border-muted); border-radius: var(--radius-xl); background: var(--color-surface-panel-alt); }
+.cee-stems-track {
+  --stem: var(--chart-2);
+  display: grid;
+  grid-template: "name wave acts" auto "channel wave acts" 1fr / calc(var(--space-12) * 2) minmax(0, 1fr) var(--control-target-min);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+}
+.cee-stems-track + .cee-stems-track { border-top: 1px solid var(--color-border-faint); }
+.cee-stems-track[data-stem="vocals"] { --stem: var(--chart-1); }
+.cee-stems-track[data-stem="drums"] { --stem: var(--chart-4); }
+.cee-stems-track[data-stem="bass"] { --stem: var(--chart-3); }
+.cee-stems-track[data-stem="piano"] { --stem: var(--color-chart-blue); }
+.cee-stems-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--color-text-primary); }
+.cee-stems-channel { grid-area: channel; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* A level slider turned upright; the page sets its length to the height it stands in. */
+.cee-stems-fader { --color-accent-primary: var(--stem); position: relative; flex: 1; width: var(--control-target-min); min-height: var(--space-16); border: 1px solid var(--color-border-muted); border-radius: var(--radius-xs); background: var(--color-surface-soft); }
+.cee-stems-fader .ui-range { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
+.cee-stems-acts { grid-area: acts; display: flex; flex-direction: column; gap: var(--space-1); }
+.cee-stems-track .btn.icon { border-color: transparent; background: none; }
+.cee-stems-channel .btn[aria-pressed="true"] { color: var(--color-text-danger); }
+.cee-stems-wave { grid-area: wave; position: relative; min-height: calc(var(--space-12) * 3); color: var(--stem); cursor: pointer; touch-action: pan-y; }
+.cee-stems-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cee-stems-wave .ui-skeleton { position: absolute; inset: var(--space-2) 0; }
+.cee-stems-playhead { position: absolute; inset-block: calc(var(--space-4) * -1); width: 2px; margin-left: -1px; background: var(--color-text-primary); pointer-events: none; }
+.cee-stems-track[data-silent] :is(.cee-stems-name, .cee-stems-wave) { color: var(--color-text-muted); }
+.cee-stems-track[data-silent] :is(canvas, .cee-stems-fader) { opacity: .5; }
+.cee-stems-transport { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border-muted); background: var(--color-bg-page); }
+.cee-stems-play { min-width: calc(var(--space-12) * 2); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+
+.cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
+.cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
+.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+
+@media (max-width: 720px) {
+  .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }
+  .cee-stems-name { align-self: center; overflow: visible; }
+  .cee-stems-acts { flex-direction: row; justify-content: flex-end; }
+  .cee-stems-playhead { inset-block: 0; }
+  .cee-stems-transport { flex-wrap: wrap; }
+  .cee-stems-transport .cee-primary { flex: 1 1 100%; }
 }

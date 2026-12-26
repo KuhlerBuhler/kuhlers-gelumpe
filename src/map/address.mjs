@@ -12,7 +12,7 @@ export const ramToFile = a => a - RAM_BASE + 0x100;
 export const fileToRam = f => f - 0x100 + RAM_BASE;
 
 /** measure:2026-09-16/pattern-diff */
-export const PATTERN_FILE = { header: 0x10100, count: 250, magic: "KORG", device: "e2sampler" };
+export const PATTERN_FILE = { header: 0x10100, count: 250, magic: "KORG", device: "e2sampler", blueDevice: "electribe", globals: 0x100 };
 export const SINGLE_PATTERN_FILE = { header: 0x100 };
 
 /** Byte offset of pattern n (0-based) in a .e2sallpat. */
@@ -58,10 +58,13 @@ export const CURRENT_PATTERN = { at: 0xc033e6a4, header: 4 };
 
 /**
  * RAM address of a block reached through pointers (`meta.pointer`), with
- * `readU32(addr)` reading one word from the device.
+ * `readU32(addr)` reading one word from the device. `build` "synth" takes the
+ * blue Electribe 2's pointer (`meta.synth.pointer`) and refuses a block that has none.
  */
-export async function pointerBlock(blockName, readU32) {
-  const p = BLOCKS.get(blockName)?.meta.pointer;
+export async function pointerBlock(blockName, readU32, build = null) {
+  const meta = BLOCKS.get(blockName)?.meta;
+  const p = build === "synth" ? meta?.synth?.pointer : meta?.pointer;
+  if (build === "synth" && meta?.pointer && !p) throw new Error(`${blockName} has no pointer on the blue Electribe 2`);
   if (!p) throw new Error(`${blockName} is not reached through a pointer`);
   let addr = await readU32(p.at);
   for (const off of p.then) addr = await readU32(addr + off);

@@ -56,8 +56,8 @@ describe("the messages", () => {
 
   test("the function bytes collide with neither Korg's nor Hacktribe's", () => {
     const taken = [0x0e, 0x10, 0x11, 0x1c, 0x21, 0x22, 0x23, 0x24, 0x26, 0x30, 0x31, 0x32, 0x40, 0x41, 0x4c, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58];
-    for (const fn of [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.FLASH, BLECH.FILE_READ, BLECH.FILE_BEGIN, BLECH.PLUGIN_BEGIN, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.EXEC, BLECH.R_EXEC, BLECH.FILE_COPY, BLECH.FILE_DELETE, BLECH.FILE_CRC, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC]) assert.ok(!taken.includes(fn), fn.toString(16));
-    assert.equal(new Set(Object.values(BLECH).filter(v => v > 0x5f && v < 0x7f)).size, 23);
+    for (const fn of [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.FLASH, BLECH.FILE_READ, BLECH.FILE_BEGIN, BLECH.PLUGIN_BEGIN, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.EXEC, BLECH.R_EXEC, BLECH.FILE_COPY, BLECH.FILE_DELETE, BLECH.FILE_CRC, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.FILE_READ_STREAM, BLECH.FOLDER_LIST, BLECH.R_FOLDER_LIST, BLECH.FX_SLOT, BLECH.R_FX_SLOT, BLECH.CARD, BLECH.R_CARD]) assert.ok(!taken.includes(fn), fn.toString(16));
+    assert.equal(new Set(Object.values(BLECH).filter(v => v > 0x5f && v < 0x7f)).size, 31);
   });
 
   test("a plugin file's name is 1 to 16 letters, digits, _ or -, and PLUGIN BEGIN carries it padded behind the three words", () => {
@@ -145,11 +145,12 @@ describe("the protection table", () => {
   const table = protectTable();
   const view = new DataView(table.bytes.buffer);
 
-  test("it is cut from data/protected.mjs: every RAM region, with the exception windows of the three that name some", () => {
+  test("it is cut from data/protected.mjs: every RAM region, with the exception windows of the three that name some, then the regions DEV MODE keeps closed", () => {
     const ram = PROTECTED.regions.filter(r => r.space === "ram");
-    assert.equal(view.getUint32(0, true), ram.length);
-    assert.deepEqual(table.regions.map(r => r.id), ram.map(r => r.id));
-    assert.equal(table.bytes.length, 4 * (2 + 3 * ram.length + 5 * table.windows.length));
+    const closed = PROTECTED.devClosed.hacktribe;
+    assert.equal(view.getUint32(0, true), ram.length + closed.length);
+    assert.deepEqual(table.regions.map(r => r.id), [...ram.map(r => r.id), ...closed.map((_, i) => `dev-closed-${i}`)]);
+    assert.equal(table.bytes.length, 4 * (2 + 3 * (ram.length + closed.length) + 5 * table.windows.length));
     const classes = table.regions.filter(r => r.flags & 0xff).map(r => r.id);
     assert.deepEqual(classes, PROTECTED.regions.filter(r => r.space === "ram" && r.except?.length).map(r => r.id));
     assert.deepEqual(table.regions.filter(r => r.flags & 0x100).map(r => r.id), ["loader", "dsp-ports"], "refused for reads too");
@@ -232,33 +233,44 @@ describe("the patch", () => {
 
   test("the code and separate file workspace fit while the transfer buffer releases 19 KiB", () => {
     const ram = PATCH.ram.map(r => [Number(r.at), Number(r.at) + r.length]);
-    assert.deepEqual(ram, [[0xc0191000, 0xc0191100], [0xc0191100, 0xc019a400], [0xc019f000, 0xc01a0000]]);
+    assert.deepEqual(ram, [[0xc0191000, 0xc0191100], [0xc0191100, 0xc019a400], [0xc019f000, 0xc01a0000], [0xc01f4000, 0xc01f4c00]]);
     const code = PATCH.changes.find(c => c.file === CODE);
     assert.ok(0xc0172100 + code.bytes.length / 2 <= 0xc0173000, "code ends before the Sync Group's buffer");
     const sample = PATCH.changes.find(c => c.file === SAMPLE_CODE);
-    assert.ok(sample && 0xc017b950 + sample.bytes.length / 2 <= 0xc017c190, "the sample file commands end before the preset tables' next change");
-    assert.ok(0xc0173800 + PATCH.changes.find(c => c.file === TABLE).bytes.length / 2 <= 0xc0174000, "table");
+    assert.ok(sample && 0xc017b950 + sample.bytes.length / 2 <= 0xc017c000, "the sample file commands end before the preset tables' next change");
+    const fast = PATCH.changes.find(c => c.file === 0xc0173e90 - 0xc0000000 + 0x100);
+    assert.ok(fast && 0xc0173e90 + fast.bytes.length / 2 <= 0xc0174000, "the packing and the CRC-32 end where the table's room does");
+    assert.ok(0xc0173800 + PATCH.changes.find(c => c.file === TABLE).bytes.length / 2 <= 0xc0173e90, "the table ends where the packing begins");
+    const card = PATCH.changes.find(c => c.file === 0xc01f3000 - 0xc0000000 + 0x100);
+    assert.ok(card && 0xc01f3000 + card.bytes.length / 2 <= 0xc01f4000, "the card commands end where their RAM begins");
   });
 
   test("the constants of the builder are the ones of the editor", () => {
-    const run = spawnSync("python3", ["-c", "import sys, json; sys.path.insert(0, 'tools/patch'); import blech_sysex as b; print(json.dumps([b.FUNC_INFO, b.FUNC_READ, b.FUNC_BEGIN, b.FUNC_DATA, b.REPLY_INFO, b.REPLY_READ, b.REPLY_BEGIN, b.REPLY_DATA, b.STATUS_OK, b.STATUS_BAD_CRC, b.STATUS_REFUSED, b.STATUS_RANGE, b.STATUS_VERIFY, b.PROTOCOL_VERSION, b.MAX_BLOCK, b.FLAGS, b.FUNC_FLASH, b.REPLY_FLASH, b.STATUS_FLASH, b.FLASH_MAX, b.FLASH_LIMIT, b.FUNC_PBEGIN, b.NAME_MAX, b.FUNC_EXEC, b.REPLY_EXEC, b.EXEC_START, b.EXEC_END, b.FLAG_DOOM, b.FILE_DOOM, b.FILE_SAMPLE, b.SAMPLE_LIMIT]))"], { cwd: root, encoding: "utf8" });
+    const run = spawnSync("python3", ["-c", "import sys, json; sys.path.insert(0, 'tools/patch'); import blech_sysex as b; print(json.dumps([b.FUNC_INFO, b.FUNC_READ, b.FUNC_BEGIN, b.FUNC_DATA, b.REPLY_INFO, b.REPLY_READ, b.REPLY_BEGIN, b.REPLY_DATA, b.STATUS_OK, b.STATUS_BAD_CRC, b.STATUS_REFUSED, b.STATUS_RANGE, b.STATUS_VERIFY, b.PROTOCOL_VERSION, b.MAX_BLOCK, b.FLAGS, b.FUNC_FLASH, b.REPLY_FLASH, b.STATUS_FLASH, b.FLASH_MAX, b.FLASH_LIMIT, b.FUNC_PBEGIN, b.NAME_MAX, b.FUNC_EXEC, b.REPLY_EXEC, b.EXEC_START, b.EXEC_END, b.FLAG_FX_READ, b.FILE_FX_BIT, b.FILE_SAMPLE, b.SAMPLE_LIMIT, b.FILE_FX, b.FLAG_DEV, b.FLAG_DEV_ON, b.FLAG_FX_WRITE, b.FX_LIMIT, b.FUNC_STREAM, b.FLAG_PIPELINE, b.STREAM_MAX, b.FUNC_LIST, b.REPLY_LIST, b.FLAG_BOOT_FILES, b.FUNC_SLOT, b.REPLY_SLOT, b.FLAG_FX_SLOT, b.FLAG_MEDIA_FILES, b.FILE_MEDIA, b.FILE_BLLA, b.MEDIA_LIMIT, b.LIST_MEDIA, b.FLAG_STUB, b.FUNC_TRANSFER, b.REPLY_TRANSFER, b.FLAG_TRANSFER, b.FLAG_TRANSFER_READ, b.TRANSFER_READ]))"], { cwd: root, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     const { STATUS } = BLECH;
-    assert.deepEqual(JSON.parse(run.stdout), [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, STATUS.OK, STATUS.BAD_CRC, STATUS.REFUSED, STATUS.RANGE, STATUS.VERIFY, BLECH.VERSION, 0x8000, 0x1ff, BLECH.FLASH, BLECH.R_FLASH, STATUS.FLASH, 0x1000, 0x1000000, BLECH.PLUGIN_BEGIN, BLECH.NAME_MAX, BLECH.EXEC, BLECH.R_EXEC, EXEC.stubAt, EXEC.stubAt + EXEC.stubSize, BLECH.FLAG_DOOM, BLECH.FILE_DOOM, BLECH.FILE_SAMPLE, BLECH.SAMPLE_LIMIT]);
+    assert.deepEqual(JSON.parse(run.stdout), [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, STATUS.OK, STATUS.BAD_CRC, STATUS.REFUSED, STATUS.RANGE, STATUS.VERIFY, BLECH.VERSION, 0x8000, 0x3bfbff, BLECH.FLASH, BLECH.R_FLASH, STATUS.FLASH, 0x1000, 0x1000000, BLECH.PLUGIN_BEGIN, BLECH.NAME_MAX, BLECH.EXEC, BLECH.R_EXEC, EXEC.stubAt, EXEC.stubAt + EXEC.stubSize, BLECH.FLAG_FX_READ, BLECH.FILE_FX_BIT, BLECH.FILE_SAMPLE, BLECH.SAMPLE_LIMIT, BLECH.FILE_FX, BLECH.FLAG_DEV, BLECH.FLAG_DEV_ON, BLECH.FLAG_FX_WRITE, BLECH.FX_LIMIT, BLECH.FILE_READ_STREAM, BLECH.FLAG_PIPELINE, BLECH.STREAM_MAX, BLECH.FOLDER_LIST, BLECH.R_FOLDER_LIST, BLECH.FLAG_BOOT_FILES, BLECH.FX_SLOT, BLECH.R_FX_SLOT, BLECH.FLAG_FX_SLOT, BLECH.FLAG_MEDIA_FILES, BLECH.FILE_MEDIA, BLECH.FILE_BLLA, BLECH.MEDIA_LIMIT, BLECH.LIST_MEDIA, BLECH.FLAG_STUB, BLECH.TRANSFER, BLECH.R_TRANSFER, BLECH.FLAG_TRANSFER, BLECH.FLAG_TRANSFER_READ, BLECH.TRANSFER_READ]);
   });
 
-  test("the synth gets read commands with a table that refuses every RAM write, in its own set", () => {
+  test("the synth gets read commands with a table that refuses every RAM write but into its own effect records and the stub buffer, in its own set", () => {
     const synth = read("data/patches/blech-sysex-synth.json");
     const table = protectTable({ build: "synth" });
-    assert.equal(table.bytes.length, 20, "one region, no windows");
-    assert.deepEqual(table.regions, [{ start: 0xc0000000, end: 0xc8000000, flags: 0, id: "synth-ram" }]);
+    // The stub buffer's mirror (0xC5000000) is a gap in the upper half, as the records' mirror is: the mirror pass still closes it.
+    assert.deepEqual(table.regions, [{ start: 0xc0000000, end: 0xc4000000, flags: 1, id: "synth-ram" }, { start: 0xc4200000, end: 0xc5000000, flags: 0, id: "synth-ram-high" },
+      { start: 0xc5000400, end: 0xc8000000, flags: 0, id: "synth-ram-high-2" }]);
+    assert.deepEqual(table.windows.map(w => [w.start, w.width, w.stride, w.count, w.cls]), [[0xc0092958, 0x20c, 0x20c, 47, 1], [0xc0098b1c, 0x20c, 0x20c, 9, 1], [0xc0099f18, 0x20c, 0x20c, 144, 1], [EXEC.stubAt, EXEC.stubSize, EXEC.stubSize, 1, 1]]);
+    assert.equal(table.bytes.length, 4 * (2 + 3 * 3 + 5 * 4));
+    const declared = allowedRegions({ build: "synth" });
+    assert.equal(declared.length, 201, "the 200 records and the stub buffer, nothing of the Sampler's");
+    assert.ok(declared.slice(0, 200).every(d => d.what.startsWith("preset.stock ") && d.end - d.start === 0x20c));
+    assert.deepEqual(declared[200], { start: EXEC.stubAt, end: EXEC.stubAt + EXEC.stubSize, what: "stub buffer" });
     assert.deepEqual(synth.builds, ["synth"]);
     assert.equal(synth.startPhase, undefined);
     assert.deepEqual(synth.hooks.map(h => h.site), ["0xC002240C", "0xC0021D70"]);
     assert.deepEqual(Uint8Array.from(fromHex(synth.changes.find(c => c.file === TABLE).bytes)), table.bytes);
     const paths = read("data/patches/blech-synth.json").patches;
     assert.ok(paths.includes("data/patches/blech-sysex-synth.json"));
-    for (const path of paths) assert.deepEqual(read(path).builds, ["synth"]);
+    for (const path of paths) assert.ok(read(path).builds.includes("synth"), path);
     assert.ok(!paths.some(p => /sample-errors|synth-filters/.test(p)));
     assert.ok(!SET.patches.includes("data/patches/blech-sysex-synth.json"), "the Sampler's set has no variant for the synth, it would refuse the set");
     assert.deepEqual(checkHooks([synth]).reasons, []);
@@ -320,4 +332,38 @@ describe("the firmware's rule is the editor's rule", () => {
       for (const v of vectors(build)) assert.equal(sim.blechStatus(v.op, v.addr, v.length), v.status, `${v.op} ${v.addr.toString(16)} ${v.length}`);
     });
   }
+});
+
+test("FILE READ with bits 30 and 29 reads e2sFx.all in the simulation; FILE BEGIN on it is out of range without FLAG_FX_WRITE", async () => {
+  const { SimDevice, FX_FILE, SAMPLE_FILE } = await import("../src/device.mjs");
+  const { blechFileRead, blechFileBegin, parseBlechFileRead, parseBlechFileBegin } = await import("../src/protocol.mjs");
+  const fx = Uint8Array.from({ length: 5000 }, (_, i) => (i * 131) & 255);
+  const sim = new SimDevice({ blech: true, fxWrite: false, card: new Map([[FX_FILE, fx], [SAMPLE_FILE, new Uint8Array(10)]]) });
+  const read = parseBlechFileRead(sim.handle(blechFileRead(9, BLECH.FILE_FX | 4000, 2000)), 9, 2000);
+  assert.deepEqual([read.offset, read.size, read.bytes], [4000, 5000, fx.slice(4000)]);
+  assert.throws(() => parseBlechFileBegin(sim.handle(blechFileBegin(9, BLECH.FILE_FX | 0, 10, 0)), 9), e => e instanceof BlechError && e.status === BLECH.STATUS.RANGE);
+  assert.throws(() => parseBlechFileRead(sim.handle(blechFileRead(9, (BLECH.FILE_FX | BLECH.FILE_OTHER) >>> 0, 10)), 9, 10), e => e instanceof BlechError && e.status === BLECH.STATUS.RANGE);
+  assert.equal(sim.card.get(FX_FILE), fx);
+});
+
+test("fxFileWrite puts e2sFx.all on the card in blocks, a shorter file at offset 0 replaces it, bits 31, 30 and 29 and FX_LIMIT stay refused", async () => {
+  const { SimDevice, FX_FILE } = await import("../src/device.mjs");
+  const { Sender } = await import("../src/sender.mjs");
+  const { blechFileBegin, parseBlechFileBegin, blechInfo, parseBlechInfo } = await import("../src/protocol.mjs");
+  const sim = new SimDevice({ blech: true, card: new Map() });
+  assert.ok(parseBlechInfo(sim.handle(blechInfo(9)), 9).flags & BLECH.FLAG_FX_WRITE);
+  const sender = new Sender({ channel: 9, timeouts: { search: 100, read: 100, ack: 30 }, send(msg) {
+    const reply = sim.handle(msg);
+    if (reply) queueMicrotask(() => sender.receive(reply));
+  }});
+  sender.blech = { maxBlock: 4096 };
+  const big = Uint8Array.from({ length: 10000 }, (_, i) => (i * 7) & 255);
+  const done = [];
+  await sender.fxFileWrite(big, undefined, (at, total) => done.push([at, total]));
+  assert.deepEqual(sim.card.get(FX_FILE), big);
+  assert.deepEqual(done, [[4096, 10000], [8192, 10000], [10000, 10000]]);
+  await sender.fxFileWrite(big.slice(0, 100));
+  assert.deepEqual(sim.card.get(FX_FILE), big.slice(0, 100));
+  for (const offset of [(BLECH.FILE_FX | BLECH.FILE_OTHER) >>> 0, BLECH.FILE_FX | (BLECH.FX_LIMIT - 5)])
+    assert.throws(() => parseBlechFileBegin(sim.handle(blechFileBegin(9, offset, 10, 0)), 9), e => e instanceof BlechError && e.status === BLECH.STATUS.RANGE);
 });

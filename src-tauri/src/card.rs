@@ -2,27 +2,33 @@
 //! card's top folder in the app's own dialog; the app keeps that folder and the page only names paths inside it ("KORG/
 //! electribe sampler/System/SYSTEM.VSB"). Every path is checked to stay inside the folder: plain names only, no "..", no
 //! links followed. The page can list the .VSB files, read one, ask whether a name is taken and move a file to a free name.
-//! Nothing here deletes or writes over a file.
+//! The one write is a file in the Media folder (KORG/blechtribe/Media: the start image and the loading animation the
+//! firmware reads at start), which may replace the one there. Nothing else is deleted or written over.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+#[cfg(desktop)]
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
-use tauri::{ipc::Response, AppHandle, State, WebviewWindow};
+use tauri::WebviewWindow;
+#[cfg(desktop)]
+use tauri::{ipc::Response, AppHandle, State};
+#[cfg(desktop)]
 use tauri_plugin_dialog::DialogExt;
 
 use crate::midi::trusted_origin;
 
 /// The card folder the person picked last, if any.
+#[cfg(desktop)]
 #[derive(Default)]
 pub struct CardRoot(Mutex<Option<PathBuf>>);
 
 /// How deep below the card the look goes (DEPTH in src/card-check.mjs).
-const DEPTH: usize = 6;
+pub(crate) const DEPTH: usize = 6;
 /// A SYSTEM.VSB has 2,097,408 bytes; nothing far larger is read.
-const LIMIT: u64 = 4 << 20;
+pub(crate) const LIMIT: u64 = 4 << 20;
 
 /// One .VSB file: its path below the card with "/", its size, its last change in milliseconds.
 #[derive(Serialize, Debug, PartialEq)]
@@ -32,16 +38,16 @@ pub struct Entry {
     pub modified: u64,
 }
 
-fn is_vsb(name: &str) -> bool {
+pub(crate) fn is_vsb(name: &str) -> bool {
     name.to_lowercase().ends_with(".vsb") && !name.starts_with("._")
 }
 
-fn skip_dir(name: &str) -> bool {
+pub(crate) fn skip_dir(name: &str) -> bool {
     name.starts_with('.') || name.eq_ignore_ascii_case("System Volume Information")
 }
 
 /// The names of a path below the card; an error for anything but plain names.
-fn names(rel: &str) -> Result<Vec<&str>, String> {
+pub(crate) fn names(rel: &str) -> Result<Vec<&str>, String> {
     let parts: Vec<&str> = rel.split('/').collect();
     let plain = |p: &&str| {
         !p.is_empty()
@@ -176,7 +182,40 @@ pub fn move_file(root: &Path, from: &str, to: &str) -> Result<(), String> {
     fs::rename(&source, &target).map_err(|e| format!("{from} ließ sich nicht verschieben: {e}"))
 }
 
-fn allow(window: &WebviewWindow) -> Result<(), String> {
+/// The folder `write` may put files into.
+const MEDIA: &str = "KORG/blechtribe/Media";
+/// The media files are small (a BMP has 1,086 bytes, an animation at most 16 KiB).
+const MEDIA_LIMIT: usize = 64 << 10;
+
+/// Whether `write` takes `bytes` for `rel`: a small file directly in KORG/blechtribe/Media (any letters).
+pub(crate) fn media_file(rel: &str, bytes: &[u8]) -> Result<(), String> {
+    let parts = names(rel)?;
+    let media: Vec<&str> = MEDIA.split('/').collect();
+    if parts.len() != media.len() + 1
+        || !parts
+            .iter()
+            .zip(&media)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+    {
+        return Err(format!("{rel} liegt nicht im Ordner {MEDIA}."));
+    }
+    if bytes.len() > MEDIA_LIMIT {
+        return Err(format!("{rel} ist zu groß."));
+    }
+    Ok(())
+}
+
+/// Writes `bytes` to `rel` (one media_file takes), making the folders on the way.
+pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+    media_file(rel, bytes)?;
+    let target = resolve(root, rel, true)?.ok_or(format!("{rel} liegt nicht auf der Karte."))?;
+    if taken(&target) && !is_file(&target) {
+        return Err(format!("{rel} ist keine Datei, ich schreib nicht drüber."));
+    }
+    fs::write(&target, bytes).map_err(|e| format!("{rel} ließ sich nicht schreiben: {e}"))
+}
+
+pub(crate) fn allow(window: &WebviewWindow) -> Result<(), String> {
     let address = window.url().map_err(|e| e.to_string())?;
     if !trusted_origin(window.label(), address.as_str()) {
         return Err("Nur das lokale Hauptfenster darf auf die Karte.".into());
@@ -184,6 +223,7 @@ fn allow(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(desktop)]
 fn root(state: &State<'_, CardRoot>) -> Result<PathBuf, String> {
     state
         .0
@@ -193,7 +233,9 @@ fn root(state: &State<'_, CardRoot>) -> Result<PathBuf, String> {
         .ok_or("Es ist keine Karte gewählt.".into())
 }
 
-/// Opens the folder dialog; the name of the picked folder, or None when the person cancels.
+/// Opens the folder dialog; the name of the picked folder, or None when the person cancels. On Android
+/// card_android.rs has these commands: the picker there hands out a document tree, not a path.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn card_pick(
     window: WebviewWindow,
@@ -217,6 +259,7 @@ pub async fn card_pick(
     Ok(Some(name))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn card_list(
     window: WebviewWindow,
@@ -229,6 +272,7 @@ pub async fn card_list(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn card_read(
     window: WebviewWindow,
@@ -243,6 +287,7 @@ pub async fn card_read(
     Ok(Response::new(bytes))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn card_exists(
     window: WebviewWindow,
@@ -253,6 +298,7 @@ pub fn card_exists(
     exists(&root(&state)?, &path)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn card_move(
     window: WebviewWindow,
@@ -262,6 +308,18 @@ pub fn card_move(
 ) -> Result<(), String> {
     allow(&window)?;
     move_file(&root(&state)?, &from, &to)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub fn card_write(
+    window: WebviewWindow,
+    state: State<'_, CardRoot>,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    allow(&window)?;
+    write(&root(&state)?, &path, &bytes)
 }
 
 #[cfg(test)]
@@ -381,5 +439,33 @@ mod tests {
         assert!(list(&root).is_empty());
         assert!(read(&root, "link/SYSTEM.VSB").is_err());
         assert!(!exists(&root, "link/SYSTEM.VSB").unwrap());
+    }
+
+    #[test]
+    fn write_puts_media_files_and_nothing_else() {
+        let root = card();
+        write(&root, "KORG/blechtribe/Media/splash.bmp", b"one").unwrap();
+        assert_eq!(
+            fs::read(root.join("KORG/blechtribe/Media/splash.bmp")).unwrap(),
+            b"one"
+        );
+        write(&root, "korg/BLECHTRIBE/media/splash.bmp", b"two").unwrap();
+        assert_eq!(
+            fs::read(root.join("KORG/blechtribe/Media/splash.bmp")).unwrap(),
+            b"two"
+        );
+        assert!(write(&root, "KORG/blechtribe/settings.bin", b"x").is_err());
+        assert!(write(&root, "KORG/blechtribe/Media/sub/a.bmp", b"x").is_err());
+        assert!(write(&root, "KORG/blechtribe/Media/../x.bmp", b"x").is_err());
+        assert!(write(&root, "KORG/electribe sampler/System/SYSTEM.VSB", b"x").is_err());
+        assert!(write(
+            &root,
+            "KORG/blechtribe/Media/big.blla",
+            &vec![0u8; MEDIA_LIMIT + 1]
+        )
+        .is_err());
+        fs::create_dir_all(root.join("KORG/blechtribe/Media/dir.bmp")).unwrap();
+        assert!(write(&root, "KORG/blechtribe/Media/dir.bmp", b"x").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }

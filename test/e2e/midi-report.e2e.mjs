@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -25,7 +25,7 @@ async function webPage() {
     navigator.permissions.query = async d => (d.name === "midi" ? { state: "granted" } : query(d));
   });
   await page.goto(h.url);
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.locator("#cee-area-settings:not([hidden]) #cee-midi").waitFor();
   return page;
 }

@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go, gear } from "./harness.mjs";
+import { setUp, go, flipMode, sdMenu } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -30,11 +30,11 @@ async function plugged() {
       access.inputs.set(input.id, input);
       access.outputs.set(output.id, output);
     };
-    // Whether the page ever said "connected" while the navbar still offered to connect.
+    // Whether the page ever said "connected" while the switch "Echtes Gerät" was still off.
     window.__gap = false;
     new MutationObserver(() => {
       const ok = document.querySelector(".cee-device-status .cee-state[data-tone=ok]");
-      if (ok && !document.querySelector("#cee-nav-state #cee-disconnect")) window.__gap = true;
+      if (ok && !document.querySelector("#cee-mode-switch")?.checked) window.__gap = true;
     }).observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.goto(h.url);
@@ -42,7 +42,7 @@ async function plugged() {
   return page;
 }
 
-test("with Emulator as the mode a plugged-in Electribe is left alone; Echtes Gerät connects it, also after a fresh start", async () => {
+test("with Emulator as the mode a plugged-in Electribe is left alone; Echtes Gerät connects it; a fresh start begins with the switch off again", async () => {
   const page = await plugged();
   await waitState(page, "present");
   await page.waitForTimeout(4000);
@@ -51,8 +51,29 @@ test("with Emulator as the mode a plugged-in Electribe is left alone; Echtes Ger
   await waitState(page, "connected");
   await page.reload();
   await page.evaluate(() => window.__ceeStubReady);
+  await waitState(page, "present");
+  await page.waitForTimeout(4000);
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "present", "a fresh start does not connect by itself");
+  assert.equal(await switchOn(page), false, "the switch starts off");
+  assert.deepEqual(page.errors, []);
+});
+
+test("a stored device choice from an earlier start is ignored: the switch is off and no session runs until it is turned on", async () => {
+  const page = await h.page({ device: true, autoConnect: true });
+  await page.addInitScript(() => {
+    localStorage.setItem("cee.mode", "device");
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = async d => (d.name === "midi" ? { state: window.__ceeSim ? "granted" : "prompt" } : query(d));
+  });
+  await page.goto(h.url);
+  await page.evaluate(() => window.__ceeStubReady);
+  await waitState(page, "present");
+  await page.waitForTimeout(4000);
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "present");
+  assert.equal(await switchOn(page), false);
+  await go(page, "device");
   await waitState(page, "connected");
-  await go(page, "emu");
+  assert.equal(await switchOn(page), true);
   assert.deepEqual(page.errors, []);
 });
 
@@ -63,16 +84,14 @@ test("the real-device switch stays off and says so while no Electribe is on the 
   await waitState(page, "absent");
   await page.goto(`${h.url}#emu`);
   await page.evaluate(() => window.__ceeStubReady);
-  await gear(page);
-  await page.locator("#cee-mode-switch").check({ force: true }).catch(() => {});
+  await flipMode(page);
   await page.locator(".cee-toast .cee-toast-text", { hasText: "Keine Electribe verbunden." }).waitFor();
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false, "the switch springs back");
   assert.equal(await page.locator("#cee-area-emu").isVisible(), true, "still on the emulator");
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), null);
   await page.evaluate(() => window.__plug());
   await waitState(page, "present");
-  await gear(page);
-  await page.locator("#cee-mode-switch").check({ force: true });
+  await flipMode(page);
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true, "with the Electribe back the switch holds");
   assert.deepEqual(page.errors, []);
 });
@@ -84,84 +103,87 @@ const pullAndPlug = async page => {
   await page.evaluate(() => window.__plug());
 };
 
-test("a plugged-in Electribe connects by itself and again after a pull; the navbar button disconnects at once", async () => {
+const switchOn = page => page.locator("#cee-mode-switch").isChecked();
+
+test("a plugged-in Electribe connects with the switch; a pull turns the switch off, the Electribe back turns it on again", async () => {
   const page = await plugged();
   await go(page, "device");
   await waitState(page, "connected");
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("verbunden"));
-  const button = page.locator("#cee-nav-state #cee-disconnect");
-  assert.equal(await button.textContent(), "Trennen", "while connected the button disconnects");
-  assert.equal(await page.locator("#cee-nav-state #cee-connect").count(), 0, "no connect button while connected");
-  assert.equal(await page.evaluate(() => window.__gap), false, "the button turns with the session, not later");
+  assert.equal(await page.locator("#cee-nav-state").textContent(), "", "the bar says nothing about the connection, the switch shows it");
+  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "no connect or disconnect button: the switch is the connection");
+  assert.equal(await page.evaluate(() => window.__gap), false, "the switch turns with the session, not later");
 
-  await pullAndPlug(page);
+  await page.evaluate(() => window.__pull());
+  await waitState(page, "absent");
+  await page.locator("#cee-mode-switch:not(:checked)").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the emulator page is back");
+  await sdMenu(page);
+  await page.locator("#cee-mode-switch").click({ force: true });
+  await page.locator(".cee-toast .cee-toast-text", { hasText: "Keine Electribe verbunden." }).waitFor();
+  assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), true, "a refused switch leaves the menu open");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__plug());
   await waitState(page, "connected");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await page.locator("#cee-mode-switch:checked").waitFor({ state: "attached" });
+  assert.equal(await page.evaluate(() => window.__gap), false);
   assert.deepEqual(page.errors, []);
 });
 
-test("the disconnect button switches Automatisch verbinden off until the next connect", async () => {
+test("switching off leaves Automatisch verbinden on; the Electribe stays alone until the switch is on again", async () => {
   const page = await plugged();
   await go(page, "device");
   await waitState(page, "connected");
 
-  await page.click("#cee-nav-state #cee-disconnect");
+  await go(page, "emu");
   await waitState(page, "present");
-  const connect = page.locator("#cee-nav-state #cee-connect");
-  assert.equal(await connect.textContent(), "Mit Electribe verbinden");
-  assert.equal(await autoSetting(page), false, "the setting is off");
-  await page.locator(".cee-toast .cee-toast-text", { hasText: "„Automatisch verbinden“ ist aus, bis du wieder verbindest." }).waitFor();
-  assert.equal(await page.locator("#cee-set-autoConnect").isChecked(), false, "the settings page shows it off");
+  assert.equal(await switchOn(page), false);
+  assert.notEqual(await autoSetting(page), false, "the setting stays on");
+  assert.equal(await page.locator("#cee-set-autoConnect").isChecked(), true, "the settings page shows it on");
 
   await pullAndPlug(page);
   await waitState(page, "present");
   await page.waitForTimeout(4000);
-  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "present", "no automatic connect, also after a pull");
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "present", "no automatic connect while the switch is off, also after a pull");
 
-  await connect.click();
-  await waitState(page, "connected");
-  assert.equal(await autoSetting(page), true, "connecting by hand switches it back on");
-  assert.equal(await page.locator("#cee-set-autoConnect").isChecked(), true);
-  await pullAndPlug(page);
-  await waitState(page, "connected");
-  assert.deepEqual(page.errors, []);
-});
-
-test("a switch turned off in the settings stays off after connecting by hand", async () => {
-  const page = await plugged();
   await go(page, "device");
   await waitState(page, "connected");
-  await page.click("#cee-nav-state #cee-disconnect");
-  await waitState(page, "present");
-  // The person's own choice on the settings page: on, then off again.
-  await page.evaluate(() => { const box = document.querySelector("#cee-set-autoConnect"); box.click(); box.click(); });
-  assert.equal(await autoSetting(page), false);
-  await page.click("#cee-nav-state #cee-connect");
+  await pullAndPlug(page);
   await waitState(page, "connected");
-  assert.equal(await autoSetting(page), false, "the button only gives back what it switched off");
+  assert.equal(await switchOn(page), true, "on again, it connects by itself after a pull");
   assert.deepEqual(page.errors, []);
 });
 
-test("a device that never answers gets three toasts, the last opens the MIDI diagnostics", async () => {
+test("Automatisch verbinden turned off in the settings: the switch still connects, but a pull leaves the Electribe alone", async () => {
+  const page = await plugged();
+  await page.evaluate(() => document.querySelector("#cee-set-autoConnect").click());
+  assert.equal(await autoSetting(page), false);
+  await go(page, "device");
+  await waitState(page, "connected");
+  assert.equal(await autoSetting(page), false, "connecting does not touch the setting");
+  await pullAndPlug(page);
+  await waitState(page, "present");
+  await page.waitForTimeout(4000);
+  assert.equal(await page.locator("#cee-usb").getAttribute("data-state"), "present");
+  assert.equal(await switchOn(page), false);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a device that never answers: turning the switch on says so once and the switch goes back off", async () => {
   const page = await h.page({ autoConnect: true });
   await page.addInitScript(() => {
     const port = (id, type) => ({ id, type, name: "electribe2 sampler", state: "connected", open: async () => { throw new Error("Port belegt"); }, close: async () => {} });
     const access = { inputs: new Map([["i", port("i", "input")]]), outputs: new Map([["o", port("o", "output")]]), addEventListener() {}, onstatechange: null };
-    window.__opens = 0;
     navigator.requestMIDIAccess = async () => access;
     const query = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = async d => (d.name === "midi" ? { state: "granted" } : query(d));
   });
   await page.goto(h.url);
+  await waitState(page, "present");
   await go(page, "device");
-  const toasts = page.locator(".cee-toast .cee-toast-text");
-  await toasts.filter({ hasText: "Konnte nicht verbinden, versuche es erneut." }).waitFor();
-  await toasts.filter({ hasText: "Immer noch keine Verbindung." }).waitFor();
-  const last = page.locator(".cee-toast", { hasText: "Verbinden hat nicht geklappt." });
-  await last.waitFor({ timeout: 20_000 });
+  await page.locator(".cee-toast .cee-toast-text", { hasText: "Die Electribe antwortet nicht." }).waitFor();
+  await page.locator("#cee-mode-switch:not(:checked)").waitFor({ state: "attached" });
   await page.waitForTimeout(8000);
-  assert.equal(await page.locator(".cee-toast.err").count(), 1, "no fourth toast");
-  await last.locator(".cee-toast-action").click();
-  await page.locator("#cee-area-settings:not([hidden]) #cee-midi").waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === "cee-midi-rescan");
+  assert.equal(await page.locator(".cee-toast.err").count(), 1, "one message, no series of retries");
 });

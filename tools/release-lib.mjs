@@ -13,11 +13,43 @@ export const TARGETS = [
   { id: "linux-deb", label: "Linux (.deb)", ext: "deb", arch: "amd64", setup: false },
 ];
 
-/** Built from the user's own SYSTEM.VSB by tools/build-blech-patch.mjs; they go up when they are in the folder and are no problem when not. */
+/** The archive of tools/emu/unicorn-source.mjs. */
+export const UNICORN_SOURCE = /^unicorn-[\d.]+-source\.tar\.gz$/;
+
+/**
+ * Built from the user's own SYSTEM.VSB, and the ESX-1's from the user's own .BSS, by tools/build-blech-patch.mjs; they go
+ * up when they are in the folder and are no problem when not. BLECH-ESX is a working name (docs/esx-patcher.md).
+ */
 export const OPTIONAL_ASSETS = [
   { match: /^BLECH\.patch$/, label: "BLECH patch file" },
   { match: /^BLECH-for-[0-9a-f]{8}\.bsdiff$/, label: "BLECH bsdiff (bspatch), fits one exact SYSTEM.VSB" },
+  { match: /^BLECH-ESX\.patch$/, label: "BLECH-ESX patch file for the ESX-1" },
+  { match: /^BLECH-ESX-for-[0-9a-f]{8}\.bsdiff$/, label: "BLECH-ESX bsdiff (bspatch), fits one exact .BSS of the ESX-1" },
+  { match: UNICORN_SOURCE, label: "source of Unicorn, which the emulator ships" },
 ];
+
+/** The patch files among them, the Electribe 2's and the ESX-1's: each has to be built for the version that is due. */
+export const PATCH_FILES = ["BLECH.patch", "BLECH-ESX.patch"];
+/** What build-blech-patch.mjs needs besides the version to build each again (the Electribe 2's input comes from E2_VSB). */
+const REBUILD = { "BLECH-ESX.patch": "--esx ESX0102N.BSS " };
+
+/**
+ * One sentence per patch file of `files` ({ name, bytes }) that is built for another version or does not read. The patch
+ * code is loaded only here, so the tools that need only the notes (release-notes, discord-release) do not load it.
+ */
+export async function patchFileProblems(files, version) {
+  const { parsePatchFile } = await import("../src/patchfile.mjs");
+  const problems = [];
+  for (const { name, bytes } of files.filter(f => PATCH_FILES.includes(f.name))) {
+    try {
+      const built = (await parsePatchFile(bytes)).version;
+      if (built !== version) problems.push(`${name} ist für ${built} gebaut, fällig ist ${version}: npm run build:blech-patch -- ${REBUILD[name] ?? ""}--version ${version}`);
+    } catch (error) {
+      problems.push(`${name}: ${error.message}`);
+    }
+  }
+  return problems;
+}
 
 const FILE = /^.+_(\d+\.\d+\.\d+)_(aarch64|x64|amd64)(-setup)?\.(dmg|exe|AppImage|deb)$/;
 const TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -149,6 +181,8 @@ const BLOCK_TEXT = {
     patch: "**Ohne App patchen**",
     patchFile: "`BLECH.patch`",
     patchBoth: "`BLECH.patch`, oder die `.bsdiff` passend zur Prüfsumme deiner `SYSTEM.VSB` (unten unter Assets)",
+    esxFile: "`BLECH-ESX.patch` für die ESX-1",
+    esxBoth: "`BLECH-ESX.patch` für die ESX-1, oder die `.bsdiff` passend zur Prüfsumme deiner `.BSS` (unten unter Assets)",
   },
   en: {
     head: "**Download: take the link for your system, that is all you need**",
@@ -165,6 +199,8 @@ const BLOCK_TEXT = {
     patch: "**Patch without the app**",
     patchFile: "`BLECH.patch`",
     patchBoth: "`BLECH.patch`, or the `.bsdiff` that matches the checksum of your `SYSTEM.VSB` (below under Assets)",
+    esxFile: "`BLECH-ESX.patch` for the ESX-1",
+    esxBoth: "`BLECH-ESX.patch` for the ESX-1, or the `.bsdiff` that matches the checksum of your `.BSS` (below under Assets)",
   },
 };
 
@@ -201,9 +237,11 @@ export function downloadBlock(version, names, lang = "de") {
     if (macArm || macIntel) out.push(`${t.xattr}: \`xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"\` ${t.xattrNote}.`);
     out.push(t.assets);
   }
-  const patch = names.includes("BLECH.patch");
-  const bsdiff = names.some(n => /^BLECH-for-[0-9a-f]{8}\.bsdiff$/.test(n));
-  if (patch) out.push(`${t.patch}\n- ${bsdiff ? t.patchBoth : t.patchFile}`);
+  // One line for the Electribe 2's files and one for the ESX-1's, each only when its patch file goes up.
+  const lines = [];
+  if (names.includes("BLECH.patch")) lines.push(names.some(n => /^BLECH-for-[0-9a-f]{8}\.bsdiff$/.test(n)) ? t.patchBoth : t.patchFile);
+  if (names.includes("BLECH-ESX.patch")) lines.push(names.some(n => /^BLECH-ESX-for-[0-9a-f]{8}\.bsdiff$/.test(n)) ? t.esxBoth : t.esxFile);
+  if (lines.length) out.push([t.patch, ...lines.map(line => `- ${line}`)].join("\n"));
   return out.join("\n\n");
 }
 
@@ -265,13 +303,13 @@ export function releaseBody(notesText, version, names) {
  */
 export const BASE_BRANCH = "develop";
 export const RELEASE_COMMIT = "@release-commit";
-export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
+export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/app-version.mjs", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
 
 export function planRelease({ tag, sha, assets, older, repo, bump = false, notes = null }) {
   const steps = [];
   if (bump) {
     steps.push({
-      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, blech-version.json)`,
+      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, app-version.mjs, blech-version.json)`,
       cmd: "node",
       args: ["tools/set-version.mjs", tag],
     }, {
@@ -289,7 +327,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
     cmd: "gh",
     args: ["release", "create", tag, ...assets, "--repo", repo, "--target", bump ? RELEASE_COMMIT : sha, "--title", tag, ...(notes ? ["--notes-file", notes] : ["--generate-notes"]), "--latest", "--discussion-category", "Announcements"],
   });
-  // The beta (tools/beta-release.mjs) is a channel of its own, replaced with every merge to develop: it stays.
+  // The beta (tools/beta-release.mjs) is a channel of its own, replaced by the next beta: it stays.
   for (const old of older.filter(t => t !== tag && t !== BETA_TAG)) {
     steps.push({
       what: `Altes Release ${old} löschen (der Tag bleibt)`,
@@ -300,7 +338,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
   return steps;
 }
 
-/** The one prerelease .github/workflows/beta.yml replaces with every merge to develop. */
+/** The one prerelease .github/workflows/beta.yml replaces each time it runs on develop. */
 export const BETA_TAG = "beta";
 
 /**

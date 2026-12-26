@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -27,8 +27,8 @@ async function nativePage() {
 }
 
 /** Web MIDI (Windows): one access object that tells `statechange`; the permission is granted. */
-async function webPage({ granted = true } = {}) {
-  const page = await h.page();
+async function webPage({ granted = true, autoConnect = false } = {}) {
+  const page = await h.page({ autoConnect });
   await page.addInitScript(granted => {
     const access = new EventTarget();
     access.inputs = new Map();
@@ -62,6 +62,24 @@ test("native: the icon follows the USB port list, plugging in and out is shown w
   assert.deepEqual(page.errors, []);
 });
 
+test("the USB state says a short word next to the plug, no Electribe drawn, and a click turns Echtes Gerät on", async () => {
+  const page = await nativePage();
+  await waitState(page, "absent");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Nicht angesteckt");
+  assert.equal(await page.locator("#cee-usb-button svg").count(), 1, "only the plug");
+  await page.click("#cee-usb-button");
+  assert.equal(await page.locator("#cee-tab-start").getAttribute("aria-selected"), "true", "nothing plugged in: no page change");
+  await page.evaluate(() => { window.__plugged = true; });
+  await waitState(page, "present");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Angesteckt");
+  assert.equal(await page.locator("#cee-usb-button svg").count(), 1, "still only the plug");
+  const lists = await page.evaluate(() => window.__lists);
+  await page.click("#cee-usb-button");
+  await page.waitForFunction(n => window.__lists > n, lists);
+  await page.waitForFunction(() => ["emu", "device"].includes(document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab), null);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the icon stays in the navbar on every page", async () => {
   const page = await nativePage();
   await waitState(page, "absent");
@@ -89,11 +107,20 @@ test("Web MIDI without the permission: the icon says it does not know, and MIDI 
   assert.equal(await page.evaluate(() => window.__requests), 0);
 });
 
+test("Web MIDI without the permission: the USB icon turns Echtes Gerät on, which asks for USB, also with Automatisch verbinden on", async () => {
+  const page = await webPage({ granted: false, autoConnect: true });
+  await waitState(page, "unknown");
+  assert.equal(await page.evaluate(() => window.__requests), 0);
+  await page.click("#cee-usb-button");
+  await page.waitForFunction(() => window.__requests > 0);
+  assert.deepEqual(page.errors, []);
+});
+
 test("an open connection shows as verbunden", async () => {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
+  await go(page, "device");
   await waitState(page, "connected");
   assert.equal(await badge(page).getAttribute("title"), "Electribe verbunden");
   assert.equal(await badge(page).getAttribute("data-tone"), "ok");

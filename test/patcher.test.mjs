@@ -5,11 +5,12 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, hasDoom, DOOM_FILES, DOOM_FOLDER, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, restoreOriginal, canRestore, KNOWN_ORIGINALS, oldHacktribe } from "../src/patcher.mjs";
+import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, oldHacktribe, ESX_SHA256, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE } from "../src/patcher.mjs";
+import { KILL_SWITCH } from "../data/hooks-esx.mjs";
 import { applyPatches, splashPatch, patchesPresent, SPLASH_W, SPLASH_H } from "../src/patch.mjs";
-import { sha256 } from "../src/firmware.mjs";
+import { sha256, esxPart, esxUpload } from "../src/firmware.mjs";
 import { render, isText } from "../src/text.mjs";
-import { asStock, makeFirmware, withHacktribeRun } from "./helpers.mjs";
+import { asStock, makeFirmware, withHacktribeRun, makeEsxPart } from "./helpers.mjs";
 import { expected, fixture, oldFile } from "./fixtures/bsdiff/data.mjs";
 
 const FREE = 0x1a2100;
@@ -108,19 +109,12 @@ const readFile = path => JSON.parse(readFileSync(new URL(`../${path}`, import.me
 const BLECH_SET = await loadBlechSet(async url => readFile(url));
 const BLECH = BLECH_SET.items;
 
-test("Doom's files are offered when the set carries the loader, and they exist in third_party/doom", () => {
-  assert.equal(hasDoom(BLECH_SET), true);
-  assert.equal(hasDoom({ items: [{ id: "mfx-switch" }] }), false);
-  assert.equal(DOOM_FOLDER, "KORG/blechtribe/Doom/");
-  for (const file of DOOM_FILES) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
-});
-
 test("itemsFor: the items of a set that apply to a build, one per id", () => {
   const set = { items: [{ id: "a" }, { id: "f" }, { id: "f" }], patches: [{ id: "a", builds: ["hacktribe", "stock"] }, { id: "f", builds: ["hacktribe"] }, { id: "f", builds: ["stock"] }] };
   assert.deepEqual(itemsFor(set, "hacktribe"), [set.items[0], set.items[1]]);
   assert.deepEqual(itemsFor(set, "stock"), [set.items[0], set.items[2]]);
-  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ht-osc", "beat-eighth", "touch-scale-zero", "value-popup", "update-guard", "blech-version", "doom-loader", "blech-sysex"]);
-  assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 2, "the synth filters and the Hacktribe oscillators are for Korg's build only");
+  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "build-mode", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ifx-quiet", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "sample-wave", "update-guard", "usb-interrupts", "event-queue", "blech-version", "import-slots", "egg-sample", "blech-sysex"]);
+  assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 3, "the synth filters, the Hacktribe oscillators and the grooves and scales are for Korg's build only");
 });
 
 test("BLECH is the set data/patches/blech.json: every patch it lists, in its order, with its id and a label from the app's tables", async () => {
@@ -128,7 +122,7 @@ test("BLECH is the set data/patches/blech.json: every patch it lists, in its ord
   const listed = readFile(BLECH_SET_URL).patches;
   assert.deepEqual(BLECH.map(p => p.url), listed);
   assert.ok(BLECH.length > 3, "the whole set, not three of its patches");
-  for (const id of ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "synth-filters", "power-off", "blech-sysex"]) assert.ok(BLECH.some(p => p.id === id), id);
+  for (const id of ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "build-mode", "blechtribe", "splash", "blech-theme", "preset-tables", "synth-filters", "power-off", "blech-sysex"]) assert.ok(BLECH.some(p => p.id === id), id);
   BLECH.forEach((p, i) => {
     const file = readFile(p.url);
     assert.equal(p.id, file.id);
@@ -239,6 +233,17 @@ test("flow: download and emulator test open only after the emulator check passed
   assert.equal(allowed(flow).download, true);
 });
 
+test("flow: a cancelled check leaves no result and the copy can be patched again", () => {
+  let flow = step(newFlow(), { type: "input", input: hacktribe });
+  assert.equal(step(flow, { type: "cancelled" }), flow, "only a running check can be cancelled");
+  const read = flow.steps;
+  flow = step(flow, { type: "patching", patches: BLECH });
+  for (const p of BLECH) flow = step(flow, { type: "patch", id: p.id, ok: true, detail: "" });
+  flow = step(step(flow, { type: "checking" }), { type: "cancelled" });
+  assert.deepEqual([flow.phase, flow.report, flow.error, flow.steps], ["ready", null, null, read]);
+  assert.deepEqual([allowed(flow).patch, allowed(flow).download, allowed(flow).busy], [true, false, false]);
+});
+
 test("flow: a failed check or patch blocks the download and can be run again", () => {
   let flow = step(newFlow(), { type: "input", input: hacktribe });
   flow = step(flow, { type: "patching", patches: BLECH });
@@ -340,7 +345,24 @@ test("your Hacktribe file: the page's result is apply.mjs --set data/patches/ble
   }
 });
 
-test("your original Korg 2.02 file is recognised as the original", { skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
+const LANG_DE = fileURLToPath(new URL("../data/patches/lang-de.json", import.meta.url));
+
+test("your Hacktribe file with German menus: the page's result is apply.mjs --set blech.json --patch lang-de.json, byte for byte", { skip: !VSB ? "E2_VSB not set" : existsSync(LANG_DE) ? false : "data/patches/lang-de.json not built" }, async () => {
+  const vsb = new Uint8Array(readFileSync(VSB));
+  if ((await classify(vsb, BLECH_SET.patches)).kind === "blech") return;
+  const res = await applyPatches(vsb, [...BLECH_SET.patches, JSON.parse(readFileSync(LANG_DE, "utf8"))]);
+  assert.equal(res.ok, true, res.reasons.join(" "));
+  const dir = mkdtempSync(join(tmpdir(), "cee-patcher-"));
+  try {
+    const out = join(dir, "NEW.VSB");
+    execFileSync(process.execPath, [fileURLToPath(new URL("../tools/patch/apply.mjs", import.meta.url)), "--vsb", VSB, "--set", fileURLToPath(new URL(`../${BLECH_SET_URL}`, import.meta.url)), "--patch", LANG_DE, "--out", out], { stdio: "pipe" });
+    assert.equal(await sha256(res.bytes), await sha256(new Uint8Array(readFileSync(out))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("your original Korg 2.02 file is recognised as the original",{ skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
   assert.equal((await classify(new Uint8Array(readFileSync(STOCK)), [])).kind, "stock");
 });
 
@@ -543,70 +565,6 @@ test("a patch label follows the build where the variants differ, and a patch the
   assert.equal(patchLabel({ id: "someone-else", name: "Etwas Eigenes" }), "Etwas Eigenes");
 });
 
-// ---- the original of a file BLECH was copied onto by hand (restoreOriginal) ---------------------------
-
-/** The patch `raw` made for one build: the same change, with the hash of the bytes that build has there. */
-async function rawFor(vsb, builds, bytes = "e12fff1e") {
-  return { ...raw(bytes), builds, changes: [{ file: FREE, bytes, expect: await sha256(vsb.subarray(FREE, FREE + 4)) }] };
-}
-
-/** A stand-in for Korg's file: our image with the run Hacktribe fills erased and some bytes of its own here and there. */
-async function korgLike() {
-  const korg = asStock(await makeFirmware());
-  for (let i = 0; i < 64; i++) korg[0x3000 + i] = (i * 7 + 1) & 0xff;
-  korg[FREE] = 0x5a;
-  return korg;
-}
-
-test("the original is rebuilt from Korg's file when BLECH was put on that build, with all patches or only some", async () => {
-  const korg = await korgLike();
-  const patches = [{ ...splashPatch(pixels(1)), builds: ["hacktribe", "stock"] }, await rawFor(korg, ["stock"])];
-  const hashes = [await sha256(korg)];
-  const all = await applyPatches(korg, patches);
-  assert.equal(all.ok, true, all.reasons.join(" "));
-  assert.notDeepEqual(all.bytes, korg);
-  const got = await restoreOriginal(all.bytes, korg, patches, { hashes });
-  assert.equal(got.ok, true);
-  assert.deepEqual(got.bytes, korg);
-  assert.equal(got.sha256, hashes[0]);
-  const some = await applyPatches(korg, [patches[1]]);
-  assert.equal((await restoreOriginal(some.bytes, korg, patches, { hashes })).ok, true);
-  // the patched input stays as it was
-  assert.notDeepEqual(all.bytes, korg);
-});
-
-test("a result that is not a known original is not used: another file, or Hacktribe's own bytes in BLECH's places", async () => {
-  const korg = await korgLike();
-  const patches = [await rawFor(korg, ["stock"])];
-  const hashes = [await sha256(korg)];
-  const patched = (await applyPatches(korg, patches)).bytes;
-  // a byte outside every patch that Korg's file does not have: the file is not made from this one
-  const other = Uint8Array.from(patched);
-  other[0x3010] ^= 1;
-  assert.deepEqual(await restoreOriginal(other, korg, patches, { hashes }), { ok: false, why: "mismatch" });
-  // Hacktribe: its own bytes where BLECH writes (an overlap, like the hooks in Hacktribe 2.02) cannot come from Korg's file
-  const hack = await makeFirmware();
-  hack[FREE] = 0x77;
-  const both = [await rawFor(hack, ["hacktribe"]), await rawFor(korg, ["stock"])];
-  const patchedHack = (await applyPatches(hack, both)).bytes;
-  assert.equal(canRestore(hack), false);
-  assert.deepEqual(await restoreOriginal(patchedHack, korg, both, { hashes: [await sha256(hack)] }), { ok: false, why: "mismatch" });
-  // the hash list is the patcher's own by default, and none of these files is in it
-  assert.deepEqual(await restoreOriginal(patched, korg, patches), { ok: false, why: "mismatch" });
-  assert.equal(KNOWN_ORIGINALS.length, 4);
-});
-
-test("a file of the wrong size, or patches that do not fit Korg's file, give no original", async () => {
-  const korg = await korgLike();
-  const patches = [await rawFor(korg, ["stock"])];
-  assert.deepEqual(await restoreOriginal(new Uint8Array(100), korg, patches), { ok: false, why: "size" });
-  const patched = (await applyPatches(korg, patches)).bytes;
-  const changed = Uint8Array.from(korg);
-  changed[FREE] ^= 1;
-  assert.deepEqual(await restoreOriginal(patched, changed, patches), { ok: false, why: "patches" });
-  assert.equal(canRestore(korg), true);
-});
-
 test("korgBlueForSampler: Korg's blue file gets the Sampler head, any other file is refused", async () => {
   const { korgBlueForSampler } = await import("../src/patcher.mjs");
   const vsb = await makeFirmware();
@@ -625,12 +583,15 @@ test("wizard goals: every firmware offers the targets it can reach, the blue und
   const ids = (runs, hw) => goalsFor(runs, hw).map(g => (g.locked ? `${g.id}!` : g.id));
   for (const hw of ["red", "blue"]) {
     assert.deepEqual(ids("korg", hw), ["blech", "blechHt"]);
-    assert.deepEqual(ids("blech", hw), ["updateUsb", "updateCard", "blechHt", "original"]);
+    assert.deepEqual(ids("blech", hw), ["blech", "blechHt", "original"], "the running BLECH built anew comes first, no update of the card's file");
   }
   assert.deepEqual(ids("ht", "red"), ["blech", "blechHt", "original"]);
   assert.deepEqual(ids("ht", "blue"), ["blech!", "blechHt", "original"]);
-  assert.deepEqual(ids("blechHt", "red"), ["updateUsb", "updateCard", "blech", "original"]);
-  assert.deepEqual(ids("blechHt", "blue"), ["updateUsb", "updateCard", "blech!", "original"]);
+  assert.deepEqual(ids("blechHt", "red"), ["blechHt", "blech", "original"]);
+  assert.deepEqual(ids("blechHt", "blue"), ["blechHt", "blech!", "original"], "BLECH + Hacktribe anew stays open on the blue, BLECH alone not");
+  for (const runs of ["korg", "ht", "blech", "blechHt"]) for (const hw of ["red", "blue"]) {
+    assert.ok(goalsFor(runs, hw).every(g => ["blech", "blechHt", "original"].includes(g.id)), `${runs} on the ${hw}: only goals that name the result`);
+  }
   assert.equal(goalsFor("ht", "blue")[0].locked, "patcher.wiz.blech.blueHt");
   assert.deepEqual(goalsFor(null, "red"), []);
   assert.deepEqual(["korg", "ht", "blech", "blechHt", null].map(runsHacktribe), [false, true, false, true, false]);
@@ -657,8 +618,10 @@ test("wizard goals: a taken file that does not fit the goal is named", () => {
   assert.equal(goalMismatch("blechHt", of("synth"), "blue"), "patcher.goal.wrong.blue");
   assert.equal(goalMismatch("blechHt", of("stock"), "blue"), null, "Hacktribe for the blue is made from the red's file");
   assert.equal(goalMismatch("blechHt", of("hacktribe"), "red"), null);
-  assert.equal(goalMismatch("updateCard", of("hacktribe"), "red"), null);
   assert.equal(goalMismatch("original", {}, "red"), null, "no file, nothing to name");
+  // the BLECH that runs, built anew: Korg's file fits it as it fits the build from the original
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blech", of(hw === "blue" ? "synth" : "stock"), hw), null);
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blechHt", of("stock"), hw), null);
 });
 
 test("headFor: Hacktribe for the blue keeps the Sampler head once Hacktribe runs on it", () => {
@@ -680,4 +643,125 @@ test("flow: back to the original passes Korg's own file without patches or test"
   const ht = step(newFlow(), { type: "input", input: hacktribe });
   assert.equal(step(ht, { type: "original" }), ht, "a Hacktribe file is no original");
   assert.equal(step(flow, { type: "options" }).original, false, "new options start over");
+});
+
+// ---- the ESX-1 (docs/esx-patcher.md, "Die Seite Patcher") ----------------------------------------------------------------
+// A made-up .BSS (test/helpers.mjs) with the head of Korg's OS 1.02; where a test needs Korg's file, its own hash stands in,
+// as `classify` takes it (the real one is ESX_SHA256, the user's ESX0102N.BSS).
+const esxBss = () => makeEsxPart("BSS", { size: 0x200000 });
+const ESX_CODE = 0x150000;                     // file offset of a change, as in test/patch.test.mjs
+const esxRaw = async (base, id, file, bytes) => ({
+  format: "gelumpe-patch", version: 1, id, builds: ["esx"],
+  changes: [{ file, bytes, expect: await sha256(base.subarray(file, file + bytes.length / 2)) }],
+});
+const esxInput = { kind: "esx", size: ESX_OS_SIZE, reasons: [], present: [] };
+
+test("the ESX-1's names: SYSTEM.BSS of 2 MiB, Korg's OS 1.02 by its full hash, the set BLECH-ESX not there yet, the kill switch's file", () => {
+  assert.deepEqual([ESX_SYSTEM, ESX_OS_SIZE], ["SYSTEM.BSS", 0x200000]);
+  assert.match(ESX_SHA256, /^68fab1b9[0-9a-f]{56}$/);
+  assert.equal(ESX_SET_URL, "data/patches/blech-esx.json");
+  assert.equal(existsSync(fileURLToPath(new URL(`../${ESX_SET_URL}`, import.meta.url))), false, "no set before its first patches: the page offers only an own patch");
+  // the guide names STOP/CANCEL for a copy with the bytes of this patch (site/app/patcher-esx.mjs)
+  const kill = JSON.parse(readFileSync(new URL(`../${ESX_KILL_SWITCH_URL}`, import.meta.url), "utf8"));
+  assert.deepEqual([kill.id, kill.builds], [KILL_SWITCH.provider, ["esx"]]);
+});
+
+test("a .BSS of the ESX-1: Korg's OS 1.02 by its hash; another OS 1.02, another size or another file of the ESX-1 is refused", async () => {
+  const bss = esxBss();
+  const own = await sha256(bss);
+  const korg = await classify(bss, [], undefined, undefined, own);
+  assert.deepEqual([korg.kind, korg.sha256, korg.present, korg.changed], ["esx", own, [], undefined]);
+  const changed = await classify(bss, []);
+  assert.deepEqual([changed.kind, changed.changed], ["unknown", "esx"], "not Korg's file: refused like a changed 2.02");
+  assert.match(render(changed.reasons[0]), new RegExp(`OS 1\\.02 der ESX-1.*sha256 ${ESX_SHA256.slice(0, 8)}`));
+  assert.equal((await classify(makeEsxPart("BSS"), [])).kind, "wrong-size");
+  assert.equal((await classify(makeEsxPart("BSS", { size: 0x200100 }), [])).kind, "wrong-size", "the size of a VSB is no .BSS either");
+  const bfs = await classify(makeEsxPart("BFS"), []);
+  assert.deepEqual([bfs.kind, render(bfs.reasons[0])], ["unknown", "Das ist die .BFS-Datei der ESX-1. Die Patches gehen auf ihr OS, die .BSS-Datei."]);
+  const old = await classify(makeEsxPart("BSS", { size: 0x200000, version: "01010000" }), []);
+  assert.deepEqual([old.kind, old.changed], ["unknown", undefined], "OS 1.01 is no base at all");
+  const broken = await classify(makeEsxPart("BSS", { size: 0x200000, sum: false }), []);
+  assert.deepEqual([broken.kind, broken.changed], ["unknown", undefined], "a word sum other than 0 is a broken file");
+});
+
+test("a .BSS with patches of BLECH-ESX is blech or partial, but only with a set that has them: an empty one never says blech", async () => {
+  const base = esxBss();
+  const a = await esxRaw(base, "a", ESX_CODE, "0009000b");
+  const b = await esxRaw(base, "b", ESX_CODE + 0x100, "0009");
+  const e2 = { ...await esxRaw(base, "e2", ESX_CODE, "0009000b"), builds: ["hacktribe"] };
+  const both = await applyPatches(base, [a, b]);
+  const one = await applyPatches(base, [a]);
+  assert.deepEqual([both.ok, one.ok, esxPart(both.bytes).sumOk], [true, true, true]);
+  const all = await classify(both.bytes, [a, b]);
+  assert.deepEqual([all.kind, all.present], ["blech", ["a", "b"]]);
+  const some = await classify(one.bytes, [a, b]);
+  assert.deepEqual([some.kind, some.present], ["partial", ["a"]]);
+  for (const set of [[], [e2]]) {
+    const none = await classify(both.bytes, set);
+    assert.deepEqual([none.kind, none.changed, none.present], ["unknown", "esx", []], "without a patch of the ESX-1 in the set");
+  }
+});
+
+test("flow: Korg's OS 1.02 of the ESX-1 is ready to be patched or to go back as it is, a patched or changed one is rejected", () => {
+  const ready = step(newFlow(), { type: "input", input: esxInput });
+  assert.deepEqual([ready.phase, ready.origin, ready.device, ready.route], ["ready", "esx", "esx", null]);
+  assert.equal(render(ready.steps[0].label), "Datei erkannt: Korgs OS 1.02 der ESX-1");
+  assert.equal(allowed(ready).patch, true);
+  const back = step(ready, { type: "original" });
+  assert.deepEqual([back.phase, back.original, back.untested, back.report], ["passed", true, false, null]);
+  assert.equal(allowed(back).download, true);
+  for (const input of [{ ...esxInput, kind: "blech", present: ["a"] }, { ...esxInput, kind: "partial", present: ["a"] }, { ...esxInput, kind: "unknown", changed: "esx" }]) {
+    const flow = step(newFlow(), { type: "input", input });
+    assert.deepEqual([flow.phase, flow.origin], ["rejected", null], input.kind);
+    assert.equal(step(flow, { type: "original" }), flow, `${input.kind}: no original to go back to`);
+  }
+});
+
+test("wizard goals of the ESX-1: BLECH-ESX or back to Korg's OS, both from Korg's OS 1.02 alone", () => {
+  for (const runs of [null, "korg", "blech"]) assert.deepEqual(goalsFor(runs, "esx"), [{ id: "blech" }, { id: "original" }]);
+  for (const goal of ["blech", "original"]) {
+    assert.equal(goalMismatch(goal, { origin: "esx" }, "esx"), null);
+    assert.equal(goalMismatch(goal, { origin: "stock" }, "esx"), "patcher.esx.goal.wrong", "a file of an Electribe 2");
+    assert.equal(goalMismatch(goal, {}, "esx"), null, "no file, nothing to name");
+  }
+  assert.equal(goalMismatch("original", { origin: "esx" }, "red"), "patcher.goal.wrong.original", "the Electribe 2's goals stay as they were");
+});
+
+test("check names of the ESX-1: its own where an id means another thing, the Electribe 2's otherwise, the Electribe 2's unchanged", () => {
+  const esx = id => render(checkName(id, "esx"));
+  const e2 = id => render(checkName(id));
+  assert.equal(esx("header"), "Kopf und Wortsumme der .BSS");
+  assert.equal(esx("boot:normal"), "Start bis zur Hauptschleife");
+  assert.equal(esx("boot:normal_blank"), "Start mit neuem NAND");
+  assert.equal(esx("kill_switch"), "Notschalter (STOP/CANCEL beim Einschalten)");
+  assert.equal(esx("killswitch:armed"), "Notschalter ohne Taste scharf");
+  assert.equal(esx("dsp_boot_once"), e2("dsp_boot_once"), "the same meaning, the same name");
+  assert.equal(esx("start_mode:ND VerUp"), "Startmodus");
+  assert.deepEqual(["header", "boot:normal", "boot:normal_blank", "kill_switch", "dsp:start_reaches_the_dsp"].map(e2),
+    ["Kopf der VSB", "Start bis zum Hauptbildschirm", "Start mit leerem Flash", "Notschalter (EXIT beim Einschalten)", "Start erreicht den DSP (Effekte geladen, kein Part aus)"]);
+  assert.equal(e2("killswitch:armed"), "killswitch:armed", "the Electribe 2's check has no such case");
+  // every id of tools/esx/emu/check.py (CORE, the start modes, the start phase), dsp_cases.py and kill_switch_cases.py that
+  // the page can get: it never asks for single case modules, so never for "partial", which neither device's page names
+  const ids = ["header", "boot:normal", "boot:normal_blank", "kill_switch", "dsp_boot_once", "start_phase", "start_phase_exceptions",
+    "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed", "killswitch:armed", "killswitch:held", "killswitch:release",
+    "killswitch:next_start", "quick", "verified"];
+  for (const id of ids) assert.notEqual(esx(id), id, id);
+});
+
+test("a copy of the ESX-1 that passed before is not checked again: the list holds the hashes of the whole upload, BFS, BSS and BDS", async () => {
+  const files = { BFS: { bytes: makeEsxPart("BFS") }, BSS: { bytes: esxBss() }, BDS: { bytes: makeEsxPart("BDS") } };
+  const input = esxUpload(files);
+  const copy = Uint8Array.from(files.BSS.bytes);
+  copy[ESX_CODE] ^= 1;
+  const output = esxUpload({ ...files, BSS: { bytes: copy } });
+  assert.equal(input.length, 1024 + 0x200000 + 1024);
+  assert.deepEqual(output.subarray(1024, 1024 + 0x200000), copy, "the .BSS sits between the .BFS and the .BDS");
+  const list = { format: "gelumpe-verified", version: 1, results: [{ input: await sha256(input), output: await sha256(output), set: "blech-esx", checks: 23, date: "2026-12-06" }] };
+  const report = await verifiedReport(input, output, list);
+  assert.deepEqual([report.ok, report.checks.map(c => c.id)], [true, ["verified"]]);
+  assert.match(render(report.checks[0].detail), /23 Prüfungen/);
+  assert.equal(await verifiedReport(files.BSS.bytes, copy, list), null, "the .BSS alone is not the upload");
+  const other = esxUpload({ ...files, BDS: { bytes: makeEsxPart("BDS", { version: "01010000" }) } });
+  assert.equal(await verifiedReport(other, output, list), null, "another DSP program is another check");
+  assert.equal(await verifiedReport(input, output, list, "esx"), null, "an ESX-1 entry has no hardware field");
 });

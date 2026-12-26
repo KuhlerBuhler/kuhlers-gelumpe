@@ -1,0 +1,117 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "voice-refresh",
+ "name": "Ruhe-Takt: ein Part, dessen Werte stehen, wird nur jedes 8. Mal aufgefrischt",
+ "builds": [
+  "hacktribe",
+  "stock"
+ ],
+ "changes": [
+  {
+   "file": 1929472,
+   "bytes": "ecc19fe500c09ce500005ce318c09c1500c0e003020a1ce37912fb1a01cac3e302095ce37612fb1a89c0d0e500005ce37312fb1abc219fe5042082e010c0d2e500005ce36e12fb1a20c0d2e501c08ce220c0c2e507001ce36912fb0a10402de9f6a3f8ebb81096e1011ac1e3b81086e1f6a3f8eb1040bde810f08ee270c19fe500c09ce500005ce318c09c1500c0e003020a1ce3fbfefa1a70402de90040a0e150519fe50010a0e3001085e5f5fefaeb000050e30c00000a3110d4e50f1001e2011085e0002095e5000052e30230a0130400001a1030d1e5020053e30230a083000053e3013043121030c1e57080bde8fcc09fe500c09ce500005ce318c09c1500c0e003020a1ce33700001a70012de90388a0e12888a0e1030058e32e00003ab2c0d2e1d0509fe500005ce30d00000a30005ce31100000a2bc04ce202005ce32500008a050058e32300008ab460d2e1a660a0e11f6006e2865185e00c5485e0025c85e20d0000ea050058e31a00001ab660d2e13f6006e2865185e0070000ea040058e31400003a110058e31200008ab660d2e10f6006e2865285e0055c85e2b0c0d5e1b080c5e108402ce0025045e28880a0e1028048e2b86092e1b8c095e1b86085e106c02ce00c4084e1040058e3f7ffff8a000054e30200000a14c09fe50160a0e300608ce57001bde800482de9bdf6f8eaf8e633c040721dc000741dc0",
+   "expect": "9f56cda75fefeab90f6fa5d5ddc9601544b121732c5ecccab32e631060453a5d",
+   "note": "voice refresh: the visit of a part at rest, the note of what a refresh sent, the compare at the mailbox wrapper"
+  },
+  {
+   "file": 85480,
+   "bytes": "000907ea",
+   "expect": "3bce1aed5c9366ac32edf95fe939760dc45cd3cae430ac99a2d91239763a58ad",
+   "note": "the mailbox wrapper's first instruction jumps to vr_send, which runs it and returns behind it"
+  },
+  {
+   "file": 618612,
+   "bytes": "210005eb",
+   "expect": "27a24305c93edbf670abb82c15e7eb225a2aae309a56cf3bf64234717c2c9e0d",
+   "note": "the round robin service calls vr_visit, which calls the voice end poll or leaves the visit out"
+  },
+  {
+   "file": 618620,
+   "bytes": "3e0005eb",
+   "expect": "184e6bf95bb830c5b7ea50ae2cd495b463a938fe82c05e19f5f4860a8d3d7926",
+   "note": "the service calls vr_refresh, which calls the firmware's refresh"
+  },
+  {
+   "file": 618780,
+   "bytes": "160005eb",
+   "expect": "46217f869c5d00f69d840e7a21492dd07a3844596da1b77976a62c8cb68b4e3f",
+   "note": "the service calls vr_refresh, which calls the firmware's refresh"
+  }
+ ],
+ "hooks": [
+  {
+   "site": "0xC0014CE8",
+   "kind": "instruction",
+   "chain": "dsp-mailbox",
+   "position": "before",
+   "swallow": false,
+   "note": "compares the message with the last one for its slot, then the wrapper sends it as before"
+  },
+  {
+   "site": "0xC0096F74",
+   "kind": "call",
+   "chain": "voice-service",
+   "position": "before",
+   "swallow": true,
+   "note": "a part at rest: 7 of 8 visits clear the refresh flag and go on with the next part; every other visit is the firmware's"
+  },
+  {
+   "site": "0xC0096F7C",
+   "kind": "call",
+   "chain": "voice-service",
+   "position": "after",
+   "swallow": false,
+   "note": "the firmware's refresh runs; then the part's count of refreshes without a new message is kept"
+  },
+  {
+   "site": "0xC009701C",
+   "kind": "call",
+   "chain": "voice-service",
+   "position": "after",
+   "swallow": false,
+   "note": "the firmware's refresh runs; then the part's count of refreshes without a new message is kept"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 85480,
+   "length": 4,
+   "why": "the start sends the DSP its setup through the wrapper; before the panel object exists and with EXIT held it runs only the firmware's instruction, afterwards it compares and sends every message"
+  },
+  {
+   "file": 618612,
+   "length": 4,
+   "why": "the VoiceTask's service runs from the start; before the panel object exists and with EXIT held it runs only the firmware's instruction, and no part sounds before the main screen"
+  },
+  {
+   "file": 618620,
+   "length": 4,
+   "why": "the VoiceTask's service runs from the start; before the panel object exists and with EXIT held it runs only the firmware's instruction"
+  },
+  {
+   "file": 618780,
+   "length": 4,
+   "why": "the VoiceTask's service runs from the start; before the panel object exists and with EXIT held it runs only the firmware's instruction"
+  },
+  {
+   "file": 1929472,
+   "length": 512,
+   "why": "the three stubs the hooks above reach: the kill switch test first, no call of their own but the firmware's"
+  }
+ ],
+ "ram": [
+  {
+   "at": "0xC01D7240",
+   "length": 64,
+   "what": "run time state: whether the running refresh sent something new, per part the refreshes owed before it rests and its visits",
+   "source": "tools/patch/voice_refresh.py:STATE"
+  },
+  {
+   "at": "0xC01D7400",
+   "length": 1792,
+   "what": "the last periodic message per DSP slot (commands 0, 0x2B, 0x2C, 0x2D, 0x30)",
+   "source": "tools/patch/voice_refresh.py:TABLE"
+  }
+ ]
+}

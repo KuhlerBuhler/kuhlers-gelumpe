@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
 import { SAMPLE_FILE, SAMPLE_TEMP } from "../src/device.mjs";
-import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction } from "../src/usb-sample-file.mjs";
+import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, inspectTemp, finishTemp, discardTemp, needsCompaction, SamplesChanged } from "../src/usb-sample-file.mjs";
 import { parseSampleFile, planChange, applyPlan, entryFromWav, HEADER } from "../src/sample-file.mjs";
 import { simPort } from "./helpers.mjs";
 import { BLECH } from "../src/protocol.mjs";
@@ -96,6 +96,24 @@ test("adding sends the new samples behind the old ones first and the header last
   assert.ok(seen.includes("Sende neue Samples") && seen.includes("Schreibe den Kopf"));
 });
 
+test("a file the Electribe changed since it was read is left as it is", async () => {
+  const old = file({ 500: "Kick", 501: "Snare" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const add = [{ slot: 700, bytes: entryFromWav(wav({ frames: 300 }), 700, "Hat") }];
+  const longer = applyPlan(old, planChange(old, parseSampleFile(old), { add: [{ slot: 502, bytes: entryFromWav(wav(), 502, "Recorded") }] }));
+  const sameSize = applyPlan(old, planChange(old, parseSampleFile(old), { edit: [[501, { slot: 503 }]] }));
+  for (const changed of [longer, sameSize]) {
+    for (const remove of [[], [500]]) {
+      Map.prototype.set.call(card, SAMPLE_FILE, changed);
+      card.log.length = 0;
+      await assert.rejects(writeDeviceChange(session, parsed, planChange(parsed.header, parsed, { add, remove })), SamplesChanged);
+      assert.deepEqual(card.log, [], "nothing is written or deleted");
+      assert.deepEqual(card.get(SAMPLE_FILE), changed);
+    }
+  }
+});
+
 test("removing builds the new file beside the old one, checks it, then swaps; the temp file is gone at the end", async () => {
   const old = file({ 500: "A", 501: "B", 502: "C", 503: "D" });
   const { session, card } = await device({ [SAMPLE_FILE]: old });
@@ -124,6 +142,28 @@ test("removing the last sample and removing all shrink the file too", async () =
   await writeDeviceChange(session, parsed, planChange(parsed.header, parsed, { remove: [500] }));
   assert.equal(card.get(SAMPLE_FILE).length, HEADER);
   assert.equal(parseSampleFile(card.get(SAMPLE_FILE)).samples.length, 0);
+});
+
+test("moving a sample writes its record and the header, without a temp file", async () => {
+  const old = file({ 11: "Alt", 500: "A", 501: "B" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const plan = planChange(parsed.header, parsed, { edit: [[11, { slot: 502 }]] });
+  assert.equal(needsCompaction(parsed, plan), false);
+  await writeDeviceChange(session, parsed, plan);
+  assert.deepEqual(card.get(SAMPLE_FILE), applyPlan(old, plan));
+  assert.equal(card.log.some(([, key]) => key === SAMPLE_TEMP), false);
+});
+
+test("move, remove and add in one change", async () => {
+  const old = file({ 11: "Alt", 500: "A", 501: "B", 502: "C" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const bytes = entryFromWav(wav({ frames: 90 }), 510, "New");
+  const plan = planChange(parsed.header, parsed, { remove: [500], edit: [[11, { slot: 500 }], [502, { slot: 503 }]], add: [{ slot: 510, bytes }] });
+  await writeDeviceChange(session, parsed, plan);
+  assert.deepEqual(card.get(SAMPLE_FILE), applyPlan(old, plan));
+  assert.deepEqual(names(parseSampleFile(card.get(SAMPLE_FILE))), [[500, "Alt"], [501, "B"], [503, "C"], [510, "New"]]);
 });
 
 test("remove and add in one change", async () => {

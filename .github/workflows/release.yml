@@ -1,10 +1,12 @@
 # The release, started by the merge of the release pull request into main (docs/development.md, "Release"): when
 # package.json names a version without a tag and release-notes/<version>.md exists with a German and an English part, it builds the apps, checks the BLECH
-# set on Korg's three 2.02 files in the emulator, builds BLECH.patch, publishes the release, the container image and the Discord post.
+# set on Korg's three 2.02 files and the ESX-1 on its three files in the emulator, builds BLECH.patch, publishes the release,
+# the container image and the Discord post.
 # Any other push to main ends after the first job.
 #
 # The 2.02 files are Korg's and never enter the repo: the job loads them from the links in the secrets E2_VSB_URL
-# (Hacktribe), E2_VSB_STOCK_URL (red) and E2_VSB_SYNTH_URL (blue) and stops when a file is not the expected one.
+# (Hacktribe), E2_VSB_STOCK_URL (red) and E2_VSB_SYNTH_URL (blue) and stops when a file is not the expected one. The
+# ESX-1's check does the same with ESX_BFS_URL, ESX_BSS_URL and ESX_BDS_URL (esx-firmware-check.yml).
 name: Release
 
 on:
@@ -27,7 +29,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       release: ${{ steps.check.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: check
         run: |
           version=$(node -p 'require("./package.json").version')
@@ -68,7 +70,16 @@ jobs:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
       full: true
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
+    secrets: inherit
+
+  # The ESX-1's check (tools/esx/emu/check.py and the tests with its firmware) on its three files, beside the build.
+  verify-esx:
+    needs: due
+    if: needs.due.outputs.release == 'true'
+    uses: ./.github/workflows/esx-firmware-check.yml
+    with:
+      ref: ${{ github.sha }}
     secrets: inherit
 
   verified-pairs:
@@ -77,11 +88,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
+          node-version: 26
+      - uses: actions/download-artifact@v8
         with:
           pattern: verified-*
           path: ${{ runner.temp }}/verified
@@ -102,7 +113,7 @@ jobs:
           JS
 
   release:
-    needs: [due, build, verify, verified-pairs]
+    needs: [due, build, verify, verify-esx, verified-pairs]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -111,15 +122,15 @@ jobs:
     env:
       VERSION: ${{ needs.due.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: app-*
           path: dist-release
@@ -141,6 +152,7 @@ jobs:
           41fc5f1c33209ef381d1c9fef21a72380bcd8d3431c9c1350a964f5c619ab8b8  $RUNNER_TEMP/BLUE.VSB
           EOF
       - run: npm run -s build:blech-patch -- --vsb "$RUNNER_TEMP/SYSTEM.VSB" --stock "$RUNNER_TEMP/RED.VSB" --synth "$RUNNER_TEMP/BLUE.VSB" --version "$VERSION"
+      - run: node tools/emu/unicorn-source.mjs dist-release
       - run: ls -l dist-release
       - run: node tools/release.mjs dist-release --ci "--notes=release-notes/$VERSION.md" --yes
         env:

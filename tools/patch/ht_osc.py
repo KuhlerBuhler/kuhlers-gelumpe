@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the ht-osc patch (Hacktribe oscillators on the free slots, docs/messungen/2026-11-08-ht-osc-freie-plaetze.md) for Korg's own 2.02.
 
 Korg's red firmware names its slots from a table of 421 entries (0xC00D9AB0, slots 0 to 420); the slots 421 to 499 (display
@@ -15,11 +16,17 @@ Five places get a call into our code:
 - 0xC0040D64, `cmp r4, #0x1A4` in the OSC selector (0xC0040D50): a DSP entry above slot 420 is skipped. ho_sel compares
   with 496 instead.
 - 0xC00997A4, `cmp r0, #0x1A4` in the voice's slot lookup (0xC0099788): slots 421 to 499 give no entry, the voice stays
-  silent. ho_voice compares with 496 instead.
+  silent. ho_voice compares with 496 instead and lets 498 and 499 through, where DRAW WAVE (script_paint_osc.s) and the egg
+  (egg_sample.py) put their samples.
 
 - 0xC00362A4, `moveq r3, #0x24` in the import of one sample of e2sSample.all (0xC0035B10): the import (0xC004EDF0) refuses a
   sample whose slot holds a DSP entry, and the firmware then ends the whole file, the samples behind it stay unloaded.
   ho_skip returns 0 for a sample on 421 to 496 instead, the loader goes on with the next one.
+
+- 0xC00787DC, 0xC0078AB8 and 0xC00802E0, `cmp r0, #0x11` after the part's slot (0xC0048D74) in the title and in both
+  value texts of OSC EDIT: a slot above 17 gets SAMPLE START and a start/reverse value, though the voice (0xC00998B4) maps
+  OSC EDIT the oscillator's way for any entry. Hacktribe compares with 0x110 there. ho_edit gives the flags of slot 17
+  for 421 to 496, so OSC EDIT shows SAMPLE/OSC EDIT and its value as on the firmware's own oscillators.
 
 The export (0xC004EBD4) skips DSP entries, so e2sSample.all never gives the slots 421 to 496.
 
@@ -60,6 +67,9 @@ VOICE_SITE = 0xC00997A4         # cmp r0, #0x1A4: the voice's slot lookup gives 
 VOICE_WAS = 0xE3500F69
 SKIP_SITE = 0xC00362A4          # moveq r3, #0x24: a sample the import (0xC004EDF0) refuses ends the whole file (0xC0035B10 returns 0x24)
 SKIP_WAS = 0x03A03024
+EDIT_WAS = 0xE3500011           # cmp r0, #0x11: OSC EDIT treats a slot above 17 as a sample
+EDIT_SITES = ((0xC00787DC, "the title of OSC EDIT"), (0xC0078AB8, "the value text of OSC EDIT"),
+              (0xC00802E0, "the second value text of OSC EDIT (0xC008029C)"))
 CLEAR = 0xC004DF90              # clear(slot, 1): the firmware's empty sample slot "SampleNNN"
 MEMCPY = 0xC000985C
 PANEL = 0xC033E6F8              # pointer to the panel object, +0x18 held keys
@@ -110,6 +120,8 @@ def entries():
 
 COUNT = 76
 LAST = FIRST + COUNT - 1        # 496 = display 497
+EGG_SLOT = 499                  # sample 500, which the egg loads (egg_sample.py)
+DRAW_SLOT = 498                 # sample 499, which DRAW WAVE loads (script_paint_osc.s)
 
 
 def source():
@@ -195,7 +207,7 @@ ho_sel:
     cmp r4, r12
     bx lr
 
-; replaces cmp r0, #0x1A4 in the voice's slot lookup, the same for r0
+; replaces cmp r0, #0x1A4 in the voice's slot lookup, the same for r0; 498 and 499 have an entry as well (DRAW WAVE and the egg)
 ho_voice:
     push {{lr}}
     bl ho_on
@@ -203,6 +215,33 @@ ho_voice:
     movne r12, #{LIMIT:#x}
     ldreq r12, ={LAST}
     cmp r0, r12
+    bxls lr
+    ldr r12, ={EGG_SLOT}
+    cmp r0, r12
+    subne r12, r12, #{EGG_SLOT - DRAW_SLOT}
+    cmpne r0, r12
+    cmpne r0, #{LIMIT:#x}
+    bx lr
+
+; replaces cmp r0, #0x11 after the part's slot in OSC EDIT's title and value texts (bgt follows: a sample): 421 to 496 give
+; the flags of 17, an oscillator; r12 changes
+ho_edit:
+    cmp r0, #0x11
+    bxle lr
+    push {{lr}}
+    bl ho_on
+    pop {{lr}}
+    bne ho_edit_fw
+    ldr r12, ={FIRST}
+    cmp r0, r12
+    blo ho_edit_fw
+    ldr r12, ={LAST}
+    cmp r0, r12
+    bhi ho_edit_fw
+    cmp r0, r0
+    bx lr
+ho_edit_fw:
+    cmp r0, #0x11
     bx lr
 .pool
 .align 4
@@ -257,6 +296,7 @@ def build_patch(vsb):
         raise SystemExit(f"{CODE_AT:#x}..{CODE_END:#x} is not free in this VSB")
     sites = ((FACTORY_SITE, FACTORY_WAS, "the factory start"), (FILE_SITE, FILE_WAS, "the start from e2sSample.all"),
              (SKIP_SITE, SKIP_WAS, "the loader's refusal"), (SEL_SITE, SEL_WAS, "the OSC selector"), (VOICE_SITE, VOICE_WAS, "the voice's slot lookup"))
+    sites += tuple((site, EDIT_WAS, what) for site, what in EDIT_SITES)
     for site, word, what in sites:
         if struct.unpack("<I", was(site, 4))[0] != word:
             raise SystemExit(f"{what} is not where the patch expects it in this VSB ({site:#x})")
@@ -264,7 +304,8 @@ def build_patch(vsb):
              (FILE_SITE, "ho_fill", 0xE, "the start from e2sSample.all calls ho_fill: the same"),
              (SKIP_SITE, "ho_skip", 0x0, "the loader calls ho_skip when the import refuses a sample: one for 421 to 496 is skipped, the rest still loads"),
              (SEL_SITE, "ho_sel", 0xE, "the OSC selector calls ho_sel: DSP entries up to slot 496"),
-             (VOICE_SITE, "ho_voice", 0xE, "the voice's slot lookup calls ho_voice: entries up to slot 496"))
+             (VOICE_SITE, "ho_voice", 0xE, "the voice's slot lookup calls ho_voice: entries up to slot 496 and on 498 and 499"))
+    calls += tuple((site, "ho_edit", 0xE, f"{what} calls ho_edit: 421 to 496 are oscillators") for site, what in EDIT_SITES)
     changes = [{"file": file_offset(CODE_AT), "bytes": code.hex(), "expect": sha(was(CODE_AT, len(code))),
                 "note": "ht osc: 76 Hacktribe oscillators on the empty slots 422 to 497"}]
     changes += [{"file": file_offset(site), "bytes": struct.pack("<I", bl_word(site, symbols[name], cond)).hex(),
@@ -284,8 +325,9 @@ def build_patch(vsb):
             {"site": f"0x{SEL_SITE:08X}", "kind": "instruction", "chain": "ht-osc", "position": "replace", "swallow": False,
              "note": "the OSC selector takes DSP entries up to slot 496"},
             {"site": f"0x{VOICE_SITE:08X}", "kind": "instruction", "chain": "ht-osc", "position": "replace", "swallow": False,
-             "note": "the voice's slot lookup gives entries up to slot 496"},
-        ],
+             "note": "the voice's slot lookup gives entries up to slot 496 and on 499"},
+        ] + [{"site": f"0x{site:08X}", "kind": "instruction", "chain": "ht-osc", "position": "replace", "swallow": False,
+              "note": f"{what}: the slots 421 to 496 are oscillators"} for site, what in EDIT_SITES],
         "startPhase": [
             {"file": file_offset(FILE_SITE), "length": 4, "why": "the start from e2sSample.all names the slots, which now calls ho_fill"},
             {"file": file_offset(FACTORY_SITE), "length": 4, "why": "the factory start names the slots, which now calls ho_fill"},

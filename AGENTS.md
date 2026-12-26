@@ -4,7 +4,7 @@ Shared instructions for every agent working in this repository (Claude, Codex, o
 Kuhler's GELUMPE is the app for BLECHTRIBE, a firmware patch for the Korg Electribe 2 (red
 Sampler and blue Synth, firmware 2.02, Korg's original or Hacktribe). It patches the user's own
 `SYSTEM.VSB` (Firmware Patcher), runs it in an emulator, brings a device back (the Blechy page, `#rescue`), edits effects
-(Baukasten), writes plugins for the device and puts changes on the device only after a linter and the
+(Studio), writes plugins for the device and puts changes on the device only after a linter and the
 emulator have checked them. What it does and why is in [README.md](README.md) and
 [docs/README.md](docs/README.md). Read the page that matches your task before you start; do not
 duplicate its content here.
@@ -21,6 +21,7 @@ Where the code lives:
 | Device knowledge | `data/map/` (fields), `data/findings.mjs` (behaviour), `data/patches/*.json` (built patches) |
 | Firmware patches (ARM assembler and Python builders) | `tools/patch/` (`script_*.s` is the runtime: menu, VM, plugin API) |
 | Emulator and its cases | `tools/emu/`, cases in `tools/emu/*_cases.py` |
+| ESX-1 emulator (SH-3 core, board, service, start phase and check) and its assembler | `tools/esx/emu/` (the service shares `tools/emu/http_service.py`, the check `taskcache.py`, `progress.py`, `check_shards.py` and `shard_weights.py`), assembler in `tools/esx/patch/` |
 | CI helpers | `tools/ci/`, `.github/workflows/` |
 | Desktop app (Tauri) | `src-tauri/` |
 | Release notes | `release-notes/X.Y.Z.md`, built into `data/release-notes.mjs` |
@@ -50,15 +51,24 @@ npm run test:e2e     # the page in Chrome against the simulated device
 npm run test:all     # unit and browser tests side by side
 npm run test:emu     # emulator tests, need E2_VSB (E2_STOCK_VSB, E2_BLUE_VSB for the other builds)
 E2_VSB=/path/SYSTEM.VSB E2_PATTERNS=/path/backup.e2sallpat npm run test:local   # own files
+ESX_FW_DIR=/path/folder ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs test/esx-emulator-update.test.mjs   # ESX-1 emulator and its service with its own .BFS, .BSS, .BDS
 node --test test/docs.test.mjs   # after a change to README*, AGENTS.md or docs/
 ```
 
-Every local test entry point first waits until the machine is quiet (`tools/load-gate.mjs`, 1-minute load below
-0.8 x cores) and gives up after 20 minutes; `GELUMPE_LOAD_GATE=off` skips it, see [docs/development.md](docs/development.md).
+Every local test entry point first waits until the machine is quiet (`tools/load-gate.mjs`, CPUs below 80 % busy
+over a 2 s sample and at least 10 % memory free, not the load average) and gives up after 20 minutes; `GELUMPE_LOAD_GATE=off` skips it, see [docs/development.md](docs/development.md).
 
 Run `npm test` and `npm run test:e2e` before you call something done. Never mark a fix as
 done without a failing test that now passes or a check in the browser or emulator. On a loaded
 machine use `GELUMPE_JOBS=2 node --test --test-concurrency=1 "test/*.test.mjs"`.
+
+Before the first push of a change:
+
+- When the change alters behaviour, search `test/` and `tools/emu/*_cases.py` for cases that still expect the old
+  behaviour (old value, text or limit) and update them in the same commit.
+- Rebuild the generated files the change affects and commit the tracked ones: `node tools/patch-layout.mjs --write`
+  after a change in code length, `node tools/release-notes.mjs build` after a change in `release-notes/`.
+- Run the few test files that cover the change, not the whole suite; CI runs the rest.
 
 Firmware patches are checked in the emulator with your own original `SYSTEM.VSB` (never in the repo):
 
@@ -66,7 +76,13 @@ Firmware patches are checked in the emulator with your own original `SYSTEM.VSB`
 node tools/patch/apply.mjs --vsb SYSTEM.VSB --set data/patches/blech.json --out BLECH.VSB   # prints the check.py command
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --quick   # start scenarios only, minutes
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --cases menu_cases   # start scenarios plus these case modules
+tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEW.BSS --fw-dir /path/folder   # ESX-1: a changed OS, start ways, start phase, DSP
 ```
+
+Cases on the executed DSP code (`blackfin_swap_cases`, `blackfin_cases`) need a Blackfin worker built outside the
+repository (`tools/dsp/build_qemu.py ~/gelumpe-dsp/worker`); how to build, choose and run it is in
+[docs/emulator.md](docs/emulator.md), "Blackfin-Worker: QEMU oder GNU". A worker test that fails locally but
+not in CI usually means a worker built from older `tools/dsp/` sources: rebuild it before you look for a bug.
 
 The full `check.py` (all case modules) takes hours on a loaded machine. Locally run `--quick` and the
 case modules your change touches; CI runs the rest (see below). The blue Electribe uses
@@ -76,9 +92,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 ## Hard rules
 
 - **No Korg data in the repository, ever.** No firmware image, no slice of one, no factory
-  pattern, no sample, not even as a test fixture. `*.VSB`, pattern backups and sample files are
-  gitignored. Tests build their own data (`test/helpers.mjs`). The Korg data guard closes a pull
-  request that carries any.
+  pattern, no sample, not even as a test fixture. `*.VSB`, the ESX-1 firmware files (`*.BFS`,
+  `*.BSS`, `*.BDS`), its user data (`*.BUS`) and NAND images of the ESX-1 emulator (`*.nand`), pattern backups and sample
+  files are gitignored. Tests build their own data
+  (`test/helpers.mjs`). The Korg data guard closes a pull request that carries any.
 - `.e2/factory-profile.json` is derived from the user's firmware and gitignored for the same reason.
 - `thoughts/` is local working state and gitignored: never add files from it.
 - **Never send anything to a real device without the owner's consent.** The emulator is the
@@ -101,11 +118,19 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   Interface. The one exception is `site/design/bg.js`, the page background.
 - Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A
   progress line of a running step may stay in the page.
+  Fixed content that stands in for a view that cannot work here (the emulator tab on the website,
+  a help text that belongs to the page) is not a message and stays in the page as `cee-note`.
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
+  The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
+  `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
+  names what is missing.
+- A file field's `accept` names extensions or MIME types, never both (Linux app, `test/file-accept.test.mjs`). The chooser of
+  the Android app hides the app's own file types such as `.blla` next to a known type: build such a field with `fileAccept()` from
+  `site/app/fields.mjs`.
 - Device menu paths are written as `Menü -> BLECH -> CUSTOMIZATION`, app paths by the sidebar group:
-  `BLECHTRIBE -> Baukasten`.
+  `Gerät -> Studio`.
 - The firmware writes its settings to the SD card (`KORG/blechtribe/`). The one exception are the BLECH
   settings: the flash is their main store (two sectors `0x7FD000` and `0x7FE000`), every save goes there, with a card
   in as well (only when the values differ from what the flash holds); a card settings file wins at start, and a card
@@ -113,8 +138,13 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   ([docs/messungen/2026-11-13-einstellungen-flash.md](docs/messungen/2026-11-13-einstellungen-flash.md)).
   Do not add other flash writes. AUTO SAVE only triggers the firmware's own save of the Global values into its own
   sector, the path WRITE and power-off use; that sector is written more often, and its wear on a device
-  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)). The app sends no usage data anywhere. **The editor never gets a design system page**,
-  no overview of all components. `test/design.test.mjs` holds that.
+  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
+- Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
+  [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
+  through app analytics.
+- **The design system page** `tools/designsystem/` (`/designsystem/` on the local server) shows the tokens and
+  components with the app's own CSS and modules. A new component gets an example there. The page is a dev route
+  (`DEV_ROUTES` in `tools/serve.mjs`), never part of `site/`, the website or the app; `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).
 - Every address was measured on hardware with firmware 2.02 and Hacktribe. Hold a claim against
@@ -122,30 +152,52 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 
 ## Docs
 
-Where things live: [docs/README.md](docs/README.md) is the index. The knowledge itself stays in
-`docs/`, do not copy it into this file.
+Where things live: [docs/README.md](docs/README.md) is the index, [docs/glossary.md](docs/glossary.md) explains the
+terms. Both have English twins, [docs/README.en.md](docs/README.en.md) and [docs/glossary.en.md](docs/glossary.en.md). The knowledge itself stays in `docs/`, do not copy it into this file.
 
-The docs are written in the author's own voice, in German. README, `docs/plugins.en.md`,
-`docs/patcher.en.md` and `docs/original-zurueck.en.md` have English twins; change both.
-They name no person other than in the sentence that explains the project name, and they carry no
+The docs are written in the author's own voice, in German. README, `docs/README.md`, `docs/glossary.md`, `docs/plugins.md`,
+every page in `docs/plugins/`, `docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both.
+`docs/plugins.fr.md` is only a French start page that leads to the English pages.
+Link a technical term to the glossary on its first use in a page (`[VSB](glossary.md#vsb)`; an English page links
+`glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
+languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
+index lists the `.en.md` twin where one exists, else the German page.
+The privacy and provider-notice drafts may contain the explicitly approved public operator name and contact address.
+Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
-`korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
+`korg.*` call that a German plugin page names but its English twin does not.
 Mark facts as measured, derived or open, and keep measurement files at their paths, because
-`data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README.
-Docs state what holds now; before and after belong in commits and release notes.
+`data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README, under its topic.
+Docs state what holds now; before and after belong in commits and release notes. Ideas that are not built go to
+`docs/ideen.md`, not into the feature pages.
 
 ## Firmware patches
 
 - **Core features are built into the firmware**, with a switch under `Menü -> BLECH -> FEATURES`
-  (Key Pads, Filter Toggle, LAST PATTERN, STEREO 1 PAD, AUTO SAVE). A catalog plugin is for extras, not
+  (Key Pads, Filter Toggle, LAST PATTERN, STEREO 1 PAD, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH). A catalog plugin is for extras, not
   for playing features. Screens use the firmware's own look: its value window for a value, the file
   browser for a list, never a hand-drawn screen.
 - A new patch is `tools/patch/<name>.py` (builder), `data/patches/<name>.json` (and `-synth.json` for
   the blue), an entry in the set `data/patches/blech.json` or `blech-synth.json`, cases in
   `tools/emu/<name>_cases.py`, a row in the table of [docs/patcher.md](docs/patcher.md) and a
   measurement in `docs/messungen/`. Add the case module to `tools/ci/verify-scope.mjs`;
-  `test/verify-scope.test.mjs` fails otherwise.
+  `test/verify-scope.test.mjs` fails otherwise. Give the case module's id prefix an area in
+  `TEST_AREAS` (`data/rescue.mjs`); `test/rescue.test.mjs` fails otherwise.
+  When you register the case module in `tools/emu/check.py`, also collect its result into the report
+  (`done.pop(0)` and `checks.extend`): a started group whose result is never collected shifts the result list,
+  and the start evaluation fails with `KeyError: 'blocks'` in `bootmap.combine`.
+- A patch that changes the DSP boot stream fails the start check `dsp_stream` unless its JSON is listed in
+  `DSP_PATCHES` in `tools/emu/check.py`. List it only after the QEMU DSP core shows the patch's OFF setting
+  bit-identical (`tools/dsp/tube_qemu.py`).
+- DSP code that polls a word the ARM writes over the host port has to drop its cache line first (`FLUSHINV`, see `poll_state`
+  in `tools/patch/ifx_quiet_dsp.s`): the DSP caches the page `0x01F00000`. The QEMU worker has no data cache, so the emulator
+  stays green while the device never sees the write.
+- The DSP has 10752 cycles per sample for everything. Measure new code in the audio path on a file patched with the whole BLECH
+  set, not on Korg's original (`tools/dsp/ifx_quiet_qemu.py --budget`, case `ifx-native:budget`); the numbers are in
+  [docs/messungen/2026-11-24-ifx-dsp-last.md](docs/messungen/2026-11-24-ifx-dsp-last.md).
+- `tools/patch/arm.py` has no character literals: `#'0'` is read as the number 0 (`#'7'` as 7), not as ASCII,
+  and without an error. Write `#0x30`. It also has no `.hword`; use `.word` or `.byte`.
 - The runtime patches (`data/patches/script-runtime*.json`) are built, not committed: `npm test`,
   `npm start`, `npm run serve`, `build:site`, `build:sidecar`, `check_sets.mjs` and `verify-patches.mjs`
   build what is missing or older than the sources (`tools/patch/ensure-runtime.mjs`); by hand
@@ -154,9 +206,23 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code lives in MORE3 (`tools/patch/script_hooks.py`). New RAM goes into an area declared in
   `ram_areas()` or the patch's `ram` list; `test/patch-ram.test.mjs` fails when two patches claim the
   same RAM. A word inside a block that is already in use collides silently, check the block first.
+- Memory in the DSP address space is declared under `dspRam` in the patch JSON (exactly this key, another one is not checked) and
+  has to lie in a free run of `data/dsp-ram.mjs`.
+- Code hooked into a task that runs from power-on (for example CommandTask at `0xC002A628`) already runs in the start phase, even
+  when it returns at once. Declare its span in `startPhase` in `tools/patch/script_hooks.py` and add it to
+  `test_public_patch_manifest` in `tools/patch/test_script_hooks.py`, else the start check `start_phase` fails.
+  On the path that runs during the start it loads no literal (`ldr rX, =...`): the check counts it as changed data that the start
+  reads. Build the address with `mov` and `orr`, and expect the patch's own RAM to read `0xFF` there (`tools/patch/rec_chain.py`).
+- A new or moved hook of `pattern-switch` goes into `WORDS` in `test/pattern-switch.test.mjs`.
+- After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
+  `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
+  `data/patch-layout.json`. The unit tests fail otherwise.
 - An address on the blue Electribe goes through `tools/patch/synthaddr.py`; an emulator case that pokes
   firmware RAM has to translate its address the same way.
-- `data/patches/verified.json` holds the checksums of patched copies that passed the full check. Do not
+- Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
+  with a `script_*_none.s` stub for the synth build (file list in `tools/patch/script_hooks.py`). In a shared
+  file the synth build stops with "the synth build has no entry for".
+- `data/patches/verified.json` holds the checksums of patched copies that passed the full check (`hardware: "blue"`: the start scenarios). Do not
   edit it by hand: the workflow Verify patches writes it on the release pull request. Locally
   `node tools/verify-patches.mjs <stock> <synth> <hacktribe>` does the same with the original files.
 
@@ -174,8 +240,14 @@ Docs state what holds now; before and after belong in commits and release notes.
   for `sample`, `modType`, `ifxType` and `filterType`, and the part panel message for the filter LEDs, as the
   control does. A twin probe compares these calls, not only pattern RAM, screen, LEDs and MIDI
   ([docs/messungen/2026-11-09-plugin-part-dsp.md](docs/messungen/2026-11-09-plugin-part-dsp.md)).
-- Document every new call in [docs/plugins.md](docs/plugins.md) and
-  [docs/plugins.en.md](docs/plugins.en.md); their examples are compiled by `test/script-app.test.mjs`.
+- Document every new call, property, event and setting in `data/plugin-docs/reference.mjs`: one entry with a short example in
+  the recommended way of writing (state is a property, `korg.tempo = 1200`; actions are calls), on the page it belongs to
+  (`data/plugin-docs/pages.mjs`). Sentence and ranges come from the contract and its texts. Then run
+  `node tools/plugin-reference.mjs` and `node tools/plugin-coverage.mjs`; they write the parts between
+  `<!-- reference -->` and similar marks in [docs/plugins/](docs/plugins/), the text around them is written by hand.
+  `test/plugin-reference.test.mjs` fails on a missing entry, an example that does not run, or a page that is out of date.
+- An older way of writing stands only on [docs/plugins/old-calls.md](docs/plugins/old-calls.md) (`OLD_CALLS`). How the runtime
+  works inside is in [docs/hintergrund/plugin-technik.md](docs/hintergrund/plugin-technik.md).
 
 ## Branches, pull requests and releases
 
@@ -188,14 +260,45 @@ Docs state what holds now; before and after belong in commits and release notes.
   attribution lines.
 - A pull request that may go in once CI is green gets the label `automerge` (`gh pr create ... --label automerge`):
   the workflow Automerge merges it when `unit`, `browser`, `guard` and `patches` pass. Do not poll CI or merge by hand.
+  The label only acts on pull requests to `develop`; one to `release/X.Y.Z` is merged by hand once every check is
+  green: `gh pr merge <n> --merge --admin --match-head-commit <sha>`.
   Leave the label off when the change waits for a device or listening test.
-- On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
-  `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
-  the release pull request.
+- On a pull request to `develop`, Verify patches runs `check.py --quick` on all four originals, plus the case modules that
+  `tools/ci/verify-scope.mjs` maps to the changed files on Hacktribe, red and blue. Hacktribe for the blue gives the same copy
+  as Hacktribe and runs only the start scenarios, also in the full check on the release pull request.
+- Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v4-*`, one per original); a later run takes it while those files and the
+  patched copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. All shards of a run
+  read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
+  changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
+  everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
+  case selection); the next run with the same key skips the check and `patches` still passes. The push run of develop
+  after a merge asks for both from the merged pull request (`tools/ci/pr-results.mjs`, artifacts kept for 14 days): the same
+  files with every case module passed there skips the check, else only the tasks without a kept result run. A file the run makes
+  and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
+  Forks never take or write either cache.
+- What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
+  (`gh pr checks <n>`); locally run only a single red case or what no workflow covers.
+
+  | Check | Workflow | What it runs |
+  |---|---|---|
+  | `unit` | Test | `node --test "test/*.test.mjs"` (2 shards), DESIGN.md lint; docs-only PRs get a short docs run |
+  | `browser` | Test | `node --test "test/e2e/*.e2e.mjs"` (4 shards) |
+  | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
+  | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
+  | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; the ESX-1's own check (`verify-esx`) when its files change; full check on the release PR |
+  | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
+
+  Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other
+  workflows (Automerge, Release, Release merge, Build apps, Build Android, Docker image, Discord release, Sync
+  develop, Update PRs, Delete merged branch) merge, build or publish and test nothing.
 - A branch does not have to be current with develop to be merged; merge develop in only when you need its changes.
   Never rebase or force-push a shared branch.
+- Never solve a merge conflict in `data/patch-layout.json` by hand, the file is generated: take either side, solve the other
+  conflicts, then run `node tools/patch/ensure-runtime.mjs --force` and `node tools/patch-layout.mjs --write` and commit it.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then
-  `## English`), `node tools/release-notes.mjs build`. Details in
+  `## English`), `node tools/release-notes.mjs build` (the Test workflow also commits the rebuilt file on PR branches). Details in
   [docs/development.md](docs/development.md), "Release".

@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Design-System: Kuhler's GELUMPE</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0a0a0b" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png" />
+  <link rel="stylesheet" href="/design/colors.min.css" />
+  <link rel="stylesheet" href="/design/root.min.css" />
+  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/app/patcher.css" />
+  <link rel="stylesheet" href="/app/rescue.css" />
+  <link rel="stylesheet" href="/designsystem/designsystem.css" />
+  <script defer src="/design/ui.js"></script>
+  <script type="module" src="/designsystem/designsystem.mjs"></script>
+</head>
+<body>
+  <main class="ui-page cee-main">
+    <header class="ui-page-header">
+      <h1 class="ui-page-title">Design-System</h1>
+      <p class="ui-page-lead">Alle Bausteine von Kuhler's GELUMPE mit dem echten CSS und Code der App. Die Regeln dazu stehen in <code>DESIGN.md</code>. Diese Seite gibt es nur auf dem lokalen Server.</p>
+      <div class="ui-page-actions">
+        <a class="btn" href="/">Zur App</a>
+      </div>
+    </header>
+
+    <div class="ui-split">
+      <button type="button" class="btn ui-split-toggle" aria-expanded="false" aria-controls="dsNav">Inhalt</button>
+      <aside class="ui-split-side ds-side" id="dsNav">
+        <nav class="ds-nav" aria-label="Abschnitte">
+          <p class="ds-nav-group">Tokens</p>
+          <a href="#farben">Farben</a>
+          <a href="#schrift">Schrift</a>
+          <a href="#masse">Abstände, Radien, Bewegung</a>
+          <p class="ds-nav-group">Standard (ui-*)</p>
+          <a href="#geruest">Seitengerüst</a>
+          <a href="#buttons">Buttons</a>
+          <a href="#formulare">Formularfeld</a>
+          <a href="#dialog">Dialog</a>
+          <a href="#karten">Karten</a>
+          <a href="#liste">Liste</a>
+          <a href="#status">Status und Chips</a>
+          <a href="#tabs">Tabs</a>
+          <a href="#segmented">Segmented Control</a>
+          <a href="#schalter">Schalter</a>
+          <a href="#fortschritt">Fortschritt und Jobs</a>
+          <a href="#fuellstand">Füllstand</a>
+          <a href="#upload">Upload</a>
+          <a href="#aufklapper">Aufklapper und Slider</a>
+          <a href="#rueckmeldung">Rückmeldung</a>
+          <p class="ds-nav-group">GELUMPE (cee-*)</p>
+          <a href="#hinweise">Hinweise und Links</a>
+          <a href="#icons">Icons</a>
+          <a href="#navigation">Navigation</a>
+          <a href="#ablauf">Ablauf</a>
+          <a href="#katalog">Katalog</a>
+          <a href="#regler">Regler und Felder</a>
+          <a href="#display">Display</a>
+          <a href="#geraet">Gerät</a>
+          <a href="#doku">Doku-Text</a>
+          <a href="#konsole">Konsole</a>
+          <a href="#blechy">Blechy</a>
+        </nav>
+      </aside>
+
+      <div class="ui-split-main ds-main" data-no-reveal>
+
+        <!-- ================= TOKENS ================= -->
+        <section class="ui-section" id="farben">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Farben</h2>
+            <span class="ui-section-meta">site/design/colors.min.css</span>
+          </div>
+          <p class="ds-note">Ein Farbschema für alles, Eisblau ist der einzige Akzent. Status immer mit Wort, nie nur Farbe. Im Code immer <code>var(--color-…)</code>, nie der Wert.</p>
+          <div class="ds-swatch-groups" id="dsSwatches"></div>
+        </section>
+
+        <section class="ui-section" id="schrift">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Schrift</h2>
+            <span class="ui-section-meta">--text-* · --font-*</span>
+          </div>
+          <div class="ds-fonts">
+            <div class="ds-font"><span class="ds-font-sample ds-font-display">Sora</span><span class="ui-section-meta">--font-display · Titel, Abschnitte</span></div>
+            <div class="ds-font"><span class="ds-font-sample ds-font-sans">IBM Plex Sans</span><span class="ui-section-meta">--font-sans · Text, Bedienung</span></div>
+            <div class="ds-font"><span class="ds-font-sample ds-font-mono">IBM Plex Mono</span><span class="ui-section-meta">--font-mono · Gerätewerte, Code</span></div>
+          </div>
+          <div class="ds-type-scale" id="dsTypeScale"></div>
+          <h3 class="ds-h3">Überschriften</h3>
+          <div class="ds-demo" data-code>
+            <h2 class="ui-section-title">Abschnitt</h2>
+            <h2 class="cee-subtitle">Teil eines Abschnitts</h2>
+          </div>
+        </section>
+
+        <section class="ui-section" id="masse">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Abstände, Radien, Bewegung</h2>
+            <span class="ui-section-meta">site/design/root.min.css</span>
+          </div>
+          <p class="ds-note">Vier Ebenen: Seite 56, Abschnitt 20, Block 8 bis 12, Reihe 8 px. Den Abstand macht der Elternteil mit <code>gap</code>.</p>
+          <div class="ds-scales">
+            <div>
+              <h3 class="ds-h3">Abstände</h3>
+              <div class="ds-space-list" id="dsSpace"></div>
+            </div>
+            <div>
+              <h3 class="ds-h3">Radien</h3>
+              <div class="ds-radius-list" id="dsRadius"></div>
+              <h3 class="ds-h3">Bewegung</h3>
+              <div class="ds-token-list" id="dsMotion"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= STANDARD ================= -->
+        <section class="ui-section" id="geruest">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Seitengerüst</h2>
+            <span class="ui-section-meta">ui-page · ui-section · ui-split</span>
+          </div>
+          <p class="ds-note">Eine Seite ist <code>main.ui-page</code> mit Abschnitten darin. Abschnitte bekommen keinen Kasten, Überschrift und Abstand trennen sie. Den Seitennamen zeigt die Navbar.</p>
+          <h3 class="ds-h3">Abschnitt</h3>
+          <div class="ds-demo" data-code>
+            <section class="ui-section">
+              <div class="ui-section-head">
+                <h2 class="ui-section-title">Patterns</h2>
+                <span class="ui-section-meta">250 Plätze</span>
+                <div class="ui-section-actions">
+                  <button type="button" class="btn sm">Alle sichern</button>
+                </div>
+              </div>
+              <p class="ds-placeholder">Inhalt des Abschnitts</p>
+            </section>
+          </div>
+          <h3 class="ds-h3">Seitenleiste und Inhalt</h3>
+          <div class="ds-demo" data-code>
+            <div class="ui-split ds-split-demo">
+              <button type="button" class="btn ui-split-toggle" aria-expanded="false">Patterns</button>
+              <aside class="ui-split-side"><p class="ds-placeholder">Seitenleiste, 280 px, klebt beim Scrollen</p></aside>
+              <div class="ui-split-main"><p class="ds-placeholder">Inhalt</p></div>
+            </div>
+          </div>
+          <h3 class="ds-h3">Knopfreihe</h3>
+          <div class="ds-demo" data-code>
+            <div class="ui-page-actions">
+              <button type="button" class="btn">Datei öffnen</button>
+              <button type="button" class="btn cee-primary">Aufs Gerät schreiben</button>
+            </div>
+          </div>
+          <p class="ds-note">Im Ablauf heißt die Reihe <code>.actions</code>. Auf dem Handy teilen sich zwei Knöpfe eine Zeile, ein langer Text bricht im Knopf um, ein einzelner letzter bekommt die ganze Zeile.</p>
+          <div class="ds-demo" data-code>
+            <div class="actions">
+              <button type="button" class="btn">Auf die Karte legen</button>
+              <button type="button" class="btn">Firmware auf der Karte zeigen</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="buttons">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Buttons</h2>
+            <span class="ui-section-meta">btn · cee-primary</span>
+          </div>
+          <p class="ds-note">Die Hauptaktion eines Schritts ist <code>btn cee-primary</code> in Eisblau, höchstens eine je Schritt. Das grüne <code>btn primary</code> gehört dem Interface und kommt mit <code>ui.confirm()</code>, eigene Knöpfe nehmen es nicht. Rot löscht oder verwirft.</p>
+          <div class="ds-demo ds-row" data-code>
+            <button type="button" class="btn">Neutral</button>
+            <button type="button" class="btn cee-primary">Weiter</button>
+            <button type="button" class="btn danger">Löschen</button>
+            <button type="button" class="btn ghost">Sekundär</button>
+            <button type="button" class="btn" disabled>Deaktiviert</button>
+          </div>
+          <div class="ds-demo ds-row" data-code>
+            <button type="button" class="btn sm">Klein</button>
+            <button type="button" class="btn">Normal</button>
+            <button type="button" class="btn lg">Groß</button>
+            <button type="button" class="btn icon" aria-label="Einstellungen" title="Einstellungen"><i data-icon="settings"></i></button>
+            <button type="button" class="btn"><i data-icon="download"></i>Mit Icon</button>
+          </div>
+        </section>
+
+        <section class="ui-section" id="formulare">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Formularfeld</h2>
+            <span class="ui-section-meta">ui-field · ui-input · ui.setFieldError()</span>
+          </div>
+          <p class="ds-note">Label über dem Feld, Hilfetext nur wenn nötig. Fehler setzt <code>ui.setFieldError(feld, text)</code>, mit <code>null</code> geht er wieder weg.</p>
+          <div class="ds-demo ds-form" data-code>
+            <div class="ui-field">
+              <label class="ui-field-label" for="dsName">Name</label>
+              <input class="input" id="dsName" type="text" placeholder="z. B. Hardtekk 01" maxlength="17" />
+            </div>
+            <div class="ui-field">
+              <label class="ui-field-label" for="dsDevice">Gerät</label>
+              <select class="select" id="dsDevice">
+                <option>Rote Electribe (Sampler)</option>
+                <option>Blaue Electribe (Synth)</option>
+              </select>
+              <p class="ui-field-help">Die Farbe steht auf dem Gehäuse.</p>
+            </div>
+            <div class="ui-field">
+              <label class="ui-field-label" for="dsSlot">Platz</label>
+              <input class="input" id="dsSlot" type="text" value="1200" aria-invalid="true" aria-describedby="dsSlotError" />
+              <p class="ui-field-error" id="dsSlotError">Nur 1 bis 999.</p>
+            </div>
+            <div class="ui-field">
+              <label class="ui-field-label" for="dsFile">Dateiname</label>
+              <div class="ui-input"><i data-icon="folder"></i><input id="dsFile" type="text" value="SYSTEM" /><span class="ui-input-suffix">.VSB</span></div>
+            </div>
+            <div class="ui-field">
+              <label class="ui-field-label" for="dsLocked">Deaktiviert</label>
+              <input class="input" id="dsLocked" type="text" value="Nur lesen" disabled />
+            </div>
+            <div class="ui-field ds-field-wide">
+              <label class="ui-field-label" for="dsNote">Beschreibung</label>
+              <textarea class="textarea" id="dsNote" rows="3" placeholder="Was macht dein Plugin?"></textarea>
+            </div>
+          </div>
+          <div class="ds-demo ds-row">
+            <button type="button" class="btn" id="dsFieldErr">Fehler am Namen setzen</button>
+            <button type="button" class="btn" id="dsFieldOk">Fehler entfernen</button>
+          </div>
+        </section>
+
+        <section class="ui-section" id="dialog">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Dialog</h2>
+            <span class="ui-section-meta">ui-dialog · ui.confirm() · ui.prompt()</span>
+          </div>
+          <p class="ds-note">Natives <code>&lt;dialog&gt;</code>: Escape und Klick daneben schließen, der Fokus springt zurück, mobil kommt er von unten. Rückfragen laufen über <code>await window.ui.confirm({…})</code>, eine Eingabe über <code>await window.ui.prompt({…})</code>.</p>
+          <div class="ds-demo ds-row" data-code>
+            <button type="button" class="btn" data-ui-dialog-open="dsDialog">Dialog öffnen</button>
+            <dialog class="ui-dialog" id="dsDialog" aria-labelledby="dsDialogTitle">
+              <form method="dialog" class="ui-dialog-box">
+                <header class="ui-dialog-head">
+                  <h2 class="ui-dialog-title" id="dsDialogTitle">Firmware wählen</h2>
+                  <button type="button" class="btn icon ui-dialog-close" data-ui-dialog-close aria-label="Schließen" title="Schließen"><i data-icon="x"></i></button>
+                </header>
+                <div class="ui-dialog-body">
+                  <p class="ui-dialog-text">Der Emulator braucht die Firmware von Korg.</p>
+                </div>
+                <footer class="ui-dialog-foot">
+                  <button class="btn" value="own">Eigene Datei</button>
+                  <button class="btn cee-primary" value="load">Von Korg laden</button>
+                </footer>
+              </form>
+            </dialog>
+          </div>
+          <div class="ds-demo ds-row">
+            <button type="button" class="btn" id="dsConfirm">ui.confirm()</button>
+            <button type="button" class="btn danger" id="dsConfirmDanger">ui.confirm({ danger: true })</button>
+            <button type="button" class="btn" id="dsPrompt">ui.prompt()</button>
+            <output class="ui-section-meta" id="dsDialogResult"></output>
+          </div>
+        </section>
+
+        <section class="ui-section" id="karten">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Karten</h2>
+            <span class="ui-section-meta">ui-card-grid · ui-card</span>
+          </div>
+          <p class="ds-note">Die einzige Karte der App, nur für wiederholte Objekte und nur im Raster <code>ul.ui-card-grid</code>. Klickbar über <code>ui-card-link</code>, oder die Karte ist selbst Link, Knopf oder Label.</p>
+          <h3 class="ds-h3">Mit Link, ohne Klick (--static), Idee (--dashed)</h3>
+          <div class="ds-demo" data-code>
+            <ul class="ui-card-grid">
+              <li class="ui-card">
+                <div class="ui-card-head"><i data-icon="sparkles"></i><h3><button type="button" class="ui-card-link">Plugins</button></h3></div>
+                <p>Kleine Programme, die auf der Electribe laufen.</p>
+                <span class="ui-card-go">Ansehen <i data-icon="chevronRight"></i></span>
+              </li>
+              <li class="ui-card ui-card--static">
+                <div class="ui-card-head"><i data-icon="sdCard"></i><h3>SD-Karte</h3></div>
+                <p>Darauf liegen Patterns, Samples und Plugins.</p>
+              </li>
+              <li class="ui-card ui-card--dashed">
+                <div class="ui-card-head"><i data-icon="star"></i><h3>Deine Idee</h3></div>
+                <p>Kommt noch oder nimmt eine Datei an.</p>
+              </li>
+            </ul>
+          </div>
+          <h3 class="ds-h3">Mit Bild (--media)</h3>
+          <div class="ds-demo" data-demo="mediaCards"></div>
+          <h3 class="ds-h3">Auswahl (--selected)</h3>
+          <p class="ds-note">Die gewählte Karte bekommt Rahmen und Haken. Genommen wird <code>patcher-cards.mjs</code>, damit Pfeiltasten und Screenreader gehen.</p>
+          <div class="ds-demo" data-demo="choiceCards"></div>
+        </section>
+
+        <section class="ui-section" id="liste">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Liste</h2>
+            <span class="ui-section-meta">ui-list · ui-row</span>
+          </div>
+          <div class="ds-demo" data-code>
+            <ul class="ui-list">
+              <li class="ui-row">
+                <span class="ui-row-icon"><i data-icon="wave"></i></span>
+                <span class="ui-row-text"><span class="ui-row-title ui-truncate">501 Kick Hart mit einem Namen, der länger ist als die Zeile breit und deshalb am Ende abgeschnitten wird, statt umzubrechen</span><span class="ui-row-meta">1,2 s · Mono · 48 kHz</span></span>
+                <div class="ui-row-actions"><button type="button" class="btn icon" aria-label="501 Kick Hart löschen" title="Löschen"><i data-icon="trash"></i></button></div>
+              </li>
+              <li class="ui-row">
+                <span class="ui-row-icon"><i data-icon="wave"></i></span>
+                <span class="ui-row-text"><span class="ui-row-title">502 Snare Blech</span><span class="ui-row-meta">0,4 s · Stereo · 48 kHz</span></span>
+                <div class="ui-row-actions"><button type="button" class="btn icon" aria-label="502 Snare Blech löschen" title="Löschen"><i data-icon="trash"></i></button></div>
+              </li>
+            </ul>
+          </div>
+          <h3 class="ds-h3">Prüfliste</h3>
+          <div class="ds-demo" data-demo="checkList"></div>
+        </section>
+
+        <section class="ui-section" id="status">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Status und Chips</h2>
+            <span class="ui-section-meta">cee-state · ui-chip · ui-chipgroup</span>
+          </div>
+          <p class="ds-note">Ein Status ist ein kleines Icon und das Wort in der Textfarbe, keine Pille und kein Punkt. Chips filtern oder benennen.</p>
+          <div class="ds-demo ds-row" data-demo="states"></div>
+          <h3 class="ds-h3">Filter</h3>
+          <div class="ds-demo" data-code>
+            <div class="ui-chipgroup" role="group" aria-label="Kategorie" data-ui-single data-ui-required>
+              <button type="button" class="ui-chip" aria-pressed="true">Alle</button>
+              <button type="button" class="ui-chip" aria-pressed="false">Spiele</button>
+              <button type="button" class="ui-chip" aria-pressed="false">Sequencer</button>
+              <button type="button" class="ui-chip" aria-pressed="false">Anzeige</button>
+            </div>
+          </div>
+          <h3 class="ds-h3">Benennung, klein</h3>
+          <div class="ds-demo ds-row" data-code>
+            <span class="ui-chip ui-chip-sm">Rot</span>
+            <span class="ui-chip ui-chip-sm">Blau</span>
+          </div>
+        </section>
+
+        <section class="ui-section" id="tabs">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Tabs</h2>
+            <span class="ui-section-meta">ui-tabs · ui-tab · ui-tabpanel · ui.tabs()</span>
+          </div>
+          <div class="ds-demo" data-code>
+            <div class="ui-tabs" id="dsTabs" role="tablist" aria-label="Profil">
+              <button type="button" class="ui-tab" role="tab" id="dsTabA" aria-controls="dsPanelA" aria-selected="true">Plugins</button>
+              <button type="button" class="ui-tab" role="tab" id="dsTabB" aria-controls="dsPanelB" aria-selected="false" tabindex="-1">Effekte</button>
+            </div>
+            <div class="ui-tabpanel" role="tabpanel" id="dsPanelA" aria-labelledby="dsTabA" tabindex="0"><p class="ds-placeholder">Meine Plugins</p></div>
+            <div class="ui-tabpanel" role="tabpanel" id="dsPanelB" aria-labelledby="dsTabB" tabindex="0" hidden><p class="ds-placeholder">Meine Effekte</p></div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="segmented">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Segmented Control</h2>
+            <span class="ui-section-meta">ui-segmented</span>
+          </div>
+          <p class="ds-note">Zwei bis fünf Möglichkeiten, von denen genau eine gilt. Mehr davon kommen in ein <code>select</code>.</p>
+          <div class="ds-demo" data-code>
+            <div class="ui-segmented" role="radiogroup" aria-label="Modell">
+              <label class="ui-segmented-option"><input type="radio" name="dsModel" checked /><span>Electribe 2</span></label>
+              <label class="ui-segmented-option"><input type="radio" name="dsModel" /><span>ESX-1</span></label>
+              <label class="ui-segmented-option"><input type="radio" name="dsModel" disabled /><span>Gesperrt</span></label>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="schalter">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Schalter</h2>
+            <span class="ui-section-meta">ui-switch · cee-settings</span>
+          </div>
+          <p class="ds-note">Ein Schalter wirkt sofort. Eine Zustimmung oder Auswahl vor einem Knopf ist ein Häkchen (<a class="cee-text-link" href="#ablauf">Ablauf</a>).</p>
+          <div class="ds-demo ds-stack" data-code>
+            <label class="ui-switch"><input type="checkbox" role="switch" checked /><span class="ui-switch-track" aria-hidden="true"></span>Karte steckt</label>
+            <label class="ui-switch"><input type="checkbox" role="switch" /><span class="ui-switch-track" aria-hidden="true"></span><span class="ui-switch-text">Beta-Versionen installieren<span class="ui-switch-hint">Neue Funktionen früher, mit mehr Fehlern.</span></span></label>
+            <label class="ui-switch"><input type="checkbox" role="switch" disabled /><span class="ui-switch-track" aria-hidden="true"></span>Deaktiviert</label>
+          </div>
+          <h3 class="ds-h3">Einstellungen</h3>
+          <div class="ds-demo" data-code>
+            <div class="cee-settings">
+              <div class="cee-settings-row">
+                <label for="dsLang">Sprache</label>
+                <select class="select" id="dsLang"><option>Deutsch</option><option>English</option></select>
+              </div>
+              <label class="ui-switch" data-end><input type="checkbox" role="switch" checked /><span class="ui-switch-track" aria-hidden="true"></span>Automatisch verbinden</label>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="fortschritt">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Fortschritt und Jobs</h2>
+            <span class="ui-section-meta">ui-progress · ui-job · ui.setProgress()</span>
+          </div>
+          <p class="ds-note">Den Wert setzt <code>ui.setProgress(el, 0..100)</code>, <code>null</code> heißt: läuft, Ende unbekannt. Ein Job hat dazu einen Namen und eine Zeile, die sagt, was gerade passiert.</p>
+          <div class="ds-demo ds-stack" data-code>
+            <div class="ui-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Bestimmt" style="--value: 62%"><span class="ui-progress-bar"></span></div>
+            <div class="ui-progress" data-indeterminate role="progressbar" aria-label="Unbestimmt"><span class="ui-progress-bar"></span></div>
+            <div class="ui-progress" data-tone="ok" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Fertig" style="--value: 100%"><span class="ui-progress-bar"></span></div>
+            <div class="ui-progress" data-tone="error" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40" aria-label="Fehlgeschlagen" style="--value: 40%"><span class="ui-progress-bar"></span></div>
+          </div>
+          <div class="ds-demo ds-stack" data-code>
+            <div class="ui-job">
+              <div class="ui-job-head"><span class="ui-job-name">SYSTEM.VSB</span></div>
+              <div class="ui-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38" aria-label="SYSTEM.VSB" style="--value: 38%"><span class="ui-progress-bar"></span></div>
+              <span class="ui-job-meta">Wird auf die Karte geschrieben, 38 %</span>
+            </div>
+          </div>
+          <h3 class="ds-h3">Platzhalter, solange etwas lädt (ui-skeleton)</h3>
+          <div class="ds-demo ds-stack" data-code>
+            <div class="ui-skeleton" style="height: var(--space-12)"></div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="fuellstand">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Füllstand</h2>
+            <span class="ui-section-meta">ui-meter · ui.setMeter()</span>
+          </div>
+          <p class="ds-note">Der Stand einer Größe, etwa belegter Speicher oder ein Pegel. Eine laufende Aufgabe ist ein Fortschritt.</p>
+          <div class="ds-demo ds-stack" data-code>
+            <div class="ds-meter-row"><span class="ds-meter-label">Speicher</span><div class="ui-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="34" aria-label="Speicher" style="--value: 34%"><span class="ui-meter-fill"></span></div></div>
+            <div class="ds-meter-row"><span class="ds-meter-label">Fast voll</span><div class="ui-meter" data-tone="warn" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="82" aria-label="Fast voll" style="--value: 82%"><span class="ui-meter-fill"></span></div></div>
+            <div class="ds-meter-row"><span class="ds-meter-label">Voll</span><div class="ui-meter" data-tone="error" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Voll" style="--value: 100%"><span class="ui-meter-fill"></span></div></div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="upload">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Upload</h2>
+            <span class="ui-section-meta">ui-dropzone · dropzoneClear()</span>
+          </div>
+          <p class="ds-note">Ein <code>&lt;label&gt;</code> um ein verstecktes Datei-Feld: Klick, Tastatur und Ziehen lösen dasselbe <code>change</code> aus. Mit <code>dropzoneClear()</code> bekommt ein gefülltes Feld oben rechts ein X. Probier es mit irgendeiner Datei, sie bleibt im Browser.</p>
+          <div class="ds-demo" data-code>
+            <label class="ui-dropzone">
+              <input type="file" class="ui-dropzone-input" id="dsDrop" />
+              <span class="ui-dropzone-title"><span class="ui-dropzone-drag">Datei hierher ziehen oder </span>auswählen</span>
+              <span class="ui-dropzone-hint">SYSTEM.VSB von Korg, 2 MB</span>
+              <span class="ui-dropzone-files"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="ui-section" id="aufklapper">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Aufklapper und Slider</h2>
+            <span class="ui-section-meta">ui-details · ui-range</span>
+          </div>
+          <p class="ds-note">Selten Gebrauchtes kommt in <code>&lt;details&gt;</code>. Ein Slider zeigt immer seinen Wert.</p>
+          <div class="ds-demo" data-code>
+            <details class="ui-details" open>
+              <summary>Bild umwandeln</summary>
+              <div class="ui-details-body">
+                <div class="ui-field">
+                  <label class="ui-field-label" for="dsThreshold">Schwelle <output class="ui-range-value" for="dsThreshold"></output></label>
+                  <input type="range" class="ui-range" id="dsThreshold" min="1" max="254" value="128" />
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section class="ui-section" id="rueckmeldung">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Rückmeldung</h2>
+            <span class="ui-section-meta">toast() · site/app/toast.mjs</span>
+          </div>
+          <p class="ds-note">Infos, Warnungen und Fehler kommen immer als Toast, nie als Zeile in der Seite. Ein Fehler bleibt stehen und trägt „Frag Blechy“.</p>
+          <div class="ds-demo ds-row" data-demo="toasts"></div>
+        </section>
+
+        <!-- ================= GELUMPE ================= -->
+        <section class="ui-section" id="hinweise">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Hinweise und Links</h2>
+            <span class="ui-section-meta">cee-note · cee-hint · cee-error · cee-text-link</span>
+          </div>
+          <p class="ds-note"><code>cee-note</code> ist fester Inhalt der Seite, den niemand übersehen darf. Eine Meldung ist es nicht, die kommt als <a class="cee-text-link" href="#rueckmeldung">Toast</a>.</p>
+          <div class="ds-demo ds-stack" data-code>
+            <p class="cee-note">Vor dem ersten Update: Sichere deine Patterns auf die SD-Karte.</p>
+            <p class="cee-hint">Dieser Wert liegt außerhalb dessen, was Korg vorsieht.</p>
+            <p class="cee-error">Das ist keine Pattern-Datei der Electribe 2.</p>
+            <p class="muted">Nebensache in ruhiger Farbe, <a class="cee-text-link" href="#hinweise">mit Link im Text</a>.</p>
+          </div>
+        </section>
+
+        <section class="ui-section" id="icons">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Icons</h2>
+            <span class="ui-section-meta">icon(name) · site/app/icons.mjs</span>
+          </div>
+          <p class="ds-note">Inline-SVG in der Textfarbe. Ein neues Icon kommt in <code>icons.mjs</code> und steht dann hier.</p>
+          <ul class="ds-icons" id="dsIcons"></ul>
+        </section>
+
+        <section class="ui-section" id="navigation">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Navigation</h2>
+            <span class="ui-section-meta">cee-nav-* · cee-navbar · cee-mode-*</span>
+          </div>
+          <h3 class="ds-h3">Seitenleiste</h3>
+          <div class="ds-demo ds-nav-demo" data-code>
+            <nav class="cee-nav" aria-label="Beispiel Seitenleiste">
+              <a class="cee-nav-item cee-nav-update" href="#navigation"><i data-icon="download"></i>Neue Version</a>
+              <p class="cee-nav-group">Gerät</p>
+              <button type="button" class="cee-nav-item" data-active><i data-icon="grid"></i>Emulator</button>
+              <button type="button" class="cee-nav-item"><i data-icon="sliders"></i>Studio</button>
+              <button type="button" class="cee-nav-item"><i data-icon="book"></i>Changelogs<span class="cee-nav-badge" aria-label="Neu">!</span></button>
+              <button type="button" class="cee-nav-item" disabled><i data-icon="terminal"></i>Gesperrt</button>
+            </nav>
+          </div>
+          <h3 class="ds-h3">Navbar mit Pfad</h3>
+          <div class="ds-demo ds-navbar-demo" data-code>
+            <header class="cee-navbar">
+              <strong class="cee-nav-title"><button type="button" class="cee-crumb-link">Studio</button><span class="cee-crumb"><button type="button" class="cee-crumb-link">Plugins</button></span><span class="cee-crumb">Snake</span></strong>
+              <div class="cee-nav-state"><span class="cee-state"><i data-icon="check"></i><span>Verbunden</span></span></div>
+            </header>
+          </div>
+          <h3 class="ds-h3">Menü in der Navbar</h3>
+          <div class="ds-demo ds-menu-demo" data-code>
+            <button type="button" class="cee-mode-button" aria-expanded="true">Emulator<i data-icon="chevronDown"></i></button>
+            <div class="cee-mode-menu cee-sd-menu">
+              <button type="button" class="cee-mode-item" aria-checked="true" role="menuitemradio">Emulator</button>
+              <button type="button" class="cee-mode-item" aria-checked="false" role="menuitemradio">Echtes Gerät</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="ablauf">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Ablauf</h2>
+            <span class="ui-section-meta">cee-patch-* · cee-check · site/app/patcher.css</span>
+          </div>
+          <p class="ds-note">Ein Schritt nach dem anderen, wie im Firmware-Patcher: oben der Weg, darunter eine Frage, unten Zurück links und Weiter rechts.</p>
+          <div class="ds-demo" data-code>
+            <div class="cee-patch">
+              <ol class="cee-patch-way">
+                <li class="cee-patch-way-step" data-state="done"><span class="cee-patch-way-n">✓</span><span>Gerät</span></li>
+                <li class="cee-patch-way-step" data-state="current" aria-current="step"><span class="cee-patch-way-n">2</span><span>Firmware</span></li>
+                <li class="cee-patch-way-step"><span class="cee-patch-way-n">3</span><span>Fertig</span></li>
+              </ol>
+              <div class="cee-patch-panel">
+                <h2 class="ui-section-title">Welche Firmware hast du?</h2>
+                <p class="cee-patch-lead">Sie steht beim Einschalten auf dem Display.</p>
+                <label class="cee-check"><input type="checkbox" /><span>Ich habe die Lizenz von Korg gelesen.</span></label>
+              </div>
+              <div class="cee-patch-nav">
+                <button type="button" class="btn" id="cee-patch-back">Zurück</button>
+                <button type="button" class="btn cee-primary">Weiter</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="katalog">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Katalog</h2>
+            <span class="ui-section-meta">catalogBrowse() · site/app/catalog-browse.mjs</span>
+          </div>
+          <p class="ds-note">Suche, Kategorien als Chips und Karten je Kategorie. Plugins und Effekte nehmen denselben Baustein.</p>
+          <div class="ds-demo" data-demo="catalog"></div>
+        </section>
+
+        <section class="ui-section" id="regler">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Regler und Felder</h2>
+            <span class="ui-section-meta">knob() · control()</span>
+          </div>
+          <p class="ds-note">Der Drehregler aus dem Baukasten: ziehen, Mausrad oder Zahl tippen. <code>control()</code> baut das passende Feld aus einem Eintrag der Gerätekarte.</p>
+          <div class="ds-demo ds-row" data-demo="knobs"></div>
+          <h3 class="ds-h3">Felder aus der Gerätekarte</h3>
+          <div class="ds-demo ds-form" data-demo="controls"></div>
+          <h3 class="ds-h3">Ein Sound zum Anhören (ui-player)</h3>
+          <p class="ds-note">Genommen wird <code>soundPlayer()</code> aus <code>playback.mjs</code>. Mehrere Spuren zugleich spielt <code>playback()</code>.</p>
+          <div class="ds-demo" data-demo="player"></div>
+          <h3 class="ds-h3">Löschen mit zweitem Klick</h3>
+          <p class="ds-note"><code>twoClickDelete()</code> aus <code>controls.mjs</code>, für Listen, aus denen man vieles nacheinander löscht. Der erste Klick macht aus dem Papierkorb einen Haken, der zweite löscht.</p>
+          <div class="ds-demo ds-row" data-demo="twoClickDelete"></div>
+        </section>
+
+        <section class="ui-section" id="display">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Display</h2>
+            <span class="ui-section-meta">cee-lcd · cee-catalog-thumb · drawDisplay()</span>
+          </div>
+          <p class="ds-note">128 x 64 Punkte wie am Gerät. <code>cee-lcd</code> zeigt dunkel auf hell, mit <code>cee-catalog-thumb</code> hell auf dunkel wie in den Katalogen.</p>
+          <div class="ds-demo ds-row" data-demo="displays"></div>
+        </section>
+
+        <section class="ui-section" id="geraet">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Gerät</h2>
+            <span class="ui-section-meta">e2Outline() · e2Keys() · esxOutline() · devicePanel() · esxPanel()</span>
+          </div>
+          <p class="ds-note">Umrisse für Karten und Anleitungen. Die Farbe des Gehäuses kommt über <code>data-device</code>.</p>
+          <div class="ds-demo ds-devices" data-demo="outlines"></div>
+          <h3 class="ds-h3">Electribe 2, bedienbar</h3>
+          <div class="ds-demo ds-panel-demo" data-demo="panelE2"></div>
+          <h3 class="ds-h3">ESX-1, bedienbar</h3>
+          <div class="ds-demo ds-panel-demo" data-demo="panelEsx"></div>
+        </section>
+
+        <section class="ui-section" id="doku">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Doku-Text</h2>
+            <span class="ui-section-meta">parseMarkdown() · cee-doc-* · cee-key</span>
+          </div>
+          <p class="ds-note">So sieht Markdown in der App aus. Tasten des Geräts werden von selbst zu <code>cee-key</code>, mit <code>onCopy</code> bekommt ein Beispiel den Knopf zum Kopieren.</p>
+          <div class="ds-demo cee-docs" data-demo="docs"></div>
+        </section>
+
+        <section class="ui-section" id="konsole">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Konsole</h2>
+            <span class="ui-section-meta">cee-term-* · site/app/terminal.mjs</span>
+          </div>
+          <div class="ds-demo" data-code>
+            <div class="cee-term-log ds-term">
+              <div class="cee-term-lines">
+                <pre class="cee-term-line cee-term-in">&gt; korg.pattern.name()</pre>
+                <pre class="cee-term-line cee-term-out">Hardtekk 01</pre>
+                <pre class="cee-term-line cee-term-error">korg.foo gibt es nicht</pre>
+              </div>
+              <div class="cee-term-entry"><span class="cee-term-caret" aria-hidden="true">&gt;</span><textarea class="cee-term-input" rows="1" aria-label="Befehl" spellcheck="false"></textarea></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-section" id="blechy">
+          <div class="ui-section-head">
+            <h2 class="ui-section-title">Blechy</h2>
+            <span class="ui-section-meta">cee-rescue-* · site/app/rescue.css</span>
+          </div>
+          <p class="ds-note">Blechy fragt links, die Antwort steht rechts, die nächsten Antworten sind Knöpfe darunter.</p>
+          <div class="ds-demo" data-code>
+            <div class="cee-rescue">
+              <ol class="cee-rescue-chat">
+                <li class="cee-rescue-say"><img class="cee-rescue-blechy" src="/img/blechy/idle.png" alt="" width="45" height="55" /><div class="cee-rescue-bubble"><p>Was klemmt?</p></div></li>
+                <li class="cee-rescue-you"><p class="cee-rescue-bubble">Das Display bleibt weiß</p></li>
+                <li class="cee-rescue-say"><img class="cee-rescue-blechy" src="/img/blechy/happy.png" alt="" width="45" height="55" /><div class="cee-rescue-bubble"><p>Das kriegen wir hin. Hast du eine SD-Karte?</p></div></li>
+              </ol>
+              <div class="cee-rescue-answers">
+                <button type="button" class="btn"><span class="cee-rescue-answer">Ja</span></button>
+                <button type="button" class="btn"><span class="cee-rescue-answer">Nein</span><span class="cee-rescue-hint">Dann geht es über USB</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+</body>
+</html>

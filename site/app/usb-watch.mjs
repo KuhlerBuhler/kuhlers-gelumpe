@@ -3,7 +3,7 @@ import { electribePorts } from "../../src/session.mjs";
 /**
  * Whether an Electribe is on the USB port right now: "present", "absent", "connected" (a session is open) or
  * "unknown" (the browser has not granted MIDI yet, or listing failed).
- * Native MIDI (Mac, Linux) lists the ports on a short timer. Web MIDI (Windows) holds one access object and is told
+ * Native MIDI (Mac, Linux) lists the ports on a short timer. Web MIDI (Windows, Android) holds one access object and is told
  * by its `statechange`, the timer only backs it up.
  */
 export function createUsbWatch({ transport, permissions = null, every = 2000, hidden = () => false, timers = globalThis } = {}) {
@@ -22,7 +22,7 @@ export function createUsbWatch({ transport, permissions = null, every = 2000, hi
   };
 
   async function granted() {
-    if (transport.native) return true;
+    if (transport.native || transport.granted) return true;
     if (!permissions?.query) return false;
     try { return (await permissions.query({ name: "midi", sysex: true })).state === "granted"; } catch { return false; }
   }

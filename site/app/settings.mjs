@@ -1,13 +1,14 @@
 /**
- * The settings of this browser: a small list of fields, each saved by itself in localStorage (per viewer, never sent anywhere).
+ * Browser preferences are saved in localStorage. Analytics has its own consent and storage.
  * A new setting is one entry in FIELDS: its default, a label, and what it does when it applies. Labels are i18n keys.
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
+import { phoneEmulator } from "./emu-link.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
-import { dropdown } from "./dropdown.mjs";
+import { createAnalyticsSettings } from "./analytics-settings.mjs";
 
 const KEY = "cee.settings";
 
@@ -25,7 +26,7 @@ const FIELDS = [
     id: "autoConnect", type: "switch", default: true,
     label: "settings.autoConnect", hint: "settings.autoConnect.hint",
   },
-  // Only in the desktop app, which updates itself (update.mjs): the beta that every merge to develop builds.
+  // Only in the desktop app, which updates itself (update.mjs): the beta built from develop when started by hand.
   {
     id: "beta", type: "switch", default: false, app: true,
     label: "settings.beta", hint: "settings.beta.hint",
@@ -38,6 +39,8 @@ const FIELDS = [
 
 let values = {};
 try { values = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { values = {}; }
+// The old disconnect button switched "Automatisch verbinden" off by itself; only the settings page does that now.
+if (values.autoConnectHeld) { const { autoConnectHeld, ...rest } = values; values = { ...rest, autoConnect: true }; }
 
 export const get = id => values[id] ?? FIELDS.find(f => f.id === id).default;
 
@@ -69,62 +72,14 @@ export function apply() {
 export function set(id, value) {
   values = { ...values, [id]: value };
   save();
-  // A switch set from elsewhere (the disconnect button) shows the new value on the settings page.
+  // A switch set from elsewhere shows the new value on the settings page.
   const box = document.getElementById(`cee-set-${id}`);
   if (box?.type === "checkbox") box.checked = !!value;
   // Most pages build their texts once, so a new language takes a fresh start of the page.
   if (id === "language" && value !== language()) { location.reload(); return; }
   apply();
+  // Parts that show something by a setting (the updater's beta) follow it at once.
   window.dispatchEvent(new CustomEvent("cee:setting", { detail: { id, value } }));
-}
-
-/**
- * The disconnect button switches "Automatisch verbinden" off; connecting by hand switches it back on, but only when the
- * button was what switched it off, so a choice made on the settings page stays. True when it switched it off.
- */
-export function holdAutoConnect() {
-  if (!get("autoConnect")) return false;
-  set("autoConnect", false);
-  values = { ...values, autoConnectHeld: true };
-  save();
-  return true;
-}
-
-const unhold = () => { const { autoConnectHeld, ...rest } = values; values = rest; };
-
-export function releaseAutoConnect() {
-  if (!values.autoConnectHeld) return;
-  unhold();
-  set("autoConnect", true);
-}
-
-/** The settings button in the sidebar footer: it opens the settings page like any other area. */
-export function settingsButton(button, open) {
-  button.prepend(icon("slidersHorizontal"));
-  button.addEventListener("click", open);
-}
-
-/**
- * The language menu of the navbar: the same setting as on the settings page, reachable without knowing the language the
- * page is in. Each language is named in its own words.
- */
-export function languageSwitch(root) {
-  const button = el("button", { type: "button", className: "cee-mode-button cee-lang-button", id: "cee-lang-button", title: t("settings.language") }, [
-    icon("globe"), el("span", { textContent: language().toUpperCase() }), icon("chevronDown"),
-  ]);
-  for (const [name, value] of [["aria-haspopup", "menu"], ["aria-expanded", "false"], ["aria-controls", "cee-lang-menu"]]) button.setAttribute(name, value);
-  button.setAttribute("aria-label", `${language().toUpperCase()}, ${t("settings.language")}: ${LANGUAGES.find(([id]) => id === language())?.[1] ?? language()}`);
-  const menu = el("div", { className: "cee-mode-menu cee-lang-menu", id: "cee-lang-menu", role: "menu", hidden: true }, LANGUAGES.map(([id, name]) => {
-    const item = el("button", { type: "button", className: "cee-mode-item", role: "menuitemradio", lang: id, tabIndex: -1, textContent: name });
-    item.dataset.value = id;
-    item.setAttribute("aria-checked", String(id === language()));
-    return item;
-  }));
-  menu.setAttribute("aria-label", t("settings.language"));
-  const box = el("div", { className: "cee-mode cee-lang", id: "cee-lang" }, [button, menu]);
-  root.append(box);
-  dropdown(button, menu, { onPick: id => set("language", id) });
-  return box;
 }
 
 /** The settings page in the main content. */
@@ -135,11 +90,7 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     if (field.type === "switch") {
       const input = el("input", { type: "checkbox", id: `cee-set-${field.id}`, checked: !!get(field.id) });
       input.setAttribute("role", "switch");
-      input.addEventListener("change", () => {
-        // A choice made here is the person's own: the disconnect button no longer holds this switch.
-        if (field.id === "autoConnect") unhold();
-        set(field.id, input.checked);
-      });
+      input.addEventListener("change", () => set(field.id, input.checked));
       const track = el("span", { className: "ui-switch-track" });
       track.setAttribute("aria-hidden", "true");
       const label = el("label", { className: "ui-switch" }, [input, track, el("span", { className: "ui-switch-text" }, [t(field.label), field.hint ? el("span", { className: "ui-switch-hint", textContent: t(field.hint) }) : null])]);
@@ -155,7 +106,38 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     el("div", { className: "cee-settings" }, rows),
     ...(app?.version ? [el("p", { className: "muted cee-version", id: "cee-version", textContent: t("settings.version", { version: app.version }) })] : []),
     ...(midi ? [midiSection(midi, app)] : []),
+    ...(phoneEmulator() ? [emulatorSection(phoneEmulator())] : []),
+    createAnalyticsSettings(),
+    licenceSection(),
   );
+}
+
+/** Read inside the page: the desktop app opens no second window for a file of its own (new_window in desktop.rs). */
+function licenceSection() {
+  const text = el("pre", { className: "cee-doc-code cee-licence-text", id: "cee-licence-text", tabIndex: 0 });
+  const box = el("details", { className: "ui-details", id: "cee-licences" }, [el("summary", { textContent: t("settings.licences") }), el("div", { className: "ui-details-body" }, [text])]);
+  box.addEventListener("toggle", async () => {
+    if (!box.open || text.textContent) return;
+    try {
+      const reply = await fetch("licences.txt");
+      if (!reply.ok) throw new Error(`licences.txt: ${reply.status}`);
+      text.textContent = await reply.text();
+    } catch (e) { toast(e?.message ?? e, "error"); }
+  });
+  return box;
+}
+
+/** The Android app keeps the emulator's log out of the user's reach, so it is handed to another app from here. */
+function emulatorSection(phone) {
+  const share = el("button", { type: "button", className: "btn sm", id: "cee-emu-log", textContent: t("settings.emulator.share") });
+  share.addEventListener("click", () => phone.log().catch(e => toast(e?.message ?? e, "error")));
+  const section = el("section", { className: "cee-settings cee-midi", id: "cee-emu-settings" }, [
+    el("h2", { id: "cee-emu-settings-title", textContent: t("settings.emulator.title") }),
+    el("p", { className: "muted", textContent: t("settings.emulator.hint") }),
+    el("div", { className: "cee-midi-actions" }, [share]),
+  ]);
+  section.setAttribute("aria-labelledby", "cee-emu-settings-title");
+  return section;
 }
 
 /** What the app sees of MIDI, to copy into Discord when the Electribe is not found. */
@@ -167,7 +149,7 @@ function midiSection({ transport, permissions, usb }, app) {
   let turn = 0;
   const read = async ask => {
     const mine = ++turn;
-    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app, agent: navigator.userAgent });
+    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app: app ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent });
     if (mine !== turn) return;
     last = report;
     text.textContent = midiReport(report);

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Find the place of the blue Electribe 2's firmware that corresponds to a place of the Sampler's, when fwmap.py has none.
 
 fwmap.py only knows code that is word for word the same. Where the synth's code was changed a little (another constant, a call

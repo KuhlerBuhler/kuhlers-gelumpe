@@ -1,0 +1,53 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "kill-switch",
+ "name": "Notschalter: STOP/CANCEL beim Einschalten",
+ "builds": [
+  "esx"
+ ],
+ "changes": [
+  {
+   "file": 1221664,
+   "bytes": "4f22d007400b0009d1066010d106c8088d01e000d00521024f26000b000900000c0ca89a0c17869d0c1aa43c4b534f4b",
+   "expect": "02cf40a208dda5a71dbd9767a2953d717de4c1d96d79a68f4bf15a51eacbae8a",
+   "note": "kill switch: the key init, then the kill word from STOP/CANCEL's bit of the rest state"
+  },
+  {
+   "file": 308924,
+   "bytes": "0c1aa400",
+   "expect": "9f81b1d5ee595ca3b854c9c8f0f54f984250348b53d9b547c3ae7415b298eab1",
+   "note": "the init calls ks_init instead of the key init"
+  }
+ ],
+ "hooks": [
+  {
+   "site": "0x0C0CB69C",
+   "kind": "literal",
+   "chain": "start",
+   "position": "after",
+   "swallow": false,
+   "note": "the key init runs, then the kill word: ARMED, or 0 with STOP/CANCEL held at power-on"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 308924,
+   "length": 4,
+   "why": "the init loads the key init's address from this pool word and now calls ks_init"
+  },
+  {
+   "file": 1221664,
+   "length": 48,
+   "why": "ks_init runs with that call, before the main loop: the key init, then the kill word"
+  }
+ ],
+ "ram": [
+  {
+   "at": "0x0C1AA43C",
+   "length": 4,
+   "what": "the kill word: ARMED when STOP/CANCEL was not held as the key init looked, 0 when it was",
+   "source": "tools/esx/patch/kill_switch.py:KILL_WORD"
+  }
+ ]
+}

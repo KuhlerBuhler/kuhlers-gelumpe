@@ -10,14 +10,23 @@ inputs:
   blue-head:
     description: Fingerprint after selecting the blue Hacktribe head
     default: ""
+  blue-url:
+    description: Private download URL of the blue original, for a job that needs it next to its own input
+    default: ""
+  blue-sha256:
+    description: Fingerprint of that file; set, the file is loaded to BLUE.VSB
+    default: ""
+  save-cache:
+    description: '"false" leaves out the npm cache, which would be written after the job (code that is not merged yet)'
+    default: "true"
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
-        node-version: 22
-        cache: npm
-    - uses: actions/setup-python@v5
+        node-version: 26
+        cache: ${{ inputs.save-cache == 'true' && 'npm' || '' }}
+    - uses: actions/setup-python@v7
       with:
         python-version: "3.12.16"
     - shell: bash
@@ -32,6 +41,8 @@ runs:
         URL: ${{ inputs.url }}
         SHA256: ${{ inputs.sha256 }}
         BLUE_HEAD: ${{ inputs.blue-head }}
+        BLUE_URL: ${{ inputs.blue-url }}
+        BLUE_SHA256: ${{ inputs.blue-sha256 }}
       run: |
         [ -n "$URL" ] || { echo "::error::firmware download secret is not set"; exit 1; }
         curl -fsSL "$URL" -o "$RUNNER_TEMP/SYSTEM.VSB"
@@ -40,4 +51,9 @@ runs:
           printf '\000' | dd of="$RUNNER_TEMP/SYSTEM.VSB" bs=1 seek=18 conv=notrunc status=none
           printf '\043' | dd of="$RUNNER_TEMP/SYSTEM.VSB" bs=1 seek=46 conv=notrunc status=none
           echo "$BLUE_HEAD  $RUNNER_TEMP/SYSTEM.VSB" | sha256sum -c
+        fi
+        if [ -n "$BLUE_SHA256" ]; then
+          [ -n "$BLUE_URL" ] || { echo "::error::firmware download secret of the blue is not set"; exit 1; }
+          curl -fsSL "$BLUE_URL" -o "$RUNNER_TEMP/BLUE.VSB"
+          echo "$BLUE_SHA256  $RUNNER_TEMP/BLUE.VSB" | sha256sum -c
         fi

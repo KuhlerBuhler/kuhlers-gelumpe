@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Read the whole flash of the own Electribe into one file, read only.
 
 Hacktribe's flash read (0x55) in blocks of 0x4000 bytes from 0 up to, never

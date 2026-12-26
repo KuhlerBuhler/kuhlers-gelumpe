@@ -141,14 +141,14 @@ test("open and close go to their own app only, and drawing stays with the open o
   assert.equal(device.apps.filter(a => a.open).length, 1, "one app is open at a time");
 });
 
-test("the menu lists GAMES before TOOLS, each in the order the apps were declared, and at most twelve apps", () => {
+test("the menu lists GAMES before TOOLS, each in the order the apps were declared, and at most sixteen apps", () => {
   const rt = new ScriptRuntime({ frameMs: Infinity });
   const groups = ["TOOLS", "GAMES", "TOOLS", "GAMES"];
   groups.forEach((g, i) => assert.ok(rt.add(build(`korg.app("App${i}", "${g}");`, `app${i}`)).ok));
   assert.deepEqual(rt.appList.map(a => [a.name, a.group]), [["App1", "GAMES"], ["App3", "GAMES"], ["App0", "TOOLS"], ["App2", "TOOLS"]]);
-  for (let i = 4; i < 16; i++) rt.add(build(`korg.app("App${i}", "GAMES");`, `app${i}`));
-  assert.equal(rt.apps.length, SCRIPT_APPS.max, "the thirteenth app is not listed");
-  assert.equal(rt.apps.length, 12);
+  for (let i = 4; i < 20; i++) rt.add(build(`korg.app("App${i}", "GAMES");`, `app${i}`));
+  assert.equal(rt.apps.length, SCRIPT_APPS.max, "the seventeenth app is not listed");
+  assert.equal(rt.apps.length, 16);
 });
 
 test("a fault of the open app shows on its screen, a fault of another script does not disturb it", () => {
@@ -215,15 +215,13 @@ test("take is refused for an app and while another script owns the display", () 
   assert.ok(ink(device.shown) > 0, "the taker still owns the display");
 });
 
-test("the examples in the German, English and French plugin guides and the device test compile", async () => {
+test("the examples in the device test compile", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const file of ["../docs/plugins.md", "../docs/plugins.en.md", "../docs/plugins.fr.md", "../docs/geraetetests/blech-datei.md"]) {
-    const text = readFileSync(new URL(file, import.meta.url), "utf8");
-    const examples = [...text.matchAll(/```js\n([\s\S]*?)```/g)].map(m => m[1]).filter(code => !code.includes("..."));
-    assert.ok(examples.length > 0, file);
-    for (const code of examples) {
-      const result = compile(code, { name: "beispiel" });
-      assert.ok(result.ok, `${file}: ${result.errors?.map(formatError).join(" ")}\n${code}`);
-    }
+  const text = readFileSync(new URL("../docs/geraetetests/blech-datei.md", import.meta.url), "utf8");
+  const examples = [...text.matchAll(/```js\n([\s\S]*?)```/g)].map(m => m[1]).filter(code => !code.includes("..."));
+  assert.ok(examples.length > 0);
+  for (const code of examples) {
+    const result = compile(code, { name: "beispiel" });
+    assert.ok(result.ok, `${result.errors?.map(formatError).join(" ")}\n${code}`);
   }
 });

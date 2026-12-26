@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Operate an Electribe with the BLECH runtime from a computer over USB: every key, the encoders, the knobs, the pads, the
 touchpad and the test mode, and read back where it is and what the display shows.
 
@@ -6,7 +7,8 @@ BLECH's own SysEx commands (WRITE and EXEC, tools/patch/blech_sysex.py); it leav
 the runtime's frame hook (tools/patch/script_remote.s), which hands it to the firmware as a message from the panel. The stub
 returns at once and the tool reads the runtime's done counter until it moved: a stub that slept inside EXEC hung a red
 Electribe on 2026-11-12. The original bytes of the buffer are put back at the end. Stops before anything is written when the firmware has no BLECH
-EXEC (the blue Electribe refuses writes) or no runtime with the keys from the computer.
+EXEC, is a blue BLECHTRIBE from before its table opened the stub buffer (INFO without FLAG_STUB), or has no runtime with the keys from
+the computer. On the blue Electribe the places of the screen state are its own (tools/patch/synthaddr.py).
 
     python3 remote_press.py --emu VSB menu edit_next +1 exit     # against the local emulator
     python3 remote_press.py --dry-run menu                       # device on USB: checks only, writes nothing
@@ -34,6 +36,8 @@ import time
 import zlib
 from pathlib import Path
 
+import patch_path  # noqa: F401  tools/patch on sys.path, for synthaddr
+import synthaddr
 from flash_dump import enc, dec
 from led_show import emulator_ask, mido_ask
 from screen_check import MANAGER_PTR, EDIT_PTR, PATTERN_PTR, DISPLAY, state
@@ -46,7 +50,8 @@ MARK, KEY, ENCODER, MESSAGE, TEST, RELEASE = 0xA5000000, 1, 2, 3, 4, 5
 TOUCH = 0x22
 OS_WAIT = 0xC0000B78
 INFO, READ, WRITE_BEGIN, WRITE_DATA, EXEC = 0x60, 0x61, 0x62, 0x63, 0x6F
-READ_FLAG, WRITE_FLAG, EXEC_FLAG = 1, 2, 0x40
+READ_FLAG, WRITE_FLAG, EXEC_FLAG, STUB_FLAG = 1, 2, 0x40, 0x10000    # STUB_FLAG: FLAG_STUB of tools/patch/blech_sysex.py
+BLUE = 0x23                              # the model byte of the blue Electribe 2 in the device search
 
 
 class Blech:
@@ -58,6 +63,7 @@ class Blech:
         if found[:4] != [0xF0, 0x42, 0x50, 0x01] or found[6] not in (0x23, 0x24):
             raise SystemExit(f"no Electribe answered the search: {bytes(found).hex()}")
         self.head = [0x42, 0x30 + (found[4] & 15), 0x00, 0x01, found[6]]
+        self.blue = found[6] == BLUE
         func, body = self.talk(INFO)
         if func != 0x68:
             raise SystemExit("no answer to BLECH's INFO: a firmware without BLECH, or switched on with EXIT held (then the runtime is off too)")
@@ -85,7 +91,7 @@ class Blech:
 
     def write(self, addr, data, verify=True):
         if self.flags & WRITE_FLAG == 0:
-            raise SystemExit("this firmware's BLECH refuses writes (the blue Electribe); nothing written")
+            raise SystemExit("this firmware's BLECH refuses writes; nothing written")
         crc = zlib.crc32(data)
         func, body = self.talk(WRITE_BEGIN, struct.pack("<3I", addr, len(data), crc))
         if func != 0x6A or struct.unpack_from("<I", body)[0]:
@@ -222,14 +228,19 @@ def mailbox_of(dev):
     return found and found[0]
 
 
+def place(dev, addr):
+    """A place of the Sampler's firmware on this device: the blue Electribe 2 has its own (tools/patch/synthaddr.py)."""
+    return synthaddr.tr(addr) if getattr(dev, "blue", False) else addr
+
+
 def where(dev):
-    u32 = lambda addr: struct.unpack("<I", dev.read(addr, 4))[0]
+    u32 = lambda addr: struct.unpack("<I", dev.read(place(dev, addr), 4))[0]
     found = {"manager": u32(MANAGER_PTR), "edit": u32(EDIT_PTR), "pattern": u32(PATTERN_PTR)}
     return state(dev.read, found)
 
 
 def display(dev):
-    img = dev.read(DISPLAY, 1024)
+    img = dev.read(place(dev, DISPLAY), 1024)
     return "\n".join("".join("#" if (img[(y >> 3) * 128 + x] >> (y & 7)) & 1 else " " for x in range(128)).rstrip()
                      for y in range(0, 64, 2))
 
@@ -251,7 +262,10 @@ def main():
     found = None
     if steps:
         if dev.flags & (WRITE_FLAG | EXEC_FLAG) != WRITE_FLAG | EXEC_FLAG:
-            raise SystemExit("this firmware's BLECH has no WRITE and EXEC (the blue Electribe refuses both); nothing written")
+            raise SystemExit("this firmware's BLECH has no WRITE and EXEC; nothing written")
+        if dev.blue and not dev.flags & STUB_FLAG:
+            raise SystemExit("this blue Electribe's BLECHTRIBE is too old for keys from the computer (its BLECH refuses the stub buffer); "
+                             "update it first; nothing written")
         found = remote_of(dev)
         if found is None:
             raise SystemExit("no BLECH runtime with the keys from the computer on this device; nothing written")

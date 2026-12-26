@@ -1,6 +1,6 @@
 # Update über USB (18.10.)
 
-Wunsch vom 18.10.: Kabel ran, GELUMPE holt die Firmware-Datei von der Karte, patcht sie mit dem neuesten BLECH und legt
+Wunsch vom 18.10.: Kabel ran, GELUMPE holt die Firmware-Datei von der Karte, patcht sie mit dem neuesten [BLECH](../glossary.md#blech) und legt
 sie zurück, ohne die Karte umzustecken.
 
 ## Weg
@@ -14,17 +14,15 @@ sie zurück, ohne die Karte umzustecken.
   Firmware, mit der auch ihr Update ihn baut (`0xC0035720`, Synth `0xC003256C`): "KORG/blechtribe/" bzw. "KORG/electribe/".
   Ein erster Block bei Offset 0 legt die Datei neu an, jeder Block wird von der Karte zurückgelesen und seine CRC geschickt.
   Offset plus Länge höchstens `0x200100`.
-- **ORIGINAL.BIN:** Eine schon gepatchte Datei kann der Patcher nicht noch einmal patchen. Beim ersten Update über USB legt
-  GELUMPE die unveränderte Datei als `ORIGINAL.BIN` neben die neue `SYSTEM.VSB`; jedes weitere Update startet von ihr. Keine
-  Endung `.VSB`, damit kein Updater sie nimmt (der blaue liest auch `BOOT.VSB`, `USER.VSB`, `PCM.VSB`).
-  Wer BLECH früher von Hand per SD-Karte aufgespielt hat, hat keine `ORIGINAL.BIN`. Ist die Datei von einer Version ab 1.3.4,
-  geht der aktuelle Satz direkt darüber (`recogniseBlech` in `src/blech-update.mjs`), ohne Original und ohne `ORIGINAL.BIN`.
-  Sonst baut die App bei Korgs Build das Original aus Korgs System Updater nach (`restoreOriginal` in `src/patcher.mjs`,
+- **ORIGINAL.BIN:** Die Firmware erreicht die Datei über Bit 31, GELUMPE schreibt sie nicht. Keine Endung `.VSB`, damit kein
+  Updater sie nimmt (der blaue liest auch `BOOT.VSB`, `USER.VSB`, `PCM.VSB`). Die App baut jedes Update aus der
+  Original-Firmware, die der Patcher lädt oder die man wählt, und legt über USB nur die `SYSTEM.VSB` auf die Karte. Eine schon
+  gepatchte Datei kann der Patcher nicht noch einmal patchen. Ist sie von einer Version ab 1.3.4, geht der aktuelle Satz
+  direkt darüber (`recogniseBlech` in `src/blech-update.mjs`). Sonst baut die App bei Korgs Build das Original aus Korgs System Updater nach (`restoreOriginal` in `src/patcher.mjs`,
   nur bei Treffer auf einen bekannten SHA-256). Für Hacktribe geht das nicht (gemessen: 107 geänderte Abschnitte von
   Hacktribe 2.02 gegenüber Korg rot liegen in BLECH-Bereichen), dort fragt die App nach einer unveränderten Datei.
 - **App:** Patcher-Seite, Abschnitt "Update direkt über USB" mit dem Knopf "Update auf Gerät" (20.10.: holt, patcht, prüft und schreibt in einem Zug; vorher zwei Knöpfe), und nach bestandener Prüfung weiter "Über USB aufs Gerät schreiben"
-  (`src/usb-update.mjs`, `src/sender.mjs`, `src/protocol.mjs`). Auch eine hineingezogene Datei kann so aufs Gerät; dann kommt
-  sie selbst als `ORIGINAL.BIN` mit.
+  (`src/usb-update.mjs`, `src/sender.mjs`, `src/protocol.mjs`). Auch eine hineingezogene Datei kann so aufs Gerät.
 
 ## Gemessen
 

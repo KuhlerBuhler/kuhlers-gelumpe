@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go, sdMenu } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 
 let h;
@@ -68,7 +68,7 @@ test("settings: the button opens their page, particles go off and stay off, moti
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(h.url);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), "reduce", "the system preference is the default");
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   const dialog = page.locator("#cee-area-settings:not([hidden])");
   await dialog.waitFor();
   assert.equal(await dialog.locator("#cee-set-motion").inputValue(), "system");
@@ -87,7 +87,7 @@ test("settings: the button opens their page, particles go off and stay off, moti
   const blocked = await h.page();
   await blocked.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; });
   await blocked.goto(h.url);
-  assert.equal(await blocked.locator("#cee-settings-button").isVisible(), true, "the page works without storage");
+  assert.equal(await blocked.locator("#cee-sd-menu-button").isVisible(), true, "the page works without storage");
   assert.deepEqual(blocked.errors.filter(e => !/blocked/.test(e)), []);
 });
 
@@ -109,33 +109,42 @@ test("toasts: success goes by itself, an error stays until it is closed, live re
   await bad.waitFor({ state: "detached" });
 });
 
-test("the documentation page shows docs/plugins.md, is searchable and carries the names table", async () => {
+test("the documentation shows one page at a time, searches all of them and carries the names table", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
-  await page.click("#cee-scripts-page-docs");
-  await page.locator("#cee-docs-article h2", { hasText: "Plugins für die Electribe" }).waitFor();
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-section").count() > 10, "all the sections");
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-code").count() >= 3, "code blocks");
+  await go(page, "plugin-docs");
+  const heading = text => page.locator("#cee-docs-article h2", { hasText: text });
+  const contents = text => page.locator("#cee-docs-toc button", { hasText: text });
+  await heading("Plugins für die Electribe").waitFor();
+  assert.equal(await page.locator("#cee-docs-toc .cee-docs-group").count(), 4);
+  assert.equal(await page.locator("#cee-docs-toc").evaluate(n => n.open && getComputedStyle(n).position), "sticky", "on a wide window the contents stay open beside the text");
   assert.equal(await page.locator("#cee-docs-article a[href]:not([href^=http])").count(), 0, "no link out to files the page does not have");
-  assert.equal(await page.locator("#cee-names-body table").count(), 3, "the names table is one section, live: keys, LEDs, knobs");
+  assert.ok(await page.locator("#cee-docs-article kbd.cee-key", { hasText: "EXIT" }).count() > 0, "keys of the device stand out in the text");
+  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation"]);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator(".cee-doc-copy").first().click();
+  await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("korg.app("));
+
   await page.fill("#cee-docs-search", "korg.display.take");
-  const shown = await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").count();
-  assert.ok(shown >= 1 && shown < 10, `the search narrows the page, got ${shown}`);
+  await page.locator("#cee-docs-hits .cee-docs-hit").first().waitFor();
+  await page.locator("#cee-docs-hits button", { hasText: "korg.display.take" }).first().click();
+  await heading("Apps und das Display").waitFor();
+  assert.equal(await page.inputValue("#cee-docs-search"), "");
+  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation", "Apps und das Display"]);
   await page.fill("#cee-docs-search", "gibtesnirgends");
   await page.locator("#cee-docs-empty").waitFor();
   await page.fill("#cee-docs-search", "");
-  assert.ok(await page.locator("#cee-docs-article kbd.cee-key", { hasText: "EXIT" }).count() > 0, "keys of the device stand out in the text");
-  assert.equal(await page.locator("#cee-docs-toc").evaluate(n => n.open && getComputedStyle(n).position), "sticky", "on a wide window the contents stay open beside the text");
-  assert.deepEqual(await page.locator("#cee-nav-title .cee-crumb").allTextContents(), ["Dokumentation"]);
-  await page.locator("#cee-plugin-docs").evaluate(n => { n.scrollTop = n.scrollHeight / 2; n.dispatchEvent(new Event("scroll")); });
-  await page.waitForFunction(() => document.querySelectorAll("#cee-nav-title .cee-crumb").length === 2);
+
+  await contents("Alle Namen").click();
+  assert.equal(await page.locator("#cee-names-body table").count(), 3, "the names are live: keys, LEDs, knobs");
   assert.deepEqual(await severeViolations(page), [], "documentation");
 });
 
 test("the console greets with one line, help lists the commands and Tab completes korg and KORG names", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
-  await page.click("#cee-tab-console");
+  await go(page, "console");
   assert.equal(await page.locator("#cee-term-help").count(), 0, "no Hilfe disclosure");
   assert.equal(await page.locator("#cee-term-log .cee-term-line").first().textContent(), "Tippe „help“ für die Befehlsliste, „start“ schaltet den Emulator ein.");
   await page.fill("#cee-term-input", "help");
@@ -156,7 +165,7 @@ test("the run page shows the device drawing and sends keys, pads, knobs and the 
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
   await page.click("#cee-scripts-page-catalog");
-  await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+  await page.click("#cee-catalog-blechclicker .ui-card-link");
   await page.click("#cee-detail-copy");
   await page.locator("#cee-script-name:not([disabled])").waitFor();
   await page.evaluate(() => {
@@ -203,16 +212,18 @@ test("the run page shows the device drawing and sends keys, pads, knobs and the 
   assert.deepEqual(page.errors, []);
 });
 
-test("the console is a terminal: the line you type stands in the output, help is quoted, no connect button, the forward switch sits in the navbar", async () => {
+test("the console is a terminal: the line you type stands in the output, help is quoted, no connect button, the forward switch sits in the settings menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#console`);
   assert.equal(await page.locator("#cee-term-log #cee-term-input").count(), 1, "the input is part of the output box");
   assert.equal(await page.locator("#cee-term-connect, #cee-term-run").count(), 0);
   assert.equal(await page.locator("#cee-term-target").isVisible(), false, "no target line while nothing goes to a device");
-  assert.equal(await page.locator("#cee-nav-state label.cee-term-forward").textContent(), "An echtes Gerät weiterleiten");
+  await sdMenu(page);
+  assert.equal(await page.locator("#cee-sd-menu label.cee-term-forward").textContent(), "An echtes Gerät weiterleiten");
   await page.click("label.cee-term-forward");
   assert.equal(await page.isChecked("#cee-term-forward"), false, "no device connected: the switch stays off");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Echtes Gerät" }).waitFor();
+  await page.locator("#cee-term-log .cee-term-error", { hasText: "Echtes Gerät" }).waitFor();
+  await page.keyboard.press("Escape");
   await page.fill("#cee-term-input", "1 + 1");
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-error", { hasText: "Tippe „start“" }).waitFor();

@@ -55,7 +55,9 @@ export function tempDir(prefix) {
 
 export function release(folder) {
   folders.delete(folder);
-  rmSync(folder, { recursive: true, force: true });
+  // On Windows a killed service lets go of its files a moment after its launcher is gone (the venv's python.exe starts
+  // the interpreter as a child): until then removing them fails with EPERM, so this tries again for a while.
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 }
 
 /** The environment for a Python tool started by a test: it ends with this process (tools/emu/lifetime.py). */

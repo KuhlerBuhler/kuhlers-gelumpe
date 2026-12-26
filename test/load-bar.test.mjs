@@ -18,18 +18,30 @@ const PATCH = read("../data/patches/load-bar.json");
 const SPLASH_DATA = read("../assets/blechy/splash.json");
 const OTHERS = ["splash-editor", "mfx-switch", "pattern-switch", "script-runtime", "blechtribe", "blech-theme"].map(id => read(`../data/patches/${id}.json`));
 const CODE = 0x181100;               // file offset of 0xC0181000
-const CODE_END = 0x182000;           // 0xC0181F00, where the run time state begins
+const CODE_END = 0x181b50;           // 0xC0181A50, where egg-sample's code begins
 const LOOK = 0x183a00;               // file offset of 0xC0183900: the rest of the look's code
 const LOOK_END = 0x184100;           // 0xC0184000
 const CARD = 0x1a3e00;               // file offset of 0xC01A3D00: the card pictures
 const DEFAULT = 0x1aa100;            // file offset of 0xC01AA000: assets/blechy/loading.blla, the default animation
 const DEFAULT_BYTES = readFileSync(new URL("../assets/blechy/loading.blla", import.meta.url));
-const ANIM = 0x1ac100;               // file offset of 0xC01AC000: the animation's code
+const ANIM = 0x1ac000;               // file offset of 0xC01ABF00: the animation's code
 const ANIM_END = 0x1ac900;           // 0xC01AC800, where its state begins
+const MEDIA = 0x1ad100;              // file offset of 0xC01AD000: media_load, media_get, media_set (Media/loading.blla on the card)
+const MEDIA_END = 0x1ad300;          // 0xC01AD200, egg-sample's entry
+const BAR = 0x1d8100;                // file offset of 0xC01D8000: the frames, the clock and the load from the flash, every build
+const BAR_END = 0x1d8900;            // 0xC01D8800
 // the replaced words: the stat call, the loader's text update, the parser's two PCM reads, the loader call, the frame
-// function's flush, the display send's page compare
+// function's flush, the display send's page compare, the MIDI task's step for a received message, the start's load from the flash, the two inits and the two steps of its bar
 const WORDS = [[0x2af60, 0xeb, 0xc002ae60], [0x367d4, 0xeb, 0xc00366d4], [0x363fc, 0xeb, 0xc00362fc], [0x3645c, 0xeb, 0xc003635c],
-  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084]];
+  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084], [0x2b38c, 0xea, 0xc002b28c],
+  [0x2af90, 0xeb, 0xc002ae90],
+  [0x4d9b4, 0xeb, 0xc004d8b4], [0x4ddd0, 0xeb, 0xc004dcd0], [0x4d91c, 0xeb, 0xc004d81c], [0x4da28, 0xeb, 0xc004d928]];
+const SYNTH = read("../data/patches/load-bar-synth.json");
+// the blue's words: the start's load from the flash, the two inits and the two steps of its bar, the frame function's flush, the MIDI task's step, the user interface task's first call
+const SYNTH_WORDS = [[0x28180, 0xeb, 0xc0028080], [0x46fa0, 0xeb, 0xc0046ea0], [0x47394, 0xeb, 0xc0047294], [0x46f10, 0xeb, 0xc0046e10],
+  [0x46ffc, 0xeb, 0xc0046efc], [0x73e10, 0xea, 0xc0073d10], [0x284f8, 0xea, 0xc00283f8],
+  [0x283e0, 0xeb, 0xc00282e0]];
+const target = (address, word) => address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
 const vsb = process.env.E2_VSB;
@@ -50,20 +62,25 @@ test("the loading bar has the v1 format, says what it replaces and names what ru
     assert.ok(change.note);
     assert.equal(change.copy, undefined, "nothing of the firmware is copied");
   }
-  assert.equal(PATCH.startPhase.length, 10);
+  assert.equal(PATCH.startPhase.length, 18);
   for (const span of PATCH.startPhase) {
     assert.ok(span.why.length > 20);
     assert.ok(PATCH.changes.some(c => span.file >= c.file && span.file + span.length <= c.file + c.bytes.length / 2), `0x${span.file.toString(16)} is not written by the patch`);
   }
 });
 
-test("it is our code in three places, the default animation, the card picture and seven replaced words, each a branch into the code, and every hook is declared", () => {
-  assert.equal(PATCH.changes.length, 5 + WORDS.length);
-  const [code, anim, card, look, animCode, ...words] = PATCH.changes;
+test("it is our code in five places, the default animation, the card picture and thirteen replaced words, each a branch into the code, and every hook is declared", () => {
+  assert.equal(PATCH.changes.length, 7 + WORDS.length);
+  const [code, anim, card, look, animCode, media, ...rest] = PATCH.changes;
+  const bar = rest.find(c => c.file === BAR);
+  const words = rest.filter(c => c !== bar);
+  const b = fromHex(bar.bytes).length;
+  assert.ok(bar.file + b <= BAR_END, `the bar section, ${b} bytes`);
   const n = fromHex(code.bytes).length, m = fromHex(animCode.bytes).length;
   assert.ok(code.file === CODE && code.file + n <= CODE_END, `${n} bytes`);
   assert.ok(look.file === LOOK && look.file + fromHex(look.bytes).length <= LOOK_END, "the look's code");
   assert.ok(animCode.file === ANIM && animCode.file + m <= ANIM_END, `the animation's code, ${m} bytes`);
+  assert.ok(media.file === MEDIA && media.file + fromHex(media.bytes).length <= MEDIA_END, "the card reader's code");
   assert.equal(anim.file, DEFAULT);
   assert.deepEqual(Buffer.from(fromHex(anim.bytes)), DEFAULT_BYTES, "assets/blechy/loading.blla as it is");
   assert.equal(card.file, CARD, "the card pictures where the old pictures were");
@@ -75,12 +92,33 @@ test("it is our code in three places, the default animation, the card picture an
     assert.equal(words[i].file, file);
     const word = Buffer.from(fromHex(words[i].bytes)).readUInt32LE(0);
     assert.equal(word >>> 24, opcode, `0x${address.toString(16)} branches${opcode === 0xeb ? " and links" : ""}`);
-    const target = address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
-    assert.ok((target >= 0xc0181000 && target < 0xc0181000 + n) || (target >= 0xc01ac000 && target < 0xc01ac000 + m), `0x${address.toString(16)} goes into our code`);
+    const to = target(address, word);
+    assert.ok((to >= 0xc0181000 && to < 0xc0181000 + n) || (to >= 0xc01abf00 && to < 0xc01abf00 + m) || (to >= 0xc01d8000 && to < 0xc01d8000 + b), `0x${address.toString(16)} goes into our code`);
   }
   assert.deepEqual(PATCH.hooks.map(h => h.site).sort(), WORDS.map(([, , a]) => `0x${a.toString(16).toUpperCase()}`).sort());
   const res = checkHooks([PATCH]);
   assert.equal(res.ok, true, res.reasons.join(" "));
+});
+
+test("the blue's file shares the code and the places, branches its seven words into it and declares every hook", () => {
+  assert.equal(SYNTH.format, PATCH_FORMAT);
+  assert.equal(SYNTH.id, "load-bar-synth");
+  assert.deepEqual(SYNTH.builds, ["synth"]);
+  const [anim, animCode, media, bar, ...words] = SYNTH.changes;
+  assert.deepEqual(Buffer.from(fromHex(anim.bytes)), DEFAULT_BYTES, "assets/blechy/loading.blla as it is");
+  assert.deepEqual([anim.file, animCode.file, media.file, bar.file], [DEFAULT, ANIM, MEDIA, BAR]);
+  assert.ok(bar.file + fromHex(bar.bytes).length <= BAR_END);
+  assert.equal(words.length, SYNTH_WORDS.length);
+  for (const [i, [file, opcode, address]] of SYNTH_WORDS.entries()) {
+    assert.equal(words[i].file, file);
+    const word = Buffer.from(fromHex(words[i].bytes)).readUInt32LE(0);
+    assert.equal(word >>> 24, opcode);
+    const to = target(address, word);
+    assert.ok(to >= 0xc01d8000 && to < 0xc01d8000 + fromHex(bar.bytes).length, `0x${address.toString(16)} goes into the bar section`);
+  }
+  assert.equal(SYNTH.startPhase.length, 11);
+  const blue = read("../data/patches/blech-synth.json").patches;
+  assert.ok(blue.indexOf("data/patches/load-bar-synth.json") < blue.indexOf("data/patches/user-samples-synth.json"), "in the blue's set, before the user samples");
 });
 
 test("it sits clear of every other patch of the set and is accepted with all of them", async () => {
@@ -106,7 +144,7 @@ test("applied to the own firmware it changes only what it names, alone and with 
   for (let i = 0; i < original.length; i++) {
     if (original[i] !== res.bytes[i]) assert.ok(named.some(([at, n]) => i >= at && i < at + n), `0x${i.toString(16)} changed without being named`);
   }
-  assert.equal(res.allowCode.length, 10, "the spans the patch asks to run at start");
+  assert.equal(res.allowCode.length, 18, "the spans the patch asks to run at start");
   const all = await applyPatches(original, [...OTHERS, PATCH, SPLASH_DATA]);
   assert.equal(all.ok, true, all.reasons.join(" "));
 });

@@ -11,28 +11,34 @@
  * choose. The one exception is a field written to several places, which is
  * rolled back as a whole at once; half a menu length plays the wrong unit.
  */
-import { plan, sampleWrites } from "./plan.mjs";
-import { admit, regionCheck } from "./gate.mjs";
+import { plan, sampleWrites, allowedRegions } from "./plan.mjs";
+import { admit, regionCheck, executeCheck } from "./gate.mjs";
 import { Sender, SendError, backupsOf, textOf } from "./sender.mjs";
 import { render, text } from "./text.mjs";
 import { withChannel, describeMessage } from "./protocol.mjs";
 import { isPassed } from "./rehearsal.mjs";
 import { SimDevice } from "./device.mjs";
 import { VsbImage } from "./image.mjs";
-import { sha256 } from "./firmware.mjs";
+import { hasStage2Memory, sha256 } from "./firmware.mjs";
 import KNOWN_DEVICES from "../data/devices.mjs";
 import { tableEntry, RAM_BASE } from "./map/address.mjs";
 import { BLOCKS } from "./map/index.mjs";
 import { readContext } from "./screen.mjs";
+import { readInputs } from "./inputs.mjs";
 import { readLeds } from "./leds.mjs";
 import { readSampleNames, readSample } from "./samples.mjs";
 import { FLASH_END, BLECH } from "./protocol.mjs";
 import { protectTable } from "./sysex-table.mjs";
+import { findRemote, panelSteps, command, stub, messageStub, takeBack, MESSAGE, RELEASE, TRIES } from "./remote.mjs";
+import { u32le, readU32le } from "./bytes.mjs";
 
 /** The size of one write message when BLECH's commands carry it: 16 times Hacktribe's, and a block that a 31250 baud line sends in 1.5 s. */
 export const BLECH_WRITE = 0x1000;
 
 const ELECTRIBE = /electribe/i;
+/** The model byte Korg's firmware of the blue Electribe 2 answers the search with. */
+const SYNTH_MODEL = 0x23;
+const LOAD_BAR_SECTION = 0xC01D8000;   // tools/patch/load_bar.py:BAR_CODE, `b bar_progress` where the firmware has the loading animation
 
 /** Windows names a device's second MIDI jack "MIDIOUT2 (name)" and "MIDIIN2 (name)"; both become "MIDI2 (name)". */
 const pairKey = name => name.replace(/^MIDI(?:IN|OUT)(\d+)/i, "MIDI$1");
@@ -83,6 +89,17 @@ const shapeOf = steps => steps.map(s => { const d = describeMessage(s.msg); retu
 /** A token for exactly what the user was shown, so a yes only covers that. */
 export const verdictToken = checked => checked.reasons.map(r => `${r.severity}:${r.code}:${r.message}`).join("|");
 
+/**
+ * Why the emulator's drawing cannot steer this device at all, as a text key, or null when it can try: no RAM access, or a
+ * BLECHTRIBE of the blue Electribe 2 from before its table opened the stub buffer (INFO without FLAG_STUB), which would refuse
+ * every key. A firmware without the runtime's remote is found only on the first press.
+ */
+export function panelRefusal(device) {
+  if (!device?.ram) return "session.panel.noRam";
+  if (device.build === "synth" && !((device.blech?.flags ?? 0) & BLECH.FLAG_STUB)) return "session.panel.blueOld";
+  return null;
+}
+
 export class DeviceSession {
   /**
    * @param {object} opts
@@ -107,6 +124,7 @@ export class DeviceSession {
     this.rehearsal = null;
     this.requireRehearsal = false;
     this.ledAt = null;
+    this.inputsAt = 0;
     // The listener is kept so that a second session on the same port can be told from this one.
     this.listener = e => this.sender.receive(e.data);
     this.listen();
@@ -186,7 +204,8 @@ export class DeviceSession {
   /**
    * Device search, then BLECH's own INFO. A device that answers it is read and written through BLECH's commands, which
    * work on Korg's original with BLECH as well; the build is then told by its code signatures. One that does not answer it
-   * gets a small RAM read with Hacktribe's command, as before; and a device that answers neither is read-only.
+   * gets a small RAM read with Hacktribe's command, as before; and a device that answers neither is read-only. Korg's
+   * firmware of the blue Electribe 2 answers the search as model 0x23 and takes BLECH's commands with that model byte.
    */
   connect() {
     return this.exclusive(async () => {
@@ -195,10 +214,11 @@ export class DeviceSession {
       const { channel, version, sampler, model } = found.results[0].value;
       this.sender.channel = channel;
       this.sender.blech = null;
-      const info = sampler ? await this.sender.blechInfo() : null;
+      const synth = model === SYNTH_MODEL;
+      const info = sampler || synth ? await this.sender.blechInfo(model) : null;
       const usable = info && info.version === BLECH.VERSION && (info.flags & 3) === 3 && info.maxBlock >= 256;
-      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC) };
-      const candidates = sampler ? this.known.filter(k => k.version[0] === version[0] && k.version[1] === version[1]) : [];
+      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC), pipeline: !!(info.flags & BLECH.FLAG_PIPELINE), transfer: !!(info.flags & BLECH.FLAG_TRANSFER), transferRead: !!(info.flags & BLECH.FLAG_TRANSFER_READ), model };
+      const candidates = sampler || synth ? this.known.filter(k => k.version[0] === version[0] && k.version[1] === version[1] && (k.build === "synth") === synth) : [];
       const profile = candidates.find(k => (k.build ?? "hacktribe") === "hacktribe");
       let hacktribe = false;
       let fingerprintVerified = false;
@@ -226,12 +246,19 @@ export class DeviceSession {
       }
       this.sender.build = build;
       const blech = usable ? { ...info, tableMatches: info.tableCrc === protectTable({ build: build ?? undefined }).crc } : null;
-      this.device = { channel, version, versionKnown: sampler && fingerprintVerified, fingerprintVerified, sampler, model, hacktribe, blech, build, ram: usable ? "blech" : hacktribe ? "hacktribe" : null };
+      const loadingAnim = usable && synth ? await this.blueLoadingAnim() : undefined;
+      this.device = { channel, version, loadingAnim, versionKnown: (sampler || synth) && fingerprintVerified, fingerprintVerified, sampler, model, hacktribe, blech, build, ram: usable ? "blech" : hacktribe ? "hacktribe" : null };
       if (!this.twin) this.twin = new SimDevice({ channel });
       // A pattern is read back with Korg's own request, which needs no Hacktribe.
       if (this.pending && (this.device.ram || this.pending.pattern)) this.pending.now = await this.readBack(this.pending);
       return this.device;
     });
+  }
+
+  /** True when the blue's firmware carries the loading animation: the first word of its bar section is a branch. */
+  async blueLoadingAnim() {
+    try { return (await this.sender.blechRead(LOAD_BAR_SECTION, 4))[3] === 0xea; }
+    catch { return false; }
   }
 
   /**
@@ -252,7 +279,8 @@ export class DeviceSession {
     if (this.twin && this.device) this.twin.channel = this.device.channel;
     // Code runs only in an emulator, or in a session that tries every edit in one first (plan 5.1).
     const rehearsed = this.port.emulator === true || !!this.rehearsal;
-    return { device: this.device, firmware: this.firmware, session: this.twin, units: this.units, profile: this.profile, blocked: this.blocked, rehearsed };
+    const stage2Memory = !this.firmwareBytes || hasStage2Memory(this.firmwareBytes);
+    return { device: this.device, firmware: this.firmware, session: this.twin, units: this.units, profile: this.profile, blocked: this.blocked, rehearsed, stage2Memory };
   }
 
   /** Plan and check without sending. */
@@ -505,11 +533,11 @@ export class DeviceSession {
     return { ok: true };
   }
 
-  /** The display image from RAM, 1024 bytes as the LCD takes them (plan 5.3). */
+  /** The picture the display shows, 1024 bytes as the LCD takes them: the firmware's copy of what it sent, never one it is still drawing. */
   readDisplay() {
     const display = BLOCKS.get("display");
     return this.exclusive(async () => {
-      const run = await this.sender.run(plan({ kind: "readRam", addr: display.meta.ram, length: display.size }, { channel: this.device.channel }));
+      const run = await this.sender.run(plan({ kind: "readRam", addr: display.meta.sent, length: display.size }, { channel: this.device.channel }));
       if (!run.ok) throw run.error;
       return run.results[0].value;
     });
@@ -536,7 +564,7 @@ export class DeviceSession {
       const run = await this.sender.run(plan({ kind: "readRam", addr, length }, { channel: this.device.channel }));
       if (!run.ok) throw run.error;
       return run.results[0].value;
-    }));
+    }, { build: this.device.build }));
   }
 
   /** The lit front LEDs, number to brightness (src/leds.mjs). One RAM read per call; the table's address is looked up the first time. */
@@ -547,9 +575,18 @@ export class DeviceSession {
         const run = await this.sender.run(plan({ kind: "readRam", addr, length }, { channel: this.device.channel }));
         if (!run.ok) throw run.error;
         return run.results[0].value;
-      }, this.ledAt);
+      }, this.ledAt, this.device.build);
       this.ledAt = res.at;
       return res.leds;
+    });
+  }
+
+  /** The knobs turned on the device since the last call, number to raw value (src/inputs.mjs). */
+  readInputs() {
+    return this.exclusive(async () => {
+      const { at, knobs } = await readInputs(this.ramReader(), this.inputsAt);
+      this.inputsAt = at;
+      return knobs;
     });
   }
 
@@ -561,6 +598,66 @@ export class DeviceSession {
       if (!run.ok) throw run.error;
       return run.results[0].value;
     };
+  }
+
+  /**
+   * One control of the emulator's drawing (site/app/panel.mjs) on this real device: it goes to the BLECH runtime's remote
+   * as KORG.press and tools/device/remote_press.py send it (src/remote.mjs), and the firmware takes it like one from the
+   * panel. Only the fixed stubs of src/remote.mjs run, in the EXEC buffer, and they only leave a command word (and a panel
+   * message) for the runtime; the bytes under the stub go back after every run. Waits for a read in flight (the display
+   * mirror) instead of being refused. Throws with a text for the person when the device cannot take it.
+   */
+  panel(cmd) {
+    const done = this.reserve({ wait: true });
+    return this.exclusive(() => this.panelNow(cmd)).finally(done);
+  }
+
+  async panelNow(cmd) {
+    const d = this.device;
+    const why = panelRefusal(d);
+    if (why) throw new SendError("panel", text(why));
+    if (!this.sender.blech?.exec) throw new SendError("panel", text("session.panel.noRuntime"));
+    // Looked up once: the signature of tools/patch/script_remote.s in the runtime's code area of this device's RAM.
+    if (this.remote === undefined) this.remote = await findRemote(this.ramReader());
+    const info = this.remote;
+    if (!info) throw new SendError("panel", text("session.panel.noRuntime"));
+    let steps;
+    try { steps = panelSteps(cmd, { messages: info.message !== null }); } catch { throw new SendError("panel", text("session.panel.oldRuntime")); }
+    for (const step of steps) {
+      if (await this.panelStep(info, step)) continue;
+      // Nothing the drawing pressed stays down on the device (the runtime lets go by itself after 10 s as well).
+      if (info.message !== null) await this.panelStep(info, { word: command(RELEASE) }).catch(() => false);
+      throw new SendError("panel", text("session.panel.notTaken"));
+    }
+  }
+
+  /** One step for the runtime; true once its done counter moved, false when it did not take the word within TRIES reads (the word is taken back then). */
+  async panelStep(info, { word = null, message = null }) {
+    const read = this.ramReader();
+    const counter = async () => readU32le(await read(info.mailbox + 8, 4), 0);
+    const before = await counter();
+    await this.panelRun(message ? messageStub(info.mailbox, info.message, message) : stub(info.mailbox, word));
+    for (let i = 0; i < TRIES; i++) {
+      if ((await counter()) !== before) return true;
+      await sleep(10);
+    }
+    await this.panelRun(takeBack(info.mailbox, message ? command(MESSAGE) : word));
+    return false;
+  }
+
+  /** A stub of src/remote.mjs through EXEC, as KORG.exec plans it (backed up, written, read back, run), checked against the regions; the bytes under it go back at once, since the stub has returned when EXEC answers. */
+  async panelRun(words) {
+    const code = Uint8Array.from(words.flatMap(u32le));
+    const steps = plan({ kind: "exec", code, guards: [], invalidate: false }, this.planState());
+    const refused = [...regionCheck(steps), ...executeCheck(steps)];
+    if (refused.length) throw new SendError("region", refused[0].message);
+    const run = await this.sender.run(steps);
+    const backups = backupsOf(run.results);
+    if (backups.length && (run.ok || steps.slice(0, run.failedAt + 1).some(s => s.role === "write"))) {
+      const back = await this.restore({ backups });
+      if (!back.ok) throw back.error;
+    }
+    if (!run.ok) throw run.error;
   }
 
   /** The names of all samples (src/samples.mjs). */
@@ -615,7 +712,8 @@ export class DeviceSession {
   async restore({ backups, pattern }, { onStep } = {}) {
     const ch = this.device.channel;
     const steps = pattern ? plan({ kind: "patternRestore", block: pattern }, { channel: ch }) : plan({ kind: "restore", backups }, this.planState(ch));
-    const regions = regionCheck(steps);
+    // The blue's effect records lie where the Sampler has firmware, so its backups are checked against its own regions.
+    const regions = regionCheck(steps, this.device.build === "synth" ? allowedRegions({ build: "synth" }) : undefined);
     if (regions.length) return { ok: false, error: new SendError("region", regions[0].message), steps };
     const run = await this.sender.run(steps, { onStep });
     if (!run.ok) return { ok: false, error: run.error, steps };

@@ -1,0 +1,35 @@
+# Schalter LAST PATTERN
+
+Nur [Emulator](../glossary.md#emulator) ([Hacktribe](../glossary.md#hacktribe) 2.02, Korgs Original 2.02 rot und blau), kein Gerät. Zu
+[Letztes Pattern beim Einschalten](2026-10-28-letztes-pattern.md).
+
+## Wann was beim Start passiert
+
+BLECH-Satz auf Hacktribe 2.02, Karte mit `KORG/blechtribe`, Zeit seit dem Einschalten (Emulator):
+
+| Zeit | Was | Marker |
+|---|---|---|
+| 73 ms | `0xC003FD20(1)`, die Karte wird angemeldet | gemessen (Emulator) |
+| 99 ms | `0xC00005A0(8)`, die SD-Task läuft | gemessen (Emulator) |
+| 140 ms | `0xC002AF40`, die Startfunktion lädt ihr erstes Pattern (`lp_boot`) | gemessen (Emulator) |
+| 144 ms | `0xC0025754(0)`, `0xC00005A0(2 bis 10)`, `0xC0025A14(1)`: der normale Start | gemessen (Emulator) |
+| 346 ms | `settings.a.bin`, `settings.b.bin` werden gelesen | gemessen (Emulator) |
+| 380 ms | die erste Patternwahl (`0xC0079DC8`, `lp_select`) | gemessen (Emulator) |
+
+## LAST PATTERN
+
+- Die Einstellungsdatei kommt nach dem ersten Laden des Patterns und vor der ersten Wahl. `lp_boot` kann den
+  Schalter also nicht sehen, `lp_select` schon: mit OFF nimmt die erste Wahl Pattern 0 statt der gemerkten Nummer
+  und lädt damit 001 wie die Firmware. Die gemerkte Nummer bleibt in Global-Byte 248. **gemessen (Emulator)**
+- Das Einstellungswort liegt bei `0xC014FEFC`, dem letzten Wort der Fläche von last-pattern (`FF` im Abbild aller
+  drei Builds, [Messung](2026-10-28-letztes-pattern.md)); `FFFFFFFF` (nie geschrieben) oder 1 ist ON, 0 OFF. In der
+  Einstellungsdatei steht OFF als Bit 3 von Byte 5. **offline (Code)**
+- Rad auf 004, aus, an mit OFF in der Datei: das Display zeigt 001, das Wort ist 0; aus, an mit ON: 004. Auf
+  Hacktribe, Korg rot und Korg blau gleich (`tools/emu/last_pattern_cases.py`, `switch_off`, `switch_on`).
+  **gemessen (Emulator)**
+- Die Seite in BLECH > FEATURES, WRITE, Neustart und EXIT beim Einschalten: `tools/emu/menu_cases.py`,
+  `last_pattern_menu_cases`. **gemessen (Emulator)**
+
+## Offen
+
+- Am Gerät nicht geprüft.

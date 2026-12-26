@@ -13,27 +13,40 @@ const VIEWPORTS = [{ width: 1280, height: 900 }, { width: 860, height: 900 }, { 
 
 /** How a person reaches each page; the scripts entry has five pages of its own. */
 const PAGES = [
-  ["start", page => page.click("#cee-tab-start")],
+  // a firmware is in the emulator, so the start page is the hub
+  ["start", async page => { await page.click("#cee-tab-start"); await page.waitForFunction(() => document.querySelector("#cee-start-page").dataset.view === "hub"); }],
+  ["start guide", page => page.click("#cee-start-guide > summary")],
+  // the welcome as a first visit sees it, its install steps back in place
+  ["start welcome", page => page.evaluate(() => {
+    document.querySelector("#cee-start-hub").hidden = true;
+    document.querySelector("#cee-start-welcome").hidden = false;
+    document.querySelector("#cee-start-trouble").before(document.querySelector("#cee-start-entry"));
+  })],
   ["emu", page => page.click("#cee-tab-emu")],
   ["device", page => go(page, "device")],
-  ["console", page => page.click("#cee-tab-console")],
+  ["console", page => go(page, "console")],
   ["features", page => page.click("#cee-tab-features")],
+  ["card", page => page.click("#cee-tab-card")],
+  ["backups", page => page.click("#cee-tab-backups")],
+  ["accessories", page => page.click("#cee-tab-accessories")],
   ["rescue", page => page.click("#cee-tab-rescue")],
   ["patcher", page => page.click("#cee-tab-patcher")],
-  ["splash", page => page.click("#cee-tab-splash")],
-  ["baukasten", async page => { await page.click("#cee-tab-baukasten"); await page.locator("#cee-bk-fx-catalog .cee-catalog-open").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
+  ["splash", page => go(page, "splash")],
+  ["studio", page => page.click("#cee-tab-baukasten")],
+  ["creator", page => go(page, "own-ifx")],
+  ["baukasten", async page => { await go(page, "ifx-presets"); await page.locator("#cee-bk-ifx-catalog .ui-card-link").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
   ["fx", async page => { await page.evaluate(() => { location.hash = "fx"; }); await page.locator("#cee-fx-slot").waitFor({ timeout: 15_000 }); }],
   ["mod", page => page.evaluate(() => { location.hash = "mod"; })],
-  ["doom", page => page.click("#cee-tab-doom")],
   ["ptools", page => page.click("#cee-tab-ptools")],
   ["samples", page => page.click("#cee-tab-samples")],
   ["scripts catalog", async page => { await page.click("#cee-tab-scripts"); await page.click("#cee-scripts-page-catalog"); }],
   ["scripts editor", page => page.click("#cee-scripts-page-editor")],
-  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .cee-catalog-open"); }],
-  ["scripts docs", page => page.click("#cee-scripts-page-docs")],
-  ["changelog", page => page.click("#cee-tab-changelog")],
-  ["settings", page => page.click("#cee-settings-button")],
-  ["support", page => page.click("#cee-donate")],
+  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .ui-card-link"); }],
+  ["scripts docs", page => go(page, "plugin-docs")],
+  ["changelog", page => go(page, "changelog")],
+  ["settings", page => go(page, "settings")],
+  ["support", async page => { await page.click("#cee-tab-start"); await page.click("#cee-tab-support"); }],
+  ["about", page => page.evaluate(() => { location.hash = "about"; })],
 ];
 
 let h;
@@ -217,7 +230,12 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   for (const [id, show] of PAGES) {
     await page.setViewportSize(VIEWPORTS[0]);
     await show(page);
+    // An intro still moving (the welcome's title) would count as an overlap: measure once it has settled. One that is
+    // cancelled meanwhile (its element redrawn) rejects with an AbortError, and it has stopped moving all the same.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     for (const f of await structure(page)) findings.push(`${id}: ${f}`);
+    // A card under the pointer is lifted and lighter: measure every card at rest.
+    await page.mouse.move(0, 0);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -244,4 +262,16 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   const unique = [...new Set(findings)];
   assert.deepEqual(unique, [], `${unique.length} findings against DESIGN.md:\n${unique.join("\n")}`);
   assert.deepEqual(page.errors, []);
+});
+
+test("two buttons of a row share a line on a phone", async () => {
+  const page = await open();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [a, b] = await page.evaluate(() => {
+    const row = Object.assign(document.createElement("div"), { className: "actions" });
+    row.innerHTML = '<button class="btn">Auf die Karte legen</button><button class="btn">Firmware auf der Karte zeigen</button>';
+    document.querySelector("main").prepend(row);
+    return [...row.children].map(x => { const { top, width, height } = x.getBoundingClientRect(); return { top, width, height }; });
+  });
+  assert.deepEqual(a, b, "same line, width and height");
 });

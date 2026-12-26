@@ -10,6 +10,7 @@ import { t } from "./i18n.mjs";
 
 const BOTH = ["red", "blue"];
 const RED = ["red"];
+const BLUE = ["blue"];
 /** The last group: what is planned (docs/ideen.md), without a date. */
 const SOON = "features.group.soon";
 const DEVICE = { red: "device.red", blue: "device.blue" };
@@ -59,12 +60,27 @@ export const FEATURES = [
   { group: "features.group.play", id: "ht-osc", title: "features.htOsc.title", where: RED, image: "img/features/ht-osc.svg",
     text: "features.htOsc.text",
     how: "features.htOsc.how" },
+  { group: "features.group.play", id: "grooves-scales", title: "features.groovesScales.title", where: RED, image: "img/features/grooves-scales.svg",
+    text: "features.groovesScales.text",
+    how: "features.groovesScales.how" },
+  { group: "features.group.play", id: "user-samples", title: "features.userSamples.title", where: BLUE, image: "img/features/user-samples.svg",
+    text: "features.userSamples.text",
+    how: "features.userSamples.how" },
+  { group: "features.group.play", id: "build-mode", title: "features.buildMode.title", where: RED, image: "img/features/build-mode.svg",
+    text: "features.buildMode.text",
+    how: "features.buildMode.how" },
   { group: "features.group.play", id: "beat-eighth", title: "features.beatEighth.title", where: BOTH, image: "img/features/beat-eighth.svg",
     text: "features.beatEighth.text",
     how: "features.beatEighth.how" },
   { group: "features.group.play", id: "touch-scale-zero", title: "features.touchScaleZero.title", where: BOTH, image: "img/features/touch-scale-zero.svg",
     text: "features.touchScaleZero.text",
     how: "features.touchScaleZero.how" },
+  { group: "features.group.play", id: "import-slots", title: "features.importSlots.title", where: RED, image: "img/features/import-slots.svg",
+    text: "features.importSlots.text",
+    how: "features.importSlots.how" },
+  { group: "features.group.play", id: "tube", title: "features.tube.title", where: BOTH, image: "img/features/tube.svg",
+    text: "features.tube.text",
+    how: "features.tube.how" },
   { group: "features.group.play", id: "exit-pad", title: "features.exitPad.title", where: BOTH, image: "img/features/exit-pad.svg",
     text: "features.exitPad.text",
     how: "features.exitPad.how" },
@@ -72,7 +88,7 @@ export const FEATURES = [
   { group: "features.group.look", id: "splash", title: "features.splash.title", where: BOTH, image: "img/features/splash.png",
     text: "features.splash.text",
     how: "features.splash.how" },
-  { group: "features.group.look", id: "loading", title: "features.loading.title", where: RED, image: "img/features/loading.png",
+  { group: "features.group.look", id: "loading", title: "features.loading.title", where: BOTH, image: "img/features/loading.png",
     text: "features.loading.text",
     how: "features.loading.how" },
   { group: "features.group.look", id: "colors", title: "features.colors.title", where: BOTH, image: "img/features/colors.svg",
@@ -97,9 +113,6 @@ export const FEATURES = [
   { group: "features.group.plugins", id: "play-plugins", title: "features.playPlugins.title", where: BOTH, image: "img/features/play-plugins.svg",
     text: "features.playPlugins.text",
     how: "features.playPlugins.how" },
-  { group: "features.group.plugins", id: "doom", title: "features.doom.title", where: RED, image: "img/features/doom.svg",
-    text: "features.doom.text",
-    how: "features.doom.how" },
 
   { group: "features.group.safe", id: "rescue-switch", title: "features.rescueSwitch.title", where: BOTH, image: "img/features/rescue-switch.svg",
     text: "features.rescueSwitch.text",
@@ -119,6 +132,9 @@ export const FEATURES = [
   { group: "features.group.safe", id: "backup", title: "features.backup.title", where: BOTH, image: "img/features/backup.svg",
     text: "features.backup.text",
     how: "features.backup.how" },
+  { group: "features.group.safe", id: "app-backup", title: "features.appBackup.title", where: BOTH, image: "img/features/app-backup.svg",
+    text: "features.appBackup.text",
+    how: "features.appBackup.how" },
   ...[
     // from docs/ideen.md: what is planned or still being worked out, so people know what comes
     ["sample-editor", "features.sampleEditor.title", "features.sampleEditor.text"],
@@ -158,7 +174,7 @@ export function drawFeature(canvas, src) {
     for (let i = 0; i < 128 * 64; i++) {
       if (rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] > 3 * 127) bytes[(i >> 10) * 128 + (i & 127)] |= 1 << ((i >> 7) & 7);
     }
-    drawDisplay(canvas, bytes);
+    drawDisplay(canvas, bytes, null, { ground: true });
     // coloured pixels (pad colours) keep their colour, the rest is the one bit of the display
     const out = canvas.getContext("2d");
     const shown = out.getImageData(0, 0, 128, 64);
@@ -174,7 +190,7 @@ export function drawFeature(canvas, src) {
 const pictures = [];
 /** A canvas for an entry's picture; drawn once the list is in the page, where the canvas has its colours. */
 function pictureOf(f) {
-  const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+  const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
   canvas.setAttribute("aria-hidden", "true");
   pictures.push([canvas, f.image]);
   return canvas;
@@ -183,12 +199,14 @@ function pictureOf(f) {
 export function featuresPage(root) {
   const groups = [...new Set(FEATURES.map(f => f.group))];
   root.replaceChildren(
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("features.title") })]),
-    el("p", { className: "muted", textContent: t("features.lead") }),
-    ...groups.map(group => el("section", { className: "ui-section cee-feature-group" }, [
-      el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t(group) })]),
-      group === SOON ? el("p", { className: "muted", id: "cee-features-soon-lead", textContent: t("features.soonLead") }) : null,
-      el("ul", { className: "cee-features" }, FEATURES.filter(f => f.group === group).map(f => el("li", { className: "cee-feature", id: `cee-feature-${f.id}` }, [
+    el("div", { className: "cee-sec" }, [
+      el("h1", { className: "cee-home-title", textContent: t("features.title") }),
+      el("p", { textContent: t("features.lead") }),
+    ]),
+    ...groups.map(group => el("section", { className: "cee-sec" }, [
+      el("h2", { textContent: t(group) }),
+      group === SOON ? el("p", { id: "cee-features-soon-lead", textContent: t("features.soonLead") }) : null,
+      el("ul", { className: "ui-card-grid" }, FEATURES.filter(f => f.group === group).map(f => el("li", { className: f.image ? "ui-card ui-card--media" : "ui-card", id: `cee-feature-${f.id}` }, [
         f.image ? pictureOf(f) : null,
         el("h3", { textContent: t(f.title) }),
         el("p", { textContent: t(f.text) }),

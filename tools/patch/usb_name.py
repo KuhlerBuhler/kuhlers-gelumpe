@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the usb-name patch: the computer sees the Electribe as "Electribe 3" (docs/ideen/69-geraetename.md).
 
 The USB string descriptors live as data in the firmware: string 2 is the product name, strings 3 and 4 name the two

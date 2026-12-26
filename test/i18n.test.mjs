@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import de from "../site/app/i18n-de.mjs";
 import { t, tNodes, setLanguage, loadLanguage, language, locale, LANGUAGES, systemLanguage } from "../site/app/i18n.mjs";
 import { text, render, number, TextError } from "../src/text.mjs";
+import { ACCESSORIES } from "../data/accessories.mjs";
 import { PRESETS } from "../data/script/presets.mjs";
 import { literals, looksLikeUiText, htmlText } from "./ui-text.mjs";
 
@@ -39,6 +40,8 @@ const KEYED = [
   "src/sample-file.mjs",
   "src/usb-sample-file.mjs",
   "src/usb-update.mjs",
+  "src/card-files.mjs",
+  "src/backup.mjs",
   "src/firmware.mjs",
   "data/script/presets.mjs",
   "data/script/describe.mjs",
@@ -49,6 +52,7 @@ const KEYED = [
   "data/script/names.mjs",
   "data/news.mjs",
   "data/rescue.mjs",
+  "data/accessories.mjs",
   "src/finding.mjs",
   "src/rules.mjs",
   "src/gain.mjs",
@@ -96,7 +100,7 @@ test("t() fills in values, falls back to German and then to the key", () => {
 });
 
 test("t() renders a text from src/ or data/, also one nested in a value, and an error's message follows the language", () => {
-  assert.equal(t(text("settings.version", { version: text("nav.start") })), "App-Version Start");
+  assert.equal(t(text("settings.version", { version: text("nav.start") })), "App-Version Startseite");
   assert.equal(render("schon fertig"), "schon fertig");
   const error = new TextError("settings.version", { version: "1.3.3" });
   assert.equal(error.message, "App-Version 1.3.3");
@@ -121,19 +125,37 @@ test("tNodes() puts nodes where the text names them", () => {
   assert.deepEqual(tNodes("{a}.", { a: [node, "y"] }), [node, "y", "."]);
 });
 
-// Literals that pass the heuristic but are no UI text: KeyboardEvent.key names, HTTP headers, and per file with the reason.
-const KEYS = ["Escape", "Enter", "Home", "End", "Backspace", "Delete", "Content-Type"];
+// Literals that pass the heuristic but are no UI text: KeyboardEvent.key and .code names, HTTP headers, and per file with the reason.
+const KEYS = ["Escape", "Enter", "Space", "Home", "End", "Backspace", "Delete", "Content-Type"];
 const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Continue", "Func", "Ident", "Index", "Logical", "Member", "Program", "Return", "Unary", "While"];
 const ALLOWED = {
+  // The notice and the names Stability AI's licence asks for, word for word.
+  "ai-models.mjs": [
+    "This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved",
+    "Powered by Stability AI. ", "Stability AI Community License", "Stability AI Acceptable Use Policy", "Gemma Terms of Use",
+  ],
+  // HTTP authorization scheme, never rendered in the page.
+  "account-client.mjs": ["Bearer {}"],
+  // The text of the firmware's own windows while loading and at power-off, drawn as it is on the device.
+  "animations.mjs": ["Blechy", "Loading 42%", "Power Off"],
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
+  // The same for the ESX-1's front: its sections and the names of keys that are printed twice (TYPE, MOTION SEQ); the
+  // names of its controls come from data/panel-esx.mjs.
+  "panel-esx.mjs": [
+    "PART COMMON", "FILTER", "MODULATION", "EFFECT", "ARPEGGIATOR", "DRUM PART", "KEYBOARD PART", "STRETCH PART",
+    "STOP/CANCEL", "PART COMMON MOTION SEQ", "EFFECT MOTION SEQ", "FILTER TYPE", "MODULATION TYPE", "MODULATION DEST",
+  ],
   // The default name of a sample as the device writes it.
-  "sampleset.mjs": ["Sample{}"],
+  // The type of a drag that carries files (DataTransfer.types) as well.
+  "sampleset.mjs": ["Sample{}", "Files"],
   "samples.mjs": ["Sample{}"],
+  // The type name a drag carries when it holds files (DataTransfer.types).
+  "card-files.mjs": ["Files"],
   // Names: the BLECHTRIBE mascot, and the gallery's pictures and their makers from the Discord channel #splash-screens.
   "splash.mjs": ["Blechy", "Kuhler Buhler", "Psytrance", "Psychosis", "Watch Dogs", "Rules for Terror", "Crank", "Acey", "Josie"],
-  // A heading of docs/plugins.md, found by its text.
-  "scripts.mjs": ["Namen für Tasten und LEDs", "Names for keys and LEDs", "Noms des boutons et des LED"],
+  // The file name of a recording: the device's name, date and time.
+  "usb-sound.mjs": ["Electribe {}-{}-{} {}-{}-{}.wav"],
   // The file name of a saved profile picture.
   "support.mjs": ["Blechy{}"],
   // The node types of the plugin language's syntax tree.
@@ -145,7 +167,7 @@ const ALLOWED = {
   // Errors of a caller's mistake (RangeError, TypeError), for the developer, never shown on the page.
   "src/pattern.mjs": ["Pattern {} gibt es in dieser Datei nicht", "expected a Pattern"],
   // The names of the firmware builds, the same in every language.
-  "src/firmware.mjs": ["Synth", "Sampler", "Bleched Hacktribe", "Hacktribe", "Blechtribe {}"],
+  "src/firmware.mjs": ["Synth", "Sampler", "Bleched Hacktribe", "Hacktribe", "Blechtribe {}", "ESX-1"],
   // Korg's product names, put into a sentence of the table as they are.
   "data/rescue.mjs": ["Electribe Sampler", "Electribe"],
   // robots.txt, read by crawlers, not people.
@@ -154,6 +176,8 @@ const ALLOWED = {
 
 // The plugin catalog: names of plugins and of their makers stay as they are, and so does the plugin code (it holds korg.).
 ALLOWED["data/script/presets.mjs"] = PRESETS.flatMap(p => [p.title, p.creator]);
+// The names of the products on the page Zubehör, as the shop writes them.
+ALLOWED["data/accessories.mjs"] = ACCESSORIES.flatMap(e => e.product ?? []);
 const PLUGIN_CODE = ["data/script/presets.mjs", "data/script/templates.mjs"];
 
 const hardcoded = (file, src) => literals(src)

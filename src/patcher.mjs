@@ -1,7 +1,6 @@
-/** The Patcher page's logic without the page: what a dropped SYSTEM.VSB is, the BLECH patches, the state from drop to download. */
-import { buildOf, hardwareOf, identifyBase, sha256 } from "./firmware.mjs";
-import { applyPatches, buildsOf, patchesPresent, selectFor } from "./patch.mjs";
-import { loadingAnimPatch, LOADING_ANIM_ID } from "./loading-anim.mjs";
+/** The Patcher page's logic without the page: what a dropped SYSTEM.VSB (or the ESX-1's .BSS) is, the BLECH patches, the state from drop to download. */
+import { hardwareOf, identifyBase, esxPart, sha256 } from "./firmware.mjs";
+import { buildsOf, patchesPresent, selectFor } from "./patch.mjs";
 import { applyBsdiff, parseBsdiff } from "./bsdiff.mjs";
 import { text, isText, TextError, number } from "./text.mjs";
 
@@ -46,7 +45,7 @@ export async function korgBlueForSampler(bytes, { hash = SYNTH_SHA256 } = {}) {
 }
 
 /**
- * Korg's System Updater 2.02 per Electribe: the support page with Korg's licence agreement, and the zip on Korg's download
+ * Korg's System Updater per device, 2.02 for the Electribe 2 and 1.02 for the ESX-1: the support page with Korg's licence agreement, and the zip on Korg's download
  * server. The page offers the download only after the user accepted the agreement; the app fetches it natively
  * (src-tauri/src/korg.rs, the same URLs), the browser only links it, since Korg's server sends no CORS header.
  */
@@ -59,6 +58,10 @@ export const KORG_DOWNLOADS = {
     page: "https://www.korg.com/us/support/download/software/0/367/2578/",
     file: "https://cdn.korg.com/us/support/download/files/89f5b5eb14071e3456ceedd534618d8a.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27electribe_system_v202.zip&response-content-type=application%2Foctet-stream%3B",
   },
+  esx: {
+    page: "https://www.korg.com/us/support/download/software/1/104/3320/",
+    file: "https://cdn.korg.com/us/support/download/files/e402e4d655fd2933dd34acd5f3b2cdb5.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27ESX_V102.zip&response-content-type=application%2Foctet-stream%3B",
+  },
 };
 
 /** Where the BLECH set lives, relative to the page: the one list of what BLECH is (docs/patcher.md). */
@@ -69,18 +72,11 @@ export const BLECH_SYNTH_SET_URL = "data/patches/blech-synth.json";
  * for the red (Hacktribe and Korg's own) and one for the blue. Not part of a set, so a set alone never renames the device.
  */
 export const USB_NAME_URLS = ["data/patches/usb-name.json", "data/patches/usb-name-synth.json"];
-
 /**
- * A patched copy with the user's own loading animation on top, in a pass of its own: load-bar declares the slot as its
- * RAM, so in one list with load-bar the patch would collide with it. Written only when load-bar went on, since nothing
- * else reads the slot; no file (null) keeps the default Blechy. Throws on a file the firmware would reject.
+ * The optional patch lang-de (docs/firmware-sprache.md): the BLECH menu in German, one variant per build. Built with the
+ * runtime (tools/patch/ensure-runtime.mjs), whose text numbering its header has to match.
  */
-export async function withLoadingAnim(res, anim) {
-  if (!res.ok || !anim || !res.spans.some(s => s.patch === "load-bar")) return res;
-  const more = await applyPatches(res.bytes, [loadingAnimPatch(anim)]);
-  if (!more.ok) return { ...more, dependencies: res.dependencies };
-  return { ...more, dependencies: res.dependencies, spans: [...res.spans, ...more.spans], allow: [...res.allow, ...more.allow], allowCode: [...res.allowCode, ...more.allowCode] };
-}
+export const LANG_DE_URLS = ["data/patches/lang-de.json", "data/patches/lang-de-stock.json", "data/patches/lang-de-synth.json"];
 
 /** The variant of an optional patch (its variants parsed) for a firmware build, or null when none is made for it. */
 export const optionFor = (variants, build) => variants.find(p => buildsOf(p).includes(build)) ?? null;
@@ -100,9 +96,10 @@ const PATCH_LABELS = {
   "dice": "features.dice.title",
   "pad-colors": "features.colors.title",
   "load-bar": "features.loading.title",
-  [LOADING_ANIM_ID]: "patcher.patch.loadingAnim",
   "sample-errors": "features.sampleErrors.title",
+  "sample-swap": "features.moreSamples.title",
   "script-runtime": "features.plugins.title",
+  "build-mode": "features.buildMode.title",
   "splash": "patcher.patch.splash",
   "blech-theme": "features.theme.title",
   "preset-tables": "patcher.patch.presetTables",
@@ -113,16 +110,26 @@ const PATCH_LABELS = {
   "init-pattern": "features.initPattern.title",
   "stereo-pad": "features.stereoPad.title",
   "tube-curve": "patcher.patch.tubeCurve",
+  "ifx-quiet": "patcher.patch.ifxQuiet",
   "ht-osc": "features.htOsc.title",
+  "grooves-scales": "features.groovesScales.title",
   "beat-eighth": "features.beatEighth.title",
   "touch-scale-zero": "features.touchScaleZero.title",
   "value-popup": "patcher.patch.valuePopup",
+  "import-slots": "features.importSlots.title",
+  "egg-sample": "patcher.patch.eggSample",
+  "stage2-memory": "patcher.patch.stage2Memory",
+  "voice-refresh": "patcher.patch.voiceRefresh",
+  "sample-wave": "patcher.patch.sampleWave",
   "update-guard": "patcher.patch.updateGuard",
+  "usb-interrupts": "patcher.patch.usbInterrupts",
+  "event-queue": "patcher.patch.eventQueue",
   "blech-version": "patcher.patch.version",
-  "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
+  "blue-resampling-dsp": "patcher.patch.blueResampling",
   "usb-name": "patcher.usbName",
+  "lang-de": "patcher.langDe",
 };
 
 /** The label of a parsed patch for the page: a text of the tables, or the file's own name for a patch the page does not know. */
@@ -160,15 +167,45 @@ const BLECH_CODE = 0x180100;
 export const oldHacktribe = bytes => bytes.subarray(BLECH_CODE, BLECH_CODE + 16).some(b => b !== 0xff && b !== 0);
 
 /**
+ * The ESX-1 (docs/esx-patcher.md, "Die Seite Patcher"): the set of its patches, the name its copy gets for the card, and
+ * Korg's OS 1.02 of the ESX-1 (ESX0102N.BSS) as on the user's own copy, the file its emulator is checked on
+ * (tools/ci/firmware-matrix.mjs). The set is not there before its first patches are: a set that cannot be loaded is no
+ * BLECH-ESX, and the page offers only a patch of the user's own.
+ */
+export const ESX_SET_URL = "data/patches/blech-esx.json";
+/** The ESX-1's kill switch (data/hooks-esx.mjs KILL_SWITCH): the guide names STOP/CANCEL for a copy that carries its bytes. */
+export const ESX_KILL_SWITCH_URL = "data/patches/kill-switch-esx.json";
+export const ESX_SYSTEM = "SYSTEM.BSS";
+export const ESX_SHA256 = "68fab1b99c27bfdcf10edca3c3d6511032ab9025bd209ab4b34d1e56424b5326";
+/** The size of the ESX-1's OS (.BSS): the 2 MiB its bootloader loads. */
+export const ESX_OS_SIZE = 0x200000;
+
+/**
  * kind: wrong-size, stock (Korg's unchanged 2.02), hacktribe, blech (every patch is in already), partial (some are),
  * unknown; `present` lists the patch ids found. An unknown file of Korg's build that is not Korg's unchanged file
  * carries `changed` ("stock" or "synth"), and so does an old Hacktribe file ("stock", see oldHacktribe): the original of that Electribe is the one to take instead. A file of Korg's build is only accepted as the unchanged original
  * or when it already carries the BLECH patches made for it.
+ *
+ * A file of the ESX-1 is told by its head: a .BSS of another size is wrong-size, a .BFS or .BDS unknown (the patches go
+ * on the OS), Korg's unchanged OS 1.02 (`esxHash`) kind "esx", one with patches of the loaded set blech or partial, and
+ * any other OS 1.02 unknown with `changed` "esx", refused like a changed file of Korg's 2.02.
  */
-export async function classify(bytes, patches, stockHash = STOCK_SHA256, synthHash = SYNTH_SHA256) {
+export async function classify(bytes, patches, stockHash = STOCK_SHA256, synthHash = SYNTH_SHA256, esxHash = ESX_SHA256) {
   const hash = await sha256(bytes);
   // sha256: what support needs to tell which file was dropped
   const out = { kind: "unknown", size: bytes.length, sha256: hash, reasons: [], present: [] };
+  const part = esxPart(bytes);
+  if (part) {
+    if (part.kind === "BSS" && bytes.length !== ESX_OS_SIZE) return { ...out, kind: "wrong-size" };
+    if (hash === esxHash) return { ...out, kind: "esx" };
+    const base = await identifyBase(bytes);
+    if (!base.ok) return { ...out, reasons: base.reasons };
+    // only a set with patches for the ESX-1 tells BLECH-ESX: without one every other OS 1.02 is a changed one
+    const mine = selectFor(patches, "esx").patches;
+    const present = (await patchesPresent(bytes, mine)).filter(p => p.present).map(p => p.id);
+    if (!present.length) return { ...out, changed: "esx", reasons: [text("patcher.reason.esxChanged", { sha: esxHash.slice(0, 8) })] };
+    return { ...out, kind: present.length === mine.length ? "blech" : "partial", present };
+  }
   if (bytes.length !== VSB_SIZE) return { ...out, kind: "wrong-size" };
   if (hash === stockHash) return { ...out, kind: "stock" };
   if (hash === synthHash) return { ...out, kind: "synth" };
@@ -210,48 +247,9 @@ export async function convertStock(stock, patch, { stockHash = STOCK_SHA256, tar
   }
 }
 
-/** The files the patcher takes as an original: Korg's 2.02 of the red and the blue, Hacktribe's 2.02 and its copy with the blue head. */
-export const KNOWN_ORIGINALS = [STOCK_SHA256, SYNTH_SHA256, HACKTRIBE_SHA256, HACKTRIBE_BLUE_SHA256];
-
-/**
- * Whether the original of a file with BLECH on it can be rebuilt from Korg's System Updater: only for Korg's own build.
- * Hacktribe changes bytes inside the places BLECH writes to as well (107 of its changed runs overlap the BLECH
- * patches, measured on Hacktribe 2.02 against Korg's red 2.02), and those bytes are in no file the app can load.
- */
-export const canRestore = bytes => buildOf(bytes) !== "hacktribe";
-
-/**
- * The unpatched original of `patched` (a file BLECH was put on before, for example by copying it to the card), rebuilt
- * from Korg's own 2.02 of the same Electribe: `patches` go on `korg` to learn which bytes they write (their spans and
- * whatever else they change, such as appended effect presets), and those bytes are copied from `korg` into the copy of
- * `patched`. The result counts only when its hash is one of `hashes` (the files the patcher takes as an original).
- * {ok: true, bytes, sha256}, or {ok: false, why: "size" | "patches" | "mismatch"}; nothing is guessed.
- */
-export async function restoreOriginal(patched, korg, patches, { hashes = KNOWN_ORIGINALS } = {}) {
-  if (patched.length !== VSB_SIZE || korg.length !== VSB_SIZE) return { ok: false, why: "size" };
-  const applied = await applyPatches(korg, patches);
-  if (!applied.ok) return { ok: false, why: "patches" };
-  const out = Uint8Array.from(patched);
-  const restore = (from, to) => out.set(korg.subarray(from, to), from);
-  for (const s of applied.spans) restore(s.file, s.file + s.length);
-  let from = -1;
-  for (let i = 0; i <= VSB_SIZE; i++) {
-    const differs = i < VSB_SIZE && applied.bytes[i] !== korg[i];
-    if (differs && from < 0) from = i;
-    else if (!differs && from >= 0) { restore(from, i); from = -1; }
-  }
-  const hash = await sha256(out);
-  return hashes.includes(hash) ? { ok: true, bytes: out, sha256: hash } : { ok: false, why: "mismatch" };
-}
-
 /** The folder below KORG/ the firmware of this kind keeps its files in (the stock firmware's has a space). Hacktribe on the blue reads KORG/hacktribe like on the red. */
 const FOLDER = { stock: "electribe sampler", synth: "electribe" };
 export const BLECH_FOLDER = "blechtribe";
-
-/** Doom for the card (third_party/doom, docs/doom-lizenz.md): offered when the set carries the loader that reads it. */
-export const DOOM_FOLDER = `KORG/${BLECH_FOLDER}/Doom/`;
-export const DOOM_FILES = ["third_party/doom/doom.bin", "third_party/doom/doom.wad"];
-export const hasDoom = blech => blech.items.some(p => p.id === "doom-loader");
 
 /** Where the firmware that runs on the device when it updates looks for SYSTEM.VSB on the card. */
 export function cardFolder(kind) {
@@ -281,26 +279,48 @@ export async function verifiedReport(input, output, verified, hardware = null) {
   };
 }
 
-/** Keys of the names for the checks of tools/emu/check.py. */
+/** Keys of the names for the checks of tools/emu/check.py (and of tools/esx/emu/check.py where the ids mean the same). */
 const CHECK_NAMES = {
   header: "patcher.checkName.header",
   dsp_stream: "patcher.checkName.dspStream",
   dsp_boot_once: "patcher.checkName.dspBootOnce",
+  "dsp:start_reaches_the_dsp": "patcher.checkName.dspStart",
+  "dsp:pad_opens_and_closes_a_voice": "patcher.checkName.dspPad",
+  "dsp:play_opens_and_closes_voices": "patcher.checkName.dspPlay",
+  "dsp:transfers_are_well_formed": "patcher.checkName.dspTransfers",
   "boot:normal": "patcher.checkName.bootNormal",
   "boot:normal_blank": "patcher.checkName.bootNormalBlank",
   update_offer: "patcher.checkName.updateOffer",
   panel_update: "patcher.checkName.panelUpdate",
   kill_switch: "patcher.checkName.killSwitch",
+  boot_crashed: "patcher.checkName.bootCrashed",
   start_phase: "patcher.checkName.startPhase",
   start_phase_exceptions: "patcher.checkName.startPhaseExceptions",
   verified: "patcher.checkName.verified",
   quick: "patcher.checkName.quick",
 };
 
-/** The name of a check as a text; an unknown id stays as it is. */
-export function checkName(id) {
+/**
+ * The ESX-1's own names, where its check (tools/esx/emu/check.py, kill_switch_cases.py) means another thing by an id of
+ * the Electribe 2: the head and word sum of the .BSS, the main loop, a new NAND, STOP/CANCEL as the kill switch.
+ */
+const ESX_CHECK_NAMES = {
+  header: "patcher.checkName.esxHeader",
+  "boot:normal": "patcher.checkName.esxBootNormal",
+  "boot:normal_blank": "patcher.checkName.esxBootNormalBlank",
+  kill_switch: "patcher.checkName.esxKillSwitch",
+  "dsp:start_reaches_the_dsp": "patcher.checkName.esxDspStart",
+  "killswitch:armed": "patcher.checkName.killswitchArmed",
+  "killswitch:held": "patcher.checkName.killswitchHeld",
+  "killswitch:release": "patcher.checkName.killswitchRelease",
+  "killswitch:next_start": "patcher.checkName.killswitchNextStart",
+};
+
+/** The name of a check as a text, of the Electribe 2's check or (`device` "esx") the ESX-1's; an unknown id stays as it is. */
+export function checkName(id, device = "e2") {
   if (id.startsWith("start_mode:")) return text("patcher.checkName.startMode");
-  return CHECK_NAMES[id] ? text(CHECK_NAMES[id]) : id;
+  const key = (device === "esx" ? ESX_CHECK_NAMES[id] : null) ?? CHECK_NAMES[id];
+  return key ? text(key) : id;
 }
 
 export function checkDetail(detail) {
@@ -341,9 +361,10 @@ export function clock(ms) {
 
 /**
  * phase: empty, rejected, needs-patch (Korg's original on the Hacktribe route, waiting for the user's hacktribe-2.patch),
- * ready, patching, checking, passed, failed, downloaded. origin: what the user dropped (stock, hacktribe or synth), for the card
- * folder. route: for Korg's original, "direct" (BLECH straight onto it) or "hacktribe" (hacktribe-2.patch first).
- * device: the Electribe the copy is for, "red" or "blue"; asked for every copy with Hacktribe (`choosesDevice`).
+ * ready, patching, checking, passed, failed, downloaded. origin: what the user dropped (stock, hacktribe, synth, or esx for
+ * Korg's OS 1.02 of the ESX-1), for the card folder. route: for Korg's original, "direct" (BLECH straight onto it) or
+ * "hacktribe" (hacktribe-2.patch first). device: the Electribe the copy is for, "red" or "blue", asked for every copy with
+ * Hacktribe (`choosesDevice`); "esx" for the ESX-1.
  * steps: the pass list, status todo|ok|error.
  */
 /** The four steps of the way the page shows above everything (firmware, patches, emulator, device), each todo, current, done or error. */
@@ -387,18 +408,20 @@ export function runningFolder(runs, hardware) {
 
 /**
  * What the wizard offers to do with an Electribe (`hardware` red or blue) that runs `runs`: back to Korg's original, BLECH
- * without Hacktribe, BLECH with Hacktribe, or the update of a BLECH already on it, over USB or over the SD card.
+ * without Hacktribe or BLECH with Hacktribe, each built from Korg's firmware; the BLECH already on it comes first.
  * `locked` names the text of a goal that is shown but cannot be taken: on the blue that runs Hacktribe, BLECH without
  * Hacktribe would need Korg's blue code with the Sampler head, which no build of the patcher makes; the way there is
  * back to the original first, then BLECH.
  */
 export function goalsFor(runs, hardware) {
+  // the ESX-1: its patches on Korg's OS 1.02, or that OS back; it has no Hacktribe and no BLECH-ESX to update yet
+  if (hardware === "esx") return [{ id: "blech" }, { id: "original" }];
   const blech = runsHacktribe(runs) && hardware === "blue" ? { id: "blech", locked: "patcher.wiz.blech.blueHt" } : { id: "blech" };
   switch (runs) {
     case "korg": return [{ id: "blech" }, { id: "blechHt" }];
     case "ht": return [blech, { id: "blechHt" }, { id: "original" }];
-    case "blech": return [{ id: "updateUsb" }, { id: "updateCard" }, { id: "blechHt" }, { id: "original" }];
-    case "blechHt": return [{ id: "updateUsb" }, { id: "updateCard" }, blech, { id: "original" }];
+    case "blech": return [{ id: "blech" }, { id: "blechHt" }, { id: "original" }];
+    case "blechHt": return [{ id: "blechHt" }, blech, { id: "original" }];
     default: return [];
   }
 }
@@ -406,10 +429,11 @@ export function goalsFor(runs, hardware) {
 /**
  * What a taken file needs to be for the wizard's goal, as the key of the reason when it is not; null when it fits.
  * Back to the original takes Korg's own file of that Electribe, BLECH without Hacktribe no Hacktribe file, and BLECH with
- * Hacktribe no file of the blue, whose code Hacktribe is not made from.
+ * Hacktribe no file of the blue, whose code Hacktribe is not made from. On the ESX-1 both goals take Korg's OS 1.02.
  */
 export function goalMismatch(goal, flow, hardware) {
   if (!flow.origin) return null;
+  if (hardware === "esx") return flow.origin === "esx" ? null : "patcher.esx.goal.wrong";
   if (goal === "original") return flow.origin === (hardware === "blue" ? "synth" : "stock") ? null : "patcher.goal.wrong.original";
   if (goal === "blech" && flow.origin === "hacktribe") return "patcher.goal.wrong.ht";
   if (goal === "blechHt" && flow.origin === "synth") return "patcher.goal.wrong.blue";
@@ -433,6 +457,7 @@ export function step(flow, event) {
       const { input } = event;
       if (input.kind === "stock") return { ...newFlow(), phase: "ready", input, origin: "stock", route: "direct", device: "red", steps: [STOCK_READ] };
       if (input.kind === "synth") return { ...newFlow(), phase: "ready", input, origin: "synth", route: "direct", device: "blue", steps: [{ id: "read", label: text("patcher.step.readSynth"), status: "ok", detail: "" }] };
+      if (input.kind === "esx") return { ...newFlow(), phase: "ready", input, origin: "esx", device: "esx", steps: [{ id: "read", label: text("patcher.step.readEsx"), status: "ok", detail: "" }] };
       if (input.kind !== "hacktribe") return { ...newFlow(), phase: "rejected", input };
       const blue = input.hardware === "blue";
       return { ...newFlow(), phase: "ready", input, origin: "hacktribe", device: blue ? "blue" : "red", steps: [{ id: "read", label: text(blue ? "patcher.step.readHacktribeBlue" : "patcher.step.readHacktribe"), status: "ok", detail: "" }] };
@@ -490,6 +515,10 @@ export function step(flow, event) {
       // the thorough check of a copy that passed the quick one
       if (flow.phase !== "passed" && flow.phase !== "downloaded") return flow;
       return { ...flow, phase: "checking", report: null, error: null, steps: mark(flow.steps, "check", "todo") };
+    case "cancelled":
+      // the user ended the check: no result, the copy can be patched and checked again
+      if (flow.phase !== "checking") return flow;
+      return { ...flow, phase: "ready", report: null, error: null, steps: flow.steps.filter(s => s.id === "read" || s.id === "convert") };
     case "checked": {
       if (flow.phase !== "checking") return flow;
       const bad = event.report.checks.filter(c => !c.ok).length;
@@ -503,8 +532,8 @@ export function step(flow, event) {
       return { ...flow, phase: "failed", error: event.message, steps: open ? mark(flow.steps, open.id, "error", event.message) : flow.steps };
     }
     case "original":
-      // back to Korg's firmware: Korg's own file of that Electribe goes on the card as it is, nothing is patched or tested
-      if (flow.phase !== "ready" || (flow.origin !== "stock" && flow.origin !== "synth") || flow.route === "hacktribe") return flow;
+      // back to Korg's firmware: Korg's own file of that Electribe (or the ESX-1's OS 1.02) goes on the card as it is, nothing is patched or tested
+      if (flow.phase !== "ready" || !["stock", "synth", "esx"].includes(flow.origin) || flow.route === "hacktribe") return flow;
       return { ...flow, phase: "passed", original: true, untested: false, report: null, error: null, steps: flow.steps.filter(s => s.id === "read") };
     case "downloaded":
       return flow.phase === "passed" || flow.phase === "downloaded" ? { ...flow, phase: "downloaded" } : flow;

@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import en from "../../site/app/i18n-en.mjs";
 import de from "../../site/app/i18n-de.mjs";
 import { LANGUAGES } from "../../site/app/i18n.mjs";
@@ -15,7 +15,7 @@ test("a browser in English gets the English app, and the choice in the settings 
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(h.url);
-  await page.click("#cee-settings-button");
+  await go(page, "settings");
   await page.locator("#cee-area-settings:not([hidden]) #cee-set-language").waitFor();
   assert.equal(await page.locator("html").getAttribute("lang"), "en");
   assert.equal(await page.locator("#cee-settings-title").textContent(), en["settings.title"]);
@@ -26,23 +26,46 @@ test("a browser in English gets the English app, and the choice in the settings 
   await context.close();
 });
 
-test("the language menu in the navbar lists all languages in their own words, keeps the choice and needs no settings page", async () => {
-  const context = await h.browser.newContext({ locale: "de-DE" });
+test("the cancel button of a question speaks the chosen language", async () => {
+  const context = await h.browser.newContext({ locale: "en-US" });
+  const page = await context.newPage();
+  await page.goto(h.url);
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  const shown = await page.evaluate(async ids => {
+    const { loadLanguage } = await import(new URL("app/i18n.mjs", document.baseURI));
+    const cancel = ask => {
+      ask({ title: "?" });
+      const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+      const text = dialog.querySelector("button[value=cancel]").textContent;
+      dialog.close();
+      return text;
+    };
+    const out = { start: cancel(window.ui.confirm) };
+    for (const id of ids) {
+      await loadLanguage(id);
+      out[id] = [cancel(window.ui.confirm), cancel(window.ui.prompt)];
+    }
+    return out;
+  }, LANGUAGES.map(([id]) => id));
+  assert.equal(shown.start, en["common.cancel"]);
+  for (const [id] of LANGUAGES) {
+    const word = (await import(`../../site/app/i18n-${id}.mjs`)).default["common.cancel"];
+    assert.deepEqual(shown[id], [word, word], id);
+  }
+  await context.close();
+});
+
+test("the settings button in the sidebar opens the settings, whose language list names every language in its own words", async () => {
+  const context = await h.browser.newContext({ locale: "de-DE", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto(h.url);
-  assert.equal(await page.locator("#cee-lang-button").textContent(), "DE");
-  await page.click("#cee-lang-button");
-  const items = page.locator("#cee-lang-menu [role=menuitemradio]");
-  assert.deepEqual(await items.evaluateAll(list => list.map(i => i.dataset.value)), LANGUAGES.map(([id]) => id));
-  assert.equal(await page.locator("#cee-lang-menu [aria-checked=true]").getAttribute("data-value"), "de");
-  await Promise.all([page.waitForEvent("load"), page.click("#cee-lang-menu [data-value=fr]")]);
-  await page.waitForFunction(() => document.documentElement.lang === "fr" && document.getElementById("cee-lang-button")?.textContent === "FR");
-  // the choice is the settings' own: a fresh start keeps it
-  await page.reload();
-  await page.waitForFunction(() => document.getElementById("cee-lang-button")?.textContent === "FR");
-  assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+  await page.goto(`${h.url}#patcher`);
+  assert.equal(await page.locator("#cee-lang-button").count(), 0, "no language menu in the navbar any more");
+  await go(page, "settings");
+  await page.locator("#cee-set-language").waitFor();
+  assert.deepEqual(await page.locator("#cee-set-language option").evaluateAll(list => list.map(o => o.value)), LANGUAGES.map(([id]) => id));
+  assert.equal(await page.locator("#cee-set-language").inputValue(), "de");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -68,10 +91,10 @@ test("French renders device fields, effect metadata, accessible values and the p
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${h.url}#baukasten`);
-  await page.locator("#cee-bk-fx-catalog li").first().waitFor();
-  const shortDelay = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
+  await go(page, "mfx-presets");
+  const shortDelay = page.locator("#cee-bk-mfx-catalog li", { hasText: "Short Delay" });
   assert.match(await shortDelay.innerText(), /Un écho stéréo court/);
-  await shortDelay.locator(".cee-catalog-open").click();
+  await shortDelay.locator(".ui-card-link").click();
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();
   assert.match(await page.locator("#cee-bk-detail-head").innerText(), /Un écho stéréo court/);
   assert.deepEqual(await page.locator("#cee-bk-detail-blocks .cee-bk-knob-group h5").allTextContents(), ["Mixage et niveaux", "Écho et durée", "Modulation", "Timbre", "EQ"]);
@@ -97,18 +120,13 @@ test("French renders device fields, effect metadata, accessible values and the p
   assert.match(fields.help, /Un bloc ne se remplace jamais seul/);
 
   await page.click("#cee-tab-scripts");
-  await page.click("#cee-scripts-page-docs");
+  await go(page, "plugin-docs");
   await page.locator("#cee-docs-article h2", { hasText: "Plugins pour l’Electribe" }).waitFor();
-  assert.equal(await page.locator("#cee-names-body table").count(), 3);
-  await page.fill("#cee-docs-search", "sauvegarde");
-  assert.ok(await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").count() > 0);
+  await page.locator("#cee-docs-article button", { hasText: "Événements" }).click();
+  await page.locator("#cee-docs-article h2", { hasText: "Events" }).waitFor();
   await page.fill("#cee-docs-search", "korg.keyDown");
-  const reference = page.locator("#cee-docs-article .cee-doc-section:not([hidden])");
-  assert.match(await reference.first().innerText(), /korg\.keyDown/);
-  assert.ok(await reference.count() >= 1);
-  await page.fill("#cee-docs-search", "Valeurs persistantes");
-  assert.match(await page.locator("#cee-docs-article .cee-doc-section:not([hidden])").first().innerText(), /store\.a\.bin/);
-  await page.click("#cee-tab-console");
+  assert.match(await page.locator("#cee-docs-hits").innerText(), /korg\.keyDown/);
+  await go(page, "console");
   await page.fill("#cee-term-input", "help");
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-line", { hasText: "KORG.screen.get()" }).waitFor();
@@ -128,6 +146,8 @@ test("French release notes are shown online and offline", async () => {
     await page.goto(`${h.url}#changelog`);
     // Offline the carried notes start with newer releases that may not have a French text yet.
     const release = page.locator(".cee-release").filter({ has: page.locator("h2", { hasText: /^v1\.4\.2$/ }) });
+    // Only the newest versions are shown at once; the rest come with the button.
+    await page.locator(".cee-releases-older").click();
     await release.waitFor();
     assert.match(await release.innerText(), /Corrections/);
     assert.match(await release.innerText(), /vérification complète/);

@@ -328,6 +328,7 @@ test("the patcher's test: every red check has a group, every case module an area
   assert.equal(testGroup("boot:normal"), "boot");
   assert.equal(testGroup("start_mode:00000001"), "boot");
   assert.equal(testGroup("kill_switch"), "boot");
+  assert.equal(testGroup("boot_crashed"), "boot");
   assert.equal(testGroup("menu:open"), "feature");
   assert.equal(testGroup("verified"), null);
   assert.equal(testFailure({ ok: true, checks: [] }), null);
@@ -335,7 +336,7 @@ test("the patcher's test: every red check has a group, every case module an area
   assert.deepEqual(testFailure({ ok: false, checks: [{ id: "update_offer", ok: false }] }), { group: "boot", id: "update_offer", area: null });
   const emu = new URL("tools/emu/", ROOT);
   const prefixes = new Set(readdirSync(emu).filter(f => f.endsWith("_cases.py"))
-    .flatMap(f => [...readFileSync(new URL(f, emu), "utf8").matchAll(/"id":\s*f?"([\w-]+):/g)].map(m => m[1])));
+    .flatMap(f => [...readFileSync(new URL(f, emu), "utf8").matchAll(/(?:"id":\s*|\bid=)f?["']([\w-]+):/g)].map(m => m[1])));
   assert.ok(prefixes.size > 10, `only ${prefixes.size} case modules found`);
   assert.deepEqual([...prefixes].filter(p => !TEST_AREAS[p]), []);
   for (const g of ["patch", "start", "boot", "feature"]) {
