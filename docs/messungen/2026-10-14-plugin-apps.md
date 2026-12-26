@@ -6,7 +6,7 @@ Code: `tools/patch/script_app.s`, `tools/patch/script_hooks.s` (Eingangsfilter u
 Rahmenhaken), `tools/patch/script_display.s`; Prüfungen: `tools/emu/script_cases.py`
 (`app-*`, `snake-*`, `exit-*`, `take-*`), `tools/patch/test_script_hooks.py`,
 `tools/patch/test_script_display.py`, `test/script-app.test.mjs`. Anwendersicht:
-[Plugins](../plugins.md), Abschnitt "Apps und das Display".
+[Apps und das Display](../plugins/display.md).
 
 ## Der Fehler am Gerät (v12)
 

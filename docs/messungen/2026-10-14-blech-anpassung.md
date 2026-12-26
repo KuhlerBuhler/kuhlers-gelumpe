@@ -5,7 +5,7 @@ Alles im [Emulator](../glossary.md#emulator) gemessen oder aus dem Maschinencode
 Markierungen: **gemessen** (Lauf im Emulator), **hergeleitet** (aus dem Code), **offen**.
 Code: `tools/patch/script_menu.s` (Haken und Seiten, Teil des Patches `script-runtime`), Prüfungen:
 `tools/emu/menu_cases.py` (`look_cases`), Anwendersicht und alle Seiten der Gruppe CUSTOMIZATION:
-[`plugins.md`](../plugins.md), "Das Menü BLECH am Gerät".
+[Das Menü BLECH](../plugins/blech-menu.md).
 
 Die Gruppe CUSTOMIZATION im BLECH-Menü stellt die unteren RGB-LEDs (BOTTOM LEDS: METER, COLOR, OFF; Farbe
 LED RED, GREEN, BLUE je 0 bis 15, alle drei 0 ist die Farbe der Firmware), das Display-Licht (je Farbe 0 bis 15,

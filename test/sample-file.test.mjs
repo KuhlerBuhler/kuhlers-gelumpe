@@ -137,7 +137,7 @@ test("a WAV becomes an entry the loader takes: PCM 16 or 24 bit in, 16 bit out, 
   assert.throws(() => entryFromWav(new Uint8Array(40), 600, "x"), /keine WAV-Datei/);
 });
 
-test("an esli record the WAV brings is kept, only the slot and the name change", () => {
+test("an esli record the WAV brings is kept, only the slot, its import number and the name change", () => {
   const esli = new Uint8Array(ESLI); esli[52] = 0; esli[60] = 77; esli[100] = 9;
   const entry = entryFromWav(wav({ esli }), 650, "Mine");
   const at = entry.length - ESLI;
@@ -146,6 +146,32 @@ test("an esli record the WAV brings is kept, only the slot and the name change",
   assert.equal(entry[at + 52], 0);
   assert.equal(entry[at] | (entry[at + 1] << 8), 650);
   assert.equal(entry[at + 78] | (entry[at + 79] << 8), 650);
+});
+
+const importNumbers = bytes => parseSampleFile(bytes).samples.map(s => [s.slot, s.record.bytes[20] | s.record.bytes[21] << 8]);
+
+test("samples 100 slots apart get import numbers of their own, also from a WAV that brings a record", () => {
+  const old = file({ 530: "Bouncy" });
+  const add = [
+    { slot: 630, bytes: entryFromWav(wav(), 630, "Synth") },
+    { slot: 730, bytes: entryFromWav(old.subarray(HEADER), 730, "Copy") },
+  ];
+  const out = applyPlan(old, planChange(old, parseSampleFile(old), { add }));
+  assert.deepEqual(importNumbers(out), [[530, 580], [630, 680], [730, 780]]);
+});
+
+test("a user sample with another slot's import number gets its own with the next change, a factory slot keeps its number", () => {
+  const old = file({ 329: "Factory", 530: "Bouncy", 630: "Synth" });
+  const [factory, , synth] = parseSampleFile(old).samples;
+  put32(old, factory.offset + factory.record.at + 20, 370);
+  put32(old, synth.offset + synth.record.at + 20, 580);
+  const damaged = Uint8Array.from(old);
+  for (const change of [{ remove: [530] }, { edit: [[329, { name: "Renamed" }], [630, { name: "Pad" }]] }]) {
+    const out = applyPlan(damaged, planChange(damaged, parseSampleFile(damaged), change));
+    const numbers = new Map(importNumbers(out));
+    assert.equal(numbers.get(630), 680);
+    assert.equal(numbers.get(329), 370);
+  }
 });
 
 test("names keep to what the device can show", () => {

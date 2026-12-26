@@ -359,7 +359,7 @@ verbunden, geht es auch ohne Karte: im Bereich Plugins schreibt der Knopf "Aufs 
 dorthin, danach am Gerät Menü -> BLECH -> PLUGINS. Steckt nur die Karte im Rechner, heißt der Knopf „Auf die Karte“ und schreibt das
 Plugin direkt auf die Karte. Geschrieben wird in einer abgespeckten Form von JavaScript, der Editor
 übersetzt das in Bytecode für eine kleine VM in der Firmware. Wenn ein Plugin einen Fehler hat, wird
-nur das Plugin abgeschaltet, die Electribe läuft normal weiter. Sprache, Ereignisse und Funktionen:
+nur das Plugin abgeschaltet, die Electribe läuft normal weiter. Erstes eigenes Plugin, alle Funktionen mit Beispielen:
 [docs/plugins.md](docs/plugins.md). Im Katalog liegen schon fertige Plugins: BLECH Clicker, Set-Timer, Snake, Tetris, Game of Life, Pong, Simon, Mandelbrot,
 GIF Player, Image Viewer, BPM Glide, Lauflicht, Pulsieren, STOP-Takt, Momentary Mute, Gate Hold, Step Copy, 303Pattern,
 EUCLID FLOW, LIVE RELOAD, RANDOM SLOT, Better Accent, Easy Slides, Pad Finger, Blechy Run, System Info, VU Meter, Spettro,

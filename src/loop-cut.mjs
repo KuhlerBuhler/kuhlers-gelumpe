@@ -106,16 +106,18 @@ export function renderLoop(mono, rate, start, end, { fadeMs = 10, normalize = tr
   return out;
 }
 
-/** A 16-bit mono PCM WAV (RIFF, fmt, data) of the samples, which are clipped to -1..1. */
+/** A 16-bit PCM WAV (RIFF, fmt, data) of the samples, which are clipped to -1..1: one channel, or a list of channels of equal length. */
 export function toWav16(samples, rate = 48000) {
-  const bytes = samples.length * 2;
+  const channels = Array.isArray(samples) ? samples : [samples];
+  const frame = channels.length * 2;
+  const bytes = channels[0].length * frame;
   const out = new Uint8Array(44 + bytes);
   const view = new DataView(out.buffer);
   const tag = (at, s) => { for (let i = 0; i < 4; i++) out[at + i] = s.charCodeAt(i); };
   tag(0, "RIFF"); view.setUint32(4, 36 + bytes, true); tag(8, "WAVE");
-  tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels.length, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * frame, true); view.setUint16(32, frame, true); view.setUint16(34, 16, true);
   tag(36, "data"); view.setUint32(40, bytes, true);
-  for (let i = 0; i < samples.length; i++) view.setInt16(44 + 2 * i, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
+  channels.forEach((data, c) => { for (let i = 0; i < data.length; i++) view.setInt16(44 + i * frame + c * 2, Math.round(Math.max(-1, Math.min(1, data[i])) * 32767), true); });
   return out;
 }

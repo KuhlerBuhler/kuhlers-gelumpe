@@ -253,11 +253,12 @@ Samples, die beim Start geladen werden, liegen in
 **Einlegen.** `POST /sd/insert` kopiert den Ordner in ein FAT32-Abbild im
 Speicher (1 GiB, so groß, dass CARD FORMAT der Firmware die Karte annimmt) und
 schützt den Ordner vor Schreiben (Dateien 0444, Ordner 0555), solange die Karte
-drin ist. Das Abbild ist das Medium der Firmware. Was sie darauf ändert, wird
+drin ist. Speicher belegen nur die Teile des Abbilds, in denen etwas steht: Mit einer kleinen Karte wächst der Dienst um etwa 1 MB
+(gemessen am 25.12.2026 auf dem Mac). Das Abbild ist das Medium der Firmware. Was sie darauf ändert, wird
 eine Sekunde nach dem letzten Schreiben (spätestens nach einer Minute
 Dauerschreiben), beim Anhalten und beim Ziehen in den Ordner übernommen: neue
 und geänderte Dateien werden geschrieben, Dateien, die die Firmware gelöscht hat,
-verschwinden. Gelöscht wird nur, was beim Einlegen auf der Karte war; versteckte
+verschwinden. Welche Dateien geändert sind, sagen Größe, Datum und die Sektoren, die die Firmware beschrieben hat. Gelöscht wird nur, was beim Einlegen auf der Karte war; versteckte
 Dateien, Verknüpfungen und Dateien über 4 GiB werden nicht kopiert und bleiben
 unberührt. Unzulässige Zeichen im Namen werden auf der Karte zu `_`, der Ordner
 behält den Namen. Passt der Ordner nicht in 1 GiB, wird das Einlegen abgelehnt.
@@ -289,19 +290,43 @@ Browser nicht ersetzen kann. Dort sieht, ändert und löscht man Dateien; bei
 eingelegter Karte geht das nicht, weil der Ordner schreibgeschützt ist (das
 hält ein Dateimanager ein, ein Root-Zugriff nicht).
 
+**Dateien in der App.** Die Seite SD-Karte zeigt die Karte vom Emulator als "Im Emulator" neben der Karte in der Electribe und denen
+im Rechner oder im Handy, solange der Dienst der Electribe 2 läuft (`site/app/emulator-card.mjs`). Bei mehreren Karten steht jede als
+Ordner auf der Seite; eine einzige öffnet sich von selbst. Jeder Pfad geht durch dieselbe
+Prüfung (`_place` in `cardstore.py`): nur Ordner und Dateien der Karte, keine Verknüpfung, kein versteckter Name. Eine eingelegte Karte
+zieht der Dienst für die Änderung und legt sie wieder ein. Sie bleibt 1 s Gerätezeit draußen: Bis etwa 0,3 s liest die Firmware
+danach nur die Hälfte der Sektoren eines frischen Einlegens, ab etwa 0,6 s alle (gemessen am 25.12.2026 mit Hacktribe). Schreibt die
+Firmware gerade, antwortet der Dienst mit 409, und nichts ändert sich.
+
+**Die eigene Karte im Emulator.** Steckt beim Einlegen eine SD-Karte im Rechner oder im Handy, fragt die Seite, welche in den Emulator
+kommt (`site/app/card-copy.mjs`). Von der eigenen kopiert sie den Ordner KORG nach `~/.gelumpe/sd/copy/`; `card/` daneben bleibt, wie er
+ist. Vorher rechnet sie nach, ob er in 1 GiB passt und keine Datei größer als 256 MiB ist. Solange `copy/` da ist, ist das die Karte vom
+Emulator, auch nach einem Neustart. Eine halb fertige Kopie (`copy.part/`) verwirft der nächste Dienst. `copy.json` hält fest, von welcher Karte
+die Kopie ist, was dort lag und welchen Inhalt jede Datei hatte.
+
+Auf die eigene Karte schreibt der Emulator nie. Nach dem Ziehen vergleicht `GET /sd/copy` die Kopie mit ihrem Anfang. Ist alles gleich, fällt
+sie weg. Sonst zeigt die Seite, was ersetzt wird, dazukommt und gelöscht wird, und schreibt nur das auf die Karte, über dieselben Befehle
+wie die Seite SD-Karte. Liegt dort nicht mehr dasselbe wie beim Kopieren, steht das in der Frage; ist die Karte weg, lässt sich nur noch einmal suchen
+oder verwerfen. Ändert der Dateimanager die Kopie, während die Frage offen ist, kommt die Frage noch einmal. Wer sie schließt oder das Speichern abbricht, behält die Kopie, und das nächste Einlegen nimmt sie wieder.
+
 Routen, alle mit Schlüssel und Herkunft wie die übrigen:
 
 | Route | Wirkung |
 |---|---|
-| `GET /sd` | Ordner, `korg`, eingelegt, läuft sie, schreibt die Firmware gerade, letzter Übernahmefehler |
+| `GET /sd` | Ordner, `korg`, eingelegt, läuft sie, schreibt die Firmware gerade, letzter Übernahmefehler, `size` und `cluster` des Abbilds, `copy` (von welcher Karte die Kopie ist, sonst `null`) |
 | `POST /sd/insert`, `POST /sd/eject` | Karte einlegen, ziehen |
 | `POST /sd/open` | Ordner im Dateimanager zeigen |
 | `POST /sd/system` | Körper: eine VSB. Legt sie als `KORG/<korg>/System/SYSTEM.VSB` in den Ordner und die Karte ein (eine eingelegte wird dafür kurz gezogen); so testet die Seite ein Update |
+| `GET /sd/files?path=` | was in einem Ordner liegt, dazu freier und ganzer Platz |
+| `GET /sd/file?path=`, `POST /sd/file?path=` | Datei lesen, Datei schreiben (Körper: ihr Inhalt; über eine vorhandene nur mit `replace=1`) |
+| `POST /sd/folder?path=`, `POST /sd/rename?path=&name=`, `POST /sd/delete?path=` | Ordner anlegen, umbenennen, Datei oder leeren Ordner löschen |
+| `POST /sd/copy/begin`, `POST /sd/copy/folder?path=`, `POST /sd/copy/file?path=`, `POST /sd/copy/use` | eine Kopie beginnen, füllen und zur Karte machen (Körper von `use`: `root`, `volume`, `files` der eigenen Karte) |
+| `GET /sd/copy`, `POST /sd/copy/drop` | was sich in der Kopie geändert hat, Kopie verwerfen |
 
 Der Ereignisstrom meldet `sd` (gelesene und geschriebene Sektoren, schreibt die
 Firmware gerade) und in `status` die eingelegte Karte. Die Seite dazu ist
 `site/app/sdcard.mjs`: `sdcardPanel(root, emulator)`, ein Schalter "Karte
-einlegen", der Knopf "Öffnen" und eine kurze Statuszeile.
+einlegen", der Knopf "Öffnen" und eine kurze Statuszeile. Die Karte der ESX-1 hat die Routen für Dateien und Kopie nicht.
 
 Tempo: 64 Byte je Interrupt, rund 0,8 ms Gerätezeit je Sektor (etwa 640 KB/s,
 **geschätzt**); eine große `e2sSample.all` verlängert den Start entsprechend.

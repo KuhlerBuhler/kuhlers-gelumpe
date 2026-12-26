@@ -43,21 +43,43 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+fn sent_bytes(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    // A raw body where the WebView passes one; Android's IPC bridge may hand it over as a JSON array of bytes.
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(value) => {
+            serde_json::from_value(value.clone()).map_err(|_| "Es kam keine Datei an.".to_string())
+        }
+    }
+}
+
+fn header(request: &Request<'_>, name: &str) -> Option<String> {
+    let value = request.headers().get(name)?;
+    value.to_str().ok().map(decode)
+}
+
 /// The name and the bytes of a file the page sends as the body of a command.
 pub fn sent_file(request: &Request<'_>) -> Result<(Option<String>, Vec<u8>), String> {
-    // A raw body where the WebView passes one; Android's IPC bridge may hand it over as a JSON array of bytes.
-    let bytes: Vec<u8> = match request.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        InvokeBody::Json(value) => serde_json::from_value(value.clone())
-            .map_err(|_| "Es kam keine Datei an.".to_string())?,
-    };
-    let name = request
-        .headers()
-        .get("x-file-name")
-        .and_then(|v| v.to_str().ok())
-        .map(decode)
-        .filter(|n| !n.is_empty() && !n.contains('/'));
-    Ok((name, bytes))
+    let name = header(request, "x-file-name").filter(|n| !n.is_empty() && !n.contains('/'));
+    Ok((name, sent_bytes(request)?))
+}
+
+/// A file for a card, the body of card_file_write (card_folder.rs, card_android.rs).
+pub struct ToCard {
+    pub root: String,
+    pub path: String,
+    pub replace: bool,
+    pub bytes: Vec<u8>,
+}
+
+pub fn sent_to_card(request: &Request<'_>) -> Result<ToCard, String> {
+    let text = |name| header(request, name).ok_or("Es kam keine Datei an.");
+    Ok(ToCard {
+        root: text("x-card-root")?,
+        path: text("x-card-path")?,
+        replace: text("x-card-replace")? == "1",
+        bytes: sent_bytes(request)?,
+    })
 }
 
 /// True for texts the text editor opens instead of the program their kind belongs to: many have none, and Windows runs a .js.

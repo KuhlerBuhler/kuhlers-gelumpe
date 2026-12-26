@@ -35,7 +35,9 @@ The knob value is part byte 20 (ATTACK) or 21 (DECAY/RELEASE) plus the Motion Se
 - **One-shot sample** (LOOP START on END POINT, [sample file](sample-datei.md)): the hold stage runs at the decay rate,
   then the release stage follows with the fixed value 2. At DECAY 127 it stops and the sample plays out. So DECAY sets the
   length of the note (`0xC00968A4`, `0xC0096664`; whether a sample is one-shot sits in `+0x38`, set at note start in
-  `0xC0099E40`). Read in the code only, not measured in the emulator (no sample loaded).
+  `0xC0099E40`). Measured in the emulator: the note ends at most 1 ms from attack plus decay stage.
+  The time depends only on the value, not on the length of the sample: at DECAY 32 the note ends after 0.42 s with samples of
+  0.5, 1 and 2 s, at 64 only the one of 2 s is cut, after 1.6 s (measured in the emulator with Korg's DSP program, note 60).
 
 ## Times
 

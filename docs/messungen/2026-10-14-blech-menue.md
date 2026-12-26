@@ -4,7 +4,7 @@ Stand 2026-10-15. Alles im Emulator gemessen (Firmware 2.02 mit [Hacktribe](../g
 am Gerät nichts geprüft. Markierungen: **gemessen**, **hergeleitet**, **offen**.
 Code: `tools/patch/script_menu.s` (Teil des Patches `script-runtime`), Prüfungen:
 `tools/emu/menu_cases.py`, `tools/emu/script_cases.py` (`menu-*`, `fremd-*`, `import-*`),
-Anwendersicht: `docs/plugins.md`, Abschnitt "Das Menü BLECH am Gerät".
+Anwendersicht: [Das Menü BLECH](../plugins/blech-menu.md).
 
 ## Wie der Bildschirm eingehängt ist
 
