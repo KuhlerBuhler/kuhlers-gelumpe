@@ -126,8 +126,9 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 - **Klang:** Korgs DSP spielt einen Sägezahn von 962 Frames (20 ms) mit einem Viertel der vollen Lautstärke, 1753 Hz auf der Eins, sonst 877 Hz. Er
   kommt erst hinter dem Abgriff dazu. **gemessen** am DSP-Code auf Hacktribe und blau
 - **Meldung im Ton:** Ein Paket mit 8 Byte zwischen den vollen Paketen: `CLK`, ein Byte mit 1 auf der Eins, dann 32 Bit mit Vorzeichen: so viele Frames
-  hinter dem bisher gesendeten Ton liegt der Klick. Das Paket kommt 5 bis 27 ms vor seinem Frame an. Es beendet den Bulk-Transfer, seine Länge ist
-  kein Vielfaches von 64.
+  hinter dem bisher gesendeten Ton liegt der Klick. Das Paket kommt 5 bis 27 ms vor seinem Frame an. Es beendet den Bulk-Transfer.
+- **Weitere Meldungen:** Ton kommt immer in vollen Paketen (512 Byte, bei Full Speed 64). Jedes kürzere Paket ist eine Meldung. Die App überspringt
+  Meldungen, die sie nicht kennt. Eine neue Meldung bleibt deshalb unter 64 Byte.
 - **Genauigkeit:** Der gemeldete Frame liegt höchstens 41 Frames (0,9 ms) neben dem Aufruf, auch während eine Datei über MIDI geht. **im Emulator
   gemessen** auf Hacktribe, Korg rot und blau. In der Ausgabe des DSP-Codes beginnt Korgs Klick genau auf dem gemeldeten Frame. **im Emulator
   gemessen** auf Hacktribe; am Gerät offen.

@@ -30,13 +30,12 @@ pub struct Click {
     pub first: bool,
 }
 
-/// The smallest packet of the endpoint. Sound comes in full packets, a click in one of 8 bytes, which ends the transfer.
-const PACKET: usize = 64;
 const CLICK: usize = 8;
 
-/// A transfer: its sound and the click behind it.
-fn split(bytes: &[u8]) -> (&[u8], Option<Click>) {
-    let (sound, rest) = bytes.split_at(bytes.len() - bytes.len() % PACKET);
+/// A transfer: its sound and the click behind it. Sound comes in full packets of `packet` bytes. A short one is a message and ends
+/// the transfer; one this app does not know is left out, so a later firmware may send more kinds.
+fn split(bytes: &[u8], packet: usize) -> (&[u8], Option<Click>) {
+    let (sound, rest) = bytes.split_at(bytes.len() - bytes.len() % packet);
     let click = match *rest {
         [b'C', b'L', b'K', first, a, b, c, d] if rest.len() == CLICK => Some(Click {
             ahead: i32::from_le_bytes([a, b, c, d]),
@@ -136,6 +135,7 @@ impl Source {
             .0
             .endpoint::<Bulk, In>(ENDPOINT)
             .map_err(|e| e.to_string())?;
+        let packet = endpoint.max_packet_size();
         for _ in 0..TRANSFERS {
             let buffer = endpoint.allocate(TRANSFER);
             endpoint.submit(buffer);
@@ -146,7 +146,7 @@ impl Source {
                 continue;
             };
             done.status.map_err(|e| e.to_string())?;
-            let (sound, click) = split(&done.buffer[..]);
+            let (sound, click) = split(&done.buffer[..], packet);
             let skip = stale.min(sound.len());
             stale -= skip;
             take(&sound[skip..], click.filter(|_| stale == 0));
@@ -182,16 +182,25 @@ mod tests {
     #[test]
     fn a_click_is_taken_out_of_the_sound() {
         let mut bytes = vec![7u8; 1024];
-        assert_eq!(split(&bytes), (&bytes[..], None));
+        assert_eq!(split(&bytes, 512), (&bytes[..], None));
         bytes.extend(b"CLK\x01\x80\x02\0\0");
         let click = Click {
             ahead: 640,
             first: true,
         };
-        assert_eq!(split(&bytes), (&bytes[..1024], Some(click)));
-        assert_eq!(split(&bytes[1024..]), (&[][..], Some(click)));
-        bytes[1024] = 0;
-        assert_eq!(split(&bytes), (&bytes[..1024], None));
+        for packet in [512, 64] {
+            assert_eq!(split(&bytes, packet), (&bytes[..1024], Some(click)));
+            assert_eq!(split(&bytes[1024..], packet), (&[][..], Some(click)));
+        }
+    }
+
+    #[test]
+    fn a_message_of_a_later_firmware_is_not_played() {
+        for (packet, message) in [(512, 8), (512, 64), (512, 200), (64, 8), (64, 60)] {
+            let mut bytes = vec![7u8; 1024];
+            bytes.extend(vec![0xEE; message]);
+            assert_eq!(split(&bytes, packet), (&bytes[..1024], None), "{message}");
+        }
     }
 
     #[test]
