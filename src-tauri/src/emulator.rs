@@ -2,6 +2,7 @@
 // ESX-1, each in a process of its own. Port and key are chosen here and handed to the page, as desktop.rs does for the
 // desktop services.
 use std::net::TcpListener;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -34,6 +35,11 @@ struct Target {
 #[derive(Serialize)]
 struct Browse {
     url: String,
+}
+
+#[derive(Serialize)]
+struct Install<'a> {
+    path: &'a Path,
 }
 
 #[derive(Serialize)]
@@ -292,6 +298,42 @@ pub fn browse(app: &AppHandle, url: String) {
             eprintln!("The browser did not open: {error}");
         }
     });
+}
+
+/// Opens Android's install dialog for the downloaded APK `path` (update.rs).
+pub fn install(app: &AppHandle, path: &Path) -> Result<(), String> {
+    app.state::<Emulator>()
+        .handle
+        .run_mobile_plugin::<serde_json::Value>("install", Install { path })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Ends the running services and waits until they have saved card and internal storage.
+pub fn stop_all(app: &AppHandle) -> Result<(), String> {
+    let emulator = app.state::<Emulator>();
+    for device in [Device::E2, Device::Esx] {
+        let running = emulator.running(device).lock().map_err(|e| e.to_string())?;
+        let Some(access) = running.as_ref().filter(|a| alive(a)) else {
+            continue;
+        };
+        emulator
+            .handle
+            .run_mobile_plugin::<serde_json::Value>("stop", Target { device })
+            .map_err(|e| e.to_string())?;
+        let deadline = Instant::now() + END;
+        while Instant::now() < deadline {
+            let ended = emulator
+                .handle
+                .run_mobile_plugin::<Ended>("ended", Target { device })
+                .map_err(|e| e.to_string())?;
+            if !ended.why.is_empty() && status(access).is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    Ok(())
 }
 
 /// Offers the services' logs to the phone's other apps, for a bug report.

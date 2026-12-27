@@ -1197,8 +1197,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 20496,
-        "size": 20496
+        "length": 20524,
+        "size": 20524
       },
       "usb": {
         "at": "0xC01DE200",
@@ -1351,9 +1351,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F0010",
-        "length": 12016,
-        "size": 12016
+        "at": "0xC01F002C",
+        "length": 11988,
+        "size": 11988
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1692,8 +1692,8 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 20496,
-        "size": 20496
+        "length": 20524,
+        "size": 20524
       },
       "usb": {
         "at": "0xC01DE200",
@@ -1846,9 +1846,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F0010",
-        "length": 12016,
-        "size": 12016
+        "at": "0xC01F002C",
+        "length": 11988,
+        "size": 11988
       },
       "state_write_clock": {
         "at": "0xC018FEF4",

@@ -4,13 +4,14 @@
  * files, and the list of steps a release consists of.
  */
 
-/** Tauri names its bundles `<productName>_<version>_<arch>[-setup].<ext>`. */
+/** Tauri names its bundles `<productName>_<version>_<arch>[-setup].<ext>`; android-apk.yml names the APK the same way. */
 export const TARGETS = [
   { id: "macos-arm64", label: "macOS Apple Silicon (.dmg)", ext: "dmg", arch: "aarch64", setup: false },
   { id: "macos-x64", label: "macOS Intel (.dmg)", ext: "dmg", arch: "x64", setup: false },
   { id: "windows-x64", label: "Windows x64 (Setup .exe)", ext: "exe", arch: "x64", setup: true },
   { id: "linux-appimage", label: "Linux (.AppImage)", ext: "AppImage", arch: "amd64", setup: false },
   { id: "linux-deb", label: "Linux (.deb)", ext: "deb", arch: "amd64", setup: false },
+  { id: "android-arm64", label: "Android (.apk)", ext: "apk", arch: "arm64", setup: false },
 ];
 
 /** The archive of tools/emu/unicorn-source.mjs. */
@@ -51,7 +52,7 @@ export async function patchFileProblems(files, version) {
   return problems;
 }
 
-const FILE = /^.+_(\d+\.\d+\.\d+)_(aarch64|x64|amd64)(-setup)?\.(dmg|exe|AppImage|deb)$/;
+const FILE = /^.+_(\d+\.\d+\.\d+)_(aarch64|x64|amd64|arm64)(-setup)?\.(dmg|exe|AppImage|deb|apk)$/;
 const TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
 /** "v1.2.3" or "1.2.3" to [1, 2, 3], anything else to null. */
@@ -174,6 +175,8 @@ const BLOCK_TEXT = {
     macArmLink: "Kuhlers GELUMPE für Mac (Apple-Chip)",
     macIntel: "**Mac mit Intel**",
     macIntelLink: "Kuhlers GELUMPE für Mac (Intel)",
+    android: "Kuhlers GELUMPE für Android",
+    androidHint: " Fragt Android, ob du Apps aus dieser Quelle installieren willst, erlaube es.",
     or: "oder",
     xattr: "Auf dem Mac nach dem Reinziehen in Programme einmal im Terminal",
     xattrNote: "(die App ist nicht signiert)",
@@ -192,6 +195,8 @@ const BLOCK_TEXT = {
     macArmLink: "Kuhlers GELUMPE for Mac (Apple chip)",
     macIntel: "**Mac with Intel**",
     macIntelLink: "Kuhlers GELUMPE for Mac (Intel)",
+    android: "Kuhlers GELUMPE for Android",
+    androidHint: " If Android asks whether you want to install apps from this source, allow it.",
     or: "or",
     xattr: "On the Mac, after dragging the app into Applications, run this once in Terminal",
     xattrNote: "(the app is not signed)",
@@ -223,6 +228,7 @@ export function downloadBlock(version, names, lang = "de") {
   const macIntel = byTarget.get("macos-x64");
   const appImage = byTarget.get("linux-appimage");
   const deb = byTarget.get("linux-deb");
+  const android = byTarget.get("android-arm64");
 
   const items = [];
   if (windows) items.push(`- **Windows:** ${link(t.windows, windows)}.${t.windowsHint}`);
@@ -230,6 +236,7 @@ export function downloadBlock(version, names, lang = "de") {
   if (macIntel) items.push(`- ${t.macIntel}: ${link(t.macIntelLink, macIntel)}`);
   const linux = [appImage && link("AppImage", appImage), deb && link(".deb", deb)].filter(Boolean);
   if (linux.length) items.push(`- **Linux:** ${linux.join(` ${t.or} `)}`);
+  if (android) items.push(`- **Android:** ${link(t.android, android)}.${t.androidHint}`);
 
   const out = [];
   if (items.length) {

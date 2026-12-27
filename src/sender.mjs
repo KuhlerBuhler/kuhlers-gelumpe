@@ -81,6 +81,8 @@ export class Sender {
     this.disconnected = false;
     this.unsynced = false;
     this.lastHeard = 0;
+    /** When any message came last, clock and knobs included: a sign that the port lives (site/app/silence-check.mjs). */
+    this.heardAt = Date.now();
     this.stray = 0;
     /** While a request has several answers or several requests are on the line (pipeOpen): the answers in the order they came. */
     this.pipe = null;
@@ -101,6 +103,7 @@ export class Sender {
 
   /** Feed every incoming MIDI message here. Clock and active sensing are dropped. */
   receive(data) {
+    this.heardAt = Date.now();
     if (P.isRealtime(data) || data[0] !== 0xf0) return;
     this.lastHeard = Date.now();
     if (this.pipe) {

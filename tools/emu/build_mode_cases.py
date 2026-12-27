@@ -153,6 +153,7 @@ def case_orders(payload):
 PATTERN_WRITE = 0xC004C28C      # the firmware's pattern write into the bank
 SOUND_PART = 0xC009AF20          # r0 a part -> the sound engine's object of it, +0x34 its sample
 WRITE_SCREEN = 2
+PANEL_HPF, PANEL_SEQUENCER = 0x14, 0x15
 FACTORY_LENGTH = 37             # byte of the pattern: bars minus 1
 PATTERN_BANK, PLAYER_PTR = 0xC08B2940, 0xC034029C   # the 250 patterns in RAM; the player, +0x318 the pattern that runs
 GROUP_AT = 0x3B80               # of a pattern: its sync group
@@ -1197,10 +1198,53 @@ def case_usb_sound(payload):
     return checks
 
 
+def case_lights(payload):
+    """The pads and the selected part's lights show the pattern that is open: the empty one on the way in, the old one after leaving."""
+    box = booted(payload)
+    box.tap("exit")
+    uc, manager = box.m.uc, box.u32(rig.LED_MANAGER)
+    first_pad, write, lpf, hpf = 0x2C, 0x0B, 0x0C, 0x0D
+    steps = [0, 3, 7, 10, 14]
+
+    def lights():
+        """What the firmware wants the 88 LEDs to be; WRITE's breathes."""
+        return [uc.mem_read(manager + 0x4E + 8 * led, 1)[0] if led != write else 0 for led in range(88)]
+
+    def red(state):
+        return [n for n in range(16) if state[first_pad + 2 * n]]
+
+    def shows_pattern(name, want_steps, want_filter):
+        state = lights()
+        checks[f"{name}_steps"] = red(state) == want_steps or red(state)
+        checks[f"{name}_filter"] = (state[lpf], state[hpf]) == want_filter or (state[lpf], state[hpf])
+        checks[f"{name}_on_panel"] = all(sent.get(first_pad + 2 * n, 0) == state[first_pad + 2 * n] for n in range(16)) or sent
+        box.dev.call(spec.FIRMWARE["PATTERN_LIGHTS"], manager)
+        after = lights()
+        checks[f"{name}_nothing_stale"] = after == state or {led: (state[led], after[led]) for led in range(88) if state[led] != after[led]}
+
+    checks, sent = {}, box.lights()
+    for key in (PANEL_HPF, PANEL_SEQUENCER):
+        box.m.press(key, True)
+        box.run(0.1)
+        box.m.press(key, False)
+        box.run(0.4)
+    for step in steps:
+        box.pad(step, 0.1)
+    shows_pattern("before", steps, (0, 255))
+    checks["entered"] = box.enter()
+    box.run(0.5)
+    shows_pattern("open", [], (255, 0))
+    checks["left"] = box.leave()
+    box.run(0.5)
+    shows_pattern("left", steps, (0, 255))
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
           case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_take_waits_samples, case_outside_clock,
-          case_chain, case_copy_part, case_presets, case_plugins, case_usb_sound)
+          case_chain, case_copy_part, case_presets, case_plugins, case_usb_sound, case_lights)
 
 
 def group_entries(payload, i):
