@@ -29,14 +29,14 @@ test("only the newest cache of a family on a ref is kept", () => {
 test("check and native-midi share one Rust cache, and only develop and main save caches", () => {
   const read = name => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
   const saveIf = "save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}";
-  for (const name of ["build-apps.yml", "test.yml", "android-beta.yml", "build-android.yml"]) {
+  for (const name of ["build-apps.yml", "test.yml", "android-apk.yml", "build-android.yml"]) {
     const workflow = read(name);
     const uses = workflow.match(/uses: Swatinem\/rust-cache@v2/g).length;
     assert.equal(workflow.split(saveIf).length - 1, uses, `${name}: every rust-cache step saves only on develop and main`);
   }
   const apps = read("build-apps.yml");
   assert.ok(!/uses: actions\/cache@/.test(apps), "build-apps.yml: restore and save the sidecar separately");
-  for (const name of ["build-android.yml", "android-beta.yml"]) {
+  for (const name of ["build-android.yml", "android-apk.yml"]) {
     const workflow = read(name);
     assert.ok(!/uses: actions\/cache@/.test(workflow), `${name}: restore and save the caches separately`);
     const saves = workflow.split("uses: actions/cache/save@").slice(1);

@@ -1,6 +1,7 @@
 // The Android app: the page in one window. emulator.rs starts the emulator service for it. MIDI is
 // the WebView's own Web MIDI, which wry grants; the native commands below have no driver here (midi/none.rs). The page
-// learns from `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs, site/app/save-file.mjs).
+// learns from `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs, site/app/save-file.mjs) and which version
+// this is (site/app/update.mjs).
 use std::io::Read;
 use std::sync::Arc;
 
@@ -115,7 +116,8 @@ pub fn run() {
             crate::emulator::emulator_stop,
             crate::emulator::emulator_ended,
             crate::emulator::emulator_card,
-            crate::emulator::emulator_log
+            crate::emulator::emulator_log,
+            crate::update::update_install
         ])
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -125,6 +127,8 @@ pub fn run() {
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let handle = app.handle().clone();
+            let updated = handle.clone();
+            tauri::async_runtime::spawn_blocking(move || crate::update::forget_apk(&updated));
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .initialization_script(format!(
                     "window.__GELUMPE_MOBILE = {{ version: \"{version}\", platform: \"android\", usbSound: true }};"

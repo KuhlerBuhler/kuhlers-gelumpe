@@ -583,7 +583,8 @@ Unter Windows beendet das Plugin die App hart, damit der Installer laufen kann; 
 Emulator-Dienst an, sonst kann der Installer dessen Datei nicht ersetzen.
 Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
-Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
+Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release". Auf Android lädt dieselbe Zeile die APK, siehe
+"Android (Beta)".
 
 ### Stem Extractor und Sample AI
 
@@ -649,12 +650,29 @@ dasselbe Passwort. In CI liegen er (Base64) und das Passwort in den Secrets `AND
 und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy eine neue APK als Update
 der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
 
-Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
-`Kuhlers.GELUMPE_<Version>_arm64.apk` mit Emulator und hängt sie an die Beta. Vorher prüft er, dass sie höchstens
-95.000.000 Bytes hat, der Emulator vollständig ist und `tools/korg-guard.mjs` darin nichts von Korg findet. Er startet, wenn "Beta" auf develop
-veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
-Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
-develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
+Der Workflow "Android APK" (`.github/workflows/android-apk.yml`) baut daraus die signierte APK
+`Kuhlers.GELUMPE_<Version>_arm64.apk` mit Emulator. Er prüft, dass sie signiert ist, höchstens
+95.000.000 Bytes hat, der Emulator vollständig ist und `tools/korg-guard.mjs` darin nichts von Korg findet. Zwei Workflows rufen ihn auf:
+
+- "Release" (`release.yml`) legt die APK zu den Dateien des Release. Fehlt sie, erscheint kein Release
+  (`tools/release-lib.mjs`, `TARGETS`).
+- "Android beta" (`.github/workflows/android-beta.yml`) hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+  veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
+  Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
+  develop. Ein Pull Request, der eine der beiden Dateien ändert, baut dieselbe APK nur als Artefakt.
+
+**Update auf dem Handy.** "Neue Version verfügbar" und "Beta-Versionen installieren" gibt es wie am Rechner
+(`site/app/update.mjs`). Ein Release zählt dort erst, wenn die APK genau seiner Version dabei ist (`hasApk`), denn die Beta
+bekommt ihre später als die anderen Dateien. Ein Tipp lädt die APK in den Zwischenspeicher der App (`update/`,
+`src-tauri/src/update.rs`), beendet einen laufenden Emulator, damit er Karte und Flash sichert, und öffnet den
+Installationsdialog von Android (`install` in `EmulatorPlugin.kt`, über den FileProvider). Darf die App noch nichts installieren,
+führt Android selbst zu dieser Einstellung. Wer den Dialog abbricht, bekommt ihn beim nächsten Tipp ohne neuen Download; beim
+nächsten Start löscht die App die APK. Android nimmt sie nur mit derselben Signatur und Anwendungs-ID an, eine Debug-APK ersetzt
+sie also nicht. Auf einem Handy ist dieser Weg noch nicht getestet.
+
+Den `versionCode` rechnet die Tauri-CLI aus der Version: Major x 1.000.000 + Minor x 1.000 + Patch, `-beta.N` zählt nicht mit
+(`generate_tauri_properties` in der CLI 2.12.4, gelesen). Jede 1.5.0-beta.N und die 1.5.0 haben also 1005000. Android lehnt nur einen
+kleineren Code ab, damit gehen Beta auf neuere Beta und Beta auf fertige Version (hergeleitet, nicht gemessen).
 
 ## Release
 
@@ -672,7 +690,7 @@ develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Arte
 2. Pull Request `develop` -> `main` mergen. Den Release-PR `release/X.Y.Z` -> `main` merged der Workflow "Release
    merge" selbst, sobald jemand mit Schreibrecht ihn freigegeben hat und alle Checks grün sind (siehe unten).
 3. Der Merge startet den Workflow. Steht in `package.json` eine Version ohne Tag und gibt es ihre Notizen, baut er die
-   Apps auf allen Systemen (`build-apps.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
+   Apps auf allen Systemen (`build-apps.yml`) und die APK für Android (`android-apk.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
    2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), daneben die ESX-1 auf ihren drei Dateien
    (`esx-firmware-check.yml`), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
@@ -715,7 +733,7 @@ sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien (auch `dat
   Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
 - In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
   (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
-  Laufzeit auf `releases/download/beta/latest.json`.
+  Laufzeit auf `releases/download/beta/latest.json`. Auf Android zählt sie, sobald ihre APK dabei ist.
 - Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
   ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
 - `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.
