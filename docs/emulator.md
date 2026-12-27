@@ -326,7 +326,8 @@ Routen, alle mit Schlüssel und Herkunft wie die übrigen:
 Der Ereignisstrom meldet `sd` (gelesene und geschriebene Sektoren, schreibt die
 Firmware gerade) und in `status` die eingelegte Karte. Die Seite dazu ist
 `site/app/sdcard.mjs`: `sdcardPanel(root, emulator)`, ein Schalter "Karte
-einlegen", der Knopf "Öffnen" und eine kurze Statuszeile. Die Karte der ESX-1 hat die Routen für Dateien und Kopie nicht.
+einlegen" und eine kurze Statuszeile. Die Dateien der Karte stehen auf der Seite SD-Karte. Die Karte der ESX-1 hat die Routen für Dateien
+und Kopie nicht, für sie gibt es stattdessen den Knopf "SmartMedia-Karte öffnen".
 
 Tempo: 64 Byte je Interrupt, rund 0,8 ms Gerätezeit je Sektor (etwa 640 KB/s,
 **geschätzt**); eine große `e2sSample.all` verlängert den Start entsprechend.

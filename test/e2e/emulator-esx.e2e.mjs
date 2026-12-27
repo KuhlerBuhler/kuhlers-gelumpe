@@ -302,7 +302,7 @@ test("esx: the card in the SD card menu is the ESX-1's SmartMedia card, and a VS
   await page.locator("#cee-e2").waitFor();
   assert.equal(await page.locator("#cee-esx").isVisible(), false);
   assert.equal(await page.isChecked("#cee-emu-model-e2 input"), true, "the switch follows the VSB");
-  await page.locator("#cee-sd-open", { hasText: "SD-Karte öffnen" }).waitFor({ state: "attached" });
+  assert.equal(await page.locator("#cee-sd-open").getAttribute("hidden"), "", "the Electribe 2's card opens on the page SD-Karte");
   assert.deepEqual(page.errors, []);
 });
 

@@ -540,7 +540,6 @@ export default {
   "sd.appEmuSilent": "Emulátor aplikace neodpovídá. Spusť aplikaci znovu; co hlásí, je v ~/.gelumpe/{log}.",
   "sd.emuSilent": "Emulátor na portu {port} neodpovídá. Běží npm start ještě?",
   "sd.emuStatus": "Emulátor odpovídá: {status}.",
-  "sd.openCard": "Otevřít SD kartu",
   "sd.esx.openCard": "Otevřít kartu SmartMedia",
   "sd.openReadOnly": "Karta je vložená, její soubory lze teď jen číst. Pro změny ji nejdřív vyjmi.",
   "sd.cardIn": "Karta vložena",
