@@ -1,10 +1,10 @@
 /**
- * "Neue Version verfügbar" in the desktop app. The app (src-tauri) tells the
- * page its version through window.__GELUMPE_APP; a browser has none and shows
- * nothing. The latest release comes from the public GitHub API. While the
+ * "Neue Version verfügbar" in the installed app. The app (src-tauri) tells the
+ * page its version (installedApp); a browser has none and shows nothing. The latest release comes from the public GitHub API. While the
  * repository is private that answers 404, which is quietly no news. A click
  * installs it from inside the app (src-tauri/src/update.rs): in place with a
- * restart where the updater can, else through the downloaded installer.
+ * restart where the updater can, else through the downloaded installer; on
+ * Android through the downloaded APK and Android's own install dialog.
  * With "Beta-Versionen installieren" on (settings.mjs) the beta counts too: the
  * prerelease "beta" that .github/workflows/beta.yml replaces each time it runs
  * on develop, named by its version ("1.5.0-beta.12"). The newer of the two wins.
@@ -15,6 +15,9 @@ import { t } from "./i18n.mjs";
 const REPO = "KuhlerBuhler/kuhlers-gelumpe";
 const SEEN = "gelumpe.newsSeen";
 const EVERY_MS = 4 * 60 * 60 * 1000;
+
+/** What the installed app says about itself, `{ version, ... }`: the desktop app or the Android app; undefined in a browser. */
+export const installedApp = (scope = globalThis) => scope.__GELUMPE_APP ?? scope.__GELUMPE_MOBILE;
 
 export const BETA_TAG = "beta";
 const BETA_NAME = /^\d+\.\d+\.\d+-beta\.\d+$/;
@@ -42,6 +45,12 @@ export function releaseVersion(release) {
   return release.prerelease === true && BETA_NAME.test(release.name ?? "") ? release.name : null;
 }
 
+/** Whether `release` carries the APK of exactly its version: the beta gets its APK some time after it is published. */
+export function hasApk(release) {
+  const end = `_${releaseVersion(release)?.replace(/^v/, "")}_arm64.apk`;
+  return !!release?.assets?.some(a => a.name?.endsWith(end));
+}
+
 async function fetchRelease(path, fetchImpl) {
   try {
     const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases/${path}`, { headers: { Accept: "application/vnd.github+json" } });
@@ -51,19 +60,22 @@ async function fetchRelease(path, fetchImpl) {
   }
 }
 
-/** The release page of a newer version, or null; with `beta` the beta too, the newer of the two. Never throws. */
-export async function newerRelease(current, fetchImpl = fetch, { beta = false } = {}) {
+/**
+ * The release of a newer version, or null; with `beta` the beta too, the newer of the two. `apk`: only releases an
+ * Android phone can install count. Never throws.
+ */
+export async function newerRelease(current, fetchImpl = fetch, { beta = false, apk = false } = {}) {
   const found = await Promise.all([fetchRelease("latest", fetchImpl), beta ? fetchRelease(`tags/${BETA_TAG}`, fetchImpl) : null]);
   let best = null;
   for (const release of found) {
     const version = releaseVersion(release);
-    if (version && isNewer(version, current) && (!best || isNewer(version, releaseVersion(best)))) best = release;
+    if (version && (!apk || hasApk(release)) && isNewer(version, current) && (!best || isNewer(version, releaseVersion(best)))) best = release;
   }
   return best;
 }
 
 /**
- * Downloads and installs `release` through the desktop app's update_install command. `label` shows the progress;
+ * Downloads and installs `release` through the app's update_install command. `label` shows the progress;
  * any failure goes to the toast and the release page opens instead. Never throws.
  */
 export async function installRelease(release, { core = globalThis.__TAURI__?.core, toast, label = () => {}, openPage }) {
@@ -80,6 +92,9 @@ export async function installRelease(release, { core = globalThis.__TAURI__?.cor
     if (done.restarts) {
       label(t("update.restarts"));
       toast(t("update.restartsToast"), "ok");
+    } else if (!done.file) {
+      // Android's install dialog lies over the page; whoever cancels it finds the entry as before.
+      label(idle);
     } else {
       label(done.quits ? t("update.quits") : t("update.opened"));
       toast(done.quits ? t("update.quitsToast") : t("update.downloaded", { file: done.file }), "ok");
@@ -97,7 +112,7 @@ export async function installRelease(release, { core = globalThis.__TAURI__?.cor
  * @param {HTMLAnchorElement} link the hidden entry at the top of the sidebar
  * @param {() => boolean} beta whether the beta counts, asked at every check; switching it ("cee:setting") checks again
  */
-export function watchForUpdate(link, app = window.__GELUMPE_APP, toast = () => {}, beta = () => false) {
+export function watchForUpdate(link, app = installedApp(), toast = () => {}, beta = () => false) {
   if (!app?.version) return;
   const text = link.querySelector("span");
   let release = null;
@@ -112,7 +127,7 @@ export function watchForUpdate(link, app = window.__GELUMPE_APP, toast = () => {
   });
   // An empty answer (offline) keeps what an earlier check found, unless the beta switch changed what counts.
   const check = async (switched = false) => {
-    const found = await newerRelease(app.version, fetch, { beta: beta() });
+    const found = await newerRelease(app.version, fetch, { beta: beta(), apk: app.platform === "android" });
     if (busy || (!found && !switched)) return;
     release = found;
     if (found) link.href = found.html_url;
@@ -129,7 +144,7 @@ export function unseenNews(current, seen, news = RELEASE_NOTES) {
 }
 
 /** Once after an update with news, a one-line toast that stays and points to the changelogs; then the version counts as seen. Never throws. */
-export function showNews(toast, app = globalThis.window?.__GELUMPE_APP, storage = globalThis.localStorage) {
+export function showNews(toast, app = installedApp(), storage = globalThis.localStorage) {
   if (!app?.version) return;
   try {
     const fresh = unseenNews(app.version, storage.getItem(SEEN));

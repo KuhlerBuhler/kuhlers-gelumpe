@@ -1,9 +1,8 @@
 /**
  * The virtual SD card of the emulator. The card is one fixed folder on this computer, in
- * ~/.gelumpe/sd/card, laid out the way the firmware expects (KORG/...). The page does two things:
- * put the card in or take it out, and show the folder in the file manager. Only the local
- * emulator service can open the file manager, so both go through its routes under /sd
- * (tools/emu/server.py). Formatting is the firmware's own: DATA UTILITY, CARD FORMAT.
+ * ~/.gelumpe/sd/card, laid out the way the firmware expects (KORG/...). The switch puts the card in or takes it out,
+ * through the emulator service's routes under /sd (tools/emu/server.py). Its files are on the page SD-Karte (card()).
+ * Formatting is the firmware's own: DATA UTILITY, CARD FORMAT.
  *
  * While the card is in, the folder is write-protected and only the emulated Electribe changes
  * it. The card goes in and out also while the Electribe runs.
@@ -11,11 +10,12 @@
  * With an SD card in the computer or the phone the person chooses which one goes in; theirs goes in as a copy (card-copy.mjs).
  *
  * The ESX-1's emulator has a SmartMedia card in the same way, a folder too (tools/esx/emu/server.py, the same /sd
- * routes): while the emulator shows the ESX-1 (`emulator.model`), the panel talks to its service and names its card.
+ * routes): while the emulator shows the ESX-1 (`emulator.model`), the panel talks to its service. The page SD-Karte does
+ * not have that card, so a button shows its folder in the file manager, which only the service can open.
  *
  * Mounting: the panel reads the link from `emulator.link` and takes a new one through
  * connect(). `heading: false` leaves out the title when the host already names the block; `bar: true`
- * lays it out for the navbar, the switch and "SD-Karte öffnen" in a row, the state for screen readers only.
+ * lays it out for the navbar, the switch and "SmartMedia-Karte öffnen" in a row, the state for screen readers only.
  *
  *   const sd = sdcardPanel(node, emulator, { bar: true });
  *   sd.connect(found.link);       // when the link changes later
@@ -99,7 +99,8 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     if (named === model()) return;
     named = model();
     const esx = named === "esx";
-    if (bar) open.replaceChildren(icon("folder"), t(esx ? "sd.esx.openCard" : "sd.openCard"));
+    open.hidden = !esx;
+    if (bar) open.replaceChildren(icon("folder"), t("sd.esx.openCard"));
     title.textContent = t(esx ? "sd.esx.title" : "sd.title");
   };
   let shownError = "";                       // the card's own error, toasted once when it comes up
