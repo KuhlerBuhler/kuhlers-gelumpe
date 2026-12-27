@@ -462,6 +462,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 .cee-emu-pop[hidden],
+.cee-mode-item[hidden],
 .cee-emu-away[hidden] {
   display: none;
 }

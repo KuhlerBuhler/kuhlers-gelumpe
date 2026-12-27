@@ -174,7 +174,7 @@ test("the ESX-1's check runs its tests and its check before the export on its ow
   for (const caller of ["verify-patches.yml", "release.yml", "fork-check.yml"]) {
     assert.match(lf(`.github/workflows/${caller}`), /\n  verify-esx:\n[\s\S]*?uses: \.\/\.github\/workflows\/esx-firmware-check\.yml/, caller);
   }
-  assert.match(read(".github/workflows/release.yml"), /needs: \[due, build, verify, verify-esx, verified-pairs\]/);
+  assert.match(read(".github/workflows/release.yml"), /needs: \[due, build, android, verify, verify-esx, verified-pairs\]/);
 });
 
 test("PR and publication use one shared firmware execution with mandatory joins and smoke tests", () => {
