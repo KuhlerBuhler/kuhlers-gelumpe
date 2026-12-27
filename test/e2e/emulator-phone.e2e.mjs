@@ -69,10 +69,6 @@ test("phone: the power key starts the service, and nothing starts before it", as
   await running();
   assert.equal(starts(), 1);
   assert.equal(app.services[0].seen.firmware, 0x200100);
-  await page.click("#cee-sd-menu-button");
-  await page.click("#cee-sd-open");
-  assert.equal(app.calls.at(-1), "emulator_card e2", "the phone's file manager shows the card");
-  assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
   await go(page, "settings");
   await page.click("#cee-emu-log");
   assert.equal(app.calls.at(-1), "emulator_log", "the log goes to another app");
@@ -199,7 +195,8 @@ test("phone: the ESX-1 has a service of its own, next to the Electribe 2's", asy
   assert.equal(app.services[1].seen.firmware, 3 * 512);
   await page.click("#cee-sd-menu-button");
   await page.click("#cee-sd-open");
-  assert.equal(app.calls.at(-1), "emulator_card esx");
+  assert.equal(app.calls.at(-1), "emulator_card esx", "the phone's file manager shows the card");
+  assert.deepEqual(app.services[1].seen.sdCalls, [], "the service has no file manager to open");
   await pickModel(page, "e2");
   await page.click("#cee-e2-power");
   await running();

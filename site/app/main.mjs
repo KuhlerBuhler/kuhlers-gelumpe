@@ -56,7 +56,7 @@ import { loadBlechSet } from "../../src/patcher.mjs";
 import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
-import { watchForUpdate, showNews } from "./update.mjs";
+import { installedApp, watchForUpdate, showNews } from "./update.mjs";
 import { apply as applySettings, get as setting, reducedMotion, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -707,7 +707,7 @@ function boot() {
     fold.setAttribute("aria-expanded", String(!folded));
   });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
-  settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
+  settingsPage($("#cee-settings"), installedApp(), { transport, permissions: navigator.permissions, usb });
   usb.start();
   sidebarFold();
   if (!usbSound()) for (const id of ["tab", "area"]) $(`#cee-${id}-recordings`).remove();
@@ -959,8 +959,8 @@ function boot() {
     target: () => target,
     test: () => tested,
     read: {
-      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent }), mode),
-      version: () => checkVerdict(window.__GELUMPE_APP?.version),
+      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: installedApp(), agent: navigator.userAgent }), mode),
+      version: () => checkVerdict(installedApp()?.version),
     },
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
