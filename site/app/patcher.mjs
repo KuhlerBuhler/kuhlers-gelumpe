@@ -63,8 +63,11 @@ function verdictText(input, items, waiting) {
 
 /** `onTest(failure)` hears the last test as testFailure (data/rescue.mjs) gives it: null when it passed, for the Rettung page. */
 /** The toast key for a USB action without a MIDI session: the cable can be in while the app is not connected. */
+/** An Electribe on the cable without a session; also one that stopped answering, a click tries it again. */
+const listed = state => state === "present" || state === "silent";
+
 export function notConnectedKey(state) {
-  return state === "present" ? "patcher.usb.notSession" : "patcher.usb.notConnected";
+  return listed(state) ? "patcher.usb.notSession" : "patcher.usb.notConnected";
 }
 
 export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", connect = async () => {}, onTarget = () => {}, onTest = () => {} }) {
@@ -1232,11 +1235,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
 
   /** The Electribe is plugged in or connected: its USB ways show, a click connects first when no session runs. */
-  const onCable = () => !!session() || usbState() === "present";
+  const onCable = () => !!session() || listed(usbState());
 
   /** The session, after connecting as the switch "Echtes Gerät" does when only the cable is there. */
   async function cableSession() {
-    if (!session() && usbState() === "present") {
+    if (!session() && listed(usbState())) {
       try { await connect(); } finally { render(); }
     }
     return session();

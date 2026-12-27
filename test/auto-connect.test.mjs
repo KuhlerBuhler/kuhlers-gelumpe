@@ -158,3 +158,18 @@ test("pending is true while an attempt is due or runs, and false once the series
   while (s.timers.pending.length) await s.timers.fire();
   assert.equal(auto.pending, false, "gave up: the button is needed again");
 });
+
+test("a device that stopped answering is asked every 30 seconds without a word, and at once when it is plugged in anew", async () => {
+  const s = setUp(["failed", "failed", "failed", "failed", "ok"]);
+  s.usb.set("silent");
+  for (let i = 0; i < 4; i++) {
+    assert.deepEqual(s.timers.pending, [30_000]);
+    await s.timers.fire();
+  }
+  assert.equal(s.attempts, 4);
+  assert.deepEqual(s.toasts, []);
+  s.usb.set("absent");
+  assert.deepEqual(s.timers.pending, []);
+  s.usb.set("present");
+  assert.deepEqual(s.timers.pending, [1500]);
+});
