@@ -540,7 +540,6 @@ export default {
   "sd.appEmuSilent": "De emulator van de app reageert niet. Start de app opnieuw; wat hij meldt staat in ~/.gelumpe/{log}.",
   "sd.emuSilent": "De emulator op poort {port} reageert niet. Draait npm start nog?",
   "sd.emuStatus": "Emulator antwoordt met {status}.",
-  "sd.openCard": "SD-kaart openen",
   "sd.esx.openCard": "SmartMedia-kaart openen",
   "sd.openReadOnly": "De kaart zit erin, de bestanden zijn nu alleen te lezen. Haal hem er eerst uit om ze te wijzigen.",
   "sd.cardIn": "Kaart geplaatst",

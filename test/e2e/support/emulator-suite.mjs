@@ -75,12 +75,9 @@ export function emulatorSuite(index, parts) {
     await page.locator("#cee-sd-status", { hasText: "Eingelegt" }).waitFor();
     assert.equal(await page.locator("#cee-sd-menu").isVisible(), true, "the card's switch leaves the menu open");
     await page.waitForFunction(() => document.activeElement.id === "cee-sd-inserted");
-    await page.click("#cee-sd-open");
-    await page.waitForFunction(() => !document.querySelector("#cee-sd-open").disabled);
-    await sdMenu(page);
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => !document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
-    assert.deepEqual(fake.seen.sdCalls.slice(-3), ["/sd/insert", "/sd/open", "/sd/eject"], "insert, open and eject went to the linked service");
+    assert.deepEqual(fake.seen.sdCalls.slice(-2), ["/sd/insert", "/sd/eject"], "insert and eject went to the linked service");
     assert.equal(await page.locator("#cee-sd-menu #cee-emu-card").count(), 1, "the card sits in the SD card menu");
     assert.equal(await page.locator("#cee-area-emu #cee-emu-card").count(), 0, "nothing of it stays in the page");
     assert.deepEqual(page.errors, []);

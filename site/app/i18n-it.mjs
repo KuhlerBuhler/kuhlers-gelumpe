@@ -539,7 +539,6 @@ export default {
   "sd.appEmuSilent": "L'emulatore dell'app non risponde. Riavvia l'app; quello che segnala è in ~/.gelumpe/{log}.",
   "sd.emuSilent": "L'emulatore sulla porta {port} non risponde. npm start è ancora in esecuzione?",
   "sd.emuStatus": "L'emulatore risponde con {status}.",
-  "sd.openCard": "Apri scheda SD",
   "sd.esx.openCard": "Apri scheda SmartMedia",
   "sd.openReadOnly": "La scheda è inserita, ora i suoi file sono di sola lettura. Per modificarli, estraila prima.",
   "sd.cardIn": "Scheda inserita",
