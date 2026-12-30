@@ -38,7 +38,7 @@ jni = "0.21"
 nusb = "0.2.10"
 
 # The Electribe's sound over USB (src/sound.rs).
-[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 cpal = "0.18.2"
 dirs = "7"
 nusb = "0.2.10"
