@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { stat } from "node:fs/promises";
 import { setUp } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { file } from "../support/sample-file.mjs";
@@ -35,6 +36,24 @@ test("a track shows its tempo; the saved loop has the picked number of bars", as
   assert.equal(await page.locator("#cee-loop-play").textContent(), "Stopp");
   await page.click("#cee-tab-sampleset");
   assert.equal(await page.locator("#cee-loop-play").textContent(), "Abspielen", "leaving the page ends the playback");
+  assert.deepEqual(page.errors, []);
+});
+
+test("a new tempo makes the loop shorter or longer at the same pitch and names the file; the track's own tempo takes it back", async () => {
+  const page = await open();
+  assert.equal(await page.inputValue("#cee-loop-new-bpm"), await page.inputValue("#cee-loop-bpm"), "as the track until it is changed");
+  const save = async () => { const [file] = await Promise.all([page.waitForEvent("download"), page.click("#cee-loop-save")]); return { name: file.suggestedFilename(), size: (await stat(await file.path())).size }; };
+  const own = await save();
+  const enter = async (id, value) => { await page.fill(id, value); await page.press(id, "Enter"); };
+  await enter("#cee-loop-new-bpm", "160");
+  const fast = await save();
+  assert.match(fast.name, /_160\.wav$/);
+  assert.ok(Math.abs((fast.size - 44) / (own.size - 44) - 125 / 160) < 0.003, `${fast.size} of ${own.size}`);
+  assert.ok(Math.abs(Number(await page.inputValue("#cee-loop-bpm")) - 125) < 0.3, "the track keeps its tempo");
+  await enter("#cee-loop-new-bpm", "20");
+  assert.equal(await page.inputValue("#cee-loop-new-bpm"), "160.0", "out of range");
+  await enter("#cee-loop-new-bpm", await page.inputValue("#cee-loop-bpm"));
+  assert.deepEqual(await save(), own);
   assert.deepEqual(page.errors, []);
 });
 

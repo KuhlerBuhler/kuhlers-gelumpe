@@ -12,12 +12,15 @@ import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
 import { findDownbeat, loopCandidates, snapZero, renderLoop, toWav16 } from "../../src/loop-cut.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
+import { stretch } from "../../src/time-stretch.mjs";
 
 const toast = toastFor("h:wavs");
 const RATE = 48000;
 const MAX_SECONDS = 600;
 const BPM_MIN = 60;
 const BPM_MAX = 200;
+/** The loop may get as fast as the Electribe plays. */
+const NEW_BPM_MAX = 300;
 const BARS = [1, 2, 4, 8];
 /** What fits in one row on a phone. */
 const MAX_CANDS = 4;
@@ -58,6 +61,8 @@ export function loopPage(root, { toSamples }) {
   let cands = [];
   let base = null;
   let offset = 0;
+  let newBpm = null;                 // the tempo the loop gets, null as the track has it
+  let made = null;                   // the loop at the new tempo and what it was made from
   let view = null;
   let peaks = null;
   let audio = null;
@@ -93,8 +98,7 @@ export function loopPage(root, { toSamples }) {
   const showName = name => { title.textContent = name || t("nav.bpm"); other.hidden = !name; };
   showName("");
   const bpmInput = el("input", { className: "input", type: "number", id: "cee-loop-bpm", min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", onchange: () => setBpm(Number(bpmInput.value)) });
-  const halve = button("cee-loop-halve", "/2", () => setBpm(bpm() / 2));
-  const double = button("cee-loop-double", "x2", () => setBpm(bpm() * 2));
+  const newBpmInput = el("input", { className: "input", type: "number", id: "cee-loop-new-bpm", min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", onchange: () => setNewBpm(Number(newBpmInput.value)) });
   const keyOut = el("output", { className: "cee-loop-key", id: "cee-loop-key" });
   const keyField = field(t("loop.key"), keyOut);
   const barsSwitch = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-loop-bars", ariaLabel: t("loop.bars") }, BARS.map(n => option("cee-loop-bars", n, String(n), n === bars, () => { bars = n; candidates(); })));
@@ -106,7 +110,7 @@ export function loopPage(root, { toSamples }) {
   const shiftOut = el("output", { className: "muted", id: "cee-loop-shift" });
   const shifts = [-10, -1, 1, 10].map(ms => button(`cee-loop-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift(ms * MS), "btn sm"));
   const loop = el("div", { className: "cee-sec", id: "cee-loop-cut" }, [
-    el("div", { className: "cee-loop-row" }, [field(t("loop.bars"), barsSwitch), field(t("loop.cands"), candBox)]),
+    el("div", { className: "cee-loop-row" }, [field(t("loop.newBpm"), newBpmInput, { htmlFor: "cee-loop-new-bpm" }), field(t("loop.bars"), barsSwitch), field(t("loop.cands"), candBox)]),
     canvas,
     el("div", { className: "toolbar" }, [playBtn, metro.node]),
     el("details", { className: "ui-details", id: "cee-loop-fine" }, [
@@ -119,7 +123,7 @@ export function loopPage(root, { toSamples }) {
     ]),
   ]);
   const result = el("div", { className: "cee-sec", id: "cee-loop-result", hidden: true }, [
-    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double]), { htmlFor: "cee-loop-bpm" }), keyField]),
+    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), bpmInput, { htmlFor: "cee-loop-bpm" }), keyField]),
     loop,
   ]);
   const intro = el("p", { textContent: t("loop.intro") });
@@ -174,8 +178,18 @@ export function loopPage(root, { toSamples }) {
   function showBpm() {
     const known = grid.beats.length > 0;
     bpmInput.value = known ? bpm().toFixed(1) : "";
-    halve.disabled = !known || bpm() / 2 < BPM_MIN;
-    double.disabled = !known || bpm() * 2 > BPM_MAX;
+    newBpmInput.value = known ? tempo().toFixed(1) : "";
+  }
+
+  /** The tempo the loop plays and is saved in. */
+  const tempo = () => newBpm ?? bpm();
+
+  function setNewBpm(value) {
+    if (value >= BPM_MIN && value <= NEW_BPM_MAX) {
+      newBpm = value.toFixed(1) === bpm().toFixed(1) ? null : value;
+      restart();
+    }
+    showBpm();
   }
 
   function shift(samples) {
@@ -256,11 +270,15 @@ export function loopPage(root, { toSamples }) {
   /** The loop's samples, cut at zero crossings again, so a loop that was moved by hand does not click either. */
   function cut() {
     const { start: from, end: to } = where();
-    return renderLoop(mono, RATE, snapZero(mono, from, RATE), snapZero(mono, to, RATE), { normalize: norm.input.checked });
+    const loop = () => renderLoop(mono, RATE, snapZero(mono, from, RATE), snapZero(mono, to, RATE), { normalize: norm.input.checked });
+    if (newBpm === null) return loop();
+    const of = [from, to, bpm(), newBpm, norm.input.checked].join();
+    if (made?.of !== of || made.mono !== mono) made = { of, mono, samples: stretch([loop()], RATE, bpm() / newBpm)[0] };
+    return made.samples;
   }
 
   function cutFile() {
-    const suffix = `_${Math.round(bpm())}`;
+    const suffix = `_${Math.round(tempo())}`;
     return { wav: toWav16(cut(), RATE), name: `${fileName.replace(/\.[^.]*$/, "").slice(0, NAME_MAX - suffix.length)}${suffix}` };
   }
 
@@ -334,7 +352,7 @@ export function loopPage(root, { toSamples }) {
     if (token !== mine) return;
     if (samples === undefined) { fail(t("loop.unreadable", { name: file.name })); return; }
     if (samples === null) { fail(t("loop.tooLong")); return; }
-    const tempo = await run(detectBpmSteps(samples, RATE, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
+    const found = await run(detectBpmSteps(samples, RATE, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
     if (token !== mine) return;
     const key = await run(detectKeySteps(samples, RATE), t("loop.step.key"));
     if (token !== mine) return;
@@ -345,11 +363,12 @@ export function loopPage(root, { toSamples }) {
     job.hidden = true;
     result.hidden = false;
     bars = 4;
-    grid = tempo.bpm ? { phase: tempo.phase, period: 60 / tempo.bpm, beats: tempo.beats } : { phase: 0, period: 0.5, beats: [] };
+    newBpm = made = null;
+    grid = found.bpm ? { phase: found.phase, period: 60 / found.bpm, beats: found.beats } : { phase: 0, period: 0.5, beats: [] };
     downbeat = findDownbeat(mono, RATE, grid.beats);
     candidates();
     showBpm();
-    if (!tempo.bpm) { toast(t("loop.noTempo"), "info"); bpmInput.focus(); }
+    if (!found.bpm) { toast(t("loop.noTempo"), "info"); bpmInput.focus(); }
     else if (!cands.length) toast(t("loop.none"), "info");
   }
   pick.addEventListener("change", () => {
