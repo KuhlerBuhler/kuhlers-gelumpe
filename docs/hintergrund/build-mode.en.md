@@ -31,7 +31,8 @@ again. The number says which order got stuck (`WHY` in `tools/patch/build_mode.p
 
 - **SHIFT + pad 13** (COPY PART) copies a pad with its sound and steps to another one, as outside Build Mode: MENU, choose the source
   under "Select Pattern", MENU, press the pad of the source, then the pad of the target. `BUILD MODE`, the open step, comes first; the
-  dial leads to the patterns.
+  dial leads to all 250 patterns. Right behind `BUILD MODE` is the pattern Build Mode was opened from, with the changes not yet saved
+  in it.
 - **SAVE PRESET** saves the pattern of the open step and the recording settings to the card under a name. MENU opens the name, WRITE
   saves. When the name exists, `REPLACE PRESET` asks. Pads that play the result of the previous step are empty in the preset, as that
   sample exists only in Build Mode.

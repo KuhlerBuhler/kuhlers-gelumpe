@@ -34,7 +34,8 @@ noch einmal. Die Zahl sagt, welcher Auftrag stecken blieb (`WHY` in `tools/patch
 
 - **SHIFT + Pad 13** (COPY PART) kopiert ein Pad mit Klang und Schritten auf ein anderes, wie außerhalb von Build Mode: MENU, unter
   "Select Pattern" die Quelle wählen, MENU, das Pad der Quelle drücken, dann das Pad des Ziels. Zuerst steht dort `BUILD MODE`, der
-  offene Schritt; das Drehrad führt zu den Patterns.
+  offene Schritt; das Drehrad führt zu allen 250 Patterns. Gleich hinter `BUILD MODE` liegt das Pattern, aus dem Build Mode geöffnet
+  wurde, mit den Änderungen, die darin noch nicht gespeichert sind.
 - **SAVE PRESET** speichert das Pattern des offenen Schritts und die Aufnahme-Einstellungen unter einem Namen auf die Karte. MENU öffnet
   den Namen, WRITE speichert. Gibt es den Namen schon, fragt `REPLACE PRESET`. Pads, die das Ergebnis des vorigen Schritts spielen,
   sind im Preset leer, denn dieses Sample gibt es nur in Build Mode.

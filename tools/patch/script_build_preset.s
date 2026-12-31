@@ -27,7 +27,17 @@
 .equ PS_FR_NOT_READY, 3
 .equ PS_FR_NOT_ENABLED, 12
 .equ BLD_CURRENT_OBJECT, 0xC00431F0
-.equ BLD_COPY_SOURCE_AT, 0xC00662CC  ; Part Util COPY PART, "Select Pattern": bl 0xC0085828 with the number and name of the source
+.equ BCS_BUILD, 250             ; COPY PART's source: the workspace, behind the numbers of the 250 patterns
+.equ BCS_OPEN_AT, 0xC006712C    ; the places the hooks replace (SITES in script_hooks.py)
+.equ BCS_SHOW_AT, 0xC00661C4
+.equ BCS_TURN_AT, 0xC0066324
+.equ BCS_STORE_AT, 0xC006633C   ; the dial's store of the new source, r1
+.equ BCS_LIVE_PART_AT, 0xC00667E4
+.equ BCS_LIVE_MOTION_AT, 0xC0058FEC
+.equ BCS_STEREO_AT, 0xC0066830
+.equ BCS_PART_AT, 0xC006687C
+.equ BCS_MOTION_AT, 0xC0059074
+.equ BCS_BANK_PATTERN, 0xC004A350   ; (r0 the bank, r1 a number) -> r0 the pattern
 .equ BLD_SET_LINE, 0xC0085828   ; (r0 a line, r1 its text)
 .equ BLD_CURRENT_PATTERN, 0xC00818D8 ; (r0 that object) -> r0 the number of the live pattern
 .align 4
@@ -211,26 +221,151 @@ bld_tool_wheel:
     str r0, [r3, #PS_PICK]
     bx lr
 
-; At BLD_COPY_SOURCE_AT: r0 the line, r1 its text, r4 the screen, +0x40 the source pattern. The firmware's Copy Part reads the chosen
-; pattern from RAM, which is the workspace while Build Mode is open: it goes by that name here, not by the pattern's behind it.
-bld_copy_source:
-    push {r0, r1}
+; ---- COPY PART of the firmware (SHIFT + pad 13). "Select Pattern" keeps the source in a byte of its screen: the workspace is the
+; number BCS_BUILD there, one place before the pattern Build Mode was opened from, so every pattern stays within reach of the dial.
+; In front of the constructor's store of the chosen number (r0), r4 the screen.
+bcs_open:
+    mov r1, r0
     bl bld_state
     cmp r0, #0
-    beq bcs_set
+    moveq r0, r1
+    movne r0, #BCS_BUILD
+    strb r0, [r4, #0x40]
+    ldr r12, =BCS_OPEN_AT+4
+    bx r12
+
+; In front of the function that shows the source, r0 the screen.
+bcs_show:
+    ldrb r1, [r0, #0x40]
+    cmp r1, #BCS_BUILD
+    beq bcs_build
+bcs_firmware:
+    push {r0, r1, r2, r3, r4, lr}   ; the replaced instruction
+    ldr r12, =BCS_SHOW_AT+4
+    bx r12
+bcs_build:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    beq bcs_over
+    ldr r0, [r4, #0x20]
+    ldr r1, =str_build_title
+    ldr r12, =BLD_SET_LINE
+    blx r12
+    pop {r4, pc}
+bcs_over:                       ; Build Mode was left meanwhile: the number is no pattern any more
+    bl bcs_chosen
+    strb r0, [r4, #0x40]
+    mov r0, r4
+    pop {r4, lr}
+    b bcs_firmware
+
+; In front of the dial's sum: r5 the clicks, r1 what one counts, r3 the source, r4 the screen.
+bcs_turn:
+    mul r2, r5, r1
+    bl bld_state
+    cmp r0, #0
+    bne bcs_places
+    add r1, r2, r3
+    ldr r12, =BCS_TURN_AT+4
+    bx r12
+bcs_places:
+    push {r2, r3}
+    bl bcs_chosen
+    mov r12, r0
+    pop {r2, r3}
+    cmp r3, #BCS_BUILD
+    moveq r3, r12
+    beq bcs_sum
+    cmp r3, r12
+    addge r3, r3, #1
+bcs_sum:
+    adds r1, r2, r3
+    addmi r1, r1, #251
+    cmp r1, #250
+    subgt r1, r1, #251
+    cmp r1, r12
+    subgt r1, r1, #1
+    moveq r1, #BCS_BUILD
+    ldr r12, =BCS_STORE_AT
+    bx r12
+
+; -> r0 the chosen number.
+bcs_chosen:
+    push {lr}
     ldr r12, =BLD_CURRENT_OBJECT
     blx r12
     ldr r12, =BLD_CURRENT_PATTERN
     blx r12
+    pop {pc}
+
+; Copy Part and its motion half take the source from RAM when it is the chosen number: while Build Mode is open that number is
+; BCS_BUILD for them, and the pattern Build Mode was opened from comes from BLD_HEAD, with what was not saved in it.
+bcs_live_part:
+    bl bcs_live
+    ldr r12, =BCS_LIVE_PART_AT+4
+    bx r12
+bcs_live_motion:
+    bl bcs_live
+    ldr r12, =BCS_LIVE_MOTION_AT+4
+    bx r12
+bcs_live:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    movne r0, #BCS_BUILD
+    popne {r4, pc}
+    mov r0, r4
+    ldr r12, =BLD_CURRENT_PATTERN
+    blx r12
+    pop {r4, pc}
+
+bcs_stereo:
+    bl bcs_pattern
+    ldr r12, =BCS_STEREO_AT+4
+    bx r12
+bcs_part:
+    bl bcs_pattern
+    ldr r12, =BCS_PART_AT+4
+    bx r12
+bcs_motion:
+    bl bcs_pattern
+    ldr r12, =BCS_MOTION_AT+4
+    bx r12
+; r0 the bank, r1 a number -> r0 the pattern.
+bcs_pattern:
+    push {r0, r1, r4, lr}
+    bl bld_state
+    cmp r0, #0
+    beq bcs_bank
+    bl bcs_chosen
+    ldr r1, [sp, #4]
+    cmp r0, r1
+    bne bcs_bank
+    pop {r0, r1, r4, lr}
+    ldr r0, =BLD_HEAD
+    bx lr
+bcs_bank:
+    pop {r0, r1}
+    ldr r12, =BCS_BANK_PATTERN
+    blx r12
+    pop {r4, pc}
+
+; r0 the object of a Copy Part from elsewhere (korg.part.copy): the chosen number means the workspace there. Keeps r4 to r11.
+bld_copy_source:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    popeq {r4, pc}
+    bl bcs_chosen
     ldrb r1, [r4, #0x40]
     cmp r0, r1
-    ldreq r1, =str_build_title
-    streq r1, [sp, #4]
-bcs_set:
-    pop {r0, r1}
-    ldr r12, =BLD_SET_LINE
-    ldr lr, =BLD_COPY_SOURCE_AT+4
-    bx r12
+    moveq r0, #BCS_BUILD
+    strbeq r0, [r4, #0x40]
+    pop {r4, pc}
 .pool
 
 ; ---- the folder

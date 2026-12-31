@@ -757,49 +757,64 @@ def part_of(block, part):
 
 
 def case_copy_part(payload):
-    """SHIFT and pad 13, the firmware's COPY PART: the workspace is the first source and goes by the name BUILD MODE, the patterns come
-    behind it under their own names, and the 250 patterns stay as they are."""
+    """SHIFT and pad 13, the firmware's COPY PART: the workspace is a source of its own under the name BUILD MODE, one place before the
+    pattern Build Mode was opened from. All patterns stay choosable; that one is copied with what was not saved in it."""
     box = booted(payload)
     named = []
-    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: named.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 24)).split(b"\0")[0].decode("ascii", "replace")),
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: named.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 24)).split(b"\0")[0].decode("ascii", "replace").strip()),
                       begin=SET_LINE, end=SET_LINE)
 
-    def sources():
-        """The names "Select Pattern" shows: as it opens, a click on and back."""
-        shown = []
-        for go in (lambda: box.tap("menu", 0.4), lambda: box.turn(1), lambda: box.turn(-1)):
-            named.clear()
-            go()
-            shown.append(named[-1] if named else None)
-        return shown
+    def shown(act):
+        named.clear()
+        act()
+        return named[-1] if named else None
 
-    def copy_part():
+    def sources(*clicks):
+        """The names "Select Pattern" shows: as it opens, then behind each turn of the dial."""
         box.m.press(rig.KEY["shift"], True)
         box.run(0.1)
         box.pad(12, 0.1)
         box.m.press(rig.KEY["shift"], False)
         box.run(0.4)
+        return [shown(lambda: box.tap("menu", 0.4))] + [shown(lambda n=n: box.turn(n)) for n in clicks]
+
+    def copy(source, target):
+        """-> the parts of the workspace before and after."""
+        before = box.live()
+        box.tap("menu", 0.4)
+        box.pad(source, 0.4)
+        box.pad(target, 0.6)
+        after = box.live()
+        return before, after, [n for n in range(16) if part_of(after, n) != part_of(before, n)]
+
+    def edit(part, sample):
+        live = box.u32(rig.c.PATPTR) + 4
+        box.m.uc.mem_write(live + 0x808 + 0x330 * part, struct.pack("<H", sample))
+        box.m.uc.mem_write(live + 0x830 + 0x330 * part, bytes((1, 96, 100, 1, 61)))
 
     bank = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4))
+    edit(2, 502)
+    opened = box.live()
     checks = dict(entered=box.enter())
-    live = box.u32(rig.c.PATPTR) + 4
-    box.m.uc.mem_write(live + 0x808 + 0x330 * 4, struct.pack("<H", 501))
-    box.m.uc.mem_write(live + 0x830 + 0x330 * 4, bytes((1, 96, 100, 1, 61)))
-    copy_part()
-    shown = sources()
-    checks["workspace_first"] = [n and n.strip() for n in shown] == ["BUILD MODE", "002 Init Pattern", "BUILD MODE"] or shown
-    before = box.live()
-    box.tap("menu", 0.4)
-    box.pad(4, 0.4)
-    box.pad(6, 0.6)
-    after = box.live()
-    checks["copied"] = part_of(after, 6) == part_of(before, 4) != part_of(before, 6)
-    checks["others_kept"] = all(part_of(after, n) == part_of(before, n) for n in range(16) if n != 6)
+    edit(4, 501)
+    names = sources(1, 1, -1, -1, -1, 1)
+    checks["all_there"] = names == ["BUILD MODE", "001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "BUILD MODE", "250 Init Pattern", "BUILD MODE"] or names
+    before, after, changed = copy(4, 6)
+    checks["workspace"] = changed == [6] and part_of(after, 6) == part_of(before, 4) or changed
+    names = sources(1)
+    before, after, changed = copy(2, 8)
+    checks["opened_pattern"] = names[-1] == "001 Init Pattern" and changed == [8] and part_of(after, 8) == part_of(opened, 2) or (names, changed)
+    names = sources(1)          # the screen stayed open: it goes on from the last source
+    before, after, changed = copy(3, 6)
+    checks["other_pattern"] = names[-1] == "002 Init Pattern" and changed == [6] and part_of(after, 6) == part_of(bank[spec.PATTERN_BYTES:], 3) or (names, changed)
     checks["bank_kept"] = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4)) == bank
     checks["left"] = box.leave()
-    copy_part()
-    shown = sources()
-    checks["own_name_outside"] = [n and n.strip() for n in shown] == ["001 Init Pattern", "002 Init Pattern", "001 Init Pattern"] or shown
+    names = sources(1, -1, -1, 1)
+    checks["outside_as_before"] = names == ["001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "250 Init Pattern", "001 Init Pattern"] or names
+    before, after, changed = copy(2, 9)
+    # Two bytes (+0xB and +0x24) come out as 0 here where the source has 255, on the firmware without these hooks too.
+    plain = lambda part: part[:0xB] + part[0xC:0x24] + part[0x25:]     # noqa: E731
+    checks["outside_copy"] = changed == [9] and plain(part_of(after, 9)) == plain(part_of(before, 2)) or changed
     checks["clean"] = not box.m.asserts
     return checks
 
