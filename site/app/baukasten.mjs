@@ -961,10 +961,11 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     firmwareFiles.textContent = file.name;
   });
   const firmwareZone = dropzoneClear(firmwareInput, () => { firmwareFile = null; firmwareCache.clear(); }).node;
+  firmwareZone.hidden = !!native();    // the app loads the firmware itself
   // The licence is that of the Korg firmware the target is made from: the blue's for its synth, the red's for the rest.
   const licenceOf = id => KORG_DOWNLOADS[targetHardware(id)]?.page ?? KORG_DOWNLOADS.red.page;
   const licenceLink = el("a", { className: "cee-text-link", id: "cee-bk-firmware-licence", href: licenceOf(deviceFirmware), target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") });
-  const firmwareHelp = el("p", { className: "muted", id: "cee-bk-firmware-help" }, tNodes("bk.device.help", { link: licenceLink }));
+  const firmwareHelp = el("p", { className: "muted", id: "cee-bk-firmware-help", hidden: !native() }, tNodes("bk.device.help", { link: licenceLink }));
   const hacktribePatch = async () => {
     const res = await fetch(HACKTRIBE_PATCH_RAW);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -998,7 +999,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const liveFor = target => (liveOf()?.build === target ? live : null);
   const canRead = () => !reading && device?.session?.device?.ram === "blech";
   const liveRead = el("button", { type: "button", className: "btn", id: "cee-bk-device-read", disabled: !canRead() }, [icon("usb"), t("bk.live.read")]);
-  const liveHelp = el("p", { className: "muted", id: "cee-bk-device-read-help", textContent: t("bk.live.help") });
+  const liveHelp = el("p", { className: "muted", id: "cee-bk-device-read-help", hidden: true });
+  const liveRow = el("div", { className: "actions", hidden: device?.session?.device?.ram !== "blech" }, [liveRead]);
   const LIVE_ERROR = { noBlech: "bk.live.noBlech", build: "bk.live.build", presets: "bk.live.presets", modTable: "bk.live.modTable" };
   const CARD_TEXT = { ok: "bk.live.card.ok", none: "bk.live.card.none", skipped: "bk.live.card.skipped", build: "bk.live.card.build", bad: "bk.live.card.bad" };
   let autoRead = null;       // the session whose effects were read on connect
@@ -1024,6 +1026,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
         lines.push(t("bk.live.file.taken", { count: got.file.read.entries.length }));
       }
       liveHelp.textContent = lines.join(" ");
+      liveHelp.hidden = false;
       renderExport();
       if (!auto) toast(lines[0], "ok");
     } catch (e) {
@@ -1039,7 +1042,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const allDrop = el("label", { className: "ui-dropzone" }, [
     allInput,
     el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("bk.all.drop", { file: COLLECTION_FILE }) }), t("common.pick")]),
-    el("span", { className: "ui-dropzone-hint", textContent: t("bk.all.hint", { folder: COLLECTION_FOLDER }) }),
+    el("span", { className: "ui-dropzone-hint", textContent: t("bk.all.hint", { file: COLLECTION_FILE }) }),
     allFiles,
   ]);
   const allZone = dropzoneClear(allInput).node;
@@ -1195,15 +1198,13 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     factoryShown = shownFrom();
     const list = ownList();
     const slots = readSlots();
-    const kinds = [[exportKind, exportKind === "mod" ? MOD_COUNT : SLOT_COUNT_FX]];
-    exportLists.replaceChildren(...kinds.map(([kind, count]) => {
-      const own = list.filter(o => o.kind === kind);
-      const factory = factoryNames(kind);
-      return el("section", { className: "cee-bk-export-kind" }, [
-        el("h3", { textContent: t(kind === "mod" ? "bk.plural.mod" : kind === "mfx" ? "bk.plural.mfx" : "bk.plural.ifx") }),
-        el("ol", { className: "cee-bk-slots", id: `cee-bk-slots-${kind}` }, Array.from({ length: count }, (_, i) => slotRow(kind, i + 1, own, slots, factory))),
-      ]);
-    }));
+    const kind = exportKind;
+    const own = list.filter(o => o.kind === kind);
+    const factory = factoryNames(kind);
+    const count = kind === "mod" ? MOD_COUNT : SLOT_COUNT_FX;
+    const places = el("ol", { className: "cee-bk-slots", id: `cee-bk-slots-${kind}` }, Array.from({ length: count }, (_, i) => slotRow(kind, i + 1, own, slots, factory)));
+    places.setAttribute("aria-label", t(kind === "mod" ? "bk.plural.mod" : kind === "mfx" ? "bk.plural.mfx" : "bk.plural.ifx"));
+    exportLists.replaceChildren(places);
   }
   /** The collection for the chosen firmware as bytes, or null after a toast that says why not. */
   async function buildExport() {
@@ -1259,7 +1260,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       close();
       finish(done.ok ? "success" : "error");
       if (!done.ok) { toast(t("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
-      toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok");
+      toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok", { long: true });
     } catch (e) {
       finish("error", { error_code: "failed" });
       close();
@@ -1274,11 +1275,11 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   exportButton.addEventListener("click", exportAll);
   const exportPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-export" }, [
     el("h2", { className: "cee-subtitle", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
-    el("p", { className: "muted", textContent: t("bk.export.lead", { folder: COLLECTION_FOLDER }) }),
+    el("p", { className: "muted", textContent: t("bk.export.lead") }),
     el("h3", { textContent: t("bk.device") }),
     firmwareSwitch,
     firmwareHelp,
-    el("div", { className: "actions" }, [liveRead]),
+    liveRow,
     liveHelp,
     firmwareZone,
     allZone,
@@ -1345,9 +1346,10 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     update() {
       showSend();
       liveRead.disabled = !canRead();
+      liveRow.hidden = device?.session?.device?.ram !== "blech";
       writeButton.hidden = !canWriteCollection(writeTarget());
       writeButton.disabled = !canWrite();
-      if (live && !liveOf()) { live = null; liveHelp.textContent = t("bk.live.help"); }
+      if (live && !liveOf()) { live = null; liveHelp.hidden = true; }
       // Once per connection the device's own effects fill the places that are still empty.
       if (units && canRead() && autoRead !== device.session) { autoRead = device.session; readLive(true); }
       // Runs every second (main.mjs): the slots are drawn again only when where the names come from changes.

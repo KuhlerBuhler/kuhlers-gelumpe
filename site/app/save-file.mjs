@@ -22,7 +22,7 @@ export function saveFile(bytes, name, { type = "application/octet-stream", note 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    toast((note ? t("save.doneNote", { name, note }) : t("save.done", { name })), "ok");
+    toast((note ? t("save.doneNote", { name, note }) : t("save.done", { name })), "ok", { long: !!note });
     finish("initiated");
   } catch (e) {
     finish("error", { error_code: "failed" });
@@ -40,7 +40,7 @@ async function saveMobile(bytes, name, note, analytics, transfer) {
   try {
     const saved = await globalThis.__TAURI__.core.invoke("file_save", body, { headers: { "x-file-name": encodeURIComponent(name) } });
     finish(saved ? "success" : "cancelled");
-    if (saved) toast((note ? t("save.doneMobileNote", { name, note }) : t("save.doneMobile", { name })), "ok");
+    if (saved) toast((note ? t("save.doneMobileNote", { name, note }) : t("save.doneMobile", { name })), "ok", { long: !!note });
     return { saved: !!saved };
   } catch (e) {
     finish("error", { error_code: "failed" });

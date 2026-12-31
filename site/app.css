@@ -4631,17 +4631,6 @@ button.cee-text-link:hover {
 }
 
 /* Export: one row per place of the Electribe; a row dragged onto another swaps the two. */
-.cee-bk-export,
-.cee-bk-export-kind {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.cee-bk-export-kind > * {
-  margin: 0;
-}
-
 .cee-bk-slots {
   display: flex;
   flex-direction: column;
@@ -4683,6 +4672,15 @@ button.cee-text-link:hover {
   color: var(--color-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* No firmware read yet, so no name: the choice takes its room. */
+.cee-bk-slot-factory:empty {
+  display: none;
+}
+
+.cee-bk-slot-factory:empty + .select {
+  grid-column: 3 / 5;
 }
 
 /* A place that gets an own effect: the factory preset it replaces is struck through. */

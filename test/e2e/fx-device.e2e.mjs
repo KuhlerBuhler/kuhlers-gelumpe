@@ -31,11 +31,12 @@ after(async () => {
   await h.tearDown();
 });
 
-test("Vom Gerät lesen is off without a device", async () => {
+test("Vom Gerät lesen is not there without a device", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#baukasten`);
   await page.click("#cee-baukasten-page-export");
-  assert.equal(await page.locator("#cee-bk-device-read").isDisabled(), true);
+  assert.equal(await page.locator("#cee-bk-device-read").isHidden(), true);
+  assert.equal(await page.locator("#cee-bk-device-read-help").isHidden(), true);
   assert.equal(await page.locator("#cee-bk-collection-write").isHidden(), true, "no write to the device without one");
   assert.deepEqual(page.errors, []);
 });
