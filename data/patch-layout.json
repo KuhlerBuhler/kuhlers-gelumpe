@@ -1187,7 +1187,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116304,
+        "length": 116312,
         "size": 130304
       },
       "more4": {
@@ -1197,13 +1197,13 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 20524,
-        "size": 20524
+        "length": 20648,
+        "size": 20648
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5100,
-        "size": 5100
+        "length": 5084,
+        "size": 5084
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1316,9 +1316,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5EC",
-        "length": 1556,
-        "size": 1556
+        "at": "0xC01DF5DC",
+        "length": 1572,
+        "size": 1572
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1351,9 +1351,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F002C",
-        "length": 11988,
-        "size": 11988
+        "at": "0xC01F00A8",
+        "length": 11864,
+        "size": 11864
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1437,7 +1437,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107604,
+        "length": 107616,
         "size": 130304
       },
       "more4": {
@@ -1682,7 +1682,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116304,
+        "length": 116312,
         "size": 130304
       },
       "more4": {
@@ -1692,13 +1692,13 @@
       },
       "code": {
         "at": "0xC01EB000",
-        "length": 20524,
-        "size": 20524
+        "length": 20648,
+        "size": 20648
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5100,
-        "size": 5100
+        "length": 5084,
+        "size": 5084
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1811,9 +1811,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5EC",
-        "length": 1556,
-        "size": 1556
+        "at": "0xC01DF5DC",
+        "length": 1572,
+        "size": 1572
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1846,9 +1846,9 @@
         "size": 136
       },
       "state_code_end": {
-        "at": "0xC01F002C",
-        "length": 11988,
-        "size": 11988
+        "at": "0xC01F00A8",
+        "length": 11864,
+        "size": 11864
       },
       "state_write_clock": {
         "at": "0xC018FEF4",

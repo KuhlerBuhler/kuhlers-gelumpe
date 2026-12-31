@@ -8,7 +8,7 @@ import { icon, ICON_NAMES } from "/app/icons.mjs";
 import { stateText } from "/app/state.mjs";
 import { toast } from "/app/toast.mjs";
 import { choiceGroup, choiceCard, markChoices } from "/app/patcher-cards.mjs";
-import { twoClickDelete } from "/app/controls.mjs";
+import { growing, iconButton, twoClickDelete } from "/app/controls.mjs";
 import { dropzoneClear } from "/app/dropzone-clear.mjs";
 import { catalogBrowse } from "/app/catalog-browse.mjs";
 import { knob } from "/app/fx-knob.mjs";
@@ -111,7 +111,17 @@ const DEMOS = {
   player() {
     const rate = 44100;
     const sound = Float32Array.from({ length: rate * 2 }, (_, i) => Math.sin((i / rate) * 2 * Math.PI * 110) * Math.exp(-((i / rate) % 0.5) * 8) * 0.8);
-    return soundPlayer({ name: "Beispiel", seconds: 2, load: async () => toWav16(sound, rate), onError: error => toast(error.message, "error") }).node;
+    const player = more => soundPlayer({ name: "Beispiel", seconds: 2, load: async () => toWav16(sound, rate), onError: error => toast(error.message, "error"), ...more }).node;
+    const list = el("ul", { className: "ui-card-grid" }, el("li", { className: "ui-card ui-card--static cee-sound" }, player({ title: "Beispiel als Karte", meta: "2 s · Mono", actions: [iconButton("", "download", "Speichern")] })));
+    return el("div", { className: "cee-sec" }, [player(), list]);
+  },
+  growing() {
+    const names = Array.from({ length: 40 }, (_, i) => `Eintrag ${i + 1}`);
+    const list = el("ul", { className: "ui-list ui-list-plain" });
+    const render = () => list.replaceChildren(...more.cut(names).map(name => el("li", { className: "ui-row" }, el("span", { className: "ui-row-text" }, el("span", { className: "ui-row-title", textContent: name })))));
+    const more = growing(list, render);
+    render();
+    return list;
   },
   twoClickDelete() {
     return twoClickDelete("Sound löschen", "Sound wirklich löschen", () => toast("Gelöscht", "ok"));

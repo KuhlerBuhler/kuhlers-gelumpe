@@ -52,7 +52,23 @@ test("a plugged-in Electribe connects after a short wait, without a toast of its
   assert.deepEqual(s.timers.pending, []);
 });
 
-test("a failing series says so three times, the last with the way to the diagnostics, then stops", async () => {
+test("a device that was to be left alone is connected once that changes, without being plugged in again", async () => {
+  const timers = fakeTimers();
+  const usb = fakeUsb("present");
+  let wanted = false;
+  let attempts = 0;
+  const auto = createAutoConnect({ usb, timers, enabled: () => wanted, attempt: async () => { attempts++; return "ok"; }, toast: () => {} });
+  auto.wake();
+  assert.deepEqual(timers.pending, []);
+  wanted = true;
+  auto.wake();
+  auto.wake();
+  assert.deepEqual(timers.pending, [1500]);
+  await timers.fire();
+  assert.equal(attempts, 1);
+});
+
+test("a failing series says so once, after the third try, with the way to the diagnostics", async () => {
   const s = setUp([]);
   s.usb.set("present");
   await s.timers.fire();
@@ -63,12 +79,10 @@ test("a failing series says so three times, the last with the way to the diagnos
   assert.equal(s.attempts, 3);
   assert.deepEqual(s.timers.pending, [], "no fourth try");
   assert.deepEqual(s.toasts.map(x => [x.text, x.kind]), [
-    ["Konnte nicht verbinden, versuche es erneut.", "info"],
-    ["Immer noch keine Verbindung.", "info"],
     ["Verbinden hat nicht geklappt. Schau in die MIDI-Diagnose in den Einstellungen.", "error"],
   ]);
-  assert.equal(s.toasts[2].action.label, "MIDI-Diagnose");
-  s.toasts[2].action.run();
+  assert.equal(s.toasts[0].action.label, "MIDI-Diagnose");
+  s.toasts[0].action.run();
   assert.equal(s.diagnosed, 1);
   // The watch says present again (a check after a session) and still nothing happens.
   s.usb.set("present");
@@ -83,7 +97,7 @@ test("after giving up, a pull and a plug start a new series", async () => {
   s.usb.set("present");
   await s.timers.fire();
   assert.equal(s.attempts, 4);
-  assert.equal(s.toasts.length, 3);
+  assert.equal(s.toasts.length, 1);
 });
 
 test("after giving up, the connect button starts a new series", async () => {
@@ -94,7 +108,7 @@ test("after giving up, the connect button starts a new series", async () => {
   s.usb.set("present");
   await s.timers.fire();
   assert.equal(s.attempts, 4);
-  assert.equal(s.toasts.at(-1).text, "Konnte nicht verbinden, versuche es erneut.");
+  assert.deepEqual(s.timers.pending, [3000], "counted from one again");
 });
 
 test("a success in the middle ends the series, the next failure counts from one", async () => {
@@ -105,7 +119,8 @@ test("a success in the middle ends the series, the next failure counts from one"
   s.usb.set("connected");
   s.usb.set("present");
   await s.timers.fire();
-  assert.deepEqual(s.toasts.map(x => x.text), ["Konnte nicht verbinden, versuche es erneut.", "Konnte nicht verbinden, versuche es erneut."]);
+  assert.deepEqual(s.timers.pending, [3000]);
+  assert.deepEqual(s.toasts, []);
 });
 
 test("a lost session (connected, then present again) tries again", async () => {

@@ -20,7 +20,7 @@ import { loopPage } from "./loop-page.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
-import { canOpen } from "./open-file.mjs";
+import { inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -623,10 +623,13 @@ function boot() {
   });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
   // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
-  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
-  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
+  // off while none is. `want` is how it was last turned by hand, null until then: the app connects by itself whenever an
+  // Electribe is there ("Automatisch verbinden"), also after a pull turned the switch off, unless it was turned off by hand.
+  // Untouched, the switch leaves the Electribe alone while the emulator is in use.
   let mode = "emu";
-  let want = "emu";
+  let want = null;
+  const emulating = () => areas?.current === "emu" || !!emulator?.port.running;
+  const connectsItself = () => setting("autoConnect") && (want === "device" || (want === null && !emulating()));
   const pickMode = id => {
     mode = want = id;
     if (id === "device") return device.chosen();
@@ -728,7 +731,9 @@ function boot() {
   const ownedPages = [
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
+    ...(inApp() ? [single("sample-ai", { id: "generated", title: t("nav.generated"), icon: "list" })] : []),
   ];
+  nav.under("sample-ai", ["generated"]);
   const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
@@ -764,7 +769,7 @@ function boot() {
     view: () => emulator,
     probe,
     usb,
-    auto: () => want === "device" && setting("autoConnect"),
+    auto: connectsItself,
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
     onReal,
   });
@@ -777,8 +782,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
-  // Their models run on a computer only, so the website and the phone do not list them.
-  if (!canOpen()) for (const tab of document.querySelectorAll("#cee-areas [data-desktop]")) tab.remove();
+  // The app runs their models.
+  if (!inApp()) for (const tab of document.querySelectorAll("#cee-areas [data-app]")) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -803,6 +808,7 @@ function boot() {
     persist: "cee.area",
     onChange: id => {
       recordPage(id);
+      device.wake();
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
@@ -819,7 +825,7 @@ function boot() {
       if (id === "console") terminal?.update();
       if (id !== "loop") loops?.stop();
       stems?.select(id === "stems");
-      sampleAi?.select(id === "sample-ai");
+      sampleAi?.select(["sample-ai", "generated"].includes(id) ? id : null);
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -892,13 +898,13 @@ function boot() {
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
   const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
   loops = loopPage($("#cee-loop"), { toSamples });
-  if (canOpen()) {
+  if (inApp()) {
     const client = aiClient();
     stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, toSamples });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id) });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
-    sampleAi.select(areas?.current === "sample-ai");
+    sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);
   }
   let fxFirmware = null;
   let modFirmware = null;
@@ -948,6 +954,7 @@ function boot() {
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
   start = startPage($("#cee-start-page"), {
     storage, session: cabled, emulator: () => emulator, drawPlugin: renderThumb,
+    connectsItself: () => usb.state !== "unknown" && connectsItself(),
     openTry: (kind, id) => {
       areas?.select(kind === "plugin" ? "scripts" : "baukasten");
       (kind === "plugin" ? scripts : baukasten).open(id);

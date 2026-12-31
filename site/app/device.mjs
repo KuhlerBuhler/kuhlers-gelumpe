@@ -32,11 +32,15 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   const ledNote = el("p", { className: "ui-sr-only", id: "cee-led-note", "aria-live": "polite" });
   const displayNote = el("p", { className: "ui-sr-only", id: "cee-display-note", "aria-live": "polite" });
   const log = el("ul", { className: "ui-list cee-log" });
+  /** Only screen readers read the line; on the page it is the toast, nothing stands above the device. */
   const say = (tone, word, text) => {
+    mark(tone, word, text);
+    toast(text, ["error", "warn", "ok"].includes(tone) ? tone : "info");
+  };
+  /** The line alone, for a state the USB icon, the switch or the start page shows. */
+  const mark = (tone, word, text) => {
     status.hidden = false;
-    // Only screen readers read the line; on the page it is the toast, nothing stands above the device.
     status.replaceChildren(stateText(tone, word), el("span", { textContent: ` ${text}` }));
-    toast(text, tone === "error" ? "error" : tone === "ok" ? "ok" : "info", { stay: tone === "warn" });
   };
   const clear = () => { status.hidden = true; status.replaceChildren(); };
 
@@ -58,15 +62,15 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     fact(t("device.fact.state"), d.versionKnown ? stateText("ok", t("device.fact.known")) : stateText("warn", t("device.fact.unknown")));
     fact(t("device.fact.ram"), d.ram === "blech" ? stateText("ok", t("device.fact.ram.blech", { max: d.blech.maxBlock })) : d.ram === "hacktribe" ? stateText("ok", t("device.fact.ram.hacktribe")) : stateText("error", t("device.fact.ram.none")));
     if (d.sampler && !d.ram) {
-      say("warn", t("device.state.limited"), t("device.say.noPatch"));
+      mark("warn", t("device.state.limited"), t("device.say.noPatch"));
     } else if (!d.versionKnown) {
       say("warn", t("device.state.readOnly"), t("device.say.unknownVersion"));
     } else if (d.build === "stock") {
-      say("ok", t("device.state.connected"), t("device.say.stock"));
+      mark("ok", t("device.state.connected"), t("device.say.stock"));
     } else if (!d.ram) {
-      say("warn", t("device.state.limited"), t("device.say.noRam"));
+      mark("warn", t("device.state.limited"), t("device.say.noRam"));
     } else {
-      say("ok", t("device.state.connected"), t("device.say.ready"));
+      mark("ok", t("device.state.connected"), t("device.say.ready"));
     }
   }
 
@@ -106,7 +110,6 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       s.rehearseOn(null);
       if (!view()?.firmware) {
         rehearseState.textContent = t("device.rehearse.noFirmware");
-        toast(rehearseState.textContent, "info", { stay: true });
         return;
       }
       rehearseState.textContent = t("device.rehearse.starting");
@@ -240,7 +243,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     const text = closed?.state === "quarantined"
       ? t("device.disconnected.quarantined")
       : real ? t("device.disconnected") : t("device.disconnected.emu");
-    say("neutral", t("device.state.disconnected"), note ? `${text} ${note}` : text);
+    (note || closed?.state === "quarantined" ? say : mark)("neutral", t("device.state.disconnected"), note ? `${text} ${note}` : text);
     if (real) onReal(false);
     return true;
   }
@@ -504,6 +507,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     connectEmulator: () => emuButton.click(),
     /** The switch "Echtes Gerät" was turned on: connect to the Electribe on the cable, unless one is connected already. */
     chosen: () => (linked() && session.port !== emulator() ? onReal(true) : connect()),
+    /** The page or the emulator changed: connecting by itself may be wanted now. */
+    wake: () => autoConnect?.wake(),
     disconnect,
     /** The switch was turned off: a real device's session ends (its display mirror, LEDs and inputs with it); the emulator's own stays. */
     leaveReal: () => (session && session.port !== emulator() ? disconnect() : false),

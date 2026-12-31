@@ -2,7 +2,7 @@ BLECHTRIBE 1.5.0 und die App 1.5.0.
 
 **Neu**
 - Stem Extractor
-  - Was: zerlegt einen Song in Gesang, Schlagzeug, Bass und Rest. Du hörst die Spuren zusammen oder einzeln, speicherst sie als WAV oder schneidest direkt einen Loop daraus.
+  - Was: zerlegt einen Song in Gesang, Schlagzeug, Bass und Rest und zeigt dir Tempo, Tonart und Grundton der Melodie. Du hörst die Spuren zusammen oder einzeln, speicherst sie als WAV oder schneidest direkt einen Loop daraus.
   - Gut zu wissen: läuft in der Desktop-App auf deinem Computer. Das Modell dafür lädst du einmal auf der Seite, sie zeigt dir, welches passt.
 - Sample AI
   - Was: du beschreibst einen Sound und dein Computer macht ihn. Von dort legst du ihn zu deinen Samples oder speicherst ihn als WAV.
@@ -12,7 +12,7 @@ BLECHTRIBE 1.5.0 und die App 1.5.0.
 
 **New**
 - Stem Extractor
-  - What: splits a song into vocals, drums, bass and the rest. You listen to the tracks together or one by one, save them as WAV or cut a loop straight from them.
+  - What: splits a song into vocals, drums, bass and the rest and shows you the tempo, key and root note of the melody. You listen to the tracks together or one by one, save them as WAV or cut a loop straight from them.
   - Good to know: runs in the desktop app on your computer. You download its model once on the page, which shows you the one that fits.
 - Sample AI
   - What: you describe a sound and your computer makes it. From there you add it to your samples or save it as WAV.

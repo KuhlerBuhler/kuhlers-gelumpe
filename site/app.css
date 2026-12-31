@@ -923,6 +923,41 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   }
 }
 
+/* A phone on its side fills the screen in the Android app (MainActivity.kt): the background runs to the edges, controls keep clear of the camera. */
+@media (min-width: 40.01rem) and (max-width: 60rem) and (max-height: 30rem) {
+  html {
+    --cee-camera-left: max(env(safe-area-inset-left, 0px), var(--cee-cutout-left, 0px));
+    --cee-camera-right: max(env(safe-area-inset-right, 0px), var(--cee-cutout-right, 0px));
+    --cee-fold-room: calc(var(--control-target-min) + var(--space-3) + var(--space-1) + var(--cee-camera-right));
+  }
+
+  .cee-app .cee-navbar {
+    padding-inline: calc(var(--space-4) + var(--cee-camera-left)) calc(var(--control-target-min) + var(--space-6) + var(--cee-camera-right));
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-inline: max(var(--page-gutter), var(--cee-camera-left)) max(var(--page-gutter), var(--cee-camera-right));
+  }
+
+  /* With the bar folded the button would lie on the drawn device. */
+  .cee-app[data-bar-folded] .cee-main.ui-page {
+    padding-inline: var(--cee-camera-left) var(--cee-fold-room);
+  }
+
+  .cee-nav-fold {
+    right: calc(var(--space-3) + var(--cee-camera-right));
+  }
+
+  .cee-app .cee-sidebar {
+    width: calc(min(18.75rem, 85vw) + var(--cee-camera-left));
+    padding-inline-start: calc(var(--space-4) + var(--cee-camera-left));
+  }
+
+  #app-toasts {
+    right: calc(var(--space-6) + var(--cee-camera-right));
+  }
+}
+
 .cee-e2-pop,
 .cee-esx-pop {
   position: absolute;
@@ -2990,11 +3025,6 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
 
   .cee-navbar {
     padding-inline: var(--space-4);
-  }
-
-  /* The bar is narrow: the USB state keeps its icons, its word goes. */
-  .cee-usb-word {
-    display: none;
   }
 }
 
@@ -5069,8 +5099,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   }
 }
 
-/* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
-   next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
+/* USB state in the navbar: the plug, lit while an Electribe is on the USB port. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
   display: inline-flex;
   flex: none;
@@ -5377,18 +5406,24 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
 
-/* Stem Extractor and Sample AI: the models with their load, the song on its mixer, the sounds made. */
-.cee-ai-model .actions,
-.cee-sample-ai-card .actions { margin-top: auto; }
-.cee-ai-model[data-best] { border-color: var(--color-border-accent-strong); }
-.cee-ai-model[data-best] .cee-ai-fit { color: var(--color-text-accent); }
-/* The card is the frame already. */
-.cee-ai-model .ui-job { margin-top: auto; padding: 0; border: 0; background: none; }
+/* Stem Extractor and Sample AI: the model, the song on its mixer, the sounds made. */
+.cee-ai { max-width: 48rem; }
+/* A choice carries its own hint line, so the blocks of these pages stand further apart than usual on a phone. */
+.cee-ai .cee-sec { gap: var(--space-5); }
+.cee-ai .ui-dropzone-title::first-letter { text-transform: uppercase; }
+.cee-ai .ui-dropzone[data-filled] .ui-dropzone-hint { display: none; }
+.cee-ai .ui-dropzone[data-filled] .ui-dropzone-files { font: inherit; font-size: var(--text-lg); color: var(--color-accent-primary); }
+.cee-ai h2.cee-subtitle { font-size: var(--text-xl); line-height: var(--leading-snug); }
+.actions[hidden] { display: none; }
+.cee-ai-facts { font-size: var(--text-sm); color: var(--color-text-muted); }
+:is(button.cee-row-button, .cee-link-button) { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
+#cee-stems-list > :last-child, #cee-ai-change .ui-row:last-child { border-bottom: 0; }
+.cee-row-button:disabled { cursor: default; opacity: .5; }
+.cee-row-button > svg { flex: none; color: var(--color-accent-primary); }
 .cee-two-click.danger { border-color: var(--color-btn-danger); background: color-mix(in srgb, var(--color-btn-danger) 24%, transparent); color: var(--color-text-danger); }
 .cee-two-click > svg { pointer-events: none; }
 .cee-ai-papers { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 p.cee-ai-credit { margin: 0; padding: 0; font-size: var(--text-sm); }
-button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
 
 .cee-stems-head { display: flex; align-items: flex-start; gap: var(--space-4); }
 .cee-stems-head .btn { flex: none; }
@@ -5413,7 +5448,7 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 .cee-stems-fader { --color-accent-primary: var(--stem); position: relative; flex: 1; width: var(--control-target-min); min-height: var(--space-16); border: 1px solid var(--color-border-muted); border-radius: var(--radius-xs); background: var(--color-surface-soft); }
 .cee-stems-fader .ui-range { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
 .cee-stems-acts { grid-area: acts; display: flex; flex-direction: column; gap: var(--space-1); }
-.cee-stems-track .btn.icon { border-color: transparent; background: none; }
+:is(.cee-stems-track, .cee-sound .ui-player-top-end, #cee-stems-list, #cee-ai-change .ui-row) .btn.icon:not(.danger) { border-color: transparent; background: none; }
 .cee-stems-channel .btn[aria-pressed="true"] { color: var(--color-text-danger); }
 .cee-stems-wave { grid-area: wave; position: relative; min-height: calc(var(--space-12) * 3); color: var(--stem); cursor: pointer; touch-action: pan-y; }
 .cee-stems-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -5425,10 +5460,11 @@ button.cee-stems-open { border: 0; background: none; padding: 0; font: inherit; 
 .cee-stems-play { min-width: calc(var(--space-12) * 2); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
 .cee-stems-time { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 
-.cee-sample-ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5) var(--space-8); }
-.cee-sample-ai-new, .cee-sample-ai-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
-/* Two lines even for a short text: all cards are the same height, so the next trash can lies where the last one was. */
-.cee-sample-ai-card .cee-sample-ai-text { min-height: 2lh; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--color-text-primary); }
+.cee-sounds { margin: 0; padding: 0; list-style: none; }
+.cee-sound .ui-player-title { color: var(--color-text-primary); }
+.cee-sound .ui-player-top-end { gap: 0; }
+/* One line in the list: all cards are the same height, so the next trash can lies where the last one was. */
+#cee-sounds-list .ui-player-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) {
   .cee-stems-track { grid-template: "name acts" auto "channel wave" auto / var(--control-target-min) minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }

@@ -461,7 +461,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     verdictBox.replaceChildren(...(v ? [stateText(v.tone, v.word), el("span", { textContent: ` ${said}` })] : []));
     verdictBox.hidden = !v;
     // a new file brings a new verdict: the toast of the old one goes, so two verdicts never stand side by side
-    if (said !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(said, v.tone === "error" ? "error" : "info", { stay: true }) : () => {}; }
+    if (said !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(said, v.tone === "error" ? "error" : "warn") : () => {}; }
     toldVerdict = said;
     goalHint.hidden = inGoal || view !== 0 || !mismatch();
     goalHint.textContent = mismatch() ? t(mismatch()) : "";
