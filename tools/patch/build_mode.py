@@ -94,6 +94,7 @@ FIRMWARE = {
     "UI_POST": 0xC0083FE8,       # (r0 buffer)
     "NOTIFY": 0xC0070688,        # (r0 the player, r1 message): 0x7FFE has the main screen read the pattern's number and name again
     "PATTERN_LIGHTS": 0xC00892D4,  # (r0 the LED manager): the pads in their mode and the selected part's lights, as at the end of a pattern change
+    "LED_SENDER": 0xC0087578,    # (r0 unused, r1 a message: byte 0 the LED, byte 2 its brightness): to the panel, past the LED manager
     "PATTERN_PAGES": 0xC006758C,  # -> r0 the object that keeps the page of the pattern menu, screen 3
     "PATTERN_PAGE": 0xC007D3C0,  # (r0 that object, r1 page)
     "PART_PAGES": 0xC0065AB4,    # -> r0 the same for the part menu, screen 7
