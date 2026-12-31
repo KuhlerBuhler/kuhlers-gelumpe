@@ -515,6 +515,26 @@ test("the emulator's card is read and changed on the page like any other", async
   assert.equal(fake.card.own["KORG/hacktribe/Neu"], null);
 });
 
+test("a sample file goes onto the emulator's card, the first one and one over it, a broken one does not", async t => {
+  const { page, fake } = await withEmulator(t);
+  Object.assign(fake.card.own, { "KORG/blechtribe": null, "KORG/blechtribe/Sample": null });
+  const pick = bytes => page.setInputFiles("#cee-card-file", { name: "e2sSample.all", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await page.click("#cee-tab-card");
+  for (const f of ["KORG", "blechtribe", "Sample"]) await press(page, f);
+  await listed(page, []);
+  await pick(text("no samples"));
+  await said(page, "Das ist keine e2sSample.all");
+  assert.equal(fake.card.own[SAMPLES], undefined);
+  await pick(file({ 500: "Kick" }));
+  await said(page, "Auf die Karte geschrieben");
+  await listed(page, ["e2sSample.all"]);
+  await pick(file({ 500: "Kick", 501: "Snare" }));
+  await answer(page, "Ersetzen");
+  const inFile = () => parseSampleFile(Uint8Array.from(fake.card.own[SAMPLES])).samples.map(s => s.name);
+  for (let i = 0; i < 100 && inFile().length < 2; i++) await page.waitForTimeout(50);
+  assert.deepEqual(inFile(), ["Kick", "Snare"]);
+});
+
 test("a real card that comes in stands beside the emulator's, each as a folder", async t => {
   const { page } = await withEmulator(t);
   await page.click("#cee-tab-card");
