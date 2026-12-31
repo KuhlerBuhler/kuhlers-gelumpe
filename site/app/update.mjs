@@ -143,7 +143,7 @@ export function unseenNews(current, seen, news = RELEASE_NOTES) {
   return news.filter(n => !isNewer(n.version, current) && (seen ? isNewer(n.version, seen) : !isNewer(current, n.version)));
 }
 
-/** Once after an update with news, a one-line toast that stays and points to the changelogs; then the version counts as seen. Never throws. */
+/** Once after an update with news, a one-line toast that points to the changelogs; then the version counts as seen. Never throws. */
 export function showNews(toast, app = installedApp(), storage = globalThis.localStorage) {
   if (!app?.version) return;
   try {
@@ -151,6 +151,6 @@ export function showNews(toast, app = installedApp(), storage = globalThis.local
     storage.setItem(SEEN, app.version);
     if (!fresh.length) return;
     const newest = fresh.reduce((a, b) => (isNewer(b.version, a.version) ? b : a));
-    toast(t("update.news", { version: newest.version.replace(/\.0$/, "") }), "info", { stay: true });
+    toast(t("update.news", { version: newest.version.replace(/\.0$/, "") }), "info", { long: true });
   } catch { /* no storage: no news, the app works as before */ }
 }

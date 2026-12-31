@@ -399,7 +399,6 @@ export function emulatorSuite(index, parts) {
     await Promise.race([ok.waitFor().then(() => ok.click(), () => {}), job.waitFor()]);   // a gate warning asks first
     await job.waitFor({ timeout: 15_000 });
     assert.equal(await job.textContent(), "Fertig");
-    await page.locator("#app-toasts .cee-toast", { hasText: "EXIT, MENU" }).waitFor();
     const until = Date.now() + 3000;
     while (fake.seen.inputs.length < 4 && Date.now() < until) await new Promise(r => setTimeout(r, 50));
     assert.deepEqual(fake.seen.inputs, [

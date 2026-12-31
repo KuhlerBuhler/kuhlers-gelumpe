@@ -199,7 +199,6 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
     writeOwn(readOwn().filter(o => o.id !== item.id));
     if (ownId === item.id) ownId = null;
     renderMine();
-    toast(t("bk.removed", { name: item.title }), "ok");
   }
 
   // ---- Presets --------------------------------------------------------------------------

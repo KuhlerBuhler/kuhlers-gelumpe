@@ -52,7 +52,7 @@ test("connected without an emulator: the switch off ends the connection and the 
   assert.equal(await page.locator("#cee-nav-state").textContent(), "", "the bar says nothing about the connection, the switch shows it");
   await disconnectReal(page);
   assert.equal(await connected(page).count(), 0);
-  await toast(page, "Die Electribe ist getrennt.").waitFor();
+  assert.equal(await page.locator("#app-toasts .cee-toast").count(), 0, "neither connecting nor switching off says anything");
   assert.equal(await page.evaluate(() => document.querySelector("#cee-rehearse-state").textContent), "", "the rehearsal line is gone with the connection");
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the drawing stays");
   assert.deepEqual(page.errors, []);

@@ -775,7 +775,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     verdictBox.replaceChildren(...(v ? [stateText(v.tone, v.word), el("span", { textContent: ` ${v.text}` }), ...(v.link ? [" ", el("a", { className: "cee-text-link", href: v.link[1], target: "_blank", rel: "noopener noreferrer", textContent: v.link[0] })] : [])] : []));
     verdictBox.hidden = !v;
     // A new file brings a new verdict: the toast of the old one goes, so two verdicts never stand side by side.
-    if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "info", { stay: true, ...toRescue("normal:patch") }) : () => {}; }
+    if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "warn", { ...toRescue("normal:patch") }) : () => {}; }
     toldVerdict = v?.text ?? "";
     // the goal decides whether Hacktribe goes on: then only the field for hacktribe-2.patch is left of the route
     routeBox.hidden = flow.origin !== "stock" || (!!goal && flow.route !== "hacktribe");
@@ -1202,7 +1202,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     try {
       await storeUpdateFile(s, passed, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
       usbNote.hidden = true;
-      toast(t("patcher.usb.done"), "ok", { stay: true });
+      toast(t("patcher.usb.done"), "ok", { long: true });
       dispatch({ type: "downloaded" });
       buildDone("usb");
       finish("success");
@@ -1290,7 +1290,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         bootNote.hidden = false;
         const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
         finish("success");
-        toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+        toast(t("patcher.boot.done", { file }), "ok", { long: true });
       } catch (e) { finish("error", { error_code: "failed" }); throw e; }
     });
   });

@@ -53,8 +53,7 @@ export function backupsPage(root, { session }) {
       result = { ...backupZip(files), files: files.map(({ kind, count, bytes }) => ({ kind, count, size: bytes.length })), notes, saved: false };
       await save();
     } catch (e) {
-      if (stop.signal.aborted) toast(t("common.aborted"), "info");
-      else toast(e instanceof TextError && e.text.key?.startsWith("backups.") ? e.message : t("backups.failed", { error: e.message ?? String(e) }), "error");
+      if (!stop.signal.aborted) toast(e instanceof TextError && e.text.key?.startsWith("backups.") ? e.message : t("backups.failed", { error: e.message ?? String(e) }), "error");
     } finally {
       busy = false;
       job.hidden = stopNote.hidden = true;
