@@ -307,9 +307,10 @@ liest im L1 das Aus-Wort `STATE + 0x1c` und Wort 92; erst wenn Wort 92 auf 0
 steht, auch Wort 93. Das ungünstigste Sample bleibt 229 Zyklen (HT/Rot) und
 337 Zyklen (Blau) unter dem Budget von 10752.
 
-**Welche Effekte entfallen (gelesen, `gate_not_off` in `tools/patch/ifx_quiet_dsp.s`):** nur einstufige. Das zweite Feld ist leer
-(Unit 0 oder 4), und die Unit des ersten Felds steht in der Maske `0x017F87DE` (1 bis 4, 6 bis 10, 15 bis 22, 24). Der Reset löscht
-nur das erste Feld, deshalb laufen zweistufige Effekte und der Limiter (Unit 5) auch bei IFX ON aus weiter.
+**Welche Effekte entfallen (gelesen, `unit_skips` in `tools/patch/ifx_quiet_dsp.s`):** nur einstufige ohne eigenen LFO. Das zweite
+Feld ist leer (Unit 0 oder 4), und die Unit des ersten Felds steht in der Maske `SKIP_UNITS` (`0x010187DE`: 1 bis 4, 6 bis 10, 15,
+16, 24). Der Reset löscht nur das erste Feld, deshalb laufen zweistufige Effekte und der Limiter (Unit 5) auch bei IFX ON aus weiter.
+Die Units mit LFO behandelt der Nachtrag vom 31. Dezember.
 
 ## Nachtrag 23. Dezember: Daten-Cache des DSP
 
@@ -367,3 +368,33 @@ neuen Stand nicht mehr zurück. Ein volles Pattern mit schweren
 Insert-Effekten lief dort rund eine Minute ohne hörbare Aussetzer.
 Parts, die mindestens 6 s stumm waren, kommen mit vollständigem erstem Ton zurück.
 Die blaue Firmware ist nur im Emulator geprüft.
+
+## Nachtrag 31. Dezember: Effekte mit eigenem LFO bleiben im Takt
+
+Chorus, Flanger, Phaser, Tremolo, Level Mod und Ring Mod (Units 17 bis 22) führen einen eigenen LFO, den nur die
+Prozessfunktion des Effekts weiterzählt. Korgs Programm ruft sie auch bei IFX ON aus auf, der LFO bleibt deshalb am Takt.
+Wird sie übersprungen, steht er, und der Reset beginnt ihn neu: nach dem Einschalten liegt der Pumper neben dem Takt, bis
+das Pattern neu startet (am Gerät gehört).
+
+- **Nachweis:** Original und gepatchtes Programm durchlaufen dieselben Schritte (IFX aus, 3000 Rahmen, IFX an; dazu
+  Effektwechsel bei IFX aus), danach 256 Samples Effektausgang im Vergleich. Mit übersprungenen LFO-Units wichen alle
+  sechs beim Umschalten ab, mit weiterlaufenden ist die Ausgabe bitgleich (HT und Blau, je 12 Fälle). Quelle: Messung
+  (`tools/dsp/ifx_quiet_qemu.py --beat`, Fall `ifx-native:beat`), QEMU-Worker, kein Gerät.
+- **Wer ruhen darf, entscheidet die Hauptschleife des DSP** (`background`): sie prüft je Durchlauf einen Part und merkt
+  ihn in `STATE + 0x1C` vor, wenn Wort 92 und 93 null sind und die Unit in der Maske steht. Ein Part, der weiterlaufen
+  muss, kostet die Audio-Schleife damit keine Prüfung. Mit der Prüfung je Sample lagen 16 Parts mit Ring Mod und IFX aus bei
+  11076 Zyklen, also über dem Budget.
+- **Stumme Parts:** ein ruhender Part hält den LFO ebenso an. Die ARM-Seite liest die Units aller Parts (`0xFF9007CC`, zwei
+  Bytes je Part), lässt Parts mit LFO an und schaltet ruhende Parts bei einem Patternwechsel oder einem neuen Effekt mit
+  LFO wieder ein. Das geschieht im 40-ms-Takt, bis dahin steht der LFO eines ruhenden Parts.
+
+Budget mit der ganzen BLECH-Firmware, 16 Parts, höchster gemessener Wert (Budget 10752). Quelle: Messung (Fall
+`ifx-native:budget`).
+
+| | HT/Rot | Blau |
+|---|---|---|
+| Ring Mod, Original | 9454 | 9409 |
+| Ring Mod, IFX an, Maske kommt schrittweise dazu | 10310 | 10265 |
+| Ring Mod, alle IFX aus | 10190 | 10145 |
+| Distortion, alle IFX aus | 6142 | 6129 |
+| Distortion, Rampe zurück nach dem Reset | 9938 | 9925 |

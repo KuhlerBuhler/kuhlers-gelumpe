@@ -696,7 +696,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     )
     // The page shows "Neue Version verfügbar" only when it knows its version.
     .initialization_script(format!(
-        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi} }};"
+        "window.__GELUMPE_APP = {{ version: \"{version}\", nativeMidi: {native_midi}, usbSound: true }};"
     ))
     // A link to the release page or the donate page opens in the browser, not in this window.
     .on_navigation(|url| {
@@ -824,6 +824,14 @@ pub fn main() {
             kuhlers_gelumpe::open_file::file_open,
             kuhlers_gelumpe::open_file::file_open_state,
             kuhlers_gelumpe::open_file::file_open_read,
+            kuhlers_gelumpe::sound::sound_state,
+            kuhlers_gelumpe::sound::sound_listen,
+            kuhlers_gelumpe::sound::sound_record,
+            kuhlers_gelumpe::sound::sound_record_stop,
+            kuhlers_gelumpe::sound::recordings_list,
+            kuhlers_gelumpe::sound::recordings_read,
+            kuhlers_gelumpe::sound::recordings_open,
+            kuhlers_gelumpe::sound::recordings_delete,
             kuhlers_gelumpe::ai::ai_status,
             kuhlers_gelumpe::ai::ai_install,
             kuhlers_gelumpe::ai::ai_install_stop,
@@ -848,6 +856,7 @@ pub fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
+            app.manage(kuhlers_gelumpe::sound::SoundService::default());
             if let Err(message) = open_app(app) {
                 let handle = app.handle().clone();
                 if webview2_failed(&message) {
@@ -908,6 +917,9 @@ fn stop_listening(handle: &AppHandle) {
 /// The last work before the process ends: on `RunEvent::Exit`, and before the updater quits for the Windows installer.
 fn shut_down(handle: &AppHandle) {
     stop_listening(handle);
+    if let Some(sound) = handle.try_state::<kuhlers_gelumpe::sound::SoundService>() {
+        sound.stop();
+    }
     if let Some(ai) = handle.try_state::<kuhlers_gelumpe::ai::Ai>() {
         ai.shut_down();
     }

@@ -72,7 +72,9 @@ der nachgebildeten ROM-Funktionen zählen nicht. Null Treffer heißt deshalb nic
 originale rote Firmware nach 800 ms Modellzeit einen 4 Byte breiten MDMA-Schreibzugriff ab `0x00365EBE`. Zwei Bytes überlappen
 das erste User-Sample bei `0x00365EC0`. Es gibt keine ARM-Assertion und keine DSP-Ausnahme. Vollständige PCM-Vergleiche müssen
 deshalb auch das erste Halbwort behalten. Die Ursache ist **offen**; die erste PCM-Abweichung im gekoppelten roten Originalstart
-bleibt eine eigene Untersuchung und wird nicht durch angepasste Testdaten verdeckt. Quelle: Messung
+bleibt eine eigene Untersuchung und wird nicht durch angepasste Testdaten verdeckt. Der Ring davor (`0x003082C0`, 384000 Byte) rückt je Frame um
+2 Byte, die Grenze trifft er also alle 4 s (hergeleitet). Liegt am Anfang des Sample-Speichers eine Aufnahme mit RESAMPLING, wird ihr erstes Halbwort
+dabei zu 0, auch mit Korgs roter Originalfirmware (gemessen im Emulator 2026-12-26, drei Aufnahmen über 2,1 s). Quelle: Messung
 2026-11-14/blackfin-dma-grenzen und 2026-11-14/blackfin-speicherzugriffe. Verwandt:
 [SDRAM-Freiraum](../messungen/2026-11-20-dsp-sdram-freiraum.md).
 

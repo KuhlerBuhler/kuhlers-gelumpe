@@ -240,9 +240,25 @@ class HostFIFO(unittest.TestCase):
         with self.assertRaises(BackendError):
             self.backend.host_control(0x2C)
 
-    def test_unsupported_size_is_rejected_before_a_dma_descriptor_is_started(self):
+    def test_short_write_changes_only_its_words(self):
+        for count in (2, 8, 18):
+            with self.subTest(count=count):
+                self.backend.write(DATA - 2, b'\xA5' * 64)
+                self.configure(0xAB, count=count)
+                for start in range(0, count, 16):
+                    for word in range(start, min(count, start + 16)):
+                        self.backend.host_write(word ^ 0x5AA5)
+                    self.backend.run(3)
+                self.assertEqual(self.backend.read(DATA - 2, 64), b'\xA5' * 2
+                                 + struct.pack(f'<{count}H', *(v ^ 0x5AA5 for v in range(count))) + b'\xA5' * (62 - 2 * count))
+                self.assertEqual(self.read(DMA1 + 0x28) & 9, 1)
+                self.acknowledge_write()
+                self.assertEqual(self.backend.host_status() & 9, 8)
+                self.backend.run(3)
+
+    def test_unsupported_read_size_is_rejected_before_a_dma_descriptor_is_started(self):
         with self.assertRaises(BackendError):
-            for word in self.header(0xAB, count=2):
+            for word in self.header(0xA9, count=2):
                 self.backend.host_control(word)
 
     def test_mmio_target_is_not_treated_as_dma_ram(self):

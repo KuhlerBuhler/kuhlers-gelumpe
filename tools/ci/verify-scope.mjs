@@ -72,7 +72,7 @@ export const TABLE = [
   [/^tools\/emu\/pswitch_cases\.py$/, PSWITCH_USERS],
   [/^tools\/emu\/mfx_cases\.py$/, MFX_USERS],
   [/^tools\/emu\/swap_cases\.py$/, ["swap_cases", "import_preview_cases", "sysex_cases", "transfer_cases", "card_file_cases", "blackfin_swap_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases", "build_mode_cases"]],
-  [/^tools\/emu\/sysex_cases\.py$/, ["sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],   // update_guard_cases: through synth_update_probe
+  [/^tools\/emu\/sysex_cases\.py$/, ["sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases", "build_mode_cases"]],   // update_guard_cases: through synth_update_probe
   [/^tools\/emu\/shortcut_cases\.py$/, ["shortcut_cases", "ifx_idle_cases", "remote_cases"]],   // remote_cases: plugin_api33_cases imports it
   [/^tools\/emu\/preset_cases\.py$/, ["preset_cases", "fx_card_cases"]],
   // the Blackfin worker and the CI action that builds it: only the cases that run the executed DSP code (DSP_CASES in
@@ -89,7 +89,7 @@ export const TABLE = [
   [/^tools\/emu\/tube_cases\.py$/, ["tube_cases", "remote_cases"]],   // remote_cases: plugin_api41_cases imports it
   [/^tools\/emu\/user_samples_cases\.py$/, ["user_samples_cases", "blue_resampling_cases"]],
   [/^tools\/emu\/loadbar_cases\.py$/, ["loadbar_cases", "loadbar_synth_cases", "power_off_cases"]],
-  [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases"]],
+  [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "build_mode_cases"]],   // through usb_audio_cases, groups of sysex_cases
   [/^tools\/emu\/card_error_cases\.py$/, ["card_error_cases", "power_off_cases"]],
   [/^tools\/emu\/import_slots_cases\.py$/, ["import_slots_cases", "paint_osc_cases", "import_preview_cases", "build_mode_cases"]],
   [/^tools\/emu\/import_preview_cases\.py$/, ["import_preview_cases", "build_mode_cases"]],
@@ -135,7 +135,8 @@ export const TABLE = [
   [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases", "build_mode_cases"]],
   [/^tools\/emu\/node_results\.py$/, []],
   // the DSP model (dsp_model.py): the case modules that ask it
-  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "sample_wave_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "build_mode_cases"])]],
+  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "sample_wave_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases", "ifx_quiet_cases", "native_ifx_quiet_cases",
+    "sysex_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "power_off_cases", "update_guard_cases", "build_mode_cases"])]],
   // the device tools sysex_cases imports for its hot patch groups
   [/^tools\/device\/(hot_patch|make_hot_fixtures|remote_press|patch_path|flash_dump|screen_check)\.py$/, ["sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   // the DSP interface cases run with the start scenarios on every copy
@@ -151,7 +152,7 @@ export const TABLE = [
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
-  [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases"]],
+  [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases", "sysex_cases", "power_off_cases"]],
   [/^tools\/patch\/script_transfer\.s$/, ["transfer_cases", "blue_resampling_cases"]],
   [/^tools\/patch\/script_usb_reply\.s$/, ["transfer_cases", "sysex_cases", "card_file_cases"]],
   [/^tools\/patch\/script_boot(menu|blue(_none)?)\.s$/, ["boot_menu_cases"]],
@@ -185,6 +186,8 @@ export const TABLE = [
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
   [/^tools\/patch\/(build_(mode|orders|bench)\.py|script_build(_take|_none)?\.s)$|^data\/patches\/build-mode\.json$|^tools\/emu\/build_mode_rig\.py$/, ["build_mode_cases"]],
   [/^tools\/patch\/(sample_wave\.(py|s)|wave_(frame|decay|draw|synth)\.s)$|^data\/patches\/sample-wave[^/]*\.json$|^data\/synth-map\/sample-wave\.json$/, ["sample_wave_cases", "sample_category_cases"]],
+  [/^tools\/patch\/script_usb_(audio|sound(_sampler|_synth)?)\.s$|^data\/synth-map\/usb-audio\.json$/, ["sysex_cases", "build_mode_cases"]],   // usb_audio_cases, groups of sysex_cases
+  [/^tools\/emu\/usb_audio_cases\.py$/, ["sysex_cases", "transfer_cases", "card_file_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases", "build_mode_cases"]],   // as sysex_cases.py, which imports it
   [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
   [/^tools\/patch\/event_queue\.py$|^data\/patches\/event-queue[^/]*\.json$|^data\/synth-map\/event-queue\.json$/, ["menu_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],

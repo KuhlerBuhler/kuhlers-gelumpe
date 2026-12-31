@@ -5,9 +5,11 @@ import { t } from "./i18n.mjs";
  * says so three times at most, then waits until the device comes and goes again or the switch "Echtes Gerät" is turned on.
  * Turned off, the switch stops it through `enabled`, without touching the setting "Automatisch verbinden".
  *
+ * A device that stopped answering ("silent") is asked every `silentRetry` ms without a word: it may be busy with itself.
+ *
  * `attempt` resolves "ok", "failed" or "skip" (nothing to do: a session runs, several devices, no ports).
  */
-export function createAutoConnect({ usb, attempt, enabled = () => true, toast, diagnose, timers = globalThis, settle = 1500, retry = [3000, 6000], onChange = () => {} }) {
+export function createAutoConnect({ usb, attempt, enabled = () => true, toast, diagnose, timers = globalThis, settle = 1500, retry = [3000, 6000], silentRetry = 30_000, onChange = () => {} }) {
   let failures = 0;
   let stopped = false;
   let timer = null;
@@ -23,13 +25,14 @@ export function createAutoConnect({ usb, attempt, enabled = () => true, toast, d
 
   async function run() {
     timer = null;
-    if (running || stopped || usb.state !== "present" || !enabled()) { onChange(); return; }
+    if (running || stopped || !["present", "silent"].includes(usb.state) || !enabled()) { onChange(); return; }
     running = true;
     onChange();
     let result;
     try { result = await attempt(); } catch { result = "failed"; } finally { running = false; onChange(); }
     if (result === "ok") { fresh(); return; }
     if (result !== "failed") return;
+    if (usb.state === "silent") { schedule(silentRetry); return; }
     failures++;
     if (failures === 1) toast(t("device.auto.retry"), "info");
     else if (failures === 2) toast(t("device.auto.still"), "info");
@@ -40,6 +43,7 @@ export function createAutoConnect({ usb, attempt, enabled = () => true, toast, d
 
   usb.subscribe(state => {
     if (state === "present") schedule(settle);
+    else if (state === "silent") { fresh(); schedule(silentRetry); }
     else if (state === "absent") { cancel(); fresh(); }
     else if (state === "connected") { cancel(); fresh(); }
     else cancel();

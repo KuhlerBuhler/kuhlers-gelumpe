@@ -29,7 +29,7 @@ const TEXT = {
     builds: { hacktribe: "Hacktribe", stock: "Korg rot", synth: "Korg blau" },
     free: "frei", total: "gesamt", used: "belegt",
     names: {
-      code: "Laufzeit-Code", code2: "Laufzeit-Code 2", lang: "Deutsche Menütexte", reserve1: "Reserve 1",
+      code: "Laufzeit-Code", code2: "Laufzeit-Code 2", code3: "Laufzeit-Code 3 (Ton über USB)", lang: "Deutsche Menütexte", reserve1: "Reserve 1",
       reserve2: "Reserve 2", reserve3: "Reserve 3", runtime: "Laufzeit-RAM und Rest", grooves: "Platz der Grooves (nur rot)",
       block: "Freier Block",
     },
@@ -40,7 +40,7 @@ const TEXT = {
     builds: { hacktribe: "Hacktribe", stock: "Korg red", synth: "Korg blue" },
     free: "free", total: "total", used: "used",
     names: {
-      code: "Runtime code", code2: "Runtime code 2", lang: "German menu texts", reserve1: "Reserve 1",
+      code: "Runtime code", code2: "Runtime code 2", code3: "Runtime code 3 (sound over USB)", lang: "German menu texts", reserve1: "Reserve 1",
       reserve2: "Reserve 2", reserve3: "Reserve 3", runtime: "Runtime RAM and rest", grooves: "Groove room (red only)",
       block: "Free block",
     },
@@ -57,6 +57,7 @@ function namedAreas() {
   };
   return [
     { key: "code2", tag: "MORE4", start: get("MORE4_START"), end: get("MORE4_END") },
+    { key: "code3", tag: "USB", start: get("USB_CODE"), end: get("USB_CODE_END") },
     { key: "code", tag: "MORE3", start: get("MORE3_START"), end: get("LANG") },
     { key: "lang", tag: "MORE3", start: get("LANG"), end: get("MORE3_END") },
     { key: "reserve1", tag: "CODE", start: get("CODE_START"), end: get("CODE_END") },

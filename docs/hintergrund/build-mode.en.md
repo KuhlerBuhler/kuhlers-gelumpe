@@ -82,6 +82,9 @@ Build Mode puts Korg's end back after every recording, otherwise Korg's RESAMPLI
 
 ## Start and metronome
 
+- **Measured in the emulator** (Korg's DSP code executed, Hacktribe, 17 takes): When a computer listens over USB
+  ([USB AUDIO](usb.md#usb-audio-ton)), its sound pauses during the take. The take then differs no more than two takes without
+  USB do: up to frame 823 the start of the sound varies with the moment it begins, behind it all are the same.
 - **Measured in the emulator** (both firmwares): the first step sounds 54 to 106 frames after the recording starts. Build Mode cuts
   48 frames off the front (`TAKE_LEAD`), so at most 58 frames of silence remain, about 1 ms.
 - **Measured in the emulator** (both firmwares): the click of the metronome is heard at the output, while the recording of a silent

@@ -32,7 +32,14 @@ class Bypass(unittest.TestCase):
         self.put(0x4C30, 0x1000)
         self.put(0x1000 + 0x18, 0x1200)
         self.put(0x1000 + 0x20, 0x1200)
-        self.dsp.write(0xFF9007CC, b'\x04\x00')
+        self.units(4, 0)
+
+    def units(self, first, second):
+        self.dsp.write(0xFF9007CC, bytes((first, second)))
+
+    def off(self, dirty=1):
+        self.put(quiet.STATE + 0x18, dirty)
+        self.put(quiet.STATE + 0x1C, 1)
 
     def put(self, at, value):
         self.dsp.write(at, struct.pack('<I', value))
@@ -55,26 +62,32 @@ class Bypass(unittest.TestCase):
         self.assertEqual(self.dsp.register(REG['R0']), CONTROL)
         self.assertEqual(self.word(quiet.STATE + 0x18), 0)
 
-    def test_fully_dry_skips_both_calls_but_not_the_native_mixer(self):
+    def test_part_marked_off_skips_both_calls_but_not_the_native_mixer(self):
+        self.off()
         self.assertEqual(self.gate(stop=quiet.target('hacktribe')['join']), PART + 0xCC)
         self.assertEqual(self.dsp.register(REG['R0']), 0)
-        self.assertEqual(self.word(quiet.STATE + 0x18), 1)
+        self.assertEqual(self.word(quiet.STATE + 0x1C), 1)
 
-    def test_ramp_and_unarmed_gate_keep_the_original_path(self):
-        self.put(PART + 93 * 4, 1)
+    def test_dry_part_that_is_not_marked_off_runs(self):
         self.assertEqual(self.gate(), PART + 0xB0)
-        self.put(PART + 93 * 4, 0)
-        self.dsp.write(quiet.STATE + 0x30, b'\0\0')
-        self.assertEqual(self.gate(), PART + 0xB0)
-        self.assertEqual(self.word(quiet.STATE + 0x18), 0)
+        self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
+
+    def test_effect_with_an_oscillator_runs_again_when_it_replaces_a_skipped_one(self):
+        for units in [(unit, 0) for unit in range(17, 23)] + [(10, 21), (5, 0)]:
+            self.off(dirty=0)
+            self.units(*units)
+            self.assertEqual(self.gate(), PART + 0xB0, units)
+            self.assertEqual(self.word(quiet.STATE + 0x1C), 0, units)
 
     def test_wet_word_38_does_not_hold_the_gate_open(self):
         # Word 38 follows the effect's own dry/wet crossfade; only the IFX ON ramp in word 93 counts.
+        self.off()
         self.put(PART + 38 * 4, 0x40000000)
         self.assertEqual(self.gate(stop=quiet.target('hacktribe')['join']), PART + 0xCC)
         self.assertEqual(self.word(PART + 38 * 4), 0x40000000)
 
     def test_quick_on_holds_the_off_gains_until_the_reset_ends(self):
+        self.off()
         self.put(PART + 104 * 4, 0x7FB90000)
         self.gate(stop=quiet.target('hacktribe')['join'])
         self.put(PART + 92 * 4, 0x7FFF0000)
@@ -89,6 +102,7 @@ class Bypass(unittest.TestCase):
 
     def test_gate_keeps_every_register_the_original_call_keeps(self):
         names = ['R4', 'R5', 'R6', 'R7', 'P3', 'P4', 'P5', 'I0', 'M0', 'LT0', 'LB0', 'LC1']
+        self.off()
         for stop in (quiet.target('hacktribe')['join'], HALT):
             if stop == HALT:
                 self.dsp.write(quiet.STATE + 0x18, bytes(4))
@@ -102,17 +116,9 @@ class Bypass(unittest.TestCase):
             self.assertEqual(self.dsp.register(REG['LC0']), 16)
             self.assertEqual(self.dsp.register(REG['SP']), STACK)
 
-    def test_part_marked_off_skips_the_unit_checks_until_ifx_on(self):
-        self.gate(stop=quiet.target('hacktribe')['join'])
-        self.dsp.write(0xFF9007CD, b'\x01')          # a two-stage type loaded while dry stays dry
-        self.assertEqual(self.gate(stop=quiet.target('hacktribe')['join']), PART + 0xCC)
-        self.dsp.write(quiet.STATE + 0x18, bytes(4))
-        self.put(PART + 92 * 4, 0x7FFF0000)
-        self.assertEqual(self.gate(), PART + 0xB0)
-        self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
-
     def test_trigger_that_sets_the_full_gain_still_waits_for_the_reset(self):
         # A trigger moves word 93 to its target in one step, past every ramp value.
+        self.off()
         self.gate(stop=quiet.target('hacktribe')['join'])
         self.put(PART + 92 * 4, 0x7FFF0000)
         self.put(PART + 93 * 4, 0x7FFF0000)
@@ -131,34 +137,53 @@ class Bypass(unittest.TestCase):
         self.assertEqual(self.gate(), PART + 0xB0)
         self.assertEqual(self.word(quiet.STATE + 0x1C), 0xFFFE)
 
-    def poll(self, background):
+    def poll(self, armed=True):
         target = quiet.target('hacktribe')
         self.dsp.write(target['monitor_cave'], quiet.monitor_dispatcher('hacktribe'))
-        self.put(quiet.STATE + 0x20, background)
+        self.dsp.write(quiet.STATE + 0x30, struct.pack('<H', armed))
         for name, value in (('SP', STACK), ('FP', STACK), ('RETS', HALT), ('PC', quiet.poll_entries('hacktribe')[0])):
             self.dsp.set_register(REG[name], value)
-        self.assertTrue(self.dsp.run(200, until=target['yield_call'])['reached'])
+        self.assertTrue(self.dsp.run(400, until=target['yield_call'])['reached'])
         self.assertEqual(self.dsp.register(REG['SP']), STACK)
         self.assertEqual(self.dsp.register(REG['RETS']), HALT)
 
-    def test_main_loop_poll_drops_the_cache_lines_the_arm_writes(self):
+    def test_unarmed_main_loop_drops_the_cache_lines_the_arm_writes_and_marks_nothing(self):
         # The worker has no data cache; this checks the address: P1 moved from STATE to the next 32-byte line.
-        self.poll(0)
+        for _ in range(16):
+            self.poll(armed=False)
         self.assertEqual(self.dsp.register(REG['P1']), quiet.MASK & ~31)
+        self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
 
     def test_background_drops_the_cache_lines_every_256th_pass(self):
-        background = quiet.poll_entries('hacktribe')[1]
         self.put(quiet.STATE + 0x24, 0xFE)
-        self.dsp.set_register(REG['P0'], 0)
-        self.poll(background)
+        self.poll()
         self.assertEqual(self.word(quiet.STATE + 0x24), 0xFF)
-        self.poll(background)
+        self.poll()
         self.assertEqual(self.word(quiet.STATE + 0x24), 0x100)
 
-    def test_active_second_stage_keeps_original_ownership(self):
-        self.dsp.write(0xFF9007CD, b'\x01')
-        self.assertEqual(self.gate(), PART + 0xB0)
-        self.assertEqual(self.word(quiet.STATE + 0x18), 0)
+    def marked(self):
+        """Has the main loop marked part 1 off after it has looked at every part?"""
+        self.put(quiet.STATE + 0x18, 0)
+        self.put(quiet.STATE + 0x1C, 0)
+        for _ in range(15):
+            self.poll()
+        self.assertEqual(self.word(quiet.STATE + 0x1C) & 1, 0)
+        self.poll()
+        off = self.word(quiet.STATE + 0x1C)
+        self.assertEqual(off, self.word(quiet.STATE + 0x18) & 1)     # only part 1 has an effect, and its field is to be cleared
+        return off
+
+    def test_main_loop_marks_a_dry_part_off_and_leaves_the_others(self):
+        self.assertEqual(self.marked(), 1)
+        for word in (92, 93):                        # IFX ON, or its gain still ramping down
+            self.put(PART + word * 4, 1)
+            self.assertEqual(self.marked(), 0, word)
+            self.put(PART + word * 4, 0)
+
+    def test_main_loop_never_marks_an_oscillator_a_second_stage_or_the_limiter(self):
+        for units in [(unit, 0) for unit in range(17, 23)] + [(4, 1), (10, 21), (5, 0), (0, 0), (39, 0)]:
+            self.units(*units)
+            self.assertEqual(self.marked(), 0, units)
 
 
 if __name__ == '__main__':

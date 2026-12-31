@@ -47,6 +47,11 @@ all by Marijn Haverbeke and others under the MIT licence. The licence texts are 
 `npm run build:codemirror` (`tools/build-codemirror.mjs`), so the page loads nothing from the
 network. https://codemirror.net/
 
+## USB sound in the desktop app
+
+The app for macOS and Linux reads the Electribe's sound with nusb (https://github.com/kevinmehall/nusb, Apache-2.0
+or MIT) and plays it with cpal (https://github.com/RustAudio/cpal, Apache-2.0), both unmodified.
+
 ## From Korg
 
 Nothing. No firmware, no pattern, no sample. What the parameters mean is

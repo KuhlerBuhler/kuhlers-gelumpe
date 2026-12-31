@@ -18,7 +18,7 @@ import parallel
 from tools.patch import ifx_quiet_dsp, script_hooks
 
 ROOT = Path(getattr(sys, '_MEIPASS', '') or Path(__file__).resolve().parents[2])
-MODES = ('start', 'on', 'off', 'ramp', 'cold', 'reset', 'budget')
+MODES = ('start', 'on', 'off', 'ramp', 'cold', 'reset', 'budget', 'beat')
 
 
 def has_native_ifx_quiet(payload):
@@ -87,7 +87,9 @@ def cases_task(index):
         elif mode == 'reset':
             report = probe.reset(reference, patch, build, worker)
         elif mode == 'budget':
-            report = probe.budget(reference, patch, build, worker)
+            report = dict(units=[probe.budget(reference, patch, build, worker, unit) for unit in probe.BUDGET_UNITS])
+        elif mode == 'beat':
+            report = probe.beat(reference, patch, build, worker)
         else:
             # The silence monitor costs every enabled part; the IFX off savings are measured without it.
             report = probe.compare(reference, patch, build, worker, monitor_mask=0 if mode == 'off' else 0xFFFF, mode=mode)

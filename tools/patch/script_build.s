@@ -1113,7 +1113,7 @@ bcp_next:
     bne bcp_next
     bx lr
 
-; r0 a pattern -> it is the live one, with every part's sound at the voices. Clobbers r0 to r3 and r12.
+; r0 a pattern -> it is the live one, with every part's sound at the voices and its lights on the panel. Clobbers r0 to r3 and r12.
 bld_load_live:
     push {r4, r5, lr}
     mov r1, r0
@@ -1133,6 +1133,11 @@ bll_part:
     add r4, r4, #1
     cmp r4, #16
     blo bll_part
+    ldr r0, =SC_LEDMGR
+    ldr r0, [r0]
+    cmp r0, #0
+    ldrne r12, =BLD_PATTERN_LIGHTS
+    blxne r12
     pop {r4, r5, lr}
 
 ; The main screen keeps a copy of the pattern's name and takes a new one only on this message, which the firmware sends on STOP.

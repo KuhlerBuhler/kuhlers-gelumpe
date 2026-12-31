@@ -91,7 +91,9 @@ hostdp_descriptor (struct hw *me)
 {
   struct bfin_hostdp *host = hw_data (me);
   const bu16 *words = host->configuration;
-  if ((words[0] != 0xA9 && words[0] != 0xAB) || !words[3] || words[3] % FIFO_WORDS
+  /* Korg's firmware only sends whole FIFO groups. A write of two words is seen to work on the device (the capture's source
+     pointer, tools/patch/script_usb_sound.s); a read of a partial group is not known. */
+  if ((words[0] != 0xA9 && words[0] != 0xAB) || !words[3] || (words[0] == 0xA9 && words[3] % FIFO_WORDS)
       || words[4] != 2 || words[5] || words[6])
     hw_abort (me, "unsupported HOSTDP descriptor");
   hostdp_memory (me, words[1] | ((bu32) words[2] << 16), words[3], (words[0] & 2) != 0);
