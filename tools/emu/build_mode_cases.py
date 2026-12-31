@@ -11,6 +11,7 @@ import traceback
 from pathlib import Path
 
 import unicorn
+from unicorn.arm_const import UC_ARM_REG_R1
 
 import build_mode_rig as rig
 import cardstore
@@ -158,10 +159,11 @@ FACTORY_LENGTH = 37             # byte of the pattern: bars minus 1
 PATTERN_BANK, PLAYER_PTR = 0xC08B2940, 0xC034029C   # the 250 patterns in RAM; the player, +0x318 the pattern that runs
 GROUP_AT = 0x3B80               # of a pattern: its sync group
 GLOBALS, CHAIN_MODE = 0xC0691324, 0x23              # the GLOBAL PARAMETERS, the byte of CHAIN MODE
+SET_LINE = 0xC0085828           # (r0 a line of the display, r1 its text)
 OPTION_PAGES = range(1, 8)
 KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0), (21, 0)]
 TITLES_END = 1 + len(OPTION_PAGES) + len(KORG_PAGES)      # behind PART UTILITY
-COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE = range(TITLES_END, TITLES_END + 4)
+SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE = range(TITLES_END, TITLES_END + 3)
 PAGES = PLUGIN_PAGE + 1
 
 
@@ -392,10 +394,10 @@ def case_pages(payload):
         seen.append((box.word("PAGE"), menu_page(box)))
         box.tap("right", 0.5)
     want = [(0, (1, 0))] + [(p, (1, 0)) for p in OPTION_PAGES] + [(8 + i, page) for i, page in enumerate(KORG_PAGES)]
-    want += [(p, (1, 0)) for p in (COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE)]
+    want += [(p, (1, 0)) for p in (SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE)]
     checks["ring"] = seen == want or [pair for pair in zip(seen, want) if pair[0] != pair[1]][:3]
     checks["round"] = (box.word("PAGE"), menu_page(box)) == (0, (1, 0))
-    for _ in range(5):
+    for _ in range(4):
         box.tap("left", 0.5)
     checks["left_end"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 1, (21, 0))
     box.tap("menu", 0.5)
@@ -406,7 +408,7 @@ def case_pages(payload):
     checks["enter_opens_the_functions"] = inside == [(TITLES_END - 1, (22, page)) for page in (0, 5, 10, 11)] or inside
     box.tap("exit", 0.6)
     checks["exit_from_a_function"] = (box.word("PAGE"), menu_page(box), box.word("PROMPT")) == (0, (1, 0), 0)
-    for _ in range(6):
+    for _ in range(5):
         box.tap("left", 0.5)
     checks["left_again"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 2, (19, 0))
     box.tap("exit", 0.6)
@@ -755,33 +757,64 @@ def part_of(block, part):
 
 
 def case_copy_part(payload):
-    """COPY PART: the pad pressed last goes to the one the dial shows, inside the workspace, and the 250 patterns stay as they are."""
+    """SHIFT and pad 13, the firmware's COPY PART: the workspace is a source of its own under the name BUILD MODE, one place before the
+    pattern Build Mode was opened from. All patterns stay choosable; that one is copied with what was not saved in it."""
     box = booted(payload)
+    named = []
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: named.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 24)).split(b"\0")[0].decode("ascii", "replace").strip()),
+                      begin=SET_LINE, end=SET_LINE)
+
+    def shown(act):
+        named.clear()
+        act()
+        return named[-1] if named else None
+
+    def sources(*clicks):
+        """The names "Select Pattern" shows: as it opens, then behind each turn of the dial."""
+        box.m.press(rig.KEY["shift"], True)
+        box.run(0.1)
+        box.pad(12, 0.1)
+        box.m.press(rig.KEY["shift"], False)
+        box.run(0.4)
+        return [shown(lambda: box.tap("menu", 0.4))] + [shown(lambda n=n: box.turn(n)) for n in clicks]
+
+    def copy(source, target):
+        """-> the parts of the workspace before and after."""
+        before = box.live()
+        box.tap("menu", 0.4)
+        box.pad(source, 0.4)
+        box.pad(target, 0.6)
+        after = box.live()
+        return before, after, [n for n in range(16) if part_of(after, n) != part_of(before, n)]
+
+    def edit(part, sample):
+        live = box.u32(rig.c.PATPTR) + 4
+        box.m.uc.mem_write(live + 0x808 + 0x330 * part, struct.pack("<H", sample))
+        box.m.uc.mem_write(live + 0x830 + 0x330 * part, bytes((1, 96, 100, 1, 61)))
+
     bank = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4))
+    edit(2, 502)
+    opened = box.live()
     checks = dict(entered=box.enter())
-    live = box.u32(rig.c.PATPTR) + 4
-    box.pad(4)
-    box.m.uc.mem_write(live + 0x808 + 0x330 * 4, struct.pack("<H", 501))
-    box.m.uc.mem_write(live + 0x830 + 0x330 * 4, bytes((1, 96, 100, 1, 61)))
-    for _ in range(4):
-        box.tap("left", 0.4)
-    checks["page"] = box.word("PAGE") == COPY_PART
-    box.turn(5)
-    before = box.live()
-    empty, source = part_of(before, 6), part_of(before, 4)
-    checks["target_is_empty"] = empty != source
-    box.tap("menu", 0.5)
-    after = box.live()
-    checks["told"] = box.word("NOTE") == 13
-    checks["copied"] = part_of(after, 6) == source or [i for i in range(0x330) if part_of(after, 6)[i] != source[i]][:8]
-    checks["source_kept"] = part_of(after, 4) == source
-    checks["others_kept"] = all(part_of(after, n) == part_of(before, n) for n in range(16) if n != 6)
-    box.run(2.5)
-    box.turn(-2)
-    box.tap("menu", 0.5)
-    checks["not_onto_itself"] = box.word("NOTE") == 0
+    edit(4, 501)
+    names = sources(1, 1, -1, -1, -1, 1)
+    checks["all_there"] = names == ["BUILD MODE", "001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "BUILD MODE", "250 Init Pattern", "BUILD MODE"] or names
+    before, after, changed = copy(4, 6)
+    checks["workspace"] = changed == [6] and part_of(after, 6) == part_of(before, 4) or changed
+    names = sources(1)
+    before, after, changed = copy(2, 8)
+    checks["opened_pattern"] = names[-1] == "001 Init Pattern" and changed == [8] and part_of(after, 8) == part_of(opened, 2) or (names, changed)
+    names = sources(1)          # the screen stayed open: it goes on from the last source
+    before, after, changed = copy(3, 6)
+    checks["other_pattern"] = names[-1] == "002 Init Pattern" and changed == [6] and part_of(after, 6) == part_of(bank[spec.PATTERN_BYTES:], 3) or (names, changed)
     checks["bank_kept"] = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4)) == bank
     checks["left"] = box.leave()
+    names = sources(1, -1, -1, 1)
+    checks["outside_as_before"] = names == ["001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "250 Init Pattern", "001 Init Pattern"] or names
+    before, after, changed = copy(2, 9)
+    # Two bytes (+0xB and +0x24) come out as 0 here where the source has 255, on the firmware without these hooks too.
+    plain = lambda part: part[:0xB] + part[0xC:0x24] + part[0x25:]     # noqa: E731
+    checks["outside_copy"] = changed == [9] and plain(part_of(after, 9)) == plain(part_of(before, 2)) or changed
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -819,7 +852,7 @@ def case_presets(payload):
     checks["asks_a_name"] = box.word("PROMPT") == 5
     box.turn(1)
     box.tap("write", 0.2)
-    checks["saved"] = box.idle(5.0) and box.word("NOTE") == 14 or (box.word("PROMPT"), box.word("NOTE"))
+    checks["saved"] = box.idle(5.0) and box.word("NOTE") == 13 or (box.word("PROMPT"), box.word("NOTE"))
     files = on_card()
     checks["file"] = list(files) == ["QRESET.e2spat"] or list(files)
     data = next(iter(files.values()))
@@ -837,7 +870,7 @@ def case_presets(payload):
     saved = box.live()
     box.tap("write", 0.5)
     box.tap("menu", 0.2)
-    checks["replaced"] = box.idle(5.0) and box.word("NOTE") == 14 and part_of(on_card()["QRESET.e2spat"][0x100:], 6) == part_of(saved, 6)
+    checks["replaced"] = box.idle(5.0) and box.word("NOTE") == 13 and part_of(on_card()["QRESET.e2spat"][0x100:], 6) == part_of(saved, 6)
     box.run(2.5)
     edit(4, 999)
     edit(9, 500)
@@ -850,7 +883,7 @@ def case_presets(payload):
     checks["exit_keeps_it"] = box.word("PROMPT") == 0 and part_of(box.live(), 9) == part_of(changed, 9)
     box.tap("menu", 0.5)
     box.tap("write", 0.2)
-    checks["loaded"] = box.idle(5.0) and (box.word("NOTE"), box.word("PAGE"), box.word("SEL")) == (15, 0, 7) or (box.word("NOTE"), box.word("PAGE"), box.word("SEL"))
+    checks["loaded"] = box.idle(5.0) and (box.word("NOTE"), box.word("PAGE"), box.word("SEL")) == (14, 0, 7) or (box.word("NOTE"), box.word("PAGE"), box.word("SEL"))
     now = box.live()
     checks["sound_back"] = all(part_of(now, n) == part_of(saved, n) for n in (4, 6)) and part_of(now, 9) == part_of(empty, 9)
     box.run(2.5)

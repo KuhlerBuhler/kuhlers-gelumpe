@@ -797,7 +797,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     const p = progress(name, stop && (() => stop.abort()));
     try { return await work(p); }
     catch (e) {
-      if (stop?.signal.aborted) { toast(t("common.aborted"), "info"); return undefined; }
+      if (stop?.signal.aborted) return undefined;
       toast(e instanceof SampleFileError || e instanceof SwapInterrupted ? e.message : `${name}: ${e.message}`, "error");
       return undefined;
     } finally {
@@ -844,7 +844,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (got === null) { toast(t("sampleset.device.downloadNone"), "info"); return; }
     if (!got) return;
     const broken = got.parsed.samples.filter(x => x.problem).length;
-    if (broken) toast(t("sampleset.device.downloadProblems", { count: broken }), "info", { stay: true });
+    if (broken) toast(t("sampleset.device.downloadProblems", { count: broken }), "warn");
     saveFile(got.bytes, "e2sSample.all", { analytics: { feature: "sample_set" } });
   }
 
@@ -904,14 +904,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (!bytes) return false;
     try { load(bytes, from); }
     catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
-    toast(t("sampleset.read", { name: from.path, count: parsed.samples.length }), "ok");
     return true;
   }
 
   async function openPicked(file) {
     try {
       load(new Uint8Array(await file.arrayBuffer()));
-      toast(t("sampleset.read", { name: file.name, count: parsed.samples.length }), "ok");
     } catch (e) {
       toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error");
     }

@@ -83,7 +83,7 @@ test("the news since the version last seen, or only this version's after the fir
   assert.deepEqual(unseenNews("1.3.1", null, NEWS), [], "a patch release without news says nothing");
 });
 
-test("the news shows once, as a toast that stays, and never in a browser", () => {
+test("the news shows once, as a toast, and never in a browser", () => {
   const store = new Map();
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const shown = [];
@@ -93,7 +93,7 @@ test("the news shows once, as a toast that stays, and never in a browser", () =>
   showNews(toast, undefined, storage);
   assert.equal(shown.length, 1);
   assert.equal(shown[0][0], "BLECHTRIBE 1.4 ist da. Was neu ist, steht unter Changelogs.");
-  assert.deepEqual(shown[0].slice(1), ["info", { stay: true }]);
+  assert.deepEqual(shown[0].slice(1), ["info", { long: true }]);
 });
 
 test("the toast names the newest unseen version, also when the notes run newest first", () => {

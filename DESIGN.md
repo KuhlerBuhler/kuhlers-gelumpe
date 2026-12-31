@@ -238,6 +238,7 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
   `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
+- **Lange Liste** (`growing()` in `site/app/controls.mjs`): wächst beim Scrollen von selbst, ohne Knopf zum Nachladen.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 
 Wie ein Baustein aussieht und mit welchem Markup er gebaut wird, steht auf der Design-System-Seite

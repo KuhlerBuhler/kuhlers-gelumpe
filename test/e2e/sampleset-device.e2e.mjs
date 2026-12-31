@@ -218,7 +218,6 @@ test("a download of the sample file can be cancelled while it runs; nothing is s
   page.on("download", () => { saved = true; });
   await page.click("#cee-sf-download");
   await page.click("#cee-sf-cancel");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Abgebrochen." }).waitFor();
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#cee-sf-download").isDisabled(), false, "the buttons are free again");
   assert.equal(saved, false);

@@ -298,6 +298,9 @@ zieht der Dienst für die Änderung und legt sie wieder ein. Sie bleibt 1 s Ger�
 danach nur die Hälfte der Sektoren eines frischen Einlegens, ab etwa 0,6 s alle (gemessen am 25.12.2026 mit Hacktribe). Schreibt die
 Firmware gerade, antwortet der Dienst mit 409, und nichts ändert sich.
 
+Die eigenen Samples kommen als `e2sSample.all` in den Ordner `KORG/blechtribe/Sample` dieser Karte, über "Hochladen" auf derselben
+Seite. Die Firmware lädt sie beim nächsten Einschalten im Emulator.
+
 **Die eigene Karte im Emulator.** Steckt beim Einlegen eine SD-Karte im Rechner oder im Handy, fragt die Seite, welche in den Emulator
 kommt (`site/app/card-copy.mjs`). Von der eigenen kopiert sie den Ordner KORG nach `~/.gelumpe/sd/copy/`; `card/` daneben bleibt, wie er
 ist. Vorher rechnet sie nach, ob er in 1 GiB passt und keine Datei größer als 256 MiB ist. Solange `copy/` da ist, ist das die Karte vom
