@@ -217,6 +217,8 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC005AD44,0xE92D4FF0,'cut_note_on'),
          (0xC0065B20,0xE3A00013,'cut_part_right'),
          (0xC006BCAC,0xE92D4038,'cut_step_left'),
+         # Build Mode (script_build_preset.s): COPY PART's call that shows the source pattern, bl 0xC0085828; the synth has none
+         (0xC00662CC,0xEB007D55,'bld_copy_source'),
          # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
          (0xC003FC64,0xE92D4030,'card_drv_rw'),
          (0xC003FD38,0xE92D4030,'card_drv_init'),
@@ -475,7 +477,7 @@ def runtime_profile(build):
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'se_stored_hook', 'paint_first_sample'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'se_stored_hook', 'bld_copy_source', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003

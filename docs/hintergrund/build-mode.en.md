@@ -11,7 +11,7 @@ the emulator (`tools/emu/build_mode_cases.py`); the run on the device is **open*
 1. `BLECH > FEATURES > BUILD MODE` opens the workspace with an empty pattern. Samples that are not playing are unloaded first.
 2. EDIT◄/► turns the pages: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, then Korg's pages
    for pattern and part, STEP EDIT and PART UTILITY. In the last two MENU opens the functions, EDIT◄/► turns their pages and EXIT
-   leads back. Behind them are COPY PART, SAVE PRESET, LOAD PRESET and PLUGINS; EDIT◄ is the quickest way there from BUILD. STEPS says how many steps are recorded (1 to 64, 4 at the start).
+   leads back. Behind them are SAVE PRESET, LOAD PRESET and PLUGINS; EDIT◄ is the quickest way there from BUILD. STEPS says how many steps are recorded (1 to 64, 4 at the start).
 3. WRITE records. While samples of the pattern are still missing the display shows `WORKING...` until they are loaded; EXIT calls
    that off. A sample that is not on the card holds nothing up. When loading makes no headway for ten seconds, WRITE records nothing and
    says `SAMPLES NOT LOADED`. The recording ends after the chosen steps, is raised to -0.3 dBFS and faded out, and then plays on part 1.
@@ -29,8 +29,9 @@ that the recording does not fit even then.
 When a recording does not work out, the display shows `RECORDING FAILED` with a number. The pattern and all steps stay, WRITE tries
 again. The number says which order got stuck (`WHY` in `tools/patch/build_mode.py`).
 
-- **COPY PART** copies a pad with its sound and steps to another one. Pressing a pad picks the source, the dial the target, MENU
-  copies. The line below says whether the target is empty or gets replaced.
+- **SHIFT + pad 13** (COPY PART) copies a pad with its sound and steps to another one, as outside Build Mode: MENU, choose the source
+  under "Select Pattern", MENU, press the pad of the source, then the pad of the target. `BUILD MODE`, the open step, comes first; the
+  dial leads to the patterns.
 - **SAVE PRESET** saves the pattern of the open step and the recording settings to the card under a name. MENU opens the name, WRITE
   saves. When the name exists, `REPLACE PRESET` asks. Pads that play the result of the previous step are empty in the preset, as that
   sample exists only in Build Mode.

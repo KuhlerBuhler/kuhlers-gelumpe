@@ -531,9 +531,10 @@ Danach, wenn 1 bis 8 gehen:
 11. Eine Kick auf Step 1 aufnehmen, dann mindestens acht Schichten darüber bauen, die letzte mit einer Hi-Hat auf Step 1: Kick und
     Hi-Hat klingen zusammen, die Kick kommt nicht hörbar zu spät.
 12. In Build Mode die Karte ziehen und speichern: eine Meldung, kein Hänger. Karte stecken, noch einmal speichern.
-13. Auf der Seite BUILD viermal EDIT◄: `COPY PART`. Ein Pad mit Klang drücken, mit dem Drehrad ein leeres Ziel wählen, MENU: Das Ziel klingt
-    genauso und spielt dieselben Schritte.
-14. Einmal EDIT►: `SAVE PRESET`. MENU, Namen eingeben, WRITE. Aus- und einschalten, Build Mode öffnen, zweimal EDIT◄:
+13. In Build Mode SHIFT + Pad 13 (COPY PART), MENU: Unter "Select Pattern" steht `BUILD MODE`, beim Weiterdrehen kommen die Patterns.
+    Bei `BUILD MODE` MENU, ein Pad mit Klang drücken, dann ein leeres Pad: Es klingt genauso und spielt dieselben Schritte. Noch einmal
+    mit einem Pattern als Quelle.
+14. Auf der Seite BUILD dreimal EDIT◄: `SAVE PRESET`. MENU, Namen eingeben, WRITE. Aus- und einschalten, Build Mode öffnen, zweimal EDIT◄:
     `LOAD PRESET`. MENU: Pads, Klänge und STEPS sind wie gespeichert. Dauer von Speichern und Laden notieren.
 15. Mit Spettro auf der Karte: Pattern spielen lassen, auf der Seite BUILD einmal EDIT◄: `PLUGINS`. Spettro wählen, MENU: Das Spektrum bewegt
     sich, ein Druck auf ein anderes Pad zeigt dessen Spektrum, noch einmal MENU zeigt mit `ALL` alles zusammen. Mit offener App Pads spielen und
