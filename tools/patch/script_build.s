@@ -1236,11 +1236,10 @@ bld_ring:
     .byte 7, 0, 7, 1, 7, 2, 7, 3, 7, 4, 7, 5, 7, 6, 7, 7
     .byte 19, 0, 21, 0          ; STEP EDIT and PART UTILITY; ENTER opens the screens behind them, 20 and 22
 bld_ring_end:
-.equ PG_COPY, 30                ; behind them the tools, on the main screen again (script_build_preset.s)
-.equ PG_PRESAVE, 31
-.equ PG_PRELOAD, 32
-.equ PG_APPS, 33
-.equ PG_COUNT, 34
+.equ PG_PRESAVE, 30             ; behind them the tools, on the main screen again (script_build_preset.s)
+.equ PG_PRELOAD, 31
+.equ PG_APPS, 32
+.equ PG_COUNT, 33
 .align 4
 
 ; r0 the page of Build Mode to show. Clobbers r0 to r3 and r12.
@@ -1249,7 +1248,7 @@ bld_page_go:
     strb r0, [r10, #BLD_PAGE]
     mov r1, #6                  ; the firmware changes the screen in a later frame (bld_page_sync)
     strb r1, [r10, #BLD_SWITCHING]
-    cmp r0, #PG_COPY
+    cmp r0, #PG_PRESAVE
     movhs r0, #0
     subs r1, r0, #PG_KORG
     movlo r0, #1
@@ -1330,7 +1329,7 @@ bld_page_sync:
     ldrb r2, [r10, #BLD_PAGE]
     cmp r0, #1
     bne bps_menu
-    cmp r2, #PG_COPY
+    cmp r2, #PG_PRESAVE
     pophs {r4, pc}
     cmp r2, #PG_KORG
     movhs r2, #0
@@ -1360,7 +1359,7 @@ bps_find:
     strbeq r2, [r10, #BLD_PAGE]
     popeq {r4, pc}
     add r2, r2, #1
-    cmp r2, #PG_COPY
+    cmp r2, #PG_PRESAVE
     blo bps_find
     pop {r4, pc}
 .pool
@@ -1502,7 +1501,7 @@ bld_on_menu:
     cmp r5, #0
     popne {pc}
     ldrb r0, [r10, #BLD_PAGE]
-    cmp r0, #PG_COPY
+    cmp r0, #PG_PRESAVE
     pop {lr}
     bhs bld_tool_menu
     b bld_load_shown_step
@@ -1575,7 +1574,7 @@ bld_on_wheel:
     ldrb r1, [r10, #BLD_PAGE]
     cmp r1, #0
     beq bld_browse
-    cmp r1, #PG_COPY
+    cmp r1, #PG_PRESAVE
     bhs bld_tool_wheel
     cmp r1, #PG_KORG
     bxhs lr
@@ -1967,7 +1966,7 @@ bsh_no_note:
     cmp r0, #1
     bne bsh_firmware
     ldrb r0, [r10, #BLD_PAGE]
-    cmp r0, #PG_COPY
+    cmp r0, #PG_PRESAVE
     movhs r11, #SHOW_OPTION
     bhs bsh_own
     sub r0, r0, #1
@@ -2210,7 +2209,7 @@ bld_draw_hint:
 ; An option: its name, its value large. r8 = 24 bytes for the value's text.
 bld_draw_option:
     ldrb r9, [r10, #BLD_PAGE]
-    cmp r9, #PG_COPY
+    cmp r9, #PG_PRESAVE
     bhs bld_draw_tool
     push {lr}
     ldr r0, =bld_page_titles
@@ -2318,11 +2317,10 @@ bld_value_fade:
 .equ NT_SLOT, 10
 .equ NT_SAVED, 11
 .equ NT_NOSAMPLES, 12
-.equ NT_COPIED, 13
-.equ NT_PRESAVED, 14
-.equ NT_PRELOADED, 15
-.equ NT_NOPRESET, 16
-.equ NT_LAST, 16
+.equ NT_PRESAVED, 13
+.equ NT_PRELOADED, 14
+.equ NT_NOPRESET, 15
+.equ NT_LAST, 15
 .equ WHY_LOCKED, 9             ; behind RECORDING FAILED: 1 to 8 the order without an answer, 9 the DSP transport is locked
 bld_draw_note:
     push {lr}
@@ -2361,7 +2359,7 @@ bld_note_table:
     .word str_bn_long, str_bn_long2, str_bn_steplong, str_bn_none, str_bn_full, str_bn_none, str_bn_locked, str_bn_locked2
     .word str_bn_failed, str_bn_failed2, str_bn_notloaded, str_bn_notloaded2, str_bn_savefailed, str_bn_savefailed2
     .word str_bn_restart, str_bn_none, str_bn_card, str_bn_none, str_bn_slot, str_bn_none
-    .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2, str_bn_copied, str_bn_none
+    .word str_bn_saved, str_bn_none, str_bn_nosamples, str_bn_notloaded2
     .word str_bn_preset, str_bn_saved, str_bn_preset, str_bn_loaded, str_bn_nopreset, str_bn_none
 
 ; LEAVE BUILD and CLEAR HISTORY in the words of the firmware's own question; CONTINUE? with the dial's choice.
@@ -2617,6 +2615,19 @@ bld_led:
     strb r8, [r6, #SC_LED_VALUE]
     pop {r3-r9, pc}
 
+; r0 an LED of a pad, r1 its brightness, straight to the panel: behind LED_SEND pad-colors sends the pad's other LED too, with the
+; manager's own wish for it. Clobbers r0 to r3 and r12.
+bld_pad_led:
+    push {lr}
+    sub sp, sp, #4
+    strb r0, [sp]
+    strb r1, [sp, #2]
+    mov r1, sp
+    ldr r12, =BLD_LED_SENDER
+    blx r12
+    add sp, sp, #4
+    pop {pc}
+
 ; The keys that wait to be pressed blink: WRITE on STEPS and LOOP and where steps have to be recorded again, MENU while W does not
 ; carry what the shown step plays. BLINK has a bit for each. Clobbers r0 to r3 and r12.
 .equ BL_WRITE, 1
@@ -2640,7 +2651,7 @@ bld_key_lights:
     cmp r0, #0
     bne bkt_known
     ldrb r0, [r10, #BLD_PAGE]
-    cmp r0, #PG_COPY
+    cmp r0, #PG_PRESAVE
     movhs r4, #BL_MENU
     cmp r0, #PG_FINE
     bhi bkt_known
@@ -2764,7 +2775,7 @@ bld_led_pad:                    ; red: chosen; blue: no room; both: the loop
     movls r1, #255
     add r0, r4, r4
     add r0, r0, #0x2C
-    bl bld_led
+    bl bld_pad_led
     mov r1, #0
     cmp r9, r5
     movhi r1, #255
@@ -2777,7 +2788,7 @@ bld_led_pad:                    ; red: chosen; blue: no room; both: the loop
 bld_led_blue:
     add r0, r4, r4
     add r0, r0, #0x2D
-    bl bld_led
+    bl bld_pad_led
     add r4, r4, #1
     cmp r4, #16
     blo bld_led_pad
@@ -2863,14 +2874,6 @@ str_build_number:
     .asciz "NUMBER "
 str_build_working:
     .asciz "WORKING..."
-str_build_copy:
-    .asciz "COPY PART"
-str_build_onto:
-    .asciz " > "
-str_build_free:
-    .asciz "TARGET IS EMPTY"
-str_build_used:
-    .asciz "REPLACES TARGET"
 str_build_presave:
     .asciz "SAVE PRESET"
 str_build_preload:
@@ -2883,8 +2886,6 @@ str_build_plugins:
     .asciz "PLUGINS"
 str_build_noplugins:
     .asciz "NO PLUGINS"
-str_bn_copied:
-    .asciz "PART COPIED"
 str_bn_preset:
     .asciz "PRESET"
 str_bn_loaded:

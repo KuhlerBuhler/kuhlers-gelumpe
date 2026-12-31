@@ -217,6 +217,16 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC005AD44,0xE92D4FF0,'cut_note_on'),
          (0xC0065B20,0xE3A00013,'cut_part_right'),
          (0xC006BCAC,0xE92D4038,'cut_step_left'),
+         # Build Mode (script_build_preset.s): the source pattern of COPY PART, as the screen opens, shows and turns it, then as Copy
+         # Part and its motion half read the chosen number (bl 0xC00818D8) and a pattern of the bank (bl 0xC004A350); the synth has none
+         (0xC006712C,0xE5C40040,'bcs_open'),
+         (0xC00661C4,0xE92D401F,'bcs_show'),
+         (0xC0066324,0xE0213195,'bcs_turn'),
+         (0xC00667E4,0xEB006C3B,'bcs_live_part'),
+         (0xC0058FEC,0xEB00A239,'bcs_live_motion'),
+         (0xC0066830,0xEBFF8EC6,'bcs_stereo'),
+         (0xC006687C,0xEBFF8EB3,'bcs_part'),
+         (0xC0059074,0xEBFFC4B5,'bcs_motion'),
          # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
          (0xC003FC64,0xE92D4030,'card_drv_rw'),
          (0xC003FD38,0xE92D4030,'card_drv_init'),
@@ -475,7 +485,7 @@ def runtime_profile(build):
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'se_stored_hook', 'paint_first_sample'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'se_stored_hook', 'bcs_open', 'bcs_show', 'bcs_turn', 'bcs_live_part', 'bcs_live_motion', 'bcs_stereo', 'bcs_part', 'bcs_motion', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003

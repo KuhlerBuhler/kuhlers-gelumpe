@@ -1,7 +1,7 @@
-//! Stem Extractor and Sample AI on the user's own computer (site/app/stems-page.mjs, site/app/sample-ai-page.mjs). The
+//! Stem Extractor (also on the phone) and Sample AI on the user's own computer (site/app/stems-page.mjs, site/app/sample-ai-page.mjs). The
 //! installer carries neither a model nor Python: the page asks for one of the models in data/ai-models.json, this module
 //! loads its files with their fixed SHA-256 (download.rs), unpacks Python and its packages (runtime.rs) and starts
-//! tools/ai/worker.py for a job (job.rs). Everything lies in the app's data folder below `ai`:
+//! tools/ai/worker.py for a job (job.rs); the phone runs the networks itself (splitter.rs). Everything lies in the app's data folder below `ai`:
 //!
 //!   files/    models and packages as loaded      runtime/  Python and the unpacked packages
 //!   work/     the job that runs                  results/  the songs and samples made so far
@@ -10,10 +10,20 @@
 //! words for them in every language.
 
 mod download;
+#[cfg(any(target_os = "android", test))]
+mod generator;
 mod hardware;
 mod job;
+#[cfg(any(target_os = "android", test))]
+mod litert;
 mod lock;
 mod runtime;
+#[cfg(any(target_os = "android", test))]
+mod spleeter;
+#[cfg(any(target_os = "android", test))]
+mod splitter;
+#[cfg(any(target_os = "android", test))]
+mod tokenizer;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,10 +32,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::midi::trusted_origin;
+use crate::open_file::sent_bytes;
 use hardware::Hardware;
 use job::{Job, Order};
 use lock::{lock, Model};
@@ -46,7 +57,7 @@ struct Shared {
     install: Mutex<Option<Install>>,
     cancel: AtomicBool,
     job: Mutex<Option<Job>>,
-    child: Mutex<Option<std::process::Child>>,
+    child: Mutex<Option<job::Child>>,
 }
 
 #[derive(Default, Clone)]
@@ -64,6 +75,8 @@ struct Offer {
     engine: Option<&'static str>,
     size: u64,
     missing: u64,
+    /// Storage the engine takes on top at the first run.
+    room: u64,
     installed: bool,
 }
 
@@ -114,7 +127,8 @@ fn offer(root: &Path, model: &'static Model, hardware: &Hardware) -> Offer {
         id: &model.id,
         tool: &model.tool,
         stems: &model.stems,
-        ram: model.ram,
+        ram: plan.map_or(model.ram, |p| p.ram),
+        room: plan.map_or(0, |p| p.room),
         engine: plan.map(|p| p.engine),
         size: plan.map_or(0, |p| p.size()),
         missing: plan.map_or(0, |p| p.missing(root)),
@@ -130,7 +144,11 @@ pub async fn ai_status(window: WebviewWindow, state: State<'_, Ai>) -> Result<St
         let models = lock().models.iter();
         Ok(Status {
             free: hardware::free_space(&root),
-            models: models.map(|m| offer(&root, m, &hardware)).collect(),
+            models: models
+                .map(|m| offer(&root, m, &hardware))
+                // A phone shows only what is made for phones.
+                .filter(|o| o.engine.is_some() || cfg!(desktop))
+                .collect(),
             hardware,
             install: held(&shared.install).clone(),
             job: held(&shared.job).clone(),
@@ -228,10 +246,7 @@ pub async fn ai_remove(
 #[tauri::command]
 pub async fn ai_song(window: WebviewWindow, request: Request<'_>) -> Result<(), String> {
     let first = request.headers().contains_key("x-first");
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("failed".into());
-    };
-    let bytes = bytes.clone();
+    let bytes = sent_bytes(&request).map_err(|_| "failed")?;
     blocking(&window, move |root| job::song(&root, first, &bytes)).await
 }
 

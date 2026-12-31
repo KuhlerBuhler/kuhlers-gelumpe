@@ -80,6 +80,7 @@ pub fn run() {
             MidiConfig::default(),
         ))
         .manage(crate::nearby::commands::Nearby::default())
+        .manage(crate::ai::Ai::default())
         .invoke_handler(tauri::generate_handler![
             crate::account::account_session_read,
             crate::account::account_session_write,
@@ -134,6 +135,16 @@ pub fn run() {
             crate::nearby::commands::nearby_send,
             crate::nearby::commands::nearby_answer,
             crate::nearby::commands::nearby_close,
+            crate::ai::ai_status,
+            crate::ai::ai_install,
+            crate::ai::ai_install_stop,
+            crate::ai::ai_remove,
+            crate::ai::ai_song,
+            crate::ai::ai_start,
+            crate::ai::ai_stop,
+            crate::ai::ai_results,
+            crate::ai::ai_result_read,
+            crate::ai::ai_result_remove,
             crate::update::update_install
         ])
         .plugin(tauri_plugin_dialog::init())

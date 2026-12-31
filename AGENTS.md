@@ -116,7 +116,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   the tokens, the spacing levels and the components of the page.
 - `site/design/` is a copy of the Interface design system. Do not edit it here, change it in the
   Interface. The one exception is `site/design/bg.js`, the page background.
-- Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A
+- Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A toast says only what
+  the page does not show by itself: none for a connection, a rename, a deletion or a cancel. A
   progress line of a running step may stay in the page.
   Fixed content that stands in for a view that cannot work here (the emulator tab on the website,
   a help text that belongs to the page) is not a message and stays in the page as `cee-note`.

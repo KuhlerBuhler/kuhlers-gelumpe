@@ -1,9 +1,8 @@
-; Build Mode, the tools at the end of the ring: COPY PART, SAVE PRESET, LOAD PRESET and PLUGINS (docs/hintergrund/build-mode.md). A preset
+; Build Mode, the tools at the end of the ring: SAVE PRESET, LOAD PRESET and PLUGINS (docs/hintergrund/build-mode.md). A preset
 ; is a pattern file as EXPORT PATTERN writes it, with the step's options in the unused part of its header. UI task; the card is
 ; read and written while the sequencer stands (bld_halted), through a buffer at the lower end of the lease.
 .equ PS_COUNT, 0                ; BLD_PRESET: the names in the list
 .equ PS_PICK, 4                 ; the one shown
-.equ PS_TO, 8                   ; the part COPY PART writes
 .equ PS_SURE, 12                ; 1: REPLACE PRESET was answered with yes
 .equ PS_SUM, 16                 ; bld_live_sum of a pattern that loading a preset may replace without asking
 .equ PS_BR, 20
@@ -28,6 +27,18 @@
 .equ PS_FR_NOT_READY, 3
 .equ PS_FR_NOT_ENABLED, 12
 .equ BLD_CURRENT_OBJECT, 0xC00431F0
+.equ BCS_BUILD, 250             ; COPY PART's source: the workspace, behind the numbers of the 250 patterns
+.equ BCS_OPEN_AT, 0xC006712C    ; the places the hooks replace (SITES in script_hooks.py)
+.equ BCS_SHOW_AT, 0xC00661C4
+.equ BCS_TURN_AT, 0xC0066324
+.equ BCS_STORE_AT, 0xC006633C   ; the dial's store of the new source, r1
+.equ BCS_LIVE_PART_AT, 0xC00667E4
+.equ BCS_LIVE_MOTION_AT, 0xC0058FEC
+.equ BCS_STEREO_AT, 0xC0066830
+.equ BCS_PART_AT, 0xC006687C
+.equ BCS_MOTION_AT, 0xC0059074
+.equ BCS_BANK_PATTERN, 0xC004A350   ; (r0 the bank, r1 a number) -> r0 the pattern
+.equ BLD_SET_LINE, 0xC0085828   ; (r0 a line, r1 its text)
 .equ BLD_CURRENT_PATTERN, 0xC00818D8 ; (r0 that object) -> r0 the number of the live pattern
 .align 4
 
@@ -45,8 +56,6 @@ bld_preset_reset:
     str r0, [r1, #PS_NAME+4]
     str r0, [r1, #PS_NAME+8]
     str r0, [r1, #PS_NAME+12]
-    mov r0, #1
-    str r0, [r1, #PS_TO]
     bl bld_live_sum
     ldr r1, =BLD_PRESET
     str r0, [r1, #PS_SUM]
@@ -112,21 +121,7 @@ bld_tool_menu:
     beq btm_app
     cmp r0, #PG_PRESAVE
     beq btm_save
-    bhi btm_load
-    bl bld_part_from
-    mov r5, r0
-    ldr r6, [r4, #PS_TO]
-    cmp r5, r6
-    beq btm_out
-    ldr r12, =BLD_CURRENT_OBJECT
-    blx r12
-    ldr r12, =BLD_CURRENT_PATTERN
-    blx r12
-    mov r1, r5                  ; the firmware's Copy Part copies inside the live pattern when it is named as the source
-    mov r2, r6
-    bl script_part_copy_glue
-    mov r0, #NT_COPIED
-    bl bld_note
+    b btm_load
 btm_out:
     pop {r4-r6, pc}
 btm_app:
@@ -214,29 +209,163 @@ bld_tool_wheel:
     addeq r3, r3, #PS_APPS-PS_COUNT
     cmp r1, #PG_PRESAVE
     bxeq lr
-    ldrhi r2, [r3, #PS_PICK]
-    ldrlo r2, [r3, #PS_TO]
+    ldr r2, [r3, #PS_PICK]
     add r0, r0, r2
-    ldrhi r2, [r3, #PS_COUNT]
-    movlo r2, #16
+    ldr r2, [r3, #PS_COUNT]
     subs r2, r2, #1
     movmi r2, #0
     cmp r0, r2
     movgt r0, r2
     cmp r0, #0
     movlt r0, #0
-    cmp r1, #PG_PRESAVE
-    strhi r0, [r3, #PS_PICK]
-    strlo r0, [r3, #PS_TO]
+    str r0, [r3, #PS_PICK]
     bx lr
 
-; -> r0 the part the firmware has selected: a pad press selects its part.
-bld_part_from:
-    ldr r0, =BLD_SELECTION
-    ldr r0, [r0]
-    ldrb r0, [r0, #0x14]
-    and r0, r0, #15
+; ---- COPY PART of the firmware (SHIFT + pad 13). "Select Pattern" keeps the source in a byte of its screen: the workspace is the
+; number BCS_BUILD there, one place before the pattern Build Mode was opened from, so every pattern stays within reach of the dial.
+; In front of the constructor's store of the chosen number (r0), r4 the screen.
+bcs_open:
+    mov r1, r0
+    bl bld_state
+    cmp r0, #0
+    moveq r0, r1
+    movne r0, #BCS_BUILD
+    strb r0, [r4, #0x40]
+    ldr r12, =BCS_OPEN_AT+4
+    bx r12
+
+; In front of the function that shows the source, r0 the screen.
+bcs_show:
+    ldrb r1, [r0, #0x40]
+    cmp r1, #BCS_BUILD
+    beq bcs_build
+bcs_firmware:
+    push {r0, r1, r2, r3, r4, lr}   ; the replaced instruction
+    ldr r12, =BCS_SHOW_AT+4
+    bx r12
+bcs_build:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    beq bcs_over
+    ldr r0, [r4, #0x20]
+    ldr r1, =str_build_title
+    ldr r12, =BLD_SET_LINE
+    blx r12
+    pop {r4, pc}
+bcs_over:                       ; Build Mode was left meanwhile: the number is no pattern any more
+    bl bcs_chosen
+    strb r0, [r4, #0x40]
+    mov r0, r4
+    pop {r4, lr}
+    b bcs_firmware
+
+; In front of the dial's sum: r5 the clicks, r1 what one counts, r3 the source, r4 the screen.
+bcs_turn:
+    mul r2, r5, r1
+    bl bld_state
+    cmp r0, #0
+    bne bcs_places
+    add r1, r2, r3
+    ldr r12, =BCS_TURN_AT+4
+    bx r12
+bcs_places:
+    push {r2, r3}
+    bl bcs_chosen
+    mov r12, r0
+    pop {r2, r3}
+    cmp r3, #BCS_BUILD
+    moveq r3, r12
+    beq bcs_sum
+    cmp r3, r12
+    addge r3, r3, #1
+bcs_sum:
+    adds r1, r2, r3
+    addmi r1, r1, #251
+    cmp r1, #250
+    subgt r1, r1, #251
+    cmp r1, r12
+    subgt r1, r1, #1
+    moveq r1, #BCS_BUILD
+    ldr r12, =BCS_STORE_AT
+    bx r12
+
+; -> r0 the chosen number.
+bcs_chosen:
+    push {lr}
+    ldr r12, =BLD_CURRENT_OBJECT
+    blx r12
+    ldr r12, =BLD_CURRENT_PATTERN
+    blx r12
+    pop {pc}
+
+; Copy Part and its motion half take the source from RAM when it is the chosen number: while Build Mode is open that number is
+; BCS_BUILD for them, and the pattern Build Mode was opened from comes from BLD_HEAD, with what was not saved in it.
+bcs_live_part:
+    bl bcs_live
+    ldr r12, =BCS_LIVE_PART_AT+4
+    bx r12
+bcs_live_motion:
+    bl bcs_live
+    ldr r12, =BCS_LIVE_MOTION_AT+4
+    bx r12
+bcs_live:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    movne r0, #BCS_BUILD
+    popne {r4, pc}
+    mov r0, r4
+    ldr r12, =BLD_CURRENT_PATTERN
+    blx r12
+    pop {r4, pc}
+
+bcs_stereo:
+    bl bcs_pattern
+    ldr r12, =BCS_STEREO_AT+4
+    bx r12
+bcs_part:
+    bl bcs_pattern
+    ldr r12, =BCS_PART_AT+4
+    bx r12
+bcs_motion:
+    bl bcs_pattern
+    ldr r12, =BCS_MOTION_AT+4
+    bx r12
+; r0 the bank, r1 a number -> r0 the pattern.
+bcs_pattern:
+    push {r0, r1, r4, lr}
+    bl bld_state
+    cmp r0, #0
+    beq bcs_bank
+    bl bcs_chosen
+    ldr r1, [sp, #4]
+    cmp r0, r1
+    bne bcs_bank
+    pop {r0, r1, r4, lr}
+    ldr r0, =BLD_HEAD
     bx lr
+bcs_bank:
+    pop {r0, r1}
+    ldr r12, =BCS_BANK_PATTERN
+    blx r12
+    pop {r4, pc}
+
+; r0 the object of a Copy Part from elsewhere (korg.part.copy): the chosen number means the workspace there. Keeps r4 to r11.
+bld_copy_source:
+    push {r4, lr}
+    mov r4, r0
+    bl bld_state
+    cmp r0, #0
+    popeq {r4, pc}
+    bl bcs_chosen
+    ldrb r1, [r4, #0x40]
+    cmp r0, r1
+    moveq r0, #BCS_BUILD
+    strbeq r0, [r4, #0x40]
+    pop {r4, pc}
 .pool
 
 ; ---- the folder
@@ -667,32 +796,7 @@ bld_draw_tool:
     beq bdl_apps
     cmp r9, #PG_PRESAVE
     beq bdl_save
-    bhi bdl_load
-    ldr r4, =str_build_copy
-    mov r6, #16
-    bl bld_draw_line
-    mov r7, r8
-    bl bld_part_from
-    add r0, r0, #1
-    bl bld_put_number
-    ldr r1, =str_build_onto
-    bl bld_put_text
-    ldr r0, [r11, #PS_TO]
-    add r0, r0, #1
-    bl bld_put_number
-    mov r0, #0
-    strb r0, [r7]
-    mov r4, r8
-    mov r5, #4
-    mov r6, #28
-    bl bld_big_text
-    ldr r0, [r11, #PS_TO]
-    bl bld_part_used
-    cmp r0, #0
-    ldreq r4, =str_build_free
-    ldrne r4, =str_build_used
-    mov r6, #45
-    b bdl_enter
+    b bdl_load
 bdl_save:
     ldr r4, =str_build_presave
     mov r6, #16
@@ -771,36 +875,4 @@ bdl_last:
     bl bld_draw_line
     pop {r11, pc}
 
-; r0 a part of the live pattern -> r0 = 0 when it plays no step and sounds as in the empty pattern. Clobbers r1 to r3 and r12.
-bld_part_used:
-    ldr r1, =PS_PART
-    mul r3, r0, r1
-    add r3, r3, #PS_PARTS
-    ldr r1, =SC_PATPTR
-    ldr r1, [r1]
-    add r1, r1, #4
-    add r1, r1, r3
-    ldr r2, =BLD_TEMPLATE
-    add r2, r2, r3
-    mov r3, #PS_STEPS
-bpu_word:
-    subs r3, r3, #4
-    bmi bpu_steps
-    ldr r0, [r1, r3]
-    ldr r12, [r2, r3]
-    cmp r0, r12
-    beq bpu_word
-bpu_used:
-    mov r0, #1
-    bx lr
-bpu_steps:
-    add r1, r1, #PS_STEPS
-    mov r3, #64
-bpu_step:
-    ldrb r0, [r1], #12
-    cmp r0, #0
-    bne bpu_used
-    subs r3, r3, #1
-    bne bpu_step
-    bx lr
 .pool
