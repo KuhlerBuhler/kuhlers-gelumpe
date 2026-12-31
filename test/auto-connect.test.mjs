@@ -52,6 +52,22 @@ test("a plugged-in Electribe connects after a short wait, without a toast of its
   assert.deepEqual(s.timers.pending, []);
 });
 
+test("a device that was to be left alone is connected once that changes, without being plugged in again", async () => {
+  const timers = fakeTimers();
+  const usb = fakeUsb("present");
+  let wanted = false;
+  let attempts = 0;
+  const auto = createAutoConnect({ usb, timers, enabled: () => wanted, attempt: async () => { attempts++; return "ok"; }, toast: () => {} });
+  auto.wake();
+  assert.deepEqual(timers.pending, []);
+  wanted = true;
+  auto.wake();
+  auto.wake();
+  assert.deepEqual(timers.pending, [1500]);
+  await timers.fire();
+  assert.equal(attempts, 1);
+});
+
 test("a failing series says so three times, the last with the way to the diagnostics, then stops", async () => {
   const s = setUp([]);
   s.usb.set("present");

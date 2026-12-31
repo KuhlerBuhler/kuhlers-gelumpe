@@ -504,6 +504,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     connectEmulator: () => emuButton.click(),
     /** The switch "Echtes Gerät" was turned on: connect to the Electribe on the cable, unless one is connected already. */
     chosen: () => (linked() && session.port !== emulator() ? onReal(true) : connect()),
+    /** The page or the emulator changed: connecting by itself may be wanted now. */
+    wake: () => autoConnect?.wake(),
     disconnect,
     /** The switch was turned off: a real device's session ends (its display mirror, LEDs and inputs with it); the emulator's own stays. */
     leaveReal: () => (session && session.port !== emulator() ? disconnect() : false),
