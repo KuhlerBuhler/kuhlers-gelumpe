@@ -384,7 +384,7 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.click("#cee-bk-firmware-stock");
   await page.setInputFiles("#cee-bk-firmware-file", h.file("SYSTEM.VSB", vsb));
   await page.click("#cee-bk-collection");
-  await page.locator("#app-toasts .cee-toast", { hasText: "nicht Korgs Original" }).waitFor();
+  await page.locator("#app-toasts .cee-toast", { hasText: "nicht BLECHTRIBE mit Korgs Original" }).waitFor();
   await page.click("#cee-bk-firmware-hacktribe");
   // A factory preset moves like an own one: Mod Delay from place 1 to place 2, as its record, not rebuilt.
   await page.click("#cee-bk-export-tab-mfx");
