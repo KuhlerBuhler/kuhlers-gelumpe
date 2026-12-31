@@ -43,7 +43,7 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn sent_bytes(request: &Request<'_>) -> Result<Vec<u8>, String> {
+pub fn sent_bytes(request: &Request<'_>) -> Result<Vec<u8>, String> {
     // A raw body where the WebView passes one; Android's IPC bridge may hand it over as a JSON array of bytes.
     match request.body() {
         InvokeBody::Raw(bytes) => Ok(bytes.clone()),

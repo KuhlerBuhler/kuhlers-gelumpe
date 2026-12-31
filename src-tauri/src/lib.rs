@@ -1,5 +1,4 @@
 pub mod account;
-#[cfg(desktop)]
 pub mod ai;
 pub mod blech_card;
 pub mod card;
