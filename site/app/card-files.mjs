@@ -134,8 +134,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     render();
     try { return await work(s, step, stop.signal); }
     catch (e) {
-      if (stop.signal.aborted) toast(t("common.aborted"), "info");
-      else toast(t("card.failed", { error: e.message }), "error");
+      if (!stop.signal.aborted) toast(t("card.failed", { error: e.message }), "error");
       return undefined;
     } finally {
       release();
@@ -190,7 +189,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   async function makeFolder() {
     const name = await askName({ title: t("card.newFolder"), value: "", confirmLabel: t("card.create") });
     if (name === null) return;
-    await run(async s => { await makeCardFolder(s, path, name); await readHere(s); toast(t("card.folderMade", { name }), "ok"); });
+    await run(async s => { await makeCardFolder(s, path, name); await readHere(s); });
   }
 
   async function makeText() {
@@ -366,7 +365,6 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       try { await renameCard(s, target, name); }
       catch (e) { if (e instanceof SendError && e.code === EXISTS) { toast(t("card.nameTaken", { name }), "error"); return; } throw e; }
       await readHere(s);
-      toast(t("card.renamed", { name }), "ok");
     });
   }
 
@@ -382,7 +380,6 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       try { await deleteCard(s, target, row.folder); }
       catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(t("card.folderFull", { name: row.name }), "error"); return; } throw e; }
       await readHere(s);
-      toast(t("card.deleted", { name: row.name }), "ok");
     });
   }
 

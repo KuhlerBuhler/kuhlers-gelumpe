@@ -87,7 +87,7 @@ test("a stopped backup saves nothing and the page is ready for the next", async 
   const page = await open({ query: "cardfiles&latency=30" });
   await page.click("#cee-backups-go");
   await page.click("#cee-backups-cancel");
-  await said(page, "Abgebrochen");
+  await page.locator("#cee-backups-cancel").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#cee-backups-done").isVisible(), false);
   assert.equal(await page.locator("#cee-backups-go").isEnabled(), true);
 });

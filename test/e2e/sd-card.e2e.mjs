@@ -135,7 +135,7 @@ test("a stopped upload leaves the file that was there", async () => {
   await page.setInputFiles("#cee-card-file", { name: "take.wav", mimeType: "audio/wav", buffer: Buffer.alloc(3000000, 9) });
   await answer(page, "Ersetzen");
   await page.click("#cee-card-cancel");
-  await said(page, "Abgebrochen");
+  await page.locator("#cee-card-cancel").waitFor({ state: "hidden" });
   assert.equal((await onCard(page, "Notes/take.wav")).length, 5000);
   assert.equal(await onCard(page, "KORG/blechtribe/upload.tmp"), null);
 });

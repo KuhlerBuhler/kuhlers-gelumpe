@@ -843,7 +843,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (modId === id) modId = null;
     renderMine();
     renderExport();
-    toast(t("bk.removed", { name }), "ok");
   }
   /** An own or imported piece in the editor. */
   async function openPiece(preset, id = null) {
@@ -860,7 +859,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (/\.vsb$/i.test(file.name)) { await takeFirmware(file); return; }
     const read = readFx(await file.text(), await loadUnits());
     if (!read.ok) { toast(t("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
-    if (await openPiece(read.preset)) toast(t(read.preset.kind === "mod" ? "bk.opened.mod" : "bk.opened.fx", { file: file.name }), "ok");
+    await openPiece(read.preset);
   });
 
   // Presets out of a firmware file: who has Korg's original (free at Korg) or Hacktribe takes its presets over as own pieces.
