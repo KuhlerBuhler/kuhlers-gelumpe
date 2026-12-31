@@ -3,7 +3,8 @@ import { t } from "./i18n.mjs";
 /**
  * Connects to the Electribe once the USB watch sees it, and again after a pull or a lost session. A failed series
  * says so three times at most, then waits until the device comes and goes again or the switch "Echtes Gerät" is turned on.
- * Turned off, the switch stops it through `enabled`, without touching the setting "Automatisch verbinden".
+ * Turned off, the switch stops it through `enabled`, without touching the setting "Automatisch verbinden". What `enabled` says
+ * may change while the device stays plugged in: `wake` looks again then.
  *
  * A device that stopped answering ("silent") is asked every `silentRetry` ms without a word: it may be busy with itself.
  *
@@ -48,6 +49,7 @@ export function createAutoConnect({ usb, attempt, enabled = () => true, toast, d
   });
 
   return {
+    wake() { if (usb.state === "present" && !running && timer === null) schedule(settle); },
     /** The switch "Echtes Gerät" connects by hand: a series that gave up starts anew. */
     manualConnect() { cancel(); fresh(); },
     get failures() { return failures; },
