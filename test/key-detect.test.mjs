@@ -37,6 +37,35 @@ test("the key of a cadence is found for all 24 keys: at least 22 right, the rest
   }
 });
 
+/** Tones with five overtones, one after the other: `fall` is how fast they get softer. */
+function tones(notes, seconds, amp, fall = 1) {
+  const x = new Float32Array(Math.round(seconds * RATE));
+  const each = Math.floor(x.length / notes.length);
+  notes.forEach((midi, n) => {
+    for (let i = 0; i < each; i++) {
+      for (let h = 1; h <= 6; h++) x[n * each + i] += (amp / h ** fall) * Math.exp(-i / each) * Math.sin((2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * i) / RATE);
+    }
+  });
+  return x;
+}
+const MINOR_LINE = [0, 3, 7, 5, 3, 2, 0, 0, 7, 8, 7, 3, 2, 3, 0, 0];
+
+test("the root note is the octave the melody plays in, also over a louder bass", () => {
+  for (const root of [48, 53, 57, 60, 65, 69, 74]) {
+    const melody = tones(MINOR_LINE.map(n => root + n), 8, 0.2);
+    assert.equal(detectKey(melody, RATE).note, root, `melody on ${root}`);
+    const low = 28 + ((root - 28) % 12);    // E1 to D#2, where a bass plays
+    const bass = tones(MINOR_LINE.map(() => low), 8, 0.4);
+    const r = detectKey(melody.map((v, i) => v + bass[i]), RATE);
+    assert.deepEqual([r.key, r.note], [NOTES[root % 12], root], `melody on ${root} over a bass on ${low}`);
+  }
+});
+
+test("a bass alone has its root note below C3", () => {
+  const r = detectKey(tones(MINOR_LINE.map(n => 36 + n), 8, 0.4, 2), RATE);
+  assert.deepEqual([r.key, r.mode, r.note], ["C", "minor", 36]);
+});
+
 test("silence has no key", () => {
   assert.equal(detectKey(new Float32Array(RATE * 5), RATE), null);
 });

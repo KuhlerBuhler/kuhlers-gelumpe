@@ -9,6 +9,7 @@ import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
+import { keyName } from "./key-name.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
 import { findDownbeat, loopCandidates, snapZero, renderLoop, toWav16 } from "../../src/loop-cut.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
@@ -25,9 +26,6 @@ const BARS = [1, 2, 4, 8];
 /** What fits in one row on a phone. */
 const MAX_CANDS = 4;
 const MS = RATE / 1000;
-
-/** "a-Moll" in German, "A minor" in English: the table says how the note of a minor key is written. */
-const keyName = ({ key, mode }) => t(mode === "minor" ? "key.minor" : "key.major", { note: mode === "minor" && t("key.noteCase") === "lower" ? key.toLowerCase() : key });
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 
