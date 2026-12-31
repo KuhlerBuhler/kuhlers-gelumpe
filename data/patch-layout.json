@@ -1187,7 +1187,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116056,
+        "length": 116304,
         "size": 130304
       },
       "more4": {
@@ -1202,12 +1202,12 @@
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5032,
-        "size": 5032
+        "length": 5100,
+        "size": 5100
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1132,
+        "length": 1196,
         "size": 2048
       },
       "blechy_block": {
@@ -1316,9 +1316,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5A8",
-        "length": 1624,
-        "size": 1624
+        "at": "0xC01DF5EC",
+        "length": 1556,
+        "size": 1556
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1437,7 +1437,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107356,
+        "length": 107604,
         "size": 130304
       },
       "more4": {
@@ -1447,12 +1447,12 @@
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 4848,
-        "size": 4848
+        "length": 4916,
+        "size": 4916
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1132,
+        "length": 1196,
         "size": 2048
       },
       "blechy_block": {
@@ -1561,9 +1561,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF4F0",
-        "length": 1808,
-        "size": 1808
+        "at": "0xC01DF534",
+        "length": 1740,
+        "size": 1740
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1682,7 +1682,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116056,
+        "length": 116304,
         "size": 130304
       },
       "more4": {
@@ -1697,12 +1697,12 @@
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5032,
-        "size": 5032
+        "length": 5100,
+        "size": 5100
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1132,
+        "length": 1196,
         "size": 2048
       },
       "blechy_block": {
@@ -1811,9 +1811,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5A8",
-        "length": 1624,
-        "size": 1624
+        "at": "0xC01DF5EC",
+        "length": 1556,
+        "size": 1556
       },
       "state_more11": {
         "at": "0xC018E9CC",

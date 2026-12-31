@@ -43,10 +43,16 @@ fn save(app: &AppHandle, name: &str, mut from: impl Read) -> Result<bool, String
     options.read(false).write(true).create(true).truncate(true);
     let mut file = app
         .fs()
-        .open(path, options)
+        .open(path.clone(), options)
         .map_err(|e| format!("{name} ließ sich nicht anlegen: {e}"))?;
     std::io::copy(&mut from, &mut file)
         .map_err(|e| format!("{name} ließ sich nicht schreiben: {e}"))?;
+    drop(file);
+    // Android's Downloads provider notes a file's size when the fs plugin detaches the descriptor, before the first
+    // byte is written, and other apps then read only that much. Opening it again makes the provider note the full size.
+    let mut again = OpenOptions::new();
+    again.read(false).append(true);
+    let _ = app.fs().open(path, again);
     Ok(true)
 }
 

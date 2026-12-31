@@ -27,7 +27,7 @@
 .equ UA_FIFO_SIZE, 0x16         ; 512 bytes, double buffered
 .equ UA_IRQ, 4                  ; EP2 sent a packet: bit 2 of the wrapper's and the core's interrupt registers
 .equ UA_VENDOR, 0x22            ; the request of Microsoft's descriptors: the vendor request Korg's dispatcher passes on
-.equ UA_TABLE, 0xC00A40B4       ; Korg's descriptors: +4 the Full Speed configuration, +0xC the High Speed one
+.equ UA_TABLE, 0xC00A40B4       ; Korg's descriptors: the device and +4 the configuration at Full Speed, +8 and +0xC at High Speed
 
 ; Once at the start, behind the settings (menu_arm_load).
 ua_start:
@@ -423,8 +423,11 @@ ua_answer_descriptor:
     ldreq r2, =ua_ms_string
     moveq r3, #18
     beq ua_answer_send
+    cmp r1, #0
+    bne ua_answer_pass
+    cmp r0, #1
+    beq ua_answer_device
     cmp r0, #2
-    cmpeq r1, #0
     bne ua_answer_pass
     ldr r0, [r4, #4]
     ldrb r0, [r0, #0x58]        ; High Speed
@@ -449,6 +452,21 @@ ua_answer_descriptor:
     strb r3, [r2, #2]
     mov r1, #2
     strb r1, [r2, #4]
+    b ua_answer_send
+ua_answer_device:               ; Korg's, as release 1.01: Windows asks for Microsoft's descriptors only once for a release and keeps a no
+    ldr r0, [r4, #4]
+    ldrb r0, [r0, #0x58]        ; High Speed
+    cmp r0, #0
+    ldr r1, =UA_TABLE
+    ldrne r1, [r1, #8]
+    ldreq r1, [r1]
+    add r2, r6, #UA_CONFIG
+    mov r3, #18
+    bl ua_copy
+    mov r0, #1
+    strb r0, [r2, #-6]
+    sub r2, r2, #18
+    mov r3, #18
     b ua_answer_send
 ua_answer_interface:            ; GET_STATUS, GET_INTERFACE: 0
     mov r0, #0
