@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { release, tempDir, track } from "./lifetime.mjs";
@@ -40,6 +41,16 @@ export function asciiDisplay(bytes) {
 
 export const emuPython = () => process.env.E2_EMU_PYTHON || (existsSync(venv) ? venv : "python3");
 
+/** A port nothing uses, picked by the system. */
+export const freePort = () => new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+
 const STOP_GRACE_MS = 5_000;       // the service saves the card on SIGTERM; one that does not leave in time is killed
 
 /**
@@ -51,7 +62,7 @@ const STOP_GRACE_MS = 5_000;       // the service saves the card on SIGTERM; one
  */
 export async function startService({ sdDir = null, unthrottled = true, allowOrigin = [], device = "e2", env = {} } = {}) {
   const { server, cardDir, tokenEnv, inside } = SERVICES[device];
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = await freePort();
   const token = randomBytes(12).toString("base64url");
   const ownDir = sdDir ? null : tempDir("gelumpe-sd-");
   const cards = sdDir || ownDir;

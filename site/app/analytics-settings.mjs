@@ -98,7 +98,7 @@ function preferences(prefix, withIdentity = false) {
     const selectedCountry = country.value;
     const saved = setConsent({ app: allowed, device: false, country: selectedCountry });
     update();
-    toast(t(saved.persisted ? "analytics.saved" : "analytics.notSaved"), saved.persisted ? "ok" : "warn");
+    if (!saved.persisted) toast(t("analytics.notSaved"), "warn");
   };
   return { content, actions, save, reject, accept, persist, release: () => panels.delete(panel), app };
 }

@@ -1113,7 +1113,7 @@ bcp_next:
     bne bcp_next
     bx lr
 
-; r0 a pattern -> it is the live one, with every part's sound at the voices. Clobbers r0 to r3 and r12.
+; r0 a pattern -> it is the live one, with every part's sound at the voices and its lights on the panel. Clobbers r0 to r3 and r12.
 bld_load_live:
     push {r4, r5, lr}
     mov r1, r0
@@ -1133,6 +1133,11 @@ bll_part:
     add r4, r4, #1
     cmp r4, #16
     blo bll_part
+    ldr r0, =SC_LEDMGR
+    ldr r0, [r0]
+    cmp r0, #0
+    ldrne r12, =BLD_PATTERN_LIGHTS
+    blxne r12
     pop {r4, r5, lr}
 
 ; The main screen keeps a copy of the pattern's name and takes a new one only on this message, which the firmware sends on STOP.
@@ -2612,6 +2617,19 @@ bld_led:
     strb r8, [r6, #SC_LED_VALUE]
     pop {r3-r9, pc}
 
+; r0 an LED of a pad, r1 its brightness, straight to the panel: behind LED_SEND pad-colors sends the pad's other LED too, with the
+; manager's own wish for it. Clobbers r0 to r3 and r12.
+bld_pad_led:
+    push {lr}
+    sub sp, sp, #4
+    strb r0, [sp]
+    strb r1, [sp, #2]
+    mov r1, sp
+    ldr r12, =BLD_LED_SENDER
+    blx r12
+    add sp, sp, #4
+    pop {pc}
+
 ; The keys that wait to be pressed blink: WRITE on STEPS and LOOP and where steps have to be recorded again, MENU while W does not
 ; carry what the shown step plays. BLINK has a bit for each. Clobbers r0 to r3 and r12.
 .equ BL_WRITE, 1
@@ -2759,7 +2777,7 @@ bld_led_pad:                    ; red: chosen; blue: no room; both: the loop
     movls r1, #255
     add r0, r4, r4
     add r0, r0, #0x2C
-    bl bld_led
+    bl bld_pad_led
     mov r1, #0
     cmp r9, r5
     movhi r1, #255
@@ -2772,7 +2790,7 @@ bld_led_pad:                    ; red: chosen; blue: no room; both: the loop
 bld_led_blue:
     add r0, r4, r4
     add r0, r0, #0x2D
-    bl bld_led
+    bl bld_pad_led
     add r4, r4, #1
     cmp r4, #16
     blo bld_led_pad

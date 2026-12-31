@@ -128,6 +128,7 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.match(await page.locator("#cee-stems-song .muted").first().textContent(), /12[45] BPM/);
   const [{ order }] = await asked(page, "ai_start");
   assert.equal(order.model, "stems-4");
+  await page.locator("#cee-stems-song .muted", { hasText: /BPM · .+-(Dur|Moll)\s·\s[A-H]#?\d$/ }).first().waitFor();
   const sent = await page.evaluate(() => window.__ai.song) / 4;
   assert.ok(Math.abs(sent - 8 * 44100) < 10, `the whole song goes over as 16 bit stereo at 44100 Hz: ${sent} frames`);
   assert.deepEqual(await page.locator(".cee-stems-name").allTextContents(), ["Gesang", "Schlagzeug", "Bass", "Rest"]);

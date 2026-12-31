@@ -11,7 +11,9 @@ import { saveFile } from "./save-file.mjs";
 import { aiError, aiResults } from "./ai-client.mjs";
 import { progressSlot, toolModel } from "./ai-models.mjs";
 import { clock, decodeSound, dragPosition, playback, showPlaying } from "./playback.mjs";
+import { keyName } from "./key-name.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
+import { detectKeySteps } from "../../src/key-detect.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 
 const toast = toastFor("h:wavs");
@@ -48,6 +50,19 @@ function piece([left, right], from, to) {
     out[(i - from) * 2 + 1] = value(right[i]);
   }
   return new Uint8Array(out.buffer);
+}
+
+/** The tracks with notes as one mono signal: without the drums a key is found more surely. */
+function notesOf(tracks) {
+  const parts = tracks.filter(({ node }) => node.dataset.stem !== "drums").map(({ buffer }) => buffer);
+  const mono = new Float32Array(parts[0].length);
+  for (const part of parts) {
+    for (let channel = 0; channel < part.numberOfChannels; channel++) {
+      const samples = part.getChannelData(channel);
+      for (let i = 0; i < mono.length; i++) mono[i] += (samples[i] ?? 0) / part.numberOfChannels;
+    }
+  }
+  return mono;
 }
 
 /**
@@ -261,6 +276,8 @@ export function stemsPage(root, { client, toLoop }) {
     for (const [index, track] of mine.tracks.entries()) player.gain(index, track.muted ? 0 : track.gain);
     for (const button of [toggle, rewind, saveMix]) button.disabled = false;
     draw();
+    const key = await runChunked(detectKeySteps(notesOf(mine.tracks), mine.tracks[0].buffer.sampleRate));
+    if (open === mine && key) facts.textContent = `${songMeta(song)} · ${keyName(key)}`;
   }
 
   function close() {

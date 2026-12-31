@@ -62,16 +62,17 @@ test("native: the icon follows the USB port list, plugging in and out is shown w
   assert.deepEqual(page.errors, []);
 });
 
-test("the USB state says a short word next to the plug, no Electribe drawn, and a click turns Echtes Gerät on", async () => {
+test("the USB state is the plug alone with its words as the name, and a click turns Echtes Gerät on", async () => {
   const page = await nativePage();
   await waitState(page, "absent");
-  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Nicht angesteckt");
+  assert.equal(await page.locator("#cee-usb-button").getAttribute("aria-label"), "Keine Electribe per USB angesteckt");
+  assert.equal(await page.locator("#cee-usb-button").textContent(), "");
   assert.equal(await page.locator("#cee-usb-button svg").count(), 1, "only the plug");
   await page.click("#cee-usb-button");
   assert.equal(await page.locator("#cee-tab-start").getAttribute("aria-selected"), "true", "nothing plugged in: no page change");
   await page.evaluate(() => { window.__plugged = true; });
   await waitState(page, "present");
-  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Angesteckt");
+  assert.equal(await page.locator("#cee-usb-button").getAttribute("aria-label"), "Electribe per USB angesteckt");
   assert.equal(await page.locator("#cee-usb-button svg").count(), 1, "still only the plug");
   const lists = await page.evaluate(() => window.__lists);
   await page.click("#cee-usb-button");

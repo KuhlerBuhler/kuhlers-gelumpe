@@ -15,6 +15,7 @@ import { locale, t } from "./i18n.mjs";
 import { showJob, size } from "./job.mjs";
 import { SendError } from "../../src/sender.mjs";
 import { CardPath, cardRole, MAX_FILE, nameProblem } from "../../src/card-files.mjs";
+import { parseSampleFile, SampleFileError } from "../../src/sample-file.mjs";
 import { cardUsable, deleteCard, makeCardFolder, MountedCard, readCardFile, readFolder, readSpace, renameCard, topOf, writeCardFile } from "./mounted-card.mjs";
 import { addPhoneCard, onPhone } from "./phone-card.mjs";
 import { findCards } from "./target.mjs";
@@ -133,8 +134,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     render();
     try { return await work(s, step, stop.signal); }
     catch (e) {
-      if (stop.signal.aborted) toast(t("common.aborted"), "info");
-      else toast(t("card.failed", { error: e.message }), "error");
+      if (!stop.signal.aborted) toast(t("card.failed", { error: e.message }), "error");
       return undefined;
     } finally {
       release();
@@ -189,7 +189,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   async function makeFolder() {
     const name = await askName({ title: t("card.newFolder"), value: "", confirmLabel: t("card.create") });
     if (name === null) return;
-    await run(async s => { await makeCardFolder(s, path, name); await readHere(s); toast(t("card.folderMade", { name }), "ok"); });
+    await run(async s => { await makeCardFolder(s, path, name); await readHere(s); });
   }
 
   async function makeText() {
@@ -213,7 +213,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       await readHere(s);
       return true;
     }, t("card.writing", { name: target.name }));
-    if (done) toast(t("card.written", { name: target.name }), "ok");
+    if (done) toast(cardRole(target.text) === "samples" ? t("sampleset.device.written", { restart: t("sampleset.restart") }) : t("card.written", { name: target.name }), "ok");
     return !!done;
   }
 
@@ -226,9 +226,14 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     }
     const target = path.named(name);
     const role = cardRole(target.text);
-    if (role === "samples") { toast(t("card.role.samples", { page: t("nav.groupSamples") }), "error"); return true; }
+    // The device swaps its sample file through its own commands, which the Samples page sends. In a card of the computer or the emulator it is a file.
+    if (role === "samples" && !(session() instanceof MountedCard)) { toast(t("card.role.samples", { page: t("nav.groupSamples") }), "error"); return true; }
     if (file.size > MAX_FILE) { toast(t("card.tooLarge"), "error"); return true; }
     if (space?.free != null && file.size > space.free) { toast(t("card.noRoom", { name, size: size(file.size), free: size(space.free) }), "error"); return false; }
+    if (role === "samples") {
+      try { parseSampleFile(new Uint8Array(await file.arrayBuffer())); }
+      catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return true; }
+    }
     const there = found(name);
     if (there?.folder) { toast(t("card.nameTaken", { name }), "error"); return true; }
     if ((there || role === "firmware") && !(await ask({
@@ -360,7 +365,6 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       try { await renameCard(s, target, name); }
       catch (e) { if (e instanceof SendError && e.code === EXISTS) { toast(t("card.nameTaken", { name }), "error"); return; } throw e; }
       await readHere(s);
-      toast(t("card.renamed", { name }), "ok");
     });
   }
 
@@ -376,7 +380,6 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       try { await deleteCard(s, target, row.folder); }
       catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(t("card.folderFull", { name: row.name }), "error"); return; } throw e; }
       await readHere(s);
-      toast(t("card.deleted", { name: row.name }), "ok");
     });
   }
 

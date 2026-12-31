@@ -429,6 +429,8 @@ def ifx_quiet_actions(build):
                 IQ_MARK=marker, IQ_MARK_WORD=word, IQ_SYNTH=int(build == 'synth'),
                 IQ_PARTNO=0x30 if build == 'synth' else 0x31,
                 IQ_DSP_READ=0xC000FAB4 if build == 'synth' else 0xC00141F8,
+                IQ_DSP_UNITS=0xFF9007CC,          # two bytes a part: the units of its first and second effect field
+                IQ_PART_ON=0xC0081650 if build == 'synth' else 0xC0093988,
                 IQ_PART_OFF=0xC0081680 if build == 'synth' else 0xC0093A20,
                 IQ_NOTE_BACK=0xC0085B84 if build == 'synth' else 0xC0098608,
                 IQ_OWNS=0 if build == 'synth' else 0xC009B138,

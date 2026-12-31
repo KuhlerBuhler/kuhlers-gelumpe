@@ -90,8 +90,10 @@ der blauen mono. Den Klick des Metronoms macht die App ([Metronom](#usb-audio-me
   einrichtet, liest der Sender 0 und sendet nichts. Der Fall `bus_reset_while_sending` legt den Reset genau vor den Sender. **im Emulator gemessen**
 - **Einstellung:** Sie wirkt ab dem nächsten Einschalten und steht als Version 7 in der Einstellungsdatei (`script_menu.s`).
 - **Erkennen:** INFO meldet mit Bit 20, dass die Firmware USB AUDIO kennt. Ob es an ist, zeigt die zweite Schnittstelle.
-- **Rechner:** libusb und WebUSB können die Schnittstelle öffnen, Windows lädt WinUSB über die MS-OS-Deskriptoren. **hergeleitet**, am Gerät und an
-  einem echten Rechner offen.
+- **Windows:** lädt WinUSB über die MS-OS-Deskriptoren, MIDI läuft daneben weiter. Windows fragt je VID, PID und Gerätestand (`bcdDevice`) nur
+  einmal nach ihnen und merkt sich ein Nein (`usbflags\0944012E0100`, `osvc` 0). An einem PC, der die Electribe schon ohne USB AUDIO kannte, blieb
+  Schnittstelle 1 deshalb ohne Treiber (Code 28), nach dem Löschen des Eintrags lud WinUSB. **gemessen** (Windows 10, Hacktribe, 30.12.2026).
+  Mit USB AUDIO meldet die Firmware darum Gerätestand 1.01 statt Korgs 1.00.
 
 Die Fälle in `tools/emu/usb_audio_cases.py` vergleichen jeden Frame, während MIDI-Clock, Noten und eine Datei über Schnittstelle 0 gehen, und
 lassen SOFTWARE UPDATE von der Karte mit eingeschaltetem Ton laufen. **im Emulator gemessen** auf Hacktribe, Korg rot und blau.
@@ -136,7 +138,7 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 
 ### <a id="usb-audio-app"></a>In der App
 
-Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf macOS, Linux und Android. Der Schalter
+Die Seite Recordings (`site/app/recordings.mjs`, `usb-sound.mjs`) steuert `src-tauri/src/sound.rs`, auf Windows, macOS, Linux und Android. Der Schalter
 "Ton über USB" im Menü Einstellungen der Seite Emulator ist dasselbe wie Hören und nur bei "Echtes Gerät" bedienbar. Wird das
 ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
 

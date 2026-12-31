@@ -54,6 +54,7 @@ AUDIO_SERVICE = script_hooks.AUDIO_SERVICE       # +4 the source a plugin asks f
 AU_RUNS = (0, 3)                                 # OK and FILLING of tools/patch/spectrum/capture.s
 TITLE = "USB AUDIO"
 BLECH_FILE = "/KORG/blechtribe/Sample/placeholder"
+GET_DEVICE = bytes.fromhex("8006000100001200")
 GET_MS_STRING = bytes.fromhex("8006ee0300001200")
 GET_MS_COMPAT = bytes.fromhex("c022000004002800")
 GET_MS_GUID = bytes.fromhex("c122010005009200")
@@ -224,10 +225,11 @@ def off_cases(payload, flash):
         usb = dev.m.usb
         korg = korg_config(dev)
         first = bytes(usb.config_desc or b"")
+        device = ask(dev, GET_DEVICE)
         extra = [ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID, GET_SOUND)]
         usb.read_sound(True, dev.m.time_ns)
         dev.run(0.2)
-        out.append(entry(name, usb.phase == "configured" and first == korg and enrolments(usb) == 1 and len(interfaces(first)) == 1
+        out.append(entry(name, usb.phase == "configured" and first == korg and device and device[0][12:14] == b"\0\1" and enrolments(usb) == 1 and len(interfaces(first)) == 1
                          and all(e == (b"", True) for e in extra) and not usb.sound and not any(ep == 2 for ep, _ in usb.fifo_place)
                          and dev.u32(UA_ON) != 1 and not dev.m.dsp_model.starts and not dev.m.asserts,
                          f"Korg's configuration unchanged {first == korg}, enrolled {enrolments(usb)} time(s), requests of the second "
@@ -245,6 +247,10 @@ def on_cases(payload, flash):
     want = korg[:2] + struct.pack("<HB", 99, 2) + korg[5:] + bytes.fromhex("0904010001ff000000" "07058202000200")
     out.append(entry("two_interfaces", usb.phase == "configured" and config == want and enrolments(usb) == 2 and not dev.m.asserts,
                      f"enrolled {enrolments(usb)} time(s), configuration {config.hex()}, asserts {dev.m.asserts}"))
+    device = ask(dev, GET_DEVICE)
+    out.append(entry("device_release", device and not device[1] and len(device[0]) == 18 and device[0][:2] == b"\x12\x01"
+                     and device[0][8:10] == b"\x44\x09" and device[0][12:14] == b"\1\1" and not dev.m.asserts,
+                     f"device {device and device[0].hex()}: Windows keeps its answer about release 1.00, Korg's"))
     string, compat, guid = (ask(dev, setup) for setup in (GET_MS_STRING, GET_MS_COMPAT, GET_MS_GUID))
     named = guid and guid[0][10 + 10 + 42 + 4:].decode("utf-16-le", "replace").rstrip("\0")
     out.append(entry("windows_driver", string == (b"\x12\x03" + "MSFT100".encode("utf-16-le") + b"\x22\x00", False)

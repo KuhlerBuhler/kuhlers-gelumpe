@@ -1,6 +1,7 @@
 // The Android app: the page in one window. emulator.rs starts the emulator service for it. MIDI is
 // the WebView's own Web MIDI, which wry grants; the native commands below have no driver here (midi/none.rs). The page
-// learns from `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs, site/app/save-file.mjs).
+// learns from `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs, site/app/save-file.mjs) and which version
+// this is (site/app/update.mjs).
 use std::io::Read;
 use std::sync::Arc;
 
@@ -42,10 +43,16 @@ fn save(app: &AppHandle, name: &str, mut from: impl Read) -> Result<bool, String
     options.read(false).write(true).create(true).truncate(true);
     let mut file = app
         .fs()
-        .open(path, options)
+        .open(path.clone(), options)
         .map_err(|e| format!("{name} ließ sich nicht anlegen: {e}"))?;
     std::io::copy(&mut from, &mut file)
         .map_err(|e| format!("{name} ließ sich nicht schreiben: {e}"))?;
+    drop(file);
+    // Android's Downloads provider notes a file's size when the fs plugin detaches the descriptor, before the first
+    // byte is written, and other apps then read only that much. Opening it again makes the provider note the full size.
+    let mut again = OpenOptions::new();
+    again.read(false).append(true);
+    let _ = app.fs().open(path, again);
     Ok(true)
 }
 
@@ -126,7 +133,8 @@ pub fn run() {
             crate::ai::ai_stop,
             crate::ai::ai_results,
             crate::ai::ai_result_read,
-            crate::ai::ai_result_remove
+            crate::ai::ai_result_remove,
+            crate::update::update_install
         ])
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -136,6 +144,8 @@ pub fn run() {
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let handle = app.handle().clone();
+            let updated = handle.clone();
+            tauri::async_runtime::spawn_blocking(move || crate::update::forget_apk(&updated));
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .initialization_script(format!(
                     "window.__GELUMPE_MOBILE = {{ version: \"{version}\", platform: \"android\", usbSound: true }};"

@@ -23,7 +23,7 @@ DSP_LIMIT, DSP_TARGET, DSP_END = 0xFF903208, 0xFF903204, 0xFF903210
 SAMPLING_WINDOW = 0x2A
 TASK_AT = "save_requested"          # runs in the CommandTask once per swap round, before any owner is taken
 LEASE = 0xC27A0000
-LED_MANAGER, LED_SEND = 0xC0345A1C, 0xC00875F4     # (manager, led, force); +0x4E + 8 * led the brightness, +0xB98 1 while it holds them back
+LED_MANAGER = 0xC0345A1C     # +0x4E + 8 * led the brightness the firmware wants
 CLOCK_MODE_CHANGED, CLOCK_MODE_AT = 0xC009A860, 44  # what GLOBAL calls after a change; the setting in the global block
 KEY = dict(c.KEYS, write=0x0E, left=0x08, right=0x0C, part_left=0x0B, part_right=0x0F, bar1=0x1C, bar2=0x1D, bar3=0x1E, bar4=0x1F, pattern_set=0x1B)
 
@@ -244,16 +244,8 @@ back:""", slot)
         self.run(wait)
 
     def lights(self):
-        """{LED: brightness} as the panel gets them, filled from now on."""
-        sent, uc = {}, self.m.uc
-
-        def at(*_):
-            manager, led = uc.reg_read(self.m.A.UC_ARM_REG_R0), uc.reg_read(self.m.A.UC_ARM_REG_R1)
-            if not uc.mem_read(manager + 0xB98, 1)[0]:
-                sent[led] = uc.mem_read(manager + 0x4E + 8 * led, 1)[0]
-        uc.hook_add(unicorn.UC_HOOK_CODE, at, begin=LED_SEND, end=LED_SEND)
-        uc.ctl_flush_tb()
-        return sent
+        """{LED: brightness} as the panel has them, kept up to date."""
+        return self.m.leds
 
     def free_memory(self, size=None):
         """The firmware counts `size` bytes of free sample memory from now on; None: what there really is."""

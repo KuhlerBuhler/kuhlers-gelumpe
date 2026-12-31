@@ -56,7 +56,7 @@ import { loadBlechSet } from "../../src/patcher.mjs";
 import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
-import { watchForUpdate, showNews } from "./update.mjs";
+import { installedApp, watchForUpdate, showNews } from "./update.mjs";
 import { apply as applySettings, get as setting, reducedMotion, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -622,10 +622,13 @@ function boot() {
   });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
   // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
-  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
-  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
+  // off while none is. `want` is how it was last turned by hand, null until then: the app connects by itself whenever an
+  // Electribe is there ("Automatisch verbinden"), also after a pull turned the switch off, unless it was turned off by hand.
+  // Untouched, the switch leaves the Electribe alone while the emulator is in use.
   let mode = "emu";
-  let want = "emu";
+  let want = null;
+  const emulating = () => areas?.current === "emu" || !!emulator?.port.running;
+  const connectsItself = () => setting("autoConnect") && (want === "device" || (want === null && !emulating()));
   const pickMode = id => {
     mode = want = id;
     if (id === "device") return device.chosen();
@@ -707,7 +710,7 @@ function boot() {
     fold.setAttribute("aria-expanded", String(!folded));
   });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
-  settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
+  settingsPage($("#cee-settings"), installedApp(), { transport, permissions: navigator.permissions, usb });
   usb.start();
   sidebarFold();
   if (!usbSound()) for (const id of ["tab", "area"]) $(`#cee-${id}-recordings`).remove();
@@ -765,7 +768,7 @@ function boot() {
     view: () => emulator,
     probe,
     usb,
-    auto: () => want === "device" && setting("autoConnect"),
+    auto: connectsItself,
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
     onReal,
   });
@@ -804,6 +807,7 @@ function boot() {
     persist: "cee.area",
     onChange: id => {
       recordPage(id);
+      device.wake();
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
@@ -949,6 +953,7 @@ function boot() {
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
   start = startPage($("#cee-start-page"), {
     storage, session: cabled, emulator: () => emulator, drawPlugin: renderThumb,
+    connectsItself: () => usb.state !== "unknown" && connectsItself(),
     openTry: (kind, id) => {
       areas?.select(kind === "plugin" ? "scripts" : "baukasten");
       (kind === "plugin" ? scripts : baukasten).open(id);
@@ -961,8 +966,8 @@ function boot() {
     target: () => target,
     test: () => tested,
     read: {
-      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent }), mode),
-      version: () => checkVerdict(window.__GELUMPE_APP?.version),
+      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: installedApp(), agent: navigator.userAgent }), mode),
+      version: () => checkVerdict(installedApp()?.version),
     },
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
