@@ -55,11 +55,14 @@ test("Vom Gerät lesen: the device's build and preset names, e2sFx.all from its 
   await page.click("#cee-bk-device-read");
   await page.locator("#app-toasts .cee-toast", { hasText: "Vom Gerät gelesen" }).waitFor();
   assert.match(await page.locator("#cee-bk-device-read-help").textContent(), /e2sFx\.all von der Karte: 1 Einträge/);
-  assert.equal(await page.isChecked("#cee-bk-firmware-hacktribe input"), true, "the device's build is the one named");
-  assert.equal(await page.locator("#cee-bk-slot-ifx-5 option:checked").textContent(), catalog.name, "the card's entry is on its place");
-  assert.equal(await page.locator("#cee-bk-slots-ifx li[data-slot='1'] .cee-bk-slot-factory").textContent(), "Chorus", "the device's names");
+  assert.equal(await page.inputValue("#cee-bk-firmware"), "hacktribe", "the device's build is the one named");
+  assert.equal(await page.locator("#cee-bk-slots-ifx li[data-slot='5'] .ui-row-title").textContent(), catalog.name, "the card's entry is on its place");
   await page.click("#cee-bk-export-tab-mfx");
-  await page.locator("#cee-bk-slots-mfx li[data-slot='1'] .cee-bk-grip").dragTo(page.locator("#cee-bk-slots-mfx li[data-slot='2']"));
+  await page.click("#cee-bk-add");
+  assert.equal(await page.locator("#cee-bk-picker-place option[value='1']").textContent(), "1 · Mod Delay", "the device's names");
+  await page.selectOption("#cee-bk-picker-place", "2");
+  await page.locator("#cee-bk-picker-list [data-id='factory:1']").click();
+  await page.locator("#cee-bk-picker").getByRole("button", { name: "Fertig" }).click();
   // No firmware file and no download of Korg's: the records come from the device.
   const bytes = await h.download(page, () => page.click("#cee-bk-collection"));
   const read = parseCollection(bytes);
