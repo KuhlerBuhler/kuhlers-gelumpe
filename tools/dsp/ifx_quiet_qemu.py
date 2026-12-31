@@ -19,6 +19,11 @@ import lifetime
 import tube_qemu
 
 UNITS = (4, 1, 2, 3, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19, 20, 21, 22, 24)
+# Parameters (index: raw value) that make the free-running oscillator of these units audible; the gate never skips them.
+OSCILLATOR_UNITS = {
+    17: {}, 18: {0: 50, 1: 0, 2: 127, 4: 0, 5: 110, 11: 60, 12: 20}, 19: {}, 20: {},
+    21: {0: 100, 1: 32, 2: 4, 3: 0, 4: 1, 6: 0, 7: 110}, 22: {},
+}
 MODES = ('on', 'off', 'ramp', 'cold')
 HALT, STACK = 0x01F16000, 0x01F1F000
 POST = 0x2A   # from the part's pre-level mix to the mix after the IFX ON gains (words 93 and 94)
@@ -96,6 +101,16 @@ def ramp_off(boxes, parts=(0,), limit=4096, cycles=None):
     raise RuntimeError(f'IFX ON ramp did not reach zero in {limit} frames')
 
 
+def mark_off(box, parts=(0,)):
+    """The main loop looks at one part a pass: run it until it has marked the dry parts off."""
+    want = sum(1 << part for part in parts)
+    for _ in range(16):
+        if box.word(ifx_quiet_dsp.STATE + 0x1C) & want == want:
+            break
+        box.background()
+    return box.word(ifx_quiet_dsp.STATE + 0x1C) & want == want
+
+
 def finish_reset(box, limit=8192):
     if not isinstance(limit, int) or not 1 <= limit <= 131072:
         raise ValueError('reset wait requires a bounded background-call count')
@@ -168,7 +183,7 @@ class Dsp:
             self.set_register('PC', self.register('RETS'))
             self.run(stop)
 
-    def load(self, unit, field=0, parameter_step=None):
+    def load(self, unit, field=0, parameter_step=None, parameters=None):
         if not isinstance(field, int) or not 0 <= field < 32:
             raise ValueError('Insert field must be between 0 and 31')
         if parameter_step is not None and (not isinstance(parameter_step, int) or not 0 <= parameter_step < 127):
@@ -178,6 +193,8 @@ class Dsp:
         if parameter_step is not None:
             count = self.dsp.read(descriptor + 4, 1)[0]
             values[:count] = [((parameter_step + 13 * i) % 127) << 8 for i in range(count)]
+        for index, value in (parameters or {}).items():
+            values[index] = value << 8
         self.dsp.write(0xFF9007F0, struct.pack('<26H', *values))
         self.dsp.write(0xFF900008, bytes((unit, field)))
         self.dsp.write(self.target['loader_state'] + 2, b'\x01')
@@ -260,10 +277,17 @@ def compare(vsb, patch, build, worker, samples=256, units=UNITS, progress=None, 
                     for _ in range(256):
                         box.frame()
                 ramp_frames = ramp_off((original, patched))
+                if mark_off(patched) == (unit in OSCILLATOR_UNITS):
+                    raise RuntimeError(f'unit {unit}: the main loop marked the wrong parts off')
                 original.frame()
                 transition_cycles = patched.frame()
                 reset_calls = finish_reset(patched)
-            observations = [[box.signal_frame(value) for value in inputs] for box in (original, patched)]
+            observations = [[], []]
+            for box, rows_out in zip((original, patched), observations):
+                for value in inputs:
+                    rows_out.append(box.signal_frame(value))
+                    if mode == 'ramp':
+                        box.background()
             before, after = observations
             # Once IFX ON is off, the skipped effect output is multiplied by a zero gain: compare after that gain.
             keys = ('post', 'output') if mode in ('off', 'ramp') else ('mixed', 'post', 'output')
@@ -281,7 +305,7 @@ def compare(vsb, patch, build, worker, samples=256, units=UNITS, progress=None, 
                        reset_background_calls=reset_calls, first_off_frame_cycles=transition_cycles, ramp_frames=ramp_frames,
                        sleeping_cycles=sleep,
                        ok=not bad and nonzero > 0 and wet_nonzero > 0 and processes[0] == processes[1] and idle == sleep
-                          and (mode != 'off' or (min(savings) > 0 and ramp_frames > 0)))
+                          and (mode != 'off' or (ramp_frames > 0 and (unit in OSCILLATOR_UNITS or min(savings) > 0))))
             rows.append(row)
             if progress is not None:
                 progress(row)
@@ -291,13 +315,62 @@ def compare(vsb, patch, build, worker, samples=256, units=UNITS, progress=None, 
                 payload_sha256=hashlib.sha256(owned_payload).hexdigest(), units=rows, ok=all(row['ok'] for row in rows))
 
 
+def beat(vsb, patch, build, worker, units=tuple(OSCILLATOR_UNITS), gap=3000, progress=None):
+    """An effect's oscillator keeps its beat while IFX ON is off: same steps on the original and the patched program, same output."""
+    target = TARGETS['blue' if build == 'synth' else 'red']
+    changed = apply_verified(vsb, patch)
+    owned_payload = ifx_quiet_dsp.payload(build)
+    ifx_on = target['part'] + 4 * IFX_ON
+
+    def frames(box, count):
+        for i in range(count):
+            box.frame()
+            if i % 4 == 0:
+                box.background()
+
+    def listen(image, payload, unit, way):
+        box = Dsp(worker, image, target, payload)
+        try:
+            effect = dict(parameter_step=37, parameters=OSCILLATOR_UNITS[unit])
+            box.load(unit, **effect) if way == 'switch' else box.load(2)
+            frames(box, 300)
+            box.put(ifx_on, 0)
+            frames(box, 400)
+            if way == 'change':        # another effect type while IFX ON is off
+                # The loader only fills a field that holds the empty unit, which the firmware puts there first.
+                box.put(target['part'] + 43 * 4, box.word(box.word(target['descriptors']) + 0x18))
+                box.load(unit, **effect)
+                box.put(ifx_on, 0)
+            frames(box, gap)
+            box.put(ifx_on, 0x7FFF0000)
+            frames(box, 600)
+            return [(row['wet'], row['wet_right']) for row in (box.signal_frame(value) for value in sample_inputs(256))]
+        finally:
+            box.close()
+
+    rows = []
+    for unit in units:
+        for way in ('switch', 'change'):
+            before, after = listen(vsb, None, unit, way), listen(changed, owned_payload, unit, way)
+            differences = sum(a != b for a, b in zip(before, after))
+            row = dict(unit=f'{unit}:{way}', samples=len(before), values=len(set(before)), differences=differences,
+                       ok=not differences and len(set(before)) > 8)
+            rows.append(row)
+            if progress is not None:
+                progress(row)
+    return dict(build=build, worker=Path(worker).name, hardware_contact=False, gap=gap, units=rows, ok=all(row['ok'] for row in rows))
+
+
+RESET_UNITS = (9, 15, 24)   # decimator, distortion and the short delay; the other units with a delay line are never skipped
+BUDGET_UNITS = (22, 15)     # the heaviest unit that always runs and the heaviest one the gate skips
+
 # least-code: 4096 zero samples (85 ms) instead of a full reverb tail. In the QEMU worker the frame call of the unpatched
 # program with unit 17 no longer reaches its input stop after about 5170 zero frames (worker deadline), so longer
 # observations need a frame stop that does not depend on the input read.
 ZERO_SAMPLES = 4096
 
 
-def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPLES, progress=None):
+def reset(vsb, patch, build, worker, units=RESET_UNITS, zero_samples=ZERO_SAMPLES, progress=None):
     if not isinstance(zero_samples, int) or not 1024 <= zero_samples <= 65536:
         raise ValueError('zero-input observation must be between 1024 and 65536 samples')
     target = TARGETS['blue' if build == 'synth' else 'red']
@@ -315,6 +388,7 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
             history = [patched.signal_frame(value) for value in sample_inputs(512)]
             part = target['part']
             ramp_off((patched,))
+            mark_off(patched)
             off = patched.signal_frame(0)
             dirty = patched.word(ifx_quiet_dsp.STATE + 0x18)
             patched.put(part + 4 * IFX_ON, 0x7FFF0000)
@@ -331,7 +405,7 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
                     box.put(part + 4 * index, value)
             before, after = [], []
             wet_nonzero = sum(value['wet'] != 0 or value['wet_right'] != 0 for value in history)
-            observe = zero_samples if unit in (17, 18, 24) else min(zero_samples, 1024)
+            observe = zero_samples if unit == 24 else min(zero_samples, 1024)
             for box, output in ((fresh, before), (patched, after)):
                 for _ in range(observe):
                     value = box.signal_frame(0)
@@ -346,6 +420,7 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
                                   if (a['mixed'], a['wet'], a['wet_right']) != (b['mixed'], b['wet'], b['wet_right'])]
             signal_nonzero = sum(value['wet'] != 0 or value['wet_right'] != 0 for value in fresh_signal)
             ramp_off((patched,))
+            mark_off(patched)
             patched.frame()
             dirty_again = patched.word(ifx_quiet_dsp.STATE + 0x18)
             row = dict(unit=unit, history_samples=len(history), history_wet_nonzero=wet_nonzero,
@@ -360,7 +435,7 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
                           and quick_on['post'] == 0 and (unit == 4 or (held <= FIRST_RAMP_STEP and triggered['mixed'] == triggered['post'] == 0))
                           and (unit == 4 or (started and bool(dirty_again & 1)))
                           and (unit == 4 or calls > 0) and not differences and not signal_differences and signal_nonzero > 0
-                          and (unit not in (17, 18, 24) or (not stale and not fresh_nonzero)))
+                          and (unit != 24 or (not stale and not fresh_nonzero)))
             rows.append(row)
             if progress is not None:
                 progress(row)
@@ -393,7 +468,7 @@ def put_masks(box, old, new):
     return cycles
 
 
-def budget(vsb, patch, build, worker):
+def budget(vsb, patch, build, worker, unit=BUDGET_UNITS[0]):
     target = TARGETS['blue' if build == 'synth' else 'red']
     changed = apply_verified(vsb, patch)
     owned_payload = ifx_quiet_dsp.payload(build)
@@ -404,7 +479,7 @@ def budget(vsb, patch, build, worker):
         stack.callback(patched.close)
         for box in (original, patched):
             for part in range(16):
-                box.load(22, field=2 * part)
+                box.load(unit, field=2 * part)
         before = [original.frame() for _ in range(64)]
         after = put_masks(patched, 0, 0xFFFF)
         after += [patched.frame() for _ in range(64 - len(after))]
@@ -421,9 +496,11 @@ def budget(vsb, patch, build, worker):
         off, quick_on, cleanup_audio, background_cycles, restored = [], [], [], [], []
         ramp_down = []
         ramp_off((original, patched), parts=range(16), cycles=ramp_down)
+        for _ in range(16):
+            patched.background()
         off_original = [original.frame() for _ in range(64)]
         off = [patched.frame() for _ in range(64)]
-        dirty_after_off = patched.word(ifx_quiet_dsp.STATE + 0x18)
+        marked_off = patched.word(ifx_quiet_dsp.STATE + 0x1C)
         for part in range(16):
             patched.put(target['part'] + 0x1B4 * part + 4 * 92, 0x7FFF0000)
         quick_on = [patched.frame() for _ in range(64)]
@@ -438,7 +515,7 @@ def budget(vsb, patch, build, worker):
         restored = [patched.frame() for _ in range(64)]
     limit = 516096000 // 48000
     all_patched = after + threshold + [value for row in transitions for value in row['cycles']] + ramp_down + off + quick_on + cleanup_audio + restored
-    return dict(build=build, worker=Path(worker).name, hardware_contact=False, parts=16, unit=22,
+    return dict(build=build, worker=Path(worker).name, hardware_contact=False, parts=16, unit=unit,
                 frames=64, monitor_mask=0xFFFF, core_hz=516096000, clock_source='derived',
                 sample_rate=48000, budget_per_sample=limit,
                 input_sha256=hashlib.sha256(vsb).hexdigest(),
@@ -450,13 +527,14 @@ def budget(vsb, patch, build, worker):
                 cycles_patched_saturated=spread(threshold[2:]), counters_saturated=all(value == 240000 for value in saturated),
                 mask_transitions=transitions,
                 cycles_off_original=spread(off_original), cycles_off=spread(off), cycles_ramp_down=spread(ramp_down), cycles_quick_on=spread(quick_on),
-                dirty_after_off=dirty_after_off,
+                marked_off=marked_off,
                 reset_background_calls=len(background_cycles), background_step_cycles=spread(background_cycles) if background_cycles else None,
                 cycles_during_background_reset=spread(cleanup_audio) if cleanup_audio else None,
                 cycles_restored=spread(restored),
                 original_under_budget=max(before) <= limit, patched_under_budget=max(all_patched) <= limit,
                 ok=max(before) <= limit and max(all_patched) <= limit and all(value == 240000 for value in saturated)
-                   and dirty_after_off == 0xFFFF and bool(background_cycles) and max(off) < min(off_original))
+                   and (marked_off == 0 if unit in OSCILLATOR_UNITS else
+                        marked_off == 0xFFFF and bool(background_cycles) and max(off) < min(off_original)))
 
 
 def main():
@@ -472,7 +550,8 @@ def main():
     parser.add_argument('--mode', choices=MODES, default='on', help='signal comparison: IFX on, dry off, wet ramp or unarmed patch')
     parser.add_argument('--json', type=Path)
     operation = parser.add_mutually_exclusive_group()
-    operation.add_argument('--budget', action='store_true', help='measure 16 active Ring Mod parts against the derived sample budget')
+    operation.add_argument('--budget', action='store_true', help='measure 16 parts with a heavy effect against the derived sample budget')
+    operation.add_argument('--beat', action='store_true', help='check that an oscillator keeps its beat while IFX ON is off')
     operation.add_argument('--reset', action='store_true', help='check quick re-enable and zero output after bounded background reset')
     parser.add_argument('--zero-samples', type=int, default=ZERO_SAMPLES, help='zero-input samples observed by --reset, 1024 to 65536')
     args = parser.parse_args()
@@ -488,8 +567,9 @@ def main():
     lifetime.load_gate()
     vsb, patch = args.vsb.read_bytes(), json.loads(args.patch.read_text())
     progress = lambda row: print(json.dumps(row), file=sys.stderr, flush=True)
-    report = (budget(vsb, patch, args.build, worker) if args.budget else
-              reset(vsb, patch, args.build, worker, units if args.units else (17, 18, 24), args.zero_samples, progress) if args.reset else
+    report = (budget(vsb, patch, args.build, worker, units[0] if args.units else BUDGET_UNITS[0]) if args.budget else
+              beat(vsb, patch, args.build, worker, units if args.units else tuple(OSCILLATOR_UNITS), progress=progress) if args.beat else
+              reset(vsb, patch, args.build, worker, units if args.units else RESET_UNITS, args.zero_samples, progress) if args.reset else
               compare(vsb, patch, args.build, worker, args.samples, units, progress, args.monitor_mask, args.mode))
     text = json.dumps(report, indent=2) + '\n'
     if args.json:
