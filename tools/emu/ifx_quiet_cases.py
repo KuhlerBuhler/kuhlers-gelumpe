@@ -158,7 +158,39 @@ def case_voice(payload, flash):
     return out
 
 
-GROUPS = (case_sleep, case_stereo, case_voice)
+def case_oscillator(payload, flash):
+    """A tempo effect loses the beat while its part sleeps, so the part stays on or wakes with it."""
+    box = Box(payload, flash)
+
+    def unit(field, value):
+        box.dsp.effects[field] = dict(unit=value, params={})
+
+    def quiet(part):
+        box.mute(part)
+        box.counter(part, 240000)
+
+    for part, field in ((0, 0), (1, 3), (2, 4), (3, 6)):
+        unit(2 * part, 2)
+        unit(2 * part + 1, 0)
+        box.note(part)
+        unit(field, 2 if part >= 2 else 21)
+        quiet(part)
+    box.dev.run(6.0)
+    out = [entry('oscillator_stays_on', box.dsp.part_on(0), 'level mod in the first field'),
+           entry('second_field_stays_on', box.dsp.part_on(1), 'level mod in the second field'),
+           entry('other_effect_sleeps', not box.dsp.part_on(2) and not box.dsp.part_on(3), 'compressor')]
+    unit(4, 20)
+    box.dev.run(0.16)
+    out.append(entry('new_oscillator_wakes', box.dsp.part_on(2) and not box.dsp.part_on(3) and box.state(8) == 8,
+                     f'parts 3 and 4 on {box.dsp.part_on(2)}, {box.dsp.part_on(3)}, asleep {box.state(8):#x}'))
+    box.dev.turn(1, wait=0.8)
+    out.append(entry('pattern_change_wakes', box.dsp.part_on(3) and box.state(8) == 0,
+                     f'part 4 on {box.dsp.part_on(3)}, asleep {box.state(8):#x}'))
+    out.append(entry('oscillator_no_assert', not box.m.asserts, box.m.asserts[:2]))
+    return out
+
+
+GROUPS = (case_sleep, case_stereo, case_voice, case_oscillator)
 
 
 def group_entries(payload, flash, i):

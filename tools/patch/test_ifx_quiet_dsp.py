@@ -49,13 +49,13 @@ class Payload(unittest.TestCase):
             self.assertTrue(quiet.CODE + 8 <= background < quiet.CODE + len(quiet.payload(build)))
             # P1.L = poll; P1.H = poll >> 16
             self.assertEqual(struct.unpack('<4H', quiet.set_p1(poll)), (0xE109, poll & 0xFFFF, 0xE149, poll >> 16))
-            state = target['monitor_cave'] + len(monitor) - 12
+            state = target['monitor_cave'] + len(monitor) - 6
             self.assertEqual(branch_target(target['effect_cave'] + len(effect) - 4, effect[-4:]), state)
             # FLUSHINV [P1++]; FLUSHINV [P1]: without them the DSP keeps reading its cached copy of the ARM's words
             self.assertEqual(monitor[-6:-2], bytes.fromhex('69024902'))
             short, = struct.unpack('<H', monitor[-2:])
             self.assertEqual(short >> 12, 2)
-            self.assertEqual(state + 10 + 2 * (short & 0xFFF), target['yield_call'])
+            self.assertEqual(state + 4 + 2 * (short & 0xFFF), target['yield_call'])
 
     def test_branches_wrap_the_address_space_and_refuse_far_targets(self):
         self.assertEqual(branch_target(0x1859C, quiet.call(0x1859C, 0xFFA0B8BC)), 0xFFA0B8BC)
