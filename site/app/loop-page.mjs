@@ -99,8 +99,6 @@ export function loopPage(root, { toSamples }) {
   showName("");
   const bpmInput = el("input", { className: "input", type: "number", id: "cee-loop-bpm", min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", onchange: () => setBpm(Number(bpmInput.value)) });
   const newBpmInput = el("input", { className: "input", type: "number", id: "cee-loop-new-bpm", min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", onchange: () => setNewBpm(Number(newBpmInput.value)) });
-  const halve = button("cee-loop-halve", "/2", () => setBpm(bpm() / 2));
-  const double = button("cee-loop-double", "x2", () => setBpm(bpm() * 2));
   const keyOut = el("output", { className: "cee-loop-key", id: "cee-loop-key" });
   const keyField = field(t("loop.key"), keyOut);
   const barsSwitch = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-loop-bars", ariaLabel: t("loop.bars") }, BARS.map(n => option("cee-loop-bars", n, String(n), n === bars, () => { bars = n; candidates(); })));
@@ -125,7 +123,7 @@ export function loopPage(root, { toSamples }) {
     ]),
   ]);
   const result = el("div", { className: "cee-sec", id: "cee-loop-result", hidden: true }, [
-    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double]), { htmlFor: "cee-loop-bpm" }), keyField]),
+    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), bpmInput, { htmlFor: "cee-loop-bpm" }), keyField]),
     loop,
   ]);
   const intro = el("p", { textContent: t("loop.intro") });
@@ -180,8 +178,6 @@ export function loopPage(root, { toSamples }) {
   function showBpm() {
     const known = grid.beats.length > 0;
     bpmInput.value = known ? bpm().toFixed(1) : "";
-    halve.disabled = !known || bpm() / 2 < BPM_MIN;
-    double.disabled = !known || bpm() * 2 > BPM_MAX;
     newBpmInput.value = known ? tempo().toFixed(1) : "";
   }
 
