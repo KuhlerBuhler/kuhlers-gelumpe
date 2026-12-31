@@ -12,7 +12,6 @@ pub mod midi;
 pub mod nearby;
 pub mod open_file;
 pub mod save;
-#[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 pub mod sound;
 pub mod update;
 
