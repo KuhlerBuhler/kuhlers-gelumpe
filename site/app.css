@@ -5194,8 +5194,12 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sample-window .ui-dialog-body { gap: var(--space-5); }
 .cee-sample-window .cee-wave-canvas { height: clamp(calc(var(--space-16) * 2), 26vh, calc(var(--space-16) * 4)); }
 .cee-sample-window .cee-loop-row { gap: var(--space-4) var(--space-6); }
-.cee-sample-window .cee-loop-row > .cee-loop-row { align-self: end; min-height: var(--space-10); align-items: center; }
-.cee-sample-window .ui-dialog-foot .danger { margin-inline-end: auto; }
+/* One strip, so the tabs are not taken for the tools below them. */
+.cee-edit-tabs { flex-wrap: nowrap; gap: var(--space-1); width: fit-content; padding: var(--space-1); border: 1px solid var(--color-border-muted); border-radius: var(--radius-lg); background: var(--color-surface-panel-alt); }
+.cee-edit-tabs > .ui-tab:not([aria-selected="true"]) { border-color: transparent; background: none; color: var(--color-text-secondary); }
+.cee-edit-pages { display: grid; }
+.cee-edit-pages > .ui-tabpanel { display: grid; align-content: start; gap: var(--space-4); grid-area: 1 / 1; min-width: 0; }
+.cee-edit-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
 .cee-sf-table input[type="checkbox"] { display: block; }
@@ -5461,13 +5465,21 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .ui-dialog.cee-sample-window { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
   .cee-sample-window .ui-dialog-box { height: 100%; border: 0; }
   .cee-sample-window .ui-dialog-body { flex: 1; }
-  /* Two fingers zoom here, and all tools fit in one row. */
+  /* Two fingers zoom here. */
   .cee-sample-window .cee-edit-zoom { display: none; }
-  .cee-sample-window .cee-edit-bar { padding-inline: var(--space-3); }
-  .cee-sample-window .cee-edit-bar .btn { padding-inline: var(--space-2); }
-  .cee-sample-window .cee-edit-bar { gap: var(--space-1) var(--space-1); }
+  .cee-sample-window .cee-edit-loop { margin-inline-end: auto; }
+  .cee-edit-tabs { width: auto; }
+  .cee-edit-tabs > .ui-tab { padding-inline: var(--space-2); }
+  .cee-edit-pages > .ui-tabpanel[hidden] { display: none; }
+  .cee-edit-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cee-edit-tools > .btn { padding-inline: var(--space-2); }
+  .cee-edit-tools > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .cee-sample-window .cee-edit-times { order: 0; }
+  .cee-sample-window .ui-dialog-foot .btn { flex: 1; }
 }
 @media (min-width: 721px) {
+  /* The window keeps its height from tab to tab. */
+  .cee-edit-pages > .ui-tabpanel[hidden] { display: grid; visibility: hidden; }
   #cee-sf-detail .cee-sf-fields { grid-template-columns: 2fr 2fr 1fr 1fr auto auto; align-items: end; }
   #cee-sf-detail .cee-sf-field-wide { grid-column: auto; }
 }

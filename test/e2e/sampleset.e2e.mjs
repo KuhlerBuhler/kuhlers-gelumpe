@@ -200,6 +200,7 @@ test("on a phone a tap opens the values in a window, a long press picks samples 
   assert.equal(await row(page, 501).locator(".cee-sf-category select").isVisible(), false);
   assert.equal(await page.locator("#cee-sf-save").isVisible(), false);
   await name(501).click();
+  await detail.getByRole("tab", { name: "Angaben" }).click();
   await detail.getByRole("combobox").selectOption({ label: "Snare" });
   await detail.getByRole("textbox").fill("Neu");
   await page.keyboard.press("Escape");
@@ -221,11 +222,13 @@ test("the window of a sample moves it to another slot and removes it", async () 
   const page = await open({ 500: "Kick", 503: "Hat" });
   const detail = page.locator("#cee-sf-detail");
   await row(page, 501).locator(".cee-sf-format").click();
+  await detail.getByRole("tab", { name: "Angaben" }).click();
   await detail.getByRole("spinbutton", { name: /^Platz/ }).fill("510");
   await detail.getByRole("button", { name: "Schließen" }).click();
   assert.deepEqual([await slots(page), await rows(page)], [["504", "510"], ["Hat", "Kick"]]);
   await row(page, 504).locator(".cee-sf-format").click();
-  await detail.getByRole("button", { name: "Entfernen" }).click();
+  await detail.getByRole("button", { name: "Mehr zu Hat" }).click();
+  await page.getByRole("menuitem", { name: "Entfernen" }).click();
   assert.deepEqual(await rows(page), ["Kick"]);
 });
 

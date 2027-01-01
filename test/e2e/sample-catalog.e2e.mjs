@@ -212,18 +212,18 @@ test("a click on the waveform opens the sample in a window; the changed sound ke
   await create(page, ["Live.all", fileOf([[640, "Tone", 48000, { category: 5 }], [641, "Other", 24000]])]);
   const window = page.locator("#cee-sf-detail");
   const open = async () => { await rows(page).first().locator(".cee-sf-wave").click(); await page.locator("#cee-cut-result").waitFor(); };
-  const tool = async name => { await page.click("#cee-cut-more"); await page.getByRole("menuitem", { name }).click(); };
+  const turn = async () => { await window.getByRole("tab", { name: "Klang" }).click(); await window.getByRole("button", { name: "Umdrehen" }).click(); };
   const old = Uint8Array.from(await fileOfOpen(page));
   const before = parseSampleFile(old).samples;
 
   await open();
   assert.equal(await page.locator("#cee-sf-detail-save").isDisabled(), true, "nothing is changed yet");
-  await page.click("#cee-cut-more");
+  await window.getByRole("button", { name: "Mehr zu Tone" }).click();
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("menu").count(), 0);
   assert.equal(await window.isVisible(), true, "Escape closes the menu alone");
 
-  await tool("Umdrehen");
+  await turn();
   await page.keyboard.press("Escape");
   const question = page.locator("dialog[open]", { hasText: "noch nicht gespeichert" });
   await question.getByRole("button", { name: "Abbrechen" }).click();
@@ -234,7 +234,7 @@ test("a click on the waveform opens the sample in a window; the changed sound ke
   assert.deepEqual(parseSampleFile(await fileOfOpen(page)).samples.map(x => [...x.record.bytes]), before.map(x => [...x.record.bytes]), "nothing was saved");
 
   await open();
-  await tool("Umdrehen");
+  await turn();
   await page.click("#cee-sf-detail-save");
   await window.waitFor({ state: "detached" });
   await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);

@@ -578,13 +578,15 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   }
 
   /** One sample in a window: its sound with everything to cut and change it, and its values, which are staged at once like in the table. */
-  function openDetail(id) {
+  function openDetail(id, tab = "cut") {
     const s = edits.get(id);
     const fields = fieldsOf(s);
     /** Whether saving here saves the catalog: only when nothing else was open in it. */
     const alone = source === "catalog" && !edits.dirty();
     const cuttable = !s.problem && s.slot >= FIRST_USER;
     let editor = null;
+    /** Whether a value was changed here. */
+    let typed = false;
     /** The rate in the file, which TUNE does not change. */
     let fileRate = 0;
     const field = (key, control, className = "") => el("div", { className: `ui-field ${className}` }, [el("span", { className: "ui-field-label", textContent: t(key), ariaHidden: "true" }), control]);
@@ -609,12 +611,13 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       const job = soundJob("cee-cut-job");
       const last = () => [...document.querySelectorAll("dialog[open]")].at(-1) === dialog;
       editor = soundEditor({
-        id: "cee-cut", job, brief: true, active: last, speed: () => (rate * 2 ** (edits.get(id).tune / 12)) / shownRate,
+        id: "cee-cut", job, values, active: last, speed: () => (rate * 2 ** (edits.get(id).tune / 12)) / shownRate,
         // A press beside the window must not throw a change away.
-        onChange: () => { saveButton.disabled = !editor.dirty; dialog.toggleAttribute("data-ui-static", editor.dirty); },
+        onChange: () => { saveButton.disabled = !editor.dirty && !typed; dialog.toggleAttribute("data-ui-static", editor.dirty); },
       });
       fileRate = rate;
       sound.replaceChildren(editor.node, job.node);
+      editor.show(tab);
       if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)) }) && heard) editor.play();
     }
     const wav = () => toWav16(editor.channels, fileRate);
@@ -626,7 +629,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       return edits.at(slot);
     }
     async function saveSound() {
-      if (!stageSound()) return;
+      if (editor?.dirty && !stageSound()) return;
       dialog.close();
       if (alone) await saveToCatalog();
     }
@@ -642,26 +645,29 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         [t("sampleset.replace"), async () => { const { slot } = edits.get(id); if (await leave()) await pickWavs({ slot, replace: true }); }, { disabled: s.slot < FIRST_USER }],
         [t("sampleset.saveWav"), () => (editor?.dirty ? saveFile(wav(), fileName(edits.get(id)), { type: "audio/wav", analytics: { feature: "sample_set" } }) : void saveWavs([id])), { disabled: !!s.problem }],
         [t("sampleset.optimize"), () => { const item = editor?.dirty ? stageSound() : edits.get(id); if (!item) return; dialog.close(); void optimize([item.id]); }, { disabled: blue || !s.editable || s.slot < FIRST_USER }],
+        [t("common.remove"), () => { dialog.close(); void drop([id]); }],
       ], menuButton);
     } });
     menuButton.setAttribute("aria-haspopup", "menu");
+    const values = el("div", { className: "cee-sec", oninput: () => { typed = true; saveButton.disabled = false; } }, [
+      el("div", { className: "cee-sf-fields" }, [
+        field("sampleset.col.name", fields.name, "cee-sf-field-wide"),
+        field("sampleset.category", fields.category, "cee-sf-field-wide"),
+        field("sampleset.col.slot", fields.slot),
+        field("sampleset.col.tune", fields.tune),
+        ...[["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"]].map(([name, key]) => { fields[name].append(t(key)); return fields[name]; }),
+      ]),
+      s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length), ...extras(s)].join(", ") }),
+    ]);
     dialog.append(el("div", { className: "ui-dialog-box" }, [
       el("header", { className: "ui-dialog-head" }, [heading, menuButton, iconButton("x", t("common.close"), { className: "btn icon ui-dialog-close", onclick: () => void leave() })]),
       el("div", { className: "ui-dialog-body" }, [
         s.problem ? null : sound,
         detail.note,
-        el("div", { className: "cee-sf-fields" }, [
-          field("sampleset.col.name", fields.name, "cee-sf-field-wide"),
-          field("sampleset.category", fields.category, "cee-sf-field-wide"),
-          field("sampleset.col.slot", fields.slot),
-          field("sampleset.col.tune", fields.tune),
-          ...[["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"]].map(([name, key]) => { fields[name].append(t(key)); return fields[name]; }),
-        ]),
-        s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length), ...extras(s)].join(", ") }),
+        values,
       ]),
       el("footer", { className: "ui-dialog-foot" }, [
-        el("button", { type: "button", className: "btn danger", textContent: t("common.remove"), onclick: () => { dialog.close(); void drop([id]); } }),
-        cuttable ? saveButton : null,
+        saveButton,
       ]),
     ]));
     dialog.addEventListener("cancel", event => {
@@ -684,7 +690,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
       [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
       [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
-      [t("sampleset.move"), () => { if (!rowOf(s.id).querySelector(".cee-sf-nr input").offsetParent) openDetail(s.id); (detail?.slot ?? rowOf(s.id).querySelector(".cee-sf-nr input")).select(); }, { disabled: !s.editable }],
+      [t("sampleset.move"), () => { if (!rowOf(s.id).querySelector(".cee-sf-nr input").offsetParent) openDetail(s.id, "values"); (detail?.slot ?? rowOf(s.id).querySelector(".cee-sf-nr input")).select(); }, { disabled: !s.editable }],
       [t("common.remove"), () => void drop([s.id])],
     ], opener);
   }

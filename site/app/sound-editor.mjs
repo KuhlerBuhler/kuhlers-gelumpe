@@ -41,10 +41,12 @@ export function soundJob(id) {
 
 /**
  * @param {{ id: string, job: ReturnType<typeof soundJob>, active: () => boolean, brief?: boolean, speed?: () => number, onChange?: () => void }} options
- *   id: what the ids of its controls begin with; active: whether the keys are for it; brief: without the search for loops;
+ *   id: what the ids of its controls begin with; active: whether the keys are for it; values: the values of a sample, for its window: the tools then stand
+ *   on tabs beside them, and the search for loops is left out;
  *   speed: how much faster than its rate the sound plays; onChange: there is another sound now
  */
-export function soundEditor({ id, job, active, brief = false, speed = () => 1, onChange = () => {} }) {
+export function soundEditor({ id, job, active, values = null, speed = () => 1, onChange = () => {} }) {
+  const brief = values !== null;
   let edit = null;
   /** The sound being looked at; a newer one makes the older run end without a result. */
   let token = null;
@@ -75,7 +77,7 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
     const input = el("input", { type: "checkbox", role: "switch", id, checked, onchange });
     return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track" }), text]) };
   };
-  const tool = (id, glyph, key, act) => { const b = symbolButton(id, glyph, t(key)); b.addEventListener("click", act); return b; };
+  const symbolTool = (id, glyph, key, act) => { const b = symbolButton(id, glyph, t(key)); b.addEventListener("click", act); return b; };
   const small = (id, glyph, key, act) => { const b = iconButton(id, glyph, t(key)); b.addEventListener("click", act); return b; };
 
   const wave = waveView({ id, rate: () => rate, snap, onSelect: picked });
@@ -83,34 +85,37 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
 
   const play = el("button", { type: "button", className: "btn cee-edit-play", id: `${id}-play`, onclick: () => toggle() });
   const loop = small(`${id}-loop`, "repeat", "editor.loop", () => setLoop(loop.ariaPressed !== "true"));
-  const without = tool(`${id}-without`, "headphones", "editor.without", () => (player?.kind === "without" ? stop() : start("without")));
+  loop.classList.add("cee-edit-loop");
+  const without = symbolTool(`${id}-without`, "headphones", "editor.without", () => (player?.kind === "without" ? stop() : start("without")));
   const closer = small(`${id}-closer`, "zoomIn", "draw.zoomIn", () => { wave.zoom(0.5); looks(); });
   const wider = small(`${id}-wider`, "zoomOut", "editor.zoomOut", () => { wave.zoom(2); looks(); });
-  const transport = el("div", { className: "cee-edit-bar" }, [play, loop, without, times, el("span", { className: "cee-edit-zoom" }, [wider, closer])]);
-
   const undo = small(`${id}-undo`, "undo", "sampleset.undo", () => back());
   const redo = small(`${id}-redo`, "redo", "sampleset.redo", () => again());
+  const zoom = el("span", { className: "cee-edit-zoom" }, [wider, closer]);
+  const transport = el("div", { className: "cee-edit-bar" }, brief ? [play, loop, zoom, undo, redo] : [play, loop, without, times, zoom]);
+  const tool = brief ? (id, glyph, key, act) => button(id, t(key), act) : symbolTool;
   const cut = tool(`${id}-cut`, "scissors", "editor.cut", () => { copyPick(); cutPick(); });
   const keep = tool(`${id}-keep`, "crop", "editor.keep", () => keepPick());
   const copy = tool(`${id}-copy`, "copy", "draw.copy", () => copyPick());
   const paste = tool(`${id}-paste`, "clipboard", "draw.paste", () => pasteClip());
+  const mute = [t("editor.silence"), () => change((a, b) => edit.silence(a, b))];
+  const trim = [t("editor.trim"), () => trimPick()];
+  const shaping = [
+    [t("editor.louder"), () => change((a, b) => edit.amplify(a, b, LOUDER))],
+    [t("editor.quieter"), () => change((a, b) => edit.amplify(a, b, 1 / LOUDER))],
+    [t("editor.fadeIn"), () => change((a, b) => edit.fadeIn(a, b))],
+    [t("editor.fadeOut"), () => change((a, b) => edit.fadeOut(a, b))],
+    [t("editor.loudness"), () => change((a, b) => edit.even(a, b))],
+    [t("editor.reverse"), () => change((a, b) => edit.reverse(a, b))],
+  ];
   const more = small(`${id}-more`, "more", "editor.more", () => {
     const box = more.getBoundingClientRect();
-    openMenu(box.left, box.bottom, [
-      [t("editor.trim"), trimPick],
-      ...(wave.stretch ? [[t("editor.silence"), () => change((a, b) => edit.silence(a, b))]] : []),
-      [t("editor.louder"), () => change((a, b) => edit.amplify(a, b, LOUDER))],
-      [t("editor.quieter"), () => change((a, b) => edit.amplify(a, b, 1 / LOUDER))],
-      [t("loop.normalize"), () => change((a, b) => edit.normalize(a, b))],
-      [t("editor.loudness"), () => change((a, b) => edit.even(a, b))],
-      [t("editor.fadeIn"), () => change((a, b) => edit.fadeIn(a, b))],
-      [t("editor.fadeOut"), () => change((a, b) => edit.fadeOut(a, b))],
-      [t("editor.reverse"), () => change((a, b) => edit.reverse(a, b))],
-    ], more);
+    openMenu(box.left, box.bottom, [trim, ...(wave.stretch ? [mute] : []), ...shaping, [t("loop.normalize"), () => change((a, b) => edit.normalize(a, b))]], more);
   });
   more.setAttribute("aria-haspopup", "menu");
   const eq = tool(`${id}-eq`, "sliders", "editor.eq", () => void equalize());
-  const tools = el("div", { className: "cee-edit-bar", id: `${id}-tools` }, [undo, redo, cut, keep, copy, paste, eq, more]);
+  const tools = brief ? null : el("div", { className: "cee-edit-bar", id: `${id}-tools` }, [undo, redo, cut, keep, copy, paste, eq, more]);
+  const silence = button(`${id}-silence`, ...mute);
 
   const bpmInput = el("input", { className: "input", type: "number", id: `${id}-bpm`, min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", onchange: () => setBpm(Number(bpmInput.value)) });
   const newBpmInput = el("input", { className: "input", type: "number", id: `${id}-new-bpm`, min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", onchange: () => void setNewBpm(Number(newBpmInput.value)) });
@@ -125,15 +130,38 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
   const candField = field(t("loop.cands"), candBox);
   const beatSnap = switchOf(`${id}-snap`, t("editor.snap"), true);
   const metro = switchOf(`${id}-metro`, t("loop.metronome"), false);
-  const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, brief ? null : metro.node]);
+  const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, metro.node]);
   const shifts = [-10, -1, 1, 10].map(ms => button(`${id}-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift((ms * rate) / 1000), "btn sm"));
   const shiftRow = field(t("loop.shift"), el("div", { className: "toolbar", id: `${id}-shifts` }, shifts));
-  const beat = el("div", { className: "cee-sec", id: `${id}-beat` }, [
-    brief ? null : el("h2", { className: "ui-section-title", textContent: t("nav.bpm") }),
-    el("div", { className: "cee-loop-row" }, [field(t(brief ? "loop.itsBpm" : "loop.bpm"), bpmInput, { htmlFor: bpmInput.id }), newField, pitchField, keyField, ...(brief ? [beatRow] : [barsField, candField, shiftRow])]),
-    brief ? null : beatRow,
-  ]);
-  const node = el("div", { className: "cee-sec", id: `${id}-result` }, [el("div", { className: "cee-edit-board" }, [wave.node, transport, tools]), beat]);
+  const tempoFields = [field(t(brief ? "loop.itsBpm" : "loop.bpm"), bpmInput, { htmlFor: bpmInput.id }), newField, pitchField, keyField];
+  const board = el("div", { className: "cee-edit-board" }, [wave.node, transport, tools]);
+  const named = list => el("div", { className: "cee-edit-tools" }, list.map(entry => (Array.isArray(entry) ? button("", ...entry) : entry)));
+  const pages = brief ? [
+    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), beatSnap.node]],
+    ["tempo", [el("div", { className: "cee-loop-row" }, tempoFields)]],
+    ["sound", [named([...shaping, eq])]],
+    ["values", [values]],
+  ].map(([name, children]) => {
+    const panel = el("div", { className: "ui-tabpanel", role: "tabpanel", id: `${id}-page-${name}`, tabIndex: 0 }, children);
+    const tab = el("button", { type: "button", className: "ui-tab", role: "tab", id: `${id}-tab-${name}`, textContent: t(`editor.tab.${name}`) });
+    tab.dataset.tab = name;
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("aria-labelledby", tab.id);
+    return { name, panel, tab };
+  }) : [];
+  const node = el("div", { className: "cee-sec", id: `${id}-result` }, brief ? [
+    board,
+    el("div", { className: "ui-tabs cee-edit-tabs", role: "tablist", ariaLabel: t("editor.more") }, pages.map(page => page.tab)),
+    el("div", { className: "cee-edit-pages" }, pages.map(page => page.panel)),
+  ] : [board, el("div", { className: "cee-sec", id: `${id}-beat` }, [
+    el("h2", { className: "ui-section-title", textContent: t("nav.bpm") }),
+    el("div", { className: "cee-loop-row" }, [...tempoFields, barsField, candField, shiftRow]),
+    beatRow,
+  ])]);
+  const tabs = brief ? window.ui.tabs(node.querySelector(".cee-edit-tabs"), { hash: false, onChange: open => { for (const { name, panel } of pages) panel.hidden = name !== open; } }) : null;
+  /** What cannot be used while work on the sound goes on; the values of a sample stay free. */
+  const parts = brief ? [board, ...pages.slice(0, -1).map(page => page.panel)] : [node];
+  const lock = on => { for (const part of parts) part.inert = on; };
 
   // ---- What is picked ----------------------------------------------------------------------
   const bpm = () => (60 * rate) / period;
@@ -164,9 +192,11 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
       ? t("editor.times", { from: stamp(stretch.from / rate), to: stamp(stretch.to / rate), length: secondsText((stretch.to - stretch.from) / rate) })
       : `${stamp(wave.cursor / rate)} / ${stamp(edit.length / rate)}`;
     const all = !stretch || stretch.to - stretch.from >= edit.length;
-    cut.hidden = keep.hidden = without.hidden = all;
-    copy.hidden = shiftRow.hidden = !stretch;
-    paste.hidden = !clip;
+    // On the tabs the tools keep their places, on the page only those that do something show.
+    const off = brief ? "disabled" : "hidden";
+    cut[off] = keep[off] = without.hidden = all;
+    copy[off] = silence.disabled = shiftRow.hidden = !stretch;
+    paste[off] = !clip;
     undo.disabled = !edit.canUndo;
     redo.disabled = !edit.canRedo;
     wider.disabled = !wave.zoomed;
@@ -284,11 +314,11 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
       const typing = node.contains(document.activeElement) ? document.activeElement : null;
       const name = t("editor.tempo.working");
       const slow = setTimeout(() => { job.node.hidden = false; }, 300);
-      node.inert = true;
+      lock(true);
       job.show(name, "", 0);
       sound = along ? repitch(source, from / value) : await runChunked(stretchSteps(source, rate, from / value), { onProgress: p => { if (token === mine) job.show(name, "", Math.round(p * 100)); } });
       clearTimeout(slow);
-      node.inert = false;
+      lock(false);
       // Another sound is being opened, the bar is its own now.
       if (token !== mine) return;
       job.node.hidden = true;
@@ -460,7 +490,7 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
   // ---- Keys --------------------------------------------------------------------------------
   const own = new AbortController();
   document.addEventListener("keydown", event => {
-    if (!edit || !node.offsetParent || node.inert || event.defaultPrevented || document.querySelector(".cee-sf-menu") || !active()) return;
+    if (!edit || !node.offsetParent || parts[0].inert || event.defaultPrevented || document.querySelector(".cee-sf-menu") || !active()) return;
     if (event.target.closest?.("input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]")) return;
     const command = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
@@ -488,9 +518,11 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
     get dirty() { return edit !== null && step !== savedStep; },
     saved() { savedStep = step; },
     play() { if (!player) start(); },
+    /** Opens a tab: cut, tempo, sound or values. */
+    show: name => tabs.select(name),
     stop,
     /** Gives up what is being worked on, since another sound comes. */
-    halt() { token = null; node.inert = false; stop(); if (edit) wave.show(edit.channels, edit.beats); },
+    halt() { token = null; lock(false); stop(); if (edit) wave.show(edit.channels, edit.beats); },
     /** Ends it for good: the window it was in has closed. */
     end() { token = null; stop(); own.abort(); },
 
@@ -501,7 +533,7 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
     async load(sound, { rate: its, bpm: known = null, say = () => {} }) {
       const mine = token = {};
       const next = soundEdit(sound, its);
-      node.inert = true;
+      lock(true);
       wave.show(sound, [], { fresh: true });
       const run = (steps, text) => runChunked(steps, { onProgress: p => { if (token === mine) say(text, Math.round(p * 100)); } });
       const tempo = await run(detectBpmSteps(next.mono, its, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
@@ -509,7 +541,7 @@ export function soundEditor({ id, job, active, brief = false, speed = () => 1, o
       const key = await run(detectKeySteps(next.mono, its), t("loop.step.key"));
       if (token !== mine) return false;
       stop();
-      node.inert = false;
+      lock(false);
       edit = next;
       rate = its;
       tone = key;
