@@ -3725,7 +3725,6 @@ export default {
   "sounds.known": "Schon im Katalog: {count}.",
   "sounds.broken": "Nicht lesbar: {count}.",
   "sounds.noSounds": "Hier sind keine WAVs und keine Sample-Datei dabei.",
-  "sounds.replace": "Katalog: {name} ersetzen",
   "sounds.building": "Sample-Datei wird gebaut",
   "sounds.search": "Name, Tempo oder Tonart suchen",
   "sounds.origin": "Herkunft",

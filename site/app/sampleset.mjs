@@ -892,10 +892,9 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     else if (source === "catalog") close();
   });
 
-  /** A sound of the editor: into the open list, `over` in place of the sample on that slot. */
-  function addSound({ name, wav, bpm }, over = null) {
-    const old = over === null ? null : edits.at(over);
-    if (addSounds([{ name: old?.name ?? name, wav, bpm, ...(old ? { values: { category: old.category, tune: old.tune, level: old.level, oneShot: old.oneShot } } : {}) }], old ? { slot: over, replace: true } : {})) render();
+  /** A sound of the editor, into the open list. */
+  function addSound({ name, wav, bpm }) {
+    if (addSounds([{ name, wav, bpm }])) render();
   }
 
   /** The progress of a running job in the page: its phase and how far it is; `cancel` adds a button that stops it. */

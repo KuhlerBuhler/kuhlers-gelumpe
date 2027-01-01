@@ -3668,7 +3668,6 @@ export default {
   "sounds.known": "Già nel catalogo: {count}.",
   "sounds.broken": "Non leggibili: {count}.",
   "sounds.noSounds": "Qui non ci sono WAV né file di sample.",
-  "sounds.replace": "Catalogo: sostituisci {name}",
   "sounds.building": "Creazione del file di sample",
   "sounds.search": "Cerca nome, tempo o tonalità",
   "sounds.origin": "Provenienza",

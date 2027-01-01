@@ -42,20 +42,20 @@ export async function sayWritten({ place, restart, done, ask }) {
  */
 export function catalogKeeper({ catalogs, samples, openSamples }) {
   /**
-   * Puts one sound into a catalog and says how it went; `slot` is the sample it takes the place of.
+   * Puts one sound into a catalog and says how it went.
    * @param {{ id: number, name: string }} to
    * @param {{ name: string, wav: Uint8Array, bpm?: number|null }} sound
    * @returns {Promise<boolean>} whether it is there
    */
-  async function put(to, sound, slot) {
+  async function put(to, sound) {
     if (samples.holds(to.id)) {
-      samples.addSound(sound, slot);
+      samples.addSound(sound);
       openSamples();
       toast(t("editor.pending"), "info");
       return true;
     }
     try {
-      if (await catalogs.put(to.id, { ...sound, slot }) === null) throw new Error(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }));
+      if (await catalogs.put(to.id, sound) === null) throw new Error(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }));
       toast(t("editor.saved.sounds", { name: sound.name, catalog: to.name }), "ok");
       return true;
     } catch (e) {
@@ -86,11 +86,10 @@ export function catalogKeeper({ catalogs, samples, openSamples }) {
  */
 export function soundSaver({ places, catalogs, keeper, samples, openSamples, restart }) {
   /**
-   * @param {{ rate: number, parts: Part[], bpm?: number|null, over?: { catalog: number, title: string, slot: number, name: string }|null }} what the first part is the chosen one;
-   *   over: the sample of a catalog it was made from
+   * @param {{ rate: number, parts: Part[], bpm?: number|null }} what the first part is the chosen one
    * @returns {Promise<boolean>} whether it was saved
    */
-  return function save({ rate, parts, bpm = null, over = null }) {
+  return function save({ rate, parts, bpm = null }) {
     let part = parts[0];
     let named = false;
     let saved = false;
@@ -119,7 +118,6 @@ export function soundSaver({ places, catalogs, keeper, samples, openSamples, res
       long.textContent = tooLong ? t("editor.save.long", { max: secondsText(Math.floor(SAMPLE_MAX / 2 / channels() / rate)) }) : "";
       const ways = wayButtons([
         ...there.map(place => [place.kind, PLACE_SYMBOL[place.kind], place.name, () => void into(place), tooLong]),
-        ...(over ? [["replace", "archive", t("sounds.replace", { name: over.name }), async () => { if (await keeper.put({ id: over.catalog, name: over.title }, { name: over.name, wav: wav(), bpm }, over.slot)) finish(); }]] : []),
         ["catalog", "archive", t("plugins.page.catalog"), () => void keep()],
         ["wav", "download", t("loop.save"), () => { saveFile(wav(), `${called().replace(/[\\/:*?"<>|]/g, "_")}.wav`, { type: "audio/wav", analytics: { feature: "samples" } }); finish(); }],
       ]);

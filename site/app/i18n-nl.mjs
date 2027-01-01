@@ -3669,7 +3669,6 @@ export default {
   "sounds.known": "Al in de catalogus: {count}.",
   "sounds.broken": "Niet leesbaar: {count}.",
   "sounds.noSounds": "Hier zitten geen WAV's en geen samplebestand bij.",
-  "sounds.replace": "Catalogus: {name} vervangen",
   "sounds.building": "Samplebestand wordt gemaakt",
   "sounds.search": "Zoek naam, tempo of toonsoort",
   "sounds.origin": "Herkomst",

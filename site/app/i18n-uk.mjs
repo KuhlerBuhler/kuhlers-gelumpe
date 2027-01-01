@@ -3669,7 +3669,6 @@ export default {
   "sounds.known": "Вже в каталозі: {count}.",
   "sounds.broken": "Не читаються: {count}.",
   "sounds.noSounds": "Тут немає ні WAV, ні файлу семплів.",
-  "sounds.replace": "Каталог: замінити {name}",
   "sounds.building": "Створюється файл семплів",
   "sounds.search": "Шукати назву, темп або тональність",
   "sounds.origin": "Джерело",

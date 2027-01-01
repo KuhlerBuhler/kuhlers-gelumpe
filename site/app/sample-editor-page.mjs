@@ -54,7 +54,9 @@ export function sampleEditorPage(root, { save }) {
   const showName = name => { title.textContent = name || t("plugins.page.editor"); other.hidden = !name; };
 
   const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-edit-save", textContent: t("common.save"), onclick: () => void saveSound() });
-  const result = el("div", { className: "cee-sec", hidden: true }, [editor.node, el("div", { className: "actions" }, saveButton)]);
+  const result = el("div", { className: "cee-sec" }, [editor.node, el("div", { className: "actions" }, saveButton)]);
+  const showResult = on => { result.hidden = editor.node.hidden = !on; };
+  showResult(false);
   showName("");
   root.replaceChildren(el("div", { className: "cee-sec" }, [el("div", { className: "cee-loop-head" }, [title, other]), pickZone, job.node, result]));
 
@@ -69,8 +71,9 @@ export function sampleEditorPage(root, { save }) {
     editor.halt();
     const mine = token = {};
     const say = (text, percent) => job.show(t("loop.analysing"), text, percent);
-    const fail = text => { job.node.hidden = true; pickZone.hidden = !!fileName; result.hidden = !fileName; showName(fileName); toast(text, "error"); };
-    pickZone.hidden = result.hidden = true;
+    const fail = text => { job.node.hidden = true; pickZone.hidden = !!fileName; showResult(!!fileName); showName(fileName); toast(text, "error"); };
+    pickZone.hidden = true;
+    showResult(false);
     job.node.hidden = false;
     showName(file.name);
     say(t("loop.step.read"));
@@ -82,7 +85,7 @@ export function sampleEditorPage(root, { save }) {
     if (!await editor.load(sound, { rate: RATE, bpm, say })) return;
     fileName = file.name;
     job.node.hidden = true;
-    result.hidden = false;
+    showResult(true);
   }
   pick.addEventListener("change", () => {
     const file = pick.files?.[0];

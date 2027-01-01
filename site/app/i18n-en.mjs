@@ -3669,7 +3669,6 @@ export default {
   "sounds.known": "Already in the catalogue: {count}.",
   "sounds.broken": "Unreadable: {count}.",
   "sounds.noSounds": "There are no WAVs and no sample file here.",
-  "sounds.replace": "Catalogue: replace {name}",
   "sounds.building": "Building the sample file",
   "sounds.search": "Search name, tempo or key",
   "sounds.origin": "Origin",

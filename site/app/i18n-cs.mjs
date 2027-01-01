@@ -3669,7 +3669,6 @@ export default {
   "sounds.known": "Už v katalogu: {count}.",
   "sounds.broken": "Nečitelné: {count}.",
   "sounds.noSounds": "Nejsou tu žádné WAV ani soubor se samply.",
-  "sounds.replace": "Katalog: nahradit {name}",
   "sounds.building": "Vytváří se soubor se samply",
   "sounds.search": "Hledat název, tempo nebo tóninu",
   "sounds.origin": "Původ",

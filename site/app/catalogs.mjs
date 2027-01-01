@@ -189,18 +189,17 @@ export function catalogStore({ loose }) {
       await dropUnused(stores);
     }),
     /**
-     * Puts one sound into a catalog: on the next free slot, or in place of the sample on `slot`, whose name and values it takes.
-     * @param {{ name: string, wav: Uint8Array, bpm?: number|null, slot?: number }} sound
+     * Puts one sound into a catalog, on the next free slot.
+     * @param {{ name: string, wav: Uint8Array, bpm?: number|null }} sound
      * @returns {Promise<number|null>} its slot, null when all are taken
      */
-    put: (id, { name, wav, bpm = null, slot: over }) => oneByOne(async () => {
+    put: (id, { name, wav, bpm = null }) => oneByOne(async () => {
       const bytes = await read(id);
       const parsed = parseSampleFile(bytes);
-      const old = over === undefined ? null : parsed.samples.find(s => s.slot === over);
-      const slot = old ? over : giveSlots([{}], new Set(parsed.samples.map(s => s.slot))).placed[0]?.slot;
+      const slot = giveSlots([{}], new Set(parsed.samples.map(s => s.slot))).placed[0]?.slot;
       if (slot === undefined) return null;
-      const entry = entryOn({ wav, name: old?.name || name, values: old?.record ? recordFields(old.record.bytes) : null }, slot);
-      await store({ id }, applyPlan(bytes, planChange(bytes, parsed, { remove: old ? [slot] : [], add: [{ slot, bytes: entry }], anySlot: true })), { bpm: new Map(bpm ? [[slot, bpm]] : []) });
+      const entry = entryOn({ wav, name, values: null }, slot);
+      await store({ id }, applyPlan(bytes, planChange(bytes, parsed, { add: [{ slot, bytes: entry }], anySlot: true })), { bpm: new Map(bpm ? [[slot, bpm]] : []) });
       return slot;
     }),
   };

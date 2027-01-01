@@ -14,7 +14,7 @@ import { SAMPLE_FILE } from "../../src/device.mjs";
 import { Pattern } from "../../src/pattern.mjs";
 import { PATTERN_FILE } from "../../src/map/address.mjs";
 import { NO_SAMPLE, PARTS } from "../../src/pattern-set.mjs";
-import { applyPlan, editEntry, emptySampleFile, entryFromWav, parseSampleFile, planChange, recordFields } from "../../src/sample-file.mjs";
+import { applyPlan, editEntry, emptySampleFile, entryFromWav, parseSampleFile, planChange, recordFields, wavChunks } from "../../src/sample-file.mjs";
 
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
@@ -24,6 +24,11 @@ after(async () => { await h.tearDown(); });
 const fileOf = rows => {
   const empty = emptySampleFile();
   return applyPlan(empty, planChange(empty, parseSampleFile(empty), { add: rows.map(([slot, name, frames, fields = {}]) => ({ slot, bytes: editEntry(entryFromWav(wav({ frames }), slot, name), fields) })) }));
+};
+/** The values of the audio of a sample, one channel of 16 bits. */
+const audioOf = (bytes, sample) => {
+  const { at, size } = wavChunks(bytes, sample.offset, sample.offset + sample.length).data;
+  return Array.from({ length: size / 2 }, (_, i) => ((bytes[at + 2 * i] | bytes[at + 2 * i + 1] << 8) << 16) >> 16);
 };
 const samples = bytes => parseSampleFile(Uint8Array.from(bytes)).samples.map(s => [s.slot, s.name]);
 /** A pattern file whose first patterns play these zero-based slots on their first parts. */
@@ -202,20 +207,44 @@ test("other catalogues offer only audio the open one lacks, each once, and it la
   assert.deepEqual(page.errors, []);
 });
 
-test("a sound edited in the editor goes back over the old one and keeps its slot", async () => {
+test("a click on the waveform opens the sample in a window; the changed sound keeps its slot and values, an open change is asked about", async () => {
   const page = await start();
-  await create(page, ["Live.all", fileOf([[640, "Tone", 48000, { category: 5 }]])]);
-  await page.getByRole("button", { name: "Mehr zu Tone" }).click();
-  await page.getByRole("menuitem", { name: "Im Editor öffnen" }).click();
-  await page.locator("#cee-edit-result").waitFor();
-  await page.click("#cee-edit-more");
-  await page.getByRole("menuitem", { name: "Umdrehen" }).click();
-  await page.click("#cee-edit-save");
-  await page.click('#cee-save [data-way="replace"]');
-  await toast(page, "Tone ist in Live.");
-  await page.click("#cee-tab-sample-catalog");
-  const [sample, ...more] = parseSampleFile(await fileOfOpen(page)).samples;
-  assert.deepEqual([sample.slot, sample.name, sample.record.bytes[18], more.length], [640, "Tone", 5, 0]);
+  await create(page, ["Live.all", fileOf([[640, "Tone", 48000, { category: 5 }], [641, "Other", 24000]])]);
+  const window = page.locator("#cee-sf-detail");
+  const open = async () => { await rows(page).first().locator(".cee-sf-wave").click(); await page.locator("#cee-cut-result").waitFor(); };
+  const tool = async name => { await page.click("#cee-cut-more"); await page.getByRole("menuitem", { name }).click(); };
+  const old = Uint8Array.from(await fileOfOpen(page));
+  const before = parseSampleFile(old).samples;
+
+  await open();
+  assert.equal(await page.locator("#cee-sf-detail-save").isDisabled(), true, "nothing is changed yet");
+  await page.click("#cee-cut-more");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("menu").count(), 0);
+  assert.equal(await window.isVisible(), true, "Escape closes the menu alone");
+
+  await tool("Umdrehen");
+  await page.keyboard.press("Escape");
+  const question = page.locator("dialog[open]", { hasText: "noch nicht gespeichert" });
+  await question.getByRole("button", { name: "Abbrechen" }).click();
+  assert.equal(await window.isVisible(), true, "the change is still there");
+  await window.getByRole("button", { name: "Schließen" }).click();
+  await question.getByRole("button", { name: "Verwerfen" }).click();
+  await window.waitFor({ state: "detached" });
+  assert.deepEqual(parseSampleFile(await fileOfOpen(page)).samples.map(x => [...x.record.bytes]), before.map(x => [...x.record.bytes]), "nothing was saved");
+
+  await open();
+  await tool("Umdrehen");
+  await page.click("#cee-sf-detail-save");
+  await window.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);
+  const bytes = Uint8Array.from(await fileOfOpen(page));
+  const after = parseSampleFile(bytes).samples;
+  assert.deepEqual(after.map(x => [x.slot, x.name, x.record.bytes[18]]), before.map(x => [x.slot, x.name, x.record.bytes[18]]));
+  assert.equal(after[0].record.bytes[18], 5);
+  const turned = audioOf(old, before[0]).reverse();
+  assert.ok(audioOf(bytes, after[0]).every((x, i) => Math.abs(x - turned[i]) <= 1), "the sound runs backwards");
+  assert.deepEqual(audioOf(bytes, after[1]), audioOf(old, before[1]), "the other one is untouched");
   assert.deepEqual(page.errors, []);
 });
 
