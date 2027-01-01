@@ -629,14 +629,15 @@ etwa 3 MB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je We
 | Mac | 29 KB/s | 25 KB/s |
 | Handy (hohe Priorität, 2M PHY) | 56 KB/s | 45 KB/s |
 
-Gemessen am 1.1.2027 mit einem Versuchsprogramm, MacBook und Windows 10 (19045) mit TP-Link-USB-Adapter, etwa -56 dBm, 60 KB je Lauf:
+Gemessen am 1.1.2027 mit einem Versuchsprogramm, MacBook und Windows 10 (19045) mit TP-Link-USB-Adapter, etwa -56 dBm, 60 bis 300 KB je Lauf:
 
 | Verbindung öffnet | Verbindungsaufbau | Datei zum anderen | Hin und zurück, ohne Inhalt (Mitte, 95 %) |
 |---|---|---|---|
-| Mac | 1,3 bis 1,6 s | 16 KB/s | 51 ms, 82 ms |
-| Windows | 1,4 bis 7 s | 1,6 bis 1,8 KB/s | 82 ms, 143 ms |
+| Mac | 1,2 bis 1,6 s | 16 bis 27 KB/s | 48 ms, 78 ms |
+| Windows | 1,4 bis 7 s | 1,6 bis 2,3 KB/s | 82 ms, 143 ms |
 
-Antwortet Windows mit 1000 Byte, dauert es hin und zurück 437 ms.
+Öffnet der Mac und antwortet Windows mit 250, 500 oder 1000 Byte, dauert es hin und zurück 111, 170 oder 347 ms. Mehrere Mitteilungen
+zugleich ändern daran nichts. Ein gepacktes Bild des Displays hat 300 bis 650 Byte.
 
 Beim Steuern folgt der Computer seiner eigenen Zeichnung (`follow` und `input` in `site/app/emulator.mjs`), egal ob sie den Emulator oder die
 Electribe am Kabel zeigt; `site/app/steer.mjs` packt Display, LEDs und Regler ein und spielt die Eingaben ab. Der Rust-Teil reicht die Texte
