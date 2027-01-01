@@ -235,6 +235,8 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
   einzige Karte der App, im Raster `.ui-card-grid` oder allein als `--static`. Aufbau und Varianten stehen in
   `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
+- **Seitentitel**: steht in der Leiste oben. Auf der Seite bleibt er als `h1.ui-sr-only` für Screenreader, sichtbar
+  ist ein Titel dort nur, wenn er etwas anderes sagt (`.cee-home-title`).
 - **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
   `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.

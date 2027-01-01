@@ -94,7 +94,7 @@ export function stemsPage(root, { client, toEditor }) {
   const more = growing(list, () => showSongs(results.list));
   const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("h2", { className: "cee-subtitle", textContent: t("stems.past") }), list]);
   const home = el("div", { className: "cee-home cee-ai" }, [
-    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
+    el("div", { className: "cee-sec" }, [el("h1", { className: "ui-sr-only", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
     past,
   ]);
 

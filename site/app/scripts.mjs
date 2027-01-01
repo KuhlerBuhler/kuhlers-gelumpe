@@ -829,7 +829,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   const PAGES = [
     { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
       el("div", { className: "cee-sec" }, [
-        el("div", { className: "cee-catalog-head" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), mineNav]),
+        el("div", { className: "cee-catalog-head" }, [el("h1", { className: "ui-sr-only", textContent: t("plugins.page.catalog") }), mineNav]),
         catalog,
       ]),
     ]) },

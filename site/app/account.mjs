@@ -59,7 +59,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   }
   function render() {
     const session = client.session();
-    const head = el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("nav.account") })]);
+    const head = el("h2", { className: "ui-sr-only", textContent: t("nav.account") });
     const intro = el("p", { textContent: t("account.intro") });
     const body = el("div", { className: "ui-section" });
     if (session) {
