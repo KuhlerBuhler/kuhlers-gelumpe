@@ -676,12 +676,19 @@ Stand der Messung 9.11., Emulator, nur dort belegt:
   Ist eine Suche fertig und sind Schutzrevision und Generation unverändert, gilt die alte Suche weiter, ohne neu zu prüfen. Eine
   Änderung an Metadaten, PCM oder Namen, die an keinem der Haken (`MUTATIONS`, `STORES`) vorbeikommt, bleibt so bis zur nächsten
   Revisions- oder Generationsänderung unbemerkt, die Zeile bleibt bis dahin verdrängbar. Welcher Weg am Gerät das auslöst, ist offen.
-- Hergeleitet, nicht nachgestellt: Die App schreibt `e2sSample.all` über USB mit eigenen FILE-Befehlen und eigenem Dateiobjekt
-  (`tools/patch/blech_sysex.py`, `src/usb-sample-file.mjs`). Dieser Weg fragt weder den Dateibesitz des Swaps noch dessen Index
-  ab. Ein laufender Swap kann danach mit einem veralteten Bild der Datei weiterarbeiten.
+- Die App schreibt `e2sSample.all` über USB mit eigenen FILE-Befehlen und eigenem Dateiobjekt (`tools/patch/blech_sysex.py`,
+  `src/usb-sample-file.mjs`). Dieser Weg fragt weder den Dateibesitz des Swaps noch dessen Index ab.
+  - Gemessen im Emulator (rot, Stand a1465f4f, Sequencer gestoppt, zwei kleine Samples): Nach dem Anhängen von Platz 503 und nach dem
+    Neuaufbau der Datei mit einem längeren Sample auf Platz 501 lädt der Swap Platz 502 am OSC-Regler mit dem richtigen PCM. Ein WRITE in
+    SAMPLE EDIT danach behält, was die App geschrieben hat; nur der Platz, den WRITE selbst speichert, trägt den Stand des Geräts.
+  - Ein über USB ersetztes Sample klingt bis zum Neustart wie vorher, wenn es schon geladen war (hergeleitet).
+  - Gemessen im Emulator (wie oben, Pattern läuft): Nach dem Anhängen und nach dem Neuaufbau lädt der Swap Platz 502 richtig, Modus 1.
+  - Gemessen im Emulator (wie oben, Pattern läuft): Beim Neuaufbau löscht die App die Datei und kopiert die neue an ihre Stelle. Wählt
+    der OSC-Regler in dieser Zeit ein ungeladenes Sample, geht der Swap in Modus 2 und lädt bis zum Neustart nichts mehr nach. Die neue
+    Datei ist trotzdem vollständig.
 - Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler), das dauerhafte Speichern nativer Sample-Änderungen und der Ersatz des Gesamtexports, der eine große Bibliothek nicht auf den DSP-Ausschnitt kürzen darf.
 
-Quelle: Messung 2026-11-09/sample-swap-pruefung
+Quelle: Messung 2026-11-09/sample-swap-pruefung, Messung (Emulator) 2026-12-25 für das Schreiben über USB
 
 ## Randthema: Vorschau, Part holen
 

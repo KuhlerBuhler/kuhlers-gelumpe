@@ -96,6 +96,16 @@ test("adding sends the new samples behind the old ones first and the header last
   assert.ok(seen.includes("Sende neue Samples") && seen.includes("Schreibe den Kopf"));
 });
 
+test("a new sample that was damaged on the card is found before the list names it", async () => {
+  const old = file({ 500: "Kick" });
+  const { session, card } = await device({ [SAMPLE_FILE]: old });
+  const { parsed } = await readDeviceSamples(session);
+  const plan = planChange(parsed.header, parsed, { add: [{ slot: 501, bytes: entryFromWav(wav({ frames: 300 }), 501, "Hat") }] });
+  card.damage = { key: SAMPLE_FILE, from: old.length + 1, at: old.length + 60 };
+  await assert.rejects(writeDeviceChange(session, parsed, plan), /Prüfsumme/);
+  assert.deepEqual(card.get(SAMPLE_FILE).subarray(0, old.length), old, "the list and the old samples are as they were");
+});
+
 test("a file the Electribe changed since it was read is left as it is", async () => {
   const old = file({ 500: "Kick", 501: "Snare" });
   const { session, card } = await device({ [SAMPLE_FILE]: old });

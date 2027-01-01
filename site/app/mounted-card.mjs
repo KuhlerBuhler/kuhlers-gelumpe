@@ -42,6 +42,9 @@ export class MountedCard {
     if (bytes.length > usb.MAX_FILE) throw new TextError("card.tooLarge");
     if (cardRole(path.text) === "firmware" && bytes.length !== BLECH.FILE_LIMIT) throw new TextError("card.wrongFirmwareSize");
     await this.put(path, bytes, replace);
+    if (cardRole(path.text) !== "samples") return;
+    const there = new Uint8Array(await this.call("card_file_read", { root: this.root, path: path.text }));
+    if (there.length !== bytes.length || there.some((b, i) => b !== bytes[i])) throw new TextError("card.verify");
   }
 
   put(path, bytes, replace) {

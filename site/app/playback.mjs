@@ -21,8 +21,8 @@ let idle = 0;
 const audio = () => (context ??= new (globalThis.AudioContext ?? globalThis.webkitAudioContext)());
 
 /** A running context holds the sound output of the computer open even in silence, which keeps macOS from going to sleep. */
-const openOutput = () => { clearTimeout(idle); void audio().resume(); };
-const closeOutput = () => { clearTimeout(idle); idle = setTimeout(() => void context.suspend(), IDLE_MS); };
+export const openOutput = () => { clearTimeout(idle); void audio().resume(); return context; };
+export const closeOutput = () => { clearTimeout(idle); idle = setTimeout(() => void context.suspend(), IDLE_MS); };
 
 export const decodeSound = bytes => new (globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)(1, 1, RATE).decodeAudioData(bytes);
 
