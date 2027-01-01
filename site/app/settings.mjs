@@ -3,6 +3,7 @@
  * A new setting is one entry in FIELDS: its default, a label, and what it does when it applies. Labels are i18n keys.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { icon } from "./icons.mjs";
 import { phoneEmulator } from "./emu-link.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
@@ -157,7 +158,7 @@ function midiSection({ transport, permissions, usb }, app) {
   };
   rescan.addEventListener("click", () => read(true));
   copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(text.textContent); toast(t("settings.midi.copied"), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+    try { await navigator.clipboard.writeText(text.textContent); toast(t("settings.midi.copied"), "ok"); } catch { toast(messageText("plugins.noClipboard"), "error"); }
   });
   // Read only while the section is on screen, so the closed page never asks MIDI. A plug or a pull reads again; an
   // open session holds the port, so only its line changes then.

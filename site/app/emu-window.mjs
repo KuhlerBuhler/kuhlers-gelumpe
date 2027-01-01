@@ -5,6 +5,7 @@
  * presets and the terminal and shows a note where the device was.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { toastFor } from "./toast.mjs";
 import { icon } from "./icons.mjs";
 import { emulatorPanel, takeLink } from "./emulator.mjs";
@@ -67,7 +68,7 @@ export function emulatorWindow(emulator, { place }) {
     // The link with both services, `emu=` and the ESX-1's `esx=`; the window shows the device shown here (emulator.mjs).
     url.hash = emuFragment(emulator.link);
     win = window.open(url.href, "cee-emulator", "popup,width=1180,height=620");
-    if (!win && !inApp()) { toast(t("popout.blocked"), "error"); return; }
+    if (!win && !inApp()) { toast(messageText("popout.blocked"), "error"); return; }
     seen = Date.now() + START_MS;
     leave();
   });

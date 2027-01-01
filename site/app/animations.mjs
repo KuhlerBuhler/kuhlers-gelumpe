@@ -14,7 +14,7 @@ import { packBits, paint, pixelsOf, switchOf, unpackBits } from "./splash.mjs";
 import { writeMedia, MEDIA_FOLDER } from "./card-access.mjs";
 import { mediaUsbButton } from "./media-usb.mjs";
 import { saveFile } from "./save-file.mjs";
-import { number } from "../../src/text.mjs";
+import { number, text as messageText } from "../../src/text.mjs";
 import { decodeGif } from "../../src/gif.mjs";
 import { FLAG_BLECHY, FLAG_OFF, MAX_BYTES, SPLASH_H, SPLASH_W, validateAnimation } from "../../src/loading-anim.mjs";
 import { blankPicture, clipMs, clipToFile, DARK, evenly, fileToClip, MAX_PICTURES, pictureAt, SECONDS, thinned } from "../../src/anim-clip.mjs";
@@ -181,7 +181,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   /** The file of a clip, or null with a toast when it is too large. */
   function fileOf(clip) {
     const { bytes, size } = clipToFile(clip);
-    if (!bytes) toast(t("anim.tooBig", { size: kb(size), max: number(MAX_BYTES / 1024) }), "error");
+    if (!bytes) toast(messageText("anim.tooBig", { size: kb(size), max: number(MAX_BYTES / 1024) }), "error");
     return bytes;
   }
   const download = (bytes, moment) => saveFile(bytes, moment.file, { analytics: { feature: "splash", item_id: moment.item }, note: t("splash.anim.downloadNote", { folder: MEDIA_FOLDER }) });
@@ -197,7 +197,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
       else if (done === "readonly") { toast(t("splash.anim.readonly", { folder: MEDIA_FOLDER }), "info"); download(bytes, moment); }
     } catch (e) {
       finish("error", { error_code: "failed" });
-      toast(t("splash.anim.writeFailed", { error: e?.message ?? String(e) }), "error");
+      toast(messageText("splash.anim.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   }
   /** The three ways to the device for the clip `clipNow()` gives; `when()` tells which of the two files it is. */
@@ -225,7 +225,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   const mineEmpty = el("p", { className: "muted", id: "cee-anim-mine-empty", textContent: t("anim.mine.empty") });
   const startPage = el("div", { className: "cee-home", id: "cee-anim-page-start" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("nav.anim") }),
+      el("h1", { className: "ui-sr-only", textContent: t("nav.anim") }),
       el("p", { textContent: t("studio.anim.text") }),
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-anim-start" }, [
         startCard("cee-anim-new", "plus", t("bk.create.new"), t("anim.create.new.text"), async () => { if (await mayReplace()) openEditor({}); }),
@@ -254,7 +254,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
 
   // ---- Presets ------------------------------------------------------------------------------------------------------
   const presetsPage = el("div", { className: "cee-home", id: "cee-anim-page-presets" }, [
-    el("h1", { className: "cee-home-title", textContent: t("anim.presets") }),
+    el("h1", { className: "ui-sr-only", textContent: t("anim.presets") }),
     ...Object.entries(MOMENTS).map(([when, moment]) => el("section", { className: "cee-catalog-group" }, [
       el("h2", { className: "cee-catalog-group-title", textContent: t(moment.title) }),
       el("ul", { className: "ui-card-grid cee-grid-screens", id: `cee-anim-presets-${when}` }, PRESETS.filter(p => p.when === when).map(p => card(p, () => openDetail(p)))),
@@ -270,7 +270,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   ]);
   async function openDetail(item) {
     let clip;
-    try { clip = await item.clip(); } catch { toast(t("splash.loadFailed", { src: titleOf(item) }), "error"); return; }
+    try { clip = await item.clip(); } catch { toast(messageText("splash.loadFailed", { src: titleOf(item) }), "error"); return; }
     const big = el("canvas", { className: "cee-splash-preview", id: "cee-anim-detail-screen", width: SPLASH_W, height: SPLASH_H });
     big.setAttribute("role", "img");
     big.setAttribute("aria-label", t("anim.thumb", { title: titleOf(item) }));
@@ -555,7 +555,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     const index = list.findIndex(o => o.id === ownId);
     const entry = { id: index >= 0 ? ownId : `own-${Date.now()}`, title: title(), ...packClip(clipNow()) };
     if (index >= 0) list[index] = entry; else list.push(entry);
-    if (!writeOwn(list)) { toast(t("splash.noStorage"), "error"); return; }
+    if (!writeOwn(list)) { toast(messageText("splash.noStorage"), "error"); return; }
     ownId = entry.id;
     kept = snapshot();
     renderMine();
@@ -571,14 +571,14 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     const called = files[0].name.replace(/\.[^.]+$/, "");
     if (/\.blla$/i.test(files[0].name)) {
       try { openEditor({ name: called, clip: fileToClip(new Uint8Array(await files[0].arrayBuffer())) }); kept = null; }
-      catch { toast(t("anim.badFile", { name: files[0].name }), "error"); }
+      catch { toast(messageText("anim.badFile", { name: files[0].name }), "error"); }
       return;
     }
     const sources = [];
     for (const file of files.sort(byName)) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (!isGif(bytes)) { sources.push(...await readPictures([file], toast)); continue; }
-      try { sources.push(...gifPictures(bytes)); } catch { toast(t("splash.notImage", { name: file.name }), "error"); }
+      try { sources.push(...gifPictures(bytes)); } catch { toast(messageText("splash.notImage", { name: file.name }), "error"); }
     }
     // A GIF is made to go round, pictures one by one tell how far the loading is.
     if (sources.length) openEditor({ name: called, sources: evenly(sources.length).map(i => sources[i]), circle: files.length === 1 && sources.length > 1 });

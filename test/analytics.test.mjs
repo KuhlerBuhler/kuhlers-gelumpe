@@ -217,3 +217,56 @@ test("tabs opened before consent share one identity across opt-in and withdrawal
   assert.notEqual(first.analyticsIdentity(), initial);
   assert.equal(second.analyticsIdentity(), first.analyticsIdentity());
 });
+
+test("only catalogued products, help answers and error keys can reach analytics", () => {
+  const { client, requests } = fixture();
+  client.setConsent({ app: true });
+  for (const page of ["accessories", "backups", "card", "account", "profile"]) {
+    assert.equal(client.track("page_viewed", { page }), true);
+  }
+  assert.equal(client.track("accessory_viewed", { item_id: "reader" }), false);
+  assert.equal(client.track("accessory_clicked", { item_id: "https://private.example/" }), false);
+  assert.equal(client.track("rescue_choice", { topic: "start", answer: "my private question" }), false);
+  assert.equal(client.track("rescue_choice", { topic: "start", answer: "nofile", query: "private" }), true);
+  assert.equal(client.track("toast_error", { error_code: "private.wav", topic: "private" }), true);
+  const last = requests.at(-1).body.properties;
+  assert.equal(last.error_code, "unclassified");
+  assert.equal(last.topic, "app");
+  assert.equal(last.page, "profile");
+  assert.doesNotMatch(JSON.stringify(requests), /private/);
+});
+
+test("consent from before the expanded analytics scope cannot authorize new events", () => {
+  const { storage, data } = fixture();
+  storage.setItem("cee.analytics.consent", JSON.stringify({ version: config.policyVersion, app: true, decided: true }));
+  storage.setItem("cee.analytics.id", "00000000-0000-4000-8000-000000000001");
+  const { client, requests } = fixture({ storage });
+  assert.equal(client.getConsent().decided, false);
+  assert.equal(data.has("cee.analytics.id"), false);
+  assert.equal(client.track("page_viewed", { page: "start" }), false);
+  assert.deepEqual(requests, []);
+});
+
+test("only the public website emits sanitized PostHog pageviews and rotates its session after withdrawal", t => {
+  t.after(() => { delete globalThis.location; });
+  globalThis.location = { origin: "https://gelumpe.morgenschiss.de", hostname: "gelumpe.morgenschiss.de", href: "https://gelumpe.morgenschiss.de/?private=1#secret" };
+  const { client, requests } = fixture();
+  client.setConsent({ app: true });
+  client.track("page_viewed", { page: "start" });
+  client.track("page_viewed", { page: "accessories" });
+  const views = () => requests.filter(r => r.body.event === "$pageview").map(r => r.body.properties);
+  assert.equal(views().length, 2);
+  assert.equal(views()[1].$current_url, "https://gelumpe.morgenschiss.de/accessories");
+  assert.match(views()[0].$session_id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(views()[0].$session_id, views()[1].$session_id);
+  assert.doesNotMatch(JSON.stringify(requests), /private|secret/);
+  client.setConsent({ app: false });
+  client.track("page_viewed", { page: "rescue" });
+  client.setConsent({ app: true });
+  client.track("page_viewed", { page: "rescue" });
+  assert.equal(views().length, 3);
+  assert.notEqual(views()[2].$session_id, views()[0].$session_id);
+  globalThis.location.origin = "http://localhost:8737";
+  client.track("page_viewed", { page: "scripts" });
+  assert.equal(views().length, 3);
+});

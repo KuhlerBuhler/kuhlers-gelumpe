@@ -3,6 +3,7 @@
  * plain words, save it. The file never leaves the browser.
  */
 import { PatternFile, Pattern, parseSinglePattern, toSinglePattern, FileError } from "../../src/pattern.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { getConsent, setAnalyticsContext, subscribeConsent, track } from "./analytics.mjs";
 import { offerAnalyticsConsent } from "./analytics-settings.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
@@ -16,9 +17,14 @@ import { levelsPanel } from "./levels.mjs";
 import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
-import { loopPage } from "./loop-page.mjs";
+import { sampleEditorPage } from "./sample-editor-page.mjs";
+import { soundCatalogPage } from "./sound-catalog-page.mjs";
+import { soundSaver } from "./sound-save.mjs";
+import { samplePlaces } from "./sample-places.mjs";
+import { mySounds } from "./my-sounds.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
+import { backWay } from "./back.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
 import { inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
@@ -397,7 +403,7 @@ async function startAfterDisconnect(device, emulator) {
   const yes = await window.ui?.confirm({ title: t("app.disconnect.title"), text: t("app.disconnect.text"), confirmLabel: t("app.disconnect.confirm") });
   if (!yes || !device.session) return;
   await device.disconnect();
-  try { toast(await emulator().powerOn(), "info"); } catch (e) { toast(e.message, "error", { help: "h:emulator:fix" }); }
+  try { toast(await emulator().powerOn(), "info"); } catch (e) { toast(e.text ?? e.message, "error", { help: "h:emulator:fix" }); }
 }
 
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
@@ -485,6 +491,8 @@ function navbar({ onMode }) {
       page = id;
       render();
     },
+    /** Closes the settings menu and says whether it was open. */
+    closeMenu: () => menu.close(),
     /** The rows of the page `id` in the settings menu, between the account and the link to the settings page. */
     settings(id, nodes) { settings[id] = nodes; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
@@ -517,10 +525,11 @@ function navbar({ onMode }) {
  */
 function disclosureMenu(button, panel) {
   const close = (refocus = false) => {
-    if (panel.hidden) return;
+    if (panel.hidden) return false;
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
     if (refocus) button.focus({ preventScroll: true });
+    return true;
   };
   button.addEventListener("click", () => {
     if (!panel.hidden) { close(); return; }
@@ -559,7 +568,7 @@ function sidebarDrawer() {
   document.addEventListener("pointerdown", e => {
     if (side.hasAttribute("data-open") && !side.contains(e.target) && !button.contains(e.target)) set(false);
   });
-  return { close: () => set(false) };
+  return { close() { const open = side.hasAttribute("data-open"); set(false); return open; } };
 }
 
 /** The sidebar folds away on wide screens; the choice is kept in this browser. */
@@ -654,6 +663,8 @@ function boot() {
   };
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
+  const way = backWay({ areas: () => areas, close: [() => { const menu = document.querySelector(".cee-sf-menu"); menu?.dispatchEvent(new Event("close")); return !!menu; }, nav.closeMenu, drawer.close] });
+  window.__GELUMPE_BACK = way.back;
   const menuAccount = $("#cee-menu-account");
   const menuSettings = $("#cee-menu-settings");
   menuAccount.append(icon("arrowUpRight"));
@@ -695,7 +706,7 @@ function boot() {
         if (!profileDialog?.open) { profileDialog = null; profileUser = null; }
       }, { once: true });
     } catch {
-      if (account.user()?.id === user.id) toast(t("profile.loadError"), "error");
+      if (account.user()?.id === user.id) toast(messageText("profile.loadError"), "error");
     } finally {
       loadingProfile = false;
     }
@@ -746,7 +757,8 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
-  let loops = null;
+  let editor = null;
+  let catalog = null;
   let stems = null;
   let sampleAi = null;
   let card = null;
@@ -806,10 +818,13 @@ function boot() {
     }
     if (closed) areas.select("emu", { focus: false });
   };
+  // The page BPM & Loops is part of the editor; its old address leads there.
+  if (location.hash === "#loop") history.replaceState(null, "", "#sample-editor");
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
       recordPage(id);
+      way.opened(id);
       device.wake();
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -825,7 +840,8 @@ function boot() {
       if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
-      if (id !== "loop") loops?.stop();
+      editor?.select(id === "sample-editor");
+      catalog?.select(id === "sample-catalog");
       stems?.select(id === "stems");
       sampleAi?.select(["sample-ai", "generated"].includes(id) ? id : null);
       if (id === "changelog") changelog.opened();
@@ -897,13 +913,27 @@ function boot() {
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
-  sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  const toSamples = file => { areas?.select("sampleset"); sampleset.addFromLoop(file); };
-  loops = loopPage($("#cee-loop"), { toSamples });
+  const toEditor = (file, bpm = null) => { areas?.select("sample-editor"); if (file) void editor.open(file, { bpm }); };
+  sampleset = samplesFilePage($("#cee-sampleset"), { device, toEditor });
+  const sounds = mySounds();
+  const inEmulator = async () => {
+    const there = await sd.card();
+    return there && { card: there, blue: emulator.build === "synth" };
+  };
+  const save = soundSaver({
+    places: () => samplePlaces({ session: cabled(), emulator: inEmulator, toast }),
+    sounds, samples: sampleset, openSamples: () => areas?.select("sampleset"),
+    restart: () => (emulator.port.running ? () => emulator.restart() : null),
+  });
+  editor = sampleEditorPage($("#cee-sample-editor"), { save });
+  catalog = soundCatalogPage($("#cee-sample-catalog"), { sounds, save, edit: toEditor });
+  // The tabs have opened their page already.
+  editor.select(areas?.current === "sample-editor");
+  catalog.select(areas?.current === "sample-catalog");
   if (inApp()) {
     const client = aiClient();
-    stems = stemsPage($("#cee-stems"), { client, toLoop: (file, bpm) => { areas?.select("loop"); void loops.open(file, { bpm }); } });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id) });
+    stems = stemsPage($("#cee-stems"), { client, toEditor });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id), toEditor });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
     sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);

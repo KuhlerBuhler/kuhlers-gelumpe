@@ -1,4 +1,5 @@
 import { createAccountClient } from "./account-client.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
 import { el } from "./fields.mjs";
 import { loadLanguage, systemLanguage, t, translate } from "./i18n.mjs";
@@ -23,7 +24,7 @@ async function loadProfile() {
     if (current !== revision) return;
     if (error.message === "not_found") root.append(el("p", { className: "cee-note", textContent: t("profile.notFound") }));
     else {
-      toast(t("profile.loadError"), "error");
+      toast(messageText("profile.loadError"), "error");
       root.append(el("div", { className: "ui-row" }, el("button", {
         type: "button", className: "btn", textContent: t("profile.retry"), onclick: loadProfile,
       })));

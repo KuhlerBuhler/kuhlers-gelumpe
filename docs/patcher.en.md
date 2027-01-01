@@ -68,7 +68,7 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 
 | Patch | What it does |
 |---|---|
-| Sample swap | On the red Sampler, `e2sSample.all` stays on the card whatever its size and samples load as needed; the start loads only the first pattern's samples. With playback stopped, WAV import adds a free slot to the file. The sample name is available before the audio is loaded. Works with the original 2.02 firmware and Hacktribe; tested in the emulator. |
+| Sample swap | On the red Sampler, `e2sSample.all` stays on the card whatever its size and samples load as needed; the start loads only the first pattern's samples. With playback stopped, WAV import adds a free slot to the file. The sample name is available before the audio is loaded. EXPORT ALL SAMPLE saves an `.all` loaded with IMPORT SAMPLE as `e2sSample.all`. Works with the original 2.02 firmware and Hacktribe; tested in the emulator. |
 | Start image editor | edit the start image and store it in the flash (the storage place is derived; whether it works on the device is open) |
 | MFX 2 | a second master effect on TOUCH SCALE, switched on or off on the BLECH menu page MFX 2 (applies from the next start) |
 | Plugin runtime with BLECH menu | runs plugins from the card and adds the "BLECH" screen to the EDIT ring ([plugins](plugins.en.md)); from 1.5, DATA UTILITY groups its functions into PATTERN, AUDIO, SAMPLE, BLECH and SYSTEM, with SOFTWARE UPDATE in SYSTEM (3/3); also carries Blechy, the app built into BLECHTRIBE, as the last page of the ring: his block lies in the image at `0xC0184000` and is loaded at start before the card, with or without a card, and with EXIT held at power-on he is absent |
