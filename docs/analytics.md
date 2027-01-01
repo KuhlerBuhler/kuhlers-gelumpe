@@ -184,13 +184,25 @@ Ein Verzeichnis der Verarbeitungstätigkeiten, dokumentierte technische und orga
 | `catalog_item_viewed` | Eine öffentliche Katalog-Detailansicht wurde geöffnet | `feature`, `item_id` |
 | `transfer_started` | Ein beobachteter Übertragungsversuch beginnt | `feature`, `route`, `attempt_id`, gegebenenfalls `item_id`, `effect_kind`, `slot` |
 | `transfer_result` | Ein Ergebnis desselben beobachteten Versuchs liegt vor | dieselbe `attempt_id`, tatsächliche `route`, `outcome`, gegebenenfalls kontrollierter `error_code` |
-| `operation_result` | Ein fachlicher Prüf-/Verarbeitungsschritt meldet ein Ergebnis | `feature`, `step`, `outcome`, gegebenenfalls kontrollierter `error_code` |
+| `operation_started` | Ein beobachteter Werkzeugvorgang beginnt | `feature`, `step`, `attempt_id`, gegebenenfalls feste `item_id` |
+| `operation_result` | Ein fachlicher Prüf-/Verarbeitungsschritt meldet ein Ergebnis | `feature`, `step`, `outcome`, gegebenenfalls `attempt_id`, kontrollierter `error_code` und `count` |
 
 Web Analytics zählt nur die zusätzlichen `$pageview`-Ereignisse auf `https://gelumpe.morgenschiss.de`. Die App setzt den Pfad aus dem bekannten Bereich zusammen. Suchparameter, Fragmente und Verweise bleiben außen vor. Eine zufällige Sitzungskennung gilt im Tab bis zum Neuladen, Widerruf, 30 Minuten ohne Seitenwechsel oder spätestens 24 Stunden. Für die Zahl aktiver Installationen zählt nur `page_viewed`. Eine automatische Wiederherstellung zählt nicht als neue Anmeldung. Eine Installation erscheint pro Kalendertag in der höchsten beobachteten Gruppe: angemeldet, abgemeldet, unbekannt. Frühere Ereignisse ohne Status und nicht auflösbare Sitzungen bleiben unbekannt. Die Erweiterung auf den Anmeldestatus erfordert eine neue Zustimmung.
 
 Zubehöransichten zählen beim Erreichen der Sichtbarkeitsschwelle. Ein erneutes Einblenden kann eine weitere Ansicht ergeben. Klicks belegen keinen Kauf. Blechys Suchtext und die Inhalte abgelegter Dateien bleiben lokal. Fehlercodes sind feste Schlüssel aus der Texttabelle. Für freie Meldungen steht `unclassified`. Wiederholt sich eine noch sichtbare Meldung, zählt die App sie einmal.
 
-`route` unterscheidet `usb`, `sd`, `file_picker` und `download`. `outcome` unterscheidet `initiated`, `success`, `cancelled`, `error` und `unavailable`. Eine fehlende Ergebnisnachricht ist unbekannt, keine bestätigte Ablehnung oder Störung. Nach einem Zustimmungswechsel wird ein alter Versuch nicht unter einer neuen Analysekennung fortgesetzt.
+`route` unterscheidet `usb`, `sd`, `emulator`, `file_picker` und `download`. Ein Sample auf der virtuellen Karte zählt als `emulator`. `outcome` unterscheidet `initiated`, `success`, `cancelled`, `error` und `unavailable`. Eine fehlende Ergebnisnachricht ist unbekannt, keine bestätigte Ablehnung oder Störung. Nach einem Zustimmungswechsel wird ein alter Versuch nicht unter einer neuen Analysekennung fortgesetzt.
+
+Die Werkzeugereignisse verwenden folgende Schritte:
+
+| Werkzeug | Schritt | Zusätzliche Merkmale |
+| --- | --- | --- |
+| Sample Generator | `generate`, `download` | Bei einem Auftrag feste Soundart oder `custom`, Anzahl erzeugter Varianten, beim Modell-Download feste Modellkennung |
+| Stem Extractor | `split`, `download` | Feste Modellkennung |
+| Sample Editor | `open` | Ergebnis nach Einlesen und Analyse |
+| USB-Ton | `listen`, `record` | Bei Aufnahme Zahl der Audioaussetzer im Feld `count`, Verbindungsverlust als Fehler |
+| Backups | `create` | Erstellung des Archivs, eigener Transferversuch der Sicherung beim Speichern |
+| Emulator | `start` | `e2` oder `esx`, Erfolg nach bestätigtem Boot |
 
 Technische Vergleichsmerkmale sind `app_version`, `platform`, `client`, `language`, `connection`, `schema_version` und `consent_version`, gegebenenfalls `model` und `firmware_version`. `country_source` unterscheidet freiwillige Angabe und IP-Zuordnung; der verbleibende PostHog-Ländercode ist `$geoip_country_code`. Die zufällige `distinct_id` bezeichnet eine teilnehmende Installation, keine verifiziert einzelne Person. Personenprofile werden mit dieser Integration nicht angelegt.
 

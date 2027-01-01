@@ -352,3 +352,32 @@ test("accessory views, shop clicks, help choices and deduplicated errors respect
   assert.doesNotMatch(JSON.stringify(requests), /private\.vsb|secret detail|thomann\.de/);
   assert.deepEqual(page.errors, []);
 });
+
+test("tool attempts emit one result and stop at a withdrawal even after re-consent", async () => {
+  const { page, requests } = await configuredPage();
+  await page.goto(h.url);
+  await page.locator("#cee-analytics-consent").waitFor();
+  await page.click("#cee-analytics-choice-accept-all");
+  const captures = ["operation_started", "operation_result"].map(event => page.waitForResponse(response => {
+    const request = response.request();
+    if (!request.url().startsWith("https://eu.i.posthog.com/") || request.method() !== "POST") return false;
+    const payload = request.postDataJSON();
+    return payload.event === event && payload.properties.feature === "emulator";
+  }));
+  await page.evaluate(async () => {
+    const { beginOperation } = await import("/app/analytics-transfer.mjs");
+    const { setConsent } = await import("/app/analytics.mjs");
+    const beforeWithdrawal = beginOperation("backup", "create");
+    setConsent({ app: false });
+    setConsent({ app: true });
+    beforeWithdrawal("success");
+    const finish = beginOperation("emulator", "start", "e2");
+    finish("unavailable");
+    finish("success");
+  });
+  const [started, result] = (await Promise.all(captures)).map(response => response.request().postDataJSON().properties);
+  assert.equal(result.feature, "emulator");
+  assert.equal(result.outcome, "unavailable");
+  assert.equal(requests.filter(e => e.event === "operation_result").length, 1);
+  assert.equal(started.attempt_id, result.attempt_id);
+});

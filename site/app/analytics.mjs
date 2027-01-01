@@ -2,6 +2,7 @@ import { ANALYTICS_CONFIG } from "./analytics-config.mjs";
 import { analyticsReady } from "../../src/analytics-config.mjs";
 import { PRESETS } from "../../data/script/presets.mjs";
 import { FX_CATALOG, MOD_CATALOG } from "../../data/fx/catalog.mjs";
+import { LOOPS, SHOTS, MODELS_FOR } from "../../src/sound-words.mjs";
 import { ACCESSORIES } from "../../data/accessories.mjs";
 import { FLOW } from "../../data/rescue.mjs";
 import de from "./i18n-de.mjs";
@@ -13,15 +14,28 @@ const ENDPOINT = "https://eu.i.posthog.com/i/v0/e/";
 const CONSENT_KEY = "cee.analytics.consent";
 const ID_KEY = "cee.analytics.id";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FEATURES = new Set(["plugins", "effects", "modulations", "firmware", "patterns", "samples", "sample_set", "splash", "loading_animation", "rescue", "support"]);
-const ROUTES = new Set(["usb", "sd", "file_picker", "download"]);
+const FEATURES = new Set(["plugins", "effects", "modulations", "firmware", "patterns", "samples", "sample_set", "splash", "loading_animation", "rescue", "support",
+  "sample_generator", "stems", "sample_editor", "usb_sound", "backup", "emulator"]);
+const ROUTES = new Set(["usb", "sd", "file_picker", "download", "emulator"]);
+export const isTransferRoute = route => ROUTES.has(route);
+export const isAnalyticsFeature = feature => FEATURES.has(feature);
 const OUTCOMES = new Set(["success", "cancelled", "error", "initiated", "unavailable"]);
-const STEPS = new Set(["compile", "probe", "patch", "lint", "connect", "transfer", "import", "export", "preview", "start", "stop", "check"]);
+const STEPS = new Set(["compile", "probe", "patch", "lint", "connect", "transfer", "import", "export", "preview", "start", "stop", "check",
+  "generate", "split", "download", "open", "listen", "record", "create"]);
 const PAGES = new Set(["start", "pattern", "patterns", "fx", "effects", "baukasten", "scripts", "plugins", "emu", "emulator", "console", "samples", "sampleset", "sample-catalog", "sample-editor", "stems", "sample-ai", "generated", "recordings", "rescue", "patcher", "about", "support", "settings", "mod", "modulations", "splash", "anim", "loading-anim", "loading", "levels", "device", "changelog", "features", "discord", "ptools", "accessories", "backups", "card", "account", "profile"]);
 const PRODUCTS = new Set(ACCESSORIES.filter(entry => entry.link).map(entry => entry.id));
 const HELP_TOPICS = new Set(Object.keys(FLOW));
 const CATALOG_IDS = new Set(["custom", "all", ...PRESETS.map(p => p.id), ...FX_CATALOG.map(p => p.id), ...MOD_CATALOG.map(p => p.id)]);
 export const COUNTRY_CODES = Object.freeze("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
+const SAMPLE_KINDS = new Set(["custom", ...SHOTS.map(({ id }) => `shot-${id}`), ...LOOPS.map(({ id }) => `loop-${id}`)]);
+const SOUND_MODELS = new Set(Object.values(MODELS_FOR).flat());
+const STEM_MODELS = new Set(["stems-2", "stems-4", "stems-5"]);
+const EMULATORS = new Set(["e2", "esx"]);
+const OPERATION_ITEMS = {
+  sample_generator: { generate: SAMPLE_KINDS, download: SOUND_MODELS },
+  stems: { split: STEM_MODELS, download: STEM_MODELS },
+  emulator: { start: EMULATORS },
+};
 const COUNTRIES = new Set(COUNTRY_CODES);
 
 export { analyticsReady };
@@ -47,7 +61,10 @@ function propertiesFor(event, source) {
     return { error_code: code, topic: HELP_TOPICS.has(topic) ? topic : "app" };
   }
   const props = {};
-  const choices = { feature: FEATURES, route: ROUTES, outcome: OUTCOMES, item_id: CATALOG_IDS, step: STEPS, page: PAGES, connection: new Set(["real_device", "emulator", "none"]), effect_kind: new Set(["ifx", "mfx"]), error_code: new Set(["cancelled", "unavailable", "failed"]) };
+  const operation = event === "operation_result" || event === "operation_started";
+  const operationItemIds = operation && FEATURES.has(source.feature) && STEPS.has(source.step)
+    ? OPERATION_ITEMS[source.feature]?.[source.step] : null;
+  const choices = { feature: FEATURES, route: ROUTES, outcome: OUTCOMES, item_id: operationItemIds ?? CATALOG_IDS, step: STEPS, page: PAGES, connection: new Set(["real_device", "emulator", "none"]), effect_kind: new Set(["ifx", "mfx"]), error_code: new Set(["cancelled", "unavailable", "failed"]) };
   for (const [key, choicesForKey] of Object.entries(choices)) {
     if (source[key] === undefined) continue;
     if (!choicesForKey.has(source[key])) return null;
@@ -72,6 +89,7 @@ function propertiesFor(event, source) {
     case "catalog_item_viewed": return props.feature && props.item_id ? props : null;
     case "transfer_started": return props.feature && props.route ? props : null;
     case "transfer_result": return props.feature && props.route && props.outcome ? props : null;
+    case "operation_started": return props.feature && props.step && props.attempt_id ? props : null;
     case "operation_result": return props.feature && props.step && props.outcome ? props : null;
     default: return null;
   }
