@@ -11,7 +11,7 @@ mod usb;
 pub use files::*;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -117,12 +117,13 @@ pub struct Recorded {
 const ASK: Duration = Duration::from_millis(250);
 
 impl SoundService {
-    fn lock(&self) -> Result<MutexGuard<'_, Inner>, String> {
-        self.0.lock().map_err(|e| e.to_string())
+    /// A panic in the USB library while the device opens leaves `Inner` as it was: the next call starts afresh.
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn now(&self) -> Result<Now, String> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         // After a pulled cable the recording is closed here; the page asks at least twice a second while the sound runs.
         let lost = inner
             .running
@@ -168,7 +169,7 @@ impl SoundService {
     }
 
     fn listen(&self, on: bool) -> Result<(), String> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         if on {
             let run = running(&mut inner)?;
             if run.player.is_none() {
@@ -182,7 +183,7 @@ impl SoundService {
     }
 
     fn record(&self, name: &str) -> Result<(), String> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         if inner
             .running
             .as_ref()
@@ -213,7 +214,7 @@ impl SoundService {
     }
 
     fn record_stop(&self) -> Result<Option<Recorded>, String> {
-        let mut inner = self.lock()?;
+        let mut inner = self.lock();
         let Some(run) = &mut inner.running else {
             return Ok(None);
         };
@@ -224,10 +225,8 @@ impl SoundService {
 
     /// Before the app ends: closes a recording and gives the device free.
     pub fn stop(&self) {
-        if let Ok(mut inner) = self.0.lock() {
-            if let Some(run) = inner.running.take() {
-                end(run);
-            }
+        if let Some(run) = self.lock().running.take() {
+            end(run);
         }
     }
 }
@@ -457,6 +456,20 @@ mod tests {
         // The device's counters run over.
         faults.add(&answer(1, u32::MAX, 0), &answer(1, 0, 0), 250);
         assert_eq!(faults.gaps, 3);
+    }
+
+    #[test]
+    fn the_sound_answers_after_a_panic_while_it_was_locked() {
+        let service = SoundService::default();
+        let other = service.clone();
+        let crashed = thread::spawn(move || {
+            let _inner = other.lock();
+            panic!("the USB library fails while the device opens");
+        });
+        assert!(crashed.join().is_err());
+        assert!(service.0.is_poisoned());
+        assert_eq!(service.listen(false), Ok(()));
+        assert!(service.record_stop().is_ok_and(|r| r.is_none()));
     }
 
     #[test]

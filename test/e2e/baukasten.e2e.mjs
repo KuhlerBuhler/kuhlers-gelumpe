@@ -338,35 +338,56 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.click("#cee-tab-baukasten");
   await page.click("#cee-baukasten-page-export");
   assert.equal(await page.locator("#cee-nav-state #cee-bk-collection").isVisible(), true, "Exportieren sits in the navbar");
-  assert.equal(await page.locator("#cee-bk-slots-ifx li").count(), 100, "the insert places first");
-  assert.equal(await page.locator("#cee-bk-slots-mfx").count(), 0, "one kind of place at a time");
+  // Only the filled places are listed; Hinzufügen takes one effect after the other onto the places behind the firmware's own.
+  const row = (kind, slot) => page.locator(`#cee-bk-slots-${kind} li[data-slot='${slot}']`);
+  const offered = name => page.locator("#cee-bk-picker-list .ui-row", { has: page.locator(".ui-row-title", { hasText: new RegExp(`^${name}$`) }) });
+  const done = () => page.locator("#cee-bk-picker").getByRole("button", { name: "Fertig" }).click();
+  await page.locator("#cee-bk-export-empty").waitFor();
   await page.click("#cee-bk-export-tab-mfx");
-  await page.selectOption("#cee-bk-slot-mfx-3", { label: "Short Delay" });
-  await page.locator("#cee-bk-slots-mfx li[data-slot='3'] .cee-bk-grip").dragTo(page.locator("#cee-bk-slots-mfx li[data-slot='100']"));
-  assert.equal(await page.locator("#cee-bk-slot-mfx-100 option:checked").textContent(), "Short Delay", "A takes the place of B");
-  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option:checked").textContent(), "Werks-Preset", "and B the place of A");
-  // What another place holds is not offered again; the place's own choice stays in its list.
-  assert.equal(await page.locator("#cee-bk-slot-mfx-1 option", { hasText: "Short Delay" }).count(), 1, "the own Short Delay sits on place 100, the catalog one is left");
-  assert.equal(await page.locator("#cee-bk-slot-mfx-100 option", { hasText: "Short Delay" }).count(), 2, "and stays in its own place's list");
-  const other = await page.locator("#cee-bk-slot-mfx-1 optgroup[label=Katalog] option").first().textContent();
-  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 1);
-  await page.selectOption("#cee-bk-slot-mfx-1", { label: other });
-  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 0, "a pick is gone from the other places");
-  await page.getByRole("button", { name: "Master-Effekt Platz 1 leeren" }).click();
-  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 1, "emptied: offered again");
-  assert.equal(await page.locator("#cee-bk-slot-mfx-1 option:checked").textContent(), "Werks-Preset");
+  await page.click("#cee-bk-add");
+  assert.equal(await page.inputValue("#cee-bk-picker-place"), "46", "behind Korg's 32 and the 13 of the catalog");
+  await page.fill("#cee-bk-picker-search", "short delay");
+  assert.equal(await offered("Short Delay").count(), 2, "the own one and the catalog's");
+  await page.selectOption("#cee-bk-picker-place", "3");
+  await offered("Short Delay").first().click();
+  assert.match(await offered("Short Delay").first().textContent(), /Platz 3$/, "the dialog stays open and shows the place");
+  assert.equal(await page.inputValue("#cee-bk-picker-place"), "46", "and goes on with the next one");
+  await offered("Short Delay").nth(1).click();
+  await offered("Short Delay").nth(1).click();
+  assert.equal(await page.locator("#cee-bk-picker-list [aria-pressed=true]").count(), 1, "a second tap takes it off again");
+  await page.fill("#cee-bk-picker-search", "");
+  await offered("Big Hall").click();
+  await done();
+  assert.deepEqual(await page.locator("#cee-bk-slots-mfx .ui-row-title").allTextContents(), ["Short Delay", "Big Hall"]);
+  assert.equal(await page.locator("#cee-bk-export-tab-mfx .ui-tab-count").textContent(), "2");
+  await row("mfx", 3).locator(".cee-bk-grip").dragTo(row("mfx", 46));
+  assert.deepEqual(await page.locator("#cee-bk-slots-mfx .ui-row-title").allTextContents(), ["Big Hall", "Short Delay"], "a drop swaps two");
+  // A row opens the same dialog for its place: another place moves it, another effect replaces it.
+  await row("mfx", 46).locator(".ui-row-link").click();
+  assert.equal(await offered("Big Hall").count(), 0, "what another place holds is not offered");
+  await page.selectOption("#cee-bk-picker-place", "100");
+  await done();
+  assert.equal(await row("mfx", 100).locator(".ui-row-title").textContent(), "Short Delay");
+  assert.equal(await row("mfx", 46).count(), 0);
+  await page.getByRole("button", { name: "Master-Effekt Platz 3 leeren" }).click();
+  assert.equal(await page.locator("#cee-bk-slots-mfx li").count(), 1);
   // The catalog's effects go on a place too, without saving them as own ones first.
   await page.click("#cee-bk-export-tab-ifx");
-  assert.ok(await page.locator("#cee-bk-slot-ifx-2 optgroup[label=Katalog] option").count() > 0, "the catalog's insert effects are offered");
-  const fromCatalog = await page.locator("#cee-bk-slot-ifx-2 optgroup[label=Katalog] option").first().textContent();
-  await page.selectOption("#cee-bk-slot-ifx-2", { label: fromCatalog });
+  await page.click("#cee-bk-add");
+  await page.selectOption("#cee-bk-picker-place", "2");
+  const fromCatalog = await page.locator("#cee-bk-picker-list .ui-row-title").first().textContent();
+  await page.locator("#cee-bk-picker-list .ui-row").first().click();
+  await done();
   await page.click("#cee-bk-export-tab-mod");
   assert.equal(await page.locator("#cee-bk-slots-ifx").count(), 0, "Modulationen show only their places");
-  await page.selectOption("#cee-bk-slot-mod-5", { label: "Filter Wobble" });
+  await page.click("#cee-bk-add");
+  await page.selectOption("#cee-bk-picker-place", "5");
+  await offered("Filter Wobble").first().click();
+  await done();
   // The file is for the firmware on the device, which the user names; the emulator's firmware plays no part.
   await page.click("#cee-bk-collection");
   await page.locator("#app-toasts .cee-toast", { hasText: "welche Firmware auf deiner Electribe" }).waitFor();
-  await page.click("#cee-bk-firmware-hacktribe");
+  await page.selectOption("#cee-bk-firmware", "hacktribe");
   await page.click("#cee-bk-collection");
   await page.locator("#app-toasts .cee-toast", { hasText: "kann nur die App selbst laden" }).waitFor();
 
@@ -379,25 +400,28 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "erkannt" }).waitFor();
   await page.click("#cee-tab-baukasten");
   await page.click("#cee-baukasten-page-export");
-  assert.equal(await page.isChecked("#cee-bk-firmware-hacktribe input"), true, "the choice is remembered");
+  assert.equal(await page.inputValue("#cee-bk-firmware"), "hacktribe", "the choice is remembered");
   // Korg's original named for the device, a Hacktribe file given: refused, not built for the wrong device
-  await page.click("#cee-bk-firmware-stock");
+  await page.selectOption("#cee-bk-firmware", "stock");
   await page.setInputFiles("#cee-bk-firmware-file", h.file("SYSTEM.VSB", vsb));
   await page.click("#cee-bk-collection");
-  await page.locator("#app-toasts .cee-toast", { hasText: "nicht Korgs Original" }).waitFor();
-  await page.click("#cee-bk-firmware-hacktribe");
-  // A factory preset moves like an own one: Mod Delay from place 1 to place 2, as its record, not rebuilt.
+  await page.locator("#app-toasts .cee-toast", { hasText: "nicht BLECHTRIBE mit Korgs Original" }).waitFor();
+  await page.selectOption("#cee-bk-firmware", "hacktribe");
+  // A factory preset goes on another place too: Mod Delay from place 1 on place 2, as its record, not rebuilt.
   await page.click("#cee-bk-export-tab-mfx");
-  await page.locator("#cee-bk-slots-mfx li[data-slot='1'] .cee-bk-slot-factory", { hasText: "Mod Delay" }).waitFor();
-  await page.locator("#cee-bk-slots-mfx li[data-slot='1'] .cee-bk-grip").dragTo(page.locator("#cee-bk-slots-mfx li[data-slot='2']"));
-  assert.equal(await page.locator("#cee-bk-slot-mfx-2 option:checked").textContent(), "Werks-Preset von Platz 1: Mod Delay");
+  await page.click("#cee-bk-add");
+  assert.equal(await page.locator("#cee-bk-picker-place option[value='1']").textContent(), "1 · Mod Delay", "the place says what it replaces");
+  await page.selectOption("#cee-bk-picker-place", "2");
+  await page.locator("#cee-bk-picker-list [data-id='factory:1']").click();
+  await done();
+  assert.equal(await row("mfx", 2).locator(".ui-row-title").textContent(), "Werks-Preset von Platz 1: Mod Delay");
   const bytes = await h.download(page, () => page.click("#cee-bk-collection"));
   const read = parseCollection(bytes);
   assert.equal(read.ok, true, read.reason);
   assert.equal(read.build, "hacktribe", "the build the user named");
   const moved = read.entries.find(e => e.kind === "mfx" && e.index === 1);
   assert.equal(readFx(moved.text, units).preset.name, "Mod Delay", "place 2 holds the factory preset of place 1");
-  const others = read.entries.filter(e => e !== moved && !(e.kind === "mfx" && e.index === 0));
+  const others = read.entries.filter(e => e !== moved);
   assert.deepEqual(others.map(e => [e.kind, e.index]).sort(), [["ifx", 1], ["mfx", 99], ["mod", 4]], "every place at its index, 0-based, a catalog effect as well");
 
   // the file read back: a fresh browser gets the effects and their places
@@ -408,10 +432,11 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.setInputFiles("#cee-bk-all", h.file("e2sFx.all", bytes));
   await page.locator("#app-toasts .cee-toast", { hasText: `${read.entries.length} Einträge` }).waitFor();
   await page.click("#cee-bk-export-tab-mfx");
-  assert.equal(await page.locator("#cee-bk-slot-mfx-100 option:checked").textContent(), "Short Delay");
+  assert.equal(await row("mfx", 100).locator(".ui-row-title").textContent(), "Short Delay");
   await page.click("#cee-bk-export-tab-ifx");
-  assert.equal(await page.locator("#cee-bk-slot-ifx-2 option:checked").textContent(), fromCatalog, "the catalog effect comes back on its place");
-  assert.equal(await page.locator("#cee-bk-slot-ifx-2 option:checked").evaluate(o => o.parentElement.label), "Katalog", "as the catalog's, not as an own copy");
+  assert.equal(await row("ifx", 2).locator(".ui-row-title").textContent(), fromCatalog, "the catalog effect comes back on its place");
+  await row("ifx", 2).locator(".ui-row-link").click();
+  assert.match(await page.locator("#cee-bk-picker-list [aria-pressed=true]").getAttribute("data-id"), /^catalog:/, "as the catalog's, not as an own copy");
   assert.deepEqual(page.errors, []);
 });
 
