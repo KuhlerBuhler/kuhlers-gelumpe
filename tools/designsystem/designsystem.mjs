@@ -8,6 +8,7 @@ import { icon, ICON_NAMES } from "/app/icons.mjs";
 import { stateText } from "/app/state.mjs";
 import { toast } from "/app/toast.mjs";
 import { choiceGroup, choiceCard, markChoices } from "/app/patcher-cards.mjs";
+import { chipPick } from "/app/chip-pick.mjs";
 import { growing, iconButton, twoClickDelete } from "/app/controls.mjs";
 import { dropzoneClear } from "/app/dropzone-clear.mjs";
 import { catalogBrowse } from "/app/catalog-browse.mjs";
@@ -145,6 +146,10 @@ const DEMOS = {
   },
   states() {
     return [["ok", "Fertig"], ["running", "Läuft"], ["warn", "Achtung"], ["error", "Fehler"], ["info", "Info"]].map(([tone, word]) => stateText(tone, word));
+  },
+  chipPick() {
+    const options = [["hard", "hart", "soft"], ["soft", "weich", "hard"], ["dark", "dunkel"], ["warm", "warm"]].map(([value, text, not]) => ({ value, text, not }));
+    return chipPick("ds-chip-pick", "Klang", { options }).node;
   },
   toasts() {
     return [
