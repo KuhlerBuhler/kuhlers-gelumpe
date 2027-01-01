@@ -922,7 +922,7 @@ function boot() {
   if (inApp()) {
     const client = aiClient();
     stems = stemsPage($("#cee-stems"), { client, toEditor });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id) });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client, all: $("#cee-generated"), open: id => areas?.select(id), toEditor });
     // The tabs have opened their page already.
     stems.select(areas?.current === "stems");
     sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);

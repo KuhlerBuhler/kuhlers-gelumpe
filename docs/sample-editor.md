@@ -9,7 +9,7 @@ Studio.
 
 - Zieh eine Datei auf die Seite oder wähl eine aus: WAV, MP3 und andere Audiodateien, bis zu 10 Minuten lang.
 - Auf der Seite Dateien hat jedes Sample den Punkt "Im Editor öffnen".
-- Im Stem Extractor und in Sample AI führt die Schere hierher, im Katalog der Knopf "Bearbeiten".
+- Im Stem Extractor, in Sample AI und bei den generierten Samples führt die Schere hierher, im Katalog der Knopf "Bearbeiten".
 
 ## Schneiden
 

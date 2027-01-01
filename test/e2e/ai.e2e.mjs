@@ -319,6 +319,20 @@ test("all sounds have a page with a search, and more come while it is scrolled",
   assert.deepEqual(page.errors, []);
 });
 
+test("a made sound opens in the editor under its name, from the newest ones and from the page of all", async () => {
+  const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: sounds(3) });
+  await describe(page, "x");
+  for (const [list, count] of [["#cee-sample-ai-new", 1], ["#cee-sounds-list", 3]]) {
+    if (count > 1) { await page.click("#cee-tab-sample-ai"); await page.click("#cee-sample-ai-all"); }
+    const card = page.locator(`${list} .cee-sound`).nth(count - 1);
+    const name = await card.locator(".ui-player-title").textContent();
+    await card.getByRole("button", { name: "Im Editor öffnen" }).click();
+    await page.locator("#cee-area-sample-editor").waitFor();
+    await page.waitForFunction(want => !document.querySelector("#cee-edit-result").hidden && document.querySelector("#cee-edit-name").textContent === want, `${name.slice(0, 50).trim()}.wav`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test("clicking on in one place deletes one sound after the other, each with a second click", async () => {
   const made = sounds(12);
   const page = await open("generated", { installed: ["sound-sfx"] }, { samples: made });
