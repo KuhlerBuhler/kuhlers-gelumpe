@@ -237,7 +237,7 @@ test("a sample the patterns play is removed only after a question; the gap is fi
   await remove("Kick", "Abbrechen");
   assert.deepEqual(await names(page), ["Kick"]);
   await remove("Kick", "Entfernen");
-  assert.deepEqual(await names(page), []);
+  await rows(page).first().waitFor({ state: "detached" });
   assert.match(await page.locator("#cee-sf-gaps").textContent(), /501, 506/);
   await page.click("#cee-sf-fill");
   await page.getByRole("button", { name: "Alt, 2 von 2" }).click();
