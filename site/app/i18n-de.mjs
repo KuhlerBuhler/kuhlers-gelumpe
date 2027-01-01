@@ -3766,7 +3766,7 @@ export default {
   "editor.tab.cut": "Schneiden",
   "editor.tab.tempo": "Tempo",
   "editor.tab.sound": "Klang",
-  "editor.tab.values": "Angaben",
+  "editor.tab.values": "Details",
   "editor.eq.go": "Übernehmen",
   "editor.eq.width": "Breite",
   "editor.eq.low": "Tiefen abschneiden",

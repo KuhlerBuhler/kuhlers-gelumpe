@@ -5433,7 +5433,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-edit-board { overflow: hidden; border: 1px solid var(--color-border-muted); border-radius: var(--radius-xl); background: var(--color-surface-panel-alt); }
 .cee-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border-faint); }
 .cee-edit-play { min-width: calc(var(--space-12) * 2.5); border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
-.cee-edit-bar .btn[aria-pressed="true"] { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cee-edit-play.icon { min-width: 0; }
+:is(.cee-edit-bar, .cee-sample-window .ui-dialog-head) .btn[aria-pressed="true"] { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
 .cee-edit-times { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 .cee-edit-zoom { display: flex; gap: var(--space-2); margin-inline-start: auto; }
 :is(.cee-edit-bar, .cee-loop-row) [hidden] { display: none; }

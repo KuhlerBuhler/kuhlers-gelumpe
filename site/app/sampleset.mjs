@@ -625,6 +625,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       // The loop switch beside the waveform is the other side of ONE SHOT.
       fields.shot.hidden = true;
       sound.replaceChildren(editor.node, job.node);
+      menuButton.before(editor.snapButton);
       editor.show(tab);
       if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)), loop }) && heard) editor.play();
     }

@@ -87,7 +87,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const wave = waveView({ id, rate: () => rate, snap, onSelect: picked, onMark: pos => setLoopPoint(pos) });
   const times = el("output", { className: "cee-edit-times", id: `${id}-times` });
 
-  const play = el("button", { type: "button", className: "btn cee-edit-play", id: `${id}-play`, onclick: () => toggle() });
+  const play = el("button", { type: "button", className: `btn cee-edit-play${brief ? " icon" : ""}`, id: `${id}-play`, onclick: () => toggle() });
   const loop = small(`${id}-loop`, "repeat", "editor.loop", () => setLoop(loop.ariaPressed !== "true"));
   loop.classList.add("cee-edit-loop");
   const without = symbolTool(`${id}-without`, "headphones", "editor.without", () => (player?.kind === "without" ? stop() : start("without")));
@@ -132,17 +132,20 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const barsField = field(t("loop.bars"), barsSwitch);
   const candBox = el("div", { className: "ui-segmented", role: "radiogroup", id: `${id}-cands`, ariaLabel: t("loop.cands") });
   const candField = field(t("loop.cands"), candBox);
-  const beatSnap = switchOf(`${id}-snap`, t("editor.snap"), true);
+  const beatSnap = brief ? null : switchOf(`${id}-snap`, t("editor.snap"), true);
+  const snapButton = brief ? small(`${id}-snap`, "magnet", "editor.snap", () => { snapButton.ariaPressed = String(snapButton.ariaPressed !== "true"); }) : null;
+  if (brief) snapButton.ariaPressed = "true";
+  const snapping = () => (brief ? snapButton.ariaPressed === "true" : beatSnap.input.checked);
   const loopSwitch = switchOf(`${id}-loop-point`, t("editor.loopPoint"), false, () => { looped = loopSwitch.input.checked; showLoopPoint(); if (looped) setLoop(true); onChange(); });
   const metro = switchOf(`${id}-metro`, t("loop.metronome"), false);
-  const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, metro.node]);
+  const beatRow = el("div", { className: "cee-loop-row" }, brief ? [] : [beatSnap.node, metro.node]);
   const shifts = [-10, -1, 1, 10].map(ms => button(`${id}-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift((ms * rate) / 1000), "btn sm"));
   const shiftRow = field(t("loop.shift"), el("div", { className: "toolbar", id: `${id}-shifts` }, shifts));
   const tempoFields = [field(t(brief ? "loop.itsBpm" : "loop.bpm"), bpmInput, { htmlFor: bpmInput.id }), newField, pitchField, keyField];
   const board = el("div", { className: "cee-edit-board" }, [wave.node, transport, tools]);
   const named = list => el("div", { className: "cee-edit-tools" }, list.map(entry => (Array.isArray(entry) ? button("", ...entry) : entry)));
   const pages = brief ? [
-    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), el("div", { className: "cee-loop-row" }, [loopSwitch.node, beatSnap.node])]],
+    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), loopSwitch.node]],
     ["tempo", [el("div", { className: "cee-loop-row" }, tempoFields)]],
     ["sound", [named([...shaping, eq])]],
     ["values", [values]],
@@ -177,7 +180,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   /** A place set by hand goes to a beat close by, else to where the signal crosses zero. */
   function snap(pos, near) {
     if (!edit) return pos;
-    if (beatSnap.input.checked && edit.beats.length) {
+    if (snapping() && edit.beats.length) {
       const bar = snapBeat(edit.beats, pos, near, { bars: true });
       const at = bar === pos ? snapBeat(edit.beats, pos, near) : bar;
       if (at !== pos) return at;
@@ -205,6 +208,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     undo.disabled = !edit.canUndo;
     redo.disabled = !edit.canRedo;
     wider.disabled = !wave.zoomed;
+    showSnap();
   }
 
   const loopPoint = () => (looped ? loopStarts[step] : null);
@@ -367,7 +371,9 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     const down = findDownbeat(edit.mono, rate, places.map(at => at / rate));
     edit.beats = places.map((at, i) => ({ at: Math.round(at), bar: (i - down) % 4 === 0 }));
     wave.beats = edit.beats;
+    showSnap();
   }
+  function showSnap() { if (snapButton) snapButton.disabled = !edit.beats.length; }
   /** The tempo as it is at this step. */
   function recall() {
     ({ period } = tempos[step]);
@@ -510,7 +516,9 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const restart = () => { if (player?.kind === "play") { clearTimeout(later); later = setTimeout(start, 150); } };
   function showPlay() {
     const on = player?.kind === "play";
-    play.replaceChildren(icon(on ? "stop" : "play"), el("span", { textContent: t(on ? "loop.stop" : "loop.play") }));
+    const text = t(on ? "loop.stop" : "loop.play");
+    if (brief) play.ariaLabel = play.title = text;
+    play.replaceChildren(icon(on ? "stop" : "play"), ...(brief ? [] : [el("span", { textContent: text })]));
     without.ariaPressed = String(player?.kind === "without");
   }
   showPlay();
@@ -535,6 +543,8 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
 
   return {
     node,
+    /** The switch for cuts on the beat, for the head of the window. */
+    snapButton,
     /** The sound as it is now and its rate. */
     get channels() { return edit.channels; },
     get rate() { return rate; },

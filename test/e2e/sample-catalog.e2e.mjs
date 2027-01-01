@@ -248,6 +248,32 @@ test("a click on the waveform opens the sample in a window; the changed sound ke
   assert.deepEqual(page.errors, []);
 });
 
+test("the magnet in the head of the sample window puts a picked stretch on the beat, or leaves it where it is put", async () => {
+  const page = await start();
+  await page.click("#cee-cat-new");
+  await page.setInputFiles("#cee-add-files", h.file("Break.wav", toWav16(drumTrack(125, 4, 1), RATE)));
+  await rows(page).first().locator(".cee-sf-wave").click();
+  const magnet = page.getByRole("button", { name: "Am Takt einrasten" });
+  await page.waitForFunction(() => document.querySelector("#cee-cut-snap")?.disabled === false);
+  const box = await page.locator("#cee-cut-wave").boundingBox();
+  const pickFrom = async share => {
+    await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.5);
+    await page.locator("#cee-cut-from").waitFor({ state: "hidden" });
+    await page.mouse.move(box.x + box.width * share, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 4 });
+    await page.mouse.up();
+    return Number(await page.locator("#cee-cut-from").getAttribute("aria-valuenow"));
+  };
+  const onBeat = await pickFrom(0.255);
+  assert.equal(await pickFrom(0.26), onBeat);
+  await magnet.click();
+  assert.equal(await magnet.getAttribute("aria-pressed"), "false");
+  const [near, far] = [await pickFrom(0.255), await pickFrom(0.26)];
+  assert.ok(far > near && near !== onBeat, `${onBeat} ${near} ${far}`);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the loop start has a flag of its own: it moves with a cut and is saved with the sample", async () => {
   const page = await start();
   await create(page, ["Live.all", fileOf([[640, "Tone", 48000], [641, "Other", 24000]])]);
