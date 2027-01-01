@@ -50,12 +50,12 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 
 ## Sample AI
 
-Wähl "One-Shot" oder "Loop" und tipp an, was es sein soll, in welchem Stil und wie es klingt. In jeder Zeile steht am Ende ein Feld
-für eigene Wörter, am besten auf Englisch. Beim Loop kommt das Tempo dazu, die Dauer passt die App an: beim Loop auf vier Takte. Aus
+Wähl "One-Shot" oder "Loop". Danach fragt die App Seite für Seite, was es sein soll, in welchem Stil und wie es klingt: antippen,
+"Weiter". Auf jeder Seite steht am Ende ein Feld für eigene Wörter, am besten auf Englisch. Beim Loop kommt das Tempo dazu, die Dauer passt die App an: beim Loop auf vier Takte. Aus
 der Auswahl macht sie die englische Beschreibung für das Modell. Mit "Selbst schreiben" siehst und änderst du diese Beschreibung.
 
 "Generieren" macht vier Sounds, jeder klingt anders. Stille am Anfang und am Ende wird abgeschnitten, ein Sound kann deshalb kürzer
-sein als die gewählte Dauer. Die neuesten stehen direkt darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite
+sein als die gewählte Dauer. Die neuesten stehen auf der letzten Seite darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite
 "Generierte Samples", mit Suche. Dort hörst du sie an, speicherst sie als WAV, machst mit "Mehr davon" vier weitere, übernimmst ihre
 Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
 

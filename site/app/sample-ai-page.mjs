@@ -32,12 +32,11 @@ export function sampleAiPage(root, { client, all, open }) {
   /** The sounds one click asked for: the order, how many are done and when it began. Null when none are to come. */
   let batch = null;
   const model = toolModel(client, { tool: "samples", words: MODELS, toast, stability: true, suits: id => MODELS_FOR[form.mode].includes(id), onChange: draw });
-  const form = soundForm({ note: model.note, onMode: () => model.refresh() });
   const go = el("button", { type: "submit", className: "btn cee-primary", id: "cee-sample-ai-go" }, [icon("sparkles"), el("span", { textContent: t("soundai.go") })]);
-  const actions = el("div", { className: "actions" }, [go, model.change]);
   const job = el("div", { className: "ui-job", id: "cee-sample-ai-job", hidden: true });
-  const progress = progressSlot("samples", job, actions);
-  form.node.append(actions, job);
+  const form = soundForm({ note: model.note, tools: [model.change, go], onPage: paged });
+  const progress = progressSlot("samples", job, form.buttons);
+  form.node.append(job);
   const list = el("ul", { className: "ui-card-grid cee-sounds", id: "cee-sample-ai-new" });
   const newest = el("div", { className: "cee-sec", id: "cee-sample-ai-newest", hidden: true }, [
     el("div", { className: "ui-section-head" }, [
@@ -47,21 +46,20 @@ export function sampleAiPage(root, { client, all, open }) {
     list,
   ]);
   root.replaceChildren(el("div", { className: "cee-home cee-ai" }, [
-    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }), form.node]),
+    el("div", { className: "cee-sec" }, [el("h1", { className: "ui-sr-only", textContent: t("nav.sampleAi") }), form.node]),
     newest, stabilityLine(model.drop),
   ]));
-  form.start();
 
   const options = {
     client, toast,
     remove: id => results.remove(id),
     again(sound) {
       open("sample-ai");
-      form.take(sound);
+      form.take(sound, false);
     },
     more(sound) {
       open("sample-ai");
-      form.take(sound);
+      form.take(sound, true);
       generate();
     },
   };
@@ -70,7 +68,7 @@ export function sampleAiPage(root, { client, all, open }) {
   const results = aiResults(client, "samples", {
     show(sounds) {
       cards.show(sounds.filter((sound, i) => !i || (sound.batch && sound.batch === sounds[0].batch)));
-      newest.hidden = !sounds.length;
+      paged();
       page.show(sounds);
     },
     done() {
@@ -87,6 +85,12 @@ export function sampleAiPage(root, { client, all, open }) {
       toast(aiError(error), "error");
     },
   });
+
+  /** The sounds stand under the page that makes them, not under the questions. */
+  function paged() {
+    newest.hidden = !form.ready || !results.list.length;
+    model.refresh();
+  }
 
   function draw() {
     const running = client.working() && client.status.job.tool === "samples" ? client.status.job : null;
@@ -116,7 +120,7 @@ export function sampleAiPage(root, { client, all, open }) {
 
   function generate() {
     const order = form.order();
-    if (!order || batch) return;
+    if (batch) return;
     const began = Date.now();
     void model.use(id => {
       batch = { order: { ...order, model: id, notes: { ...order.notes, batch: began } }, done: 0, began: Date.now() };

@@ -149,7 +149,8 @@ const DEMOS = {
   },
   chipPick() {
     const options = [["hard", "hart", "soft"], ["soft", "weich", "hard"], ["dark", "dunkel"], ["warm", "warm"]].map(([value, text, not]) => ({ value, text, not }));
-    return chipPick("ds-chip-pick", "Klang", { options }).node;
+    const { title, group } = chipPick("ds-chip-pick", el("span", { className: "ui-field-label", textContent: "Klang" }), { options });
+    return el("div", { className: "ui-field" }, [title, group]);
   },
   toasts() {
     return [

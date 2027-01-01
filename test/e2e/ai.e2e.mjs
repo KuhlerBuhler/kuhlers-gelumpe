@@ -16,7 +16,7 @@ async function open(hash, status, results) {
   const page = await h.page();
   await aiApp(page, aiStatus(status), results);
   await page.goto(`${h.url}#${hash}`);
-  await page.locator(`#cee-area-${hash} h1`).first().waitFor();
+  await page.locator(`#cee-area-${hash} h1`).first().waitFor({ state: "attached" });
   return page;
 }
 const asked = (page, command) => page.evaluate(name => window.__ai.asked.filter(([c]) => c === name).map(([, args]) => args), command);
@@ -24,8 +24,9 @@ const toast = (page, text) => page.locator("#app-toasts .cee-toast", { hasText: 
 const song = () => h.file("Mein Track.wav", toWav16(drumTrack(125, 8, 1)));
 /** Writes the description instead of picking it. */
 async function describe(page, text) {
-  await page.click("#cee-sample-ai-mode label:last-child");
+  await page.click("#cee-sample-ai-text-card");
   await page.fill("#cee-sample-ai-prompt", text);
+  await page.click("#cee-sample-ai-next");
 }
 const made = (page, count) => page.waitForFunction(want => document.querySelectorAll("#cee-sample-ai-new .cee-sound").length === want && !document.querySelector("#cee-sample-ai-go").disabled, count);
 async function split(page) {
@@ -44,10 +45,11 @@ test("the phone lists both pages, splits a song and makes a sample", async () =>
   await page.locator("#cee-stems-play:enabled").waitFor();
   assert.equal(await page.locator("#cee-tab-stems").count(), 1);
   await page.goto(`${h.url}#sample-ai`);
+  await page.locator("#cee-sample-ai-mode").waitFor();
+  assert.equal(await page.locator("#cee-sample-ai-mode [role=radio]:visible").count(), 2, "no model of the phone makes loops");
   await describe(page, "short kick");
   await page.click("#cee-sample-ai-go");
   await made(page, 4);
-  assert.equal(await page.locator("#cee-sample-ai-mode label:visible").count(), 2, "no model of the phone makes loops");
   assert.equal(await page.locator("#cee-samples-change").isVisible(), false, "with one model there is nothing to change");
   await page.click("#cee-samples-drop");
   await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
@@ -122,6 +124,7 @@ test("a load that fails says why and starts nothing", async () => {
 
 test("a weak computer is told what is too large for it", async () => {
   const page = await open("sample-ai", { ram: 8, engine: "litert" });
+  await describe(page, "x");
   await page.click("#cee-samples-change");
   await page.locator("#cee-ai-pick-sound-medium:disabled", { hasText: "braucht 16 GB Arbeitsspeicher, hier sind es 8 GB" }).waitFor();
   await page.locator("#cee-ai-pick-sound-sfx", { hasText: "Passt am besten" }).waitFor();
@@ -199,9 +202,9 @@ test("a sound model asks for its licence once, and the page names Stability AI",
 test("a description becomes a sound to hear and save", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] });
   await describe(page, "");
-  await page.click("#cee-sample-ai-go");
   await page.getByText("Beschreib, was zu hören sein soll.").waitFor();
-  await describe(page, "tiny click");
+  await page.fill("#cee-sample-ai-prompt", "tiny click");
+  await page.click("#cee-sample-ai-next");
   await page.locator("#cee-sample-ai-seconds").fill("2");
   await page.click("#cee-sample-ai-go");
   await made(page, 4);
@@ -221,13 +224,19 @@ test("picked and typed words make four sounds, more of them, and come back from 
   const page = await open("sample-ai", { installed: ["sound-sfx", "sound-music"] });
   const chip = (group, value) => page.locator(`#cee-sample-ai-${group} [data-value=${value}]`);
   const orders = async () => (await asked(page, "ai_start")).map(({ order }) => order);
+  await page.click("#cee-sample-ai-shot-card");
+  await chip("shot", "kick").click();
   await chip("styles", "hardtek").click();
+  await page.click("#cee-sample-ai-next");
   await chip("words", "soft").click();
   await chip("words", "hard").click();
   assert.equal(await chip("words", "soft").getAttribute("aria-pressed"), "false", "hard and soft do not go together");
   await page.fill("#cee-sample-ai-words-own", "rubbery");
   await page.keyboard.press("Enter");
   await page.fill("#cee-sample-ai-words-own", "tape");
+  assert.deepEqual(await severeViolations(page), []);
+  await page.click("#cee-sample-ai-next");
+  assert.equal(await page.textContent("#cee-sample-ai-name"), "Kick · Hardtek · hart, rubbery, tape");
   assert.deepEqual(await severeViolations(page), []);
   await page.click("#cee-sample-ai-go");
   await made(page, 4);
@@ -236,11 +245,13 @@ test("picked and typed words make four sounds, more of them, and come back from 
   assert.deepEqual([first[0].model, first[0].seconds, first[0].title], ["sound-sfx", 1, "TrackType: SFX, a single hardtek free tekno kick drum one-shot, hard hitting, rubbery, tape"]);
   assert.equal(new Set(first.map(({ seed }) => seed)).size, 4);
 
-  await page.click("#cee-sample-ai-mode label:nth-child(2)");
-  await chip("loop", "bassline").click();
+  for (let i = 0; i < 4; i++) await page.click("#cee-sample-ai-back");
+  assert.equal(await page.locator("#cee-sample-ai-newest").isVisible(), false, "the questions stand alone");
+  await page.click("#cee-sample-ai-loop-card");
   await page.fill("#cee-sample-ai-loop-own", "didgeridoo");
   await page.keyboard.press("Enter");
-  assert.deepEqual(await page.locator("#cee-sample-ai-loop [aria-pressed=true]").allTextContents(), ["didgeridoo"]);
+  await page.click("#cee-sample-ai-next");
+  await page.click("#cee-sample-ai-next");
   await page.fill("#cee-sample-ai-bpm", "150");
   await page.click("#cee-sample-ai-go");
   await page.locator("#cee-sample-ai-new .cee-sound", { hasText: "didgeridoo" }).nth(3).waitFor();
@@ -256,14 +267,21 @@ test("picked and typed words make four sounds, more of them, and come back from 
   await made(page, 4);
   const more = (await orders())[8];
   assert.deepEqual([more.title, more.seconds, more.model], [first[0].title, 1, "sound-sfx"]);
+  await kick.waitFor({ state: "attached" });
+  await page.locator("#cee-sample-ai-new .cee-sound").first().getByRole("button", { name: "Beschreibung übernehmen" }).click();
+  assert.equal(await chip("shot", "kick").getAttribute("aria-pressed"), "true");
+  await page.click("#cee-sample-ai-next");
+  await page.click("#cee-sample-ai-next");
   await page.click("#cee-sample-ai-words [data-own=rubbery]");
-  await page.click("#cee-sample-ai-mode label:last-child");
+  for (let i = 0; i < 3; i++) await page.click("#cee-sample-ai-back");
+  await page.click("#cee-sample-ai-text-card");
   assert.equal(await page.inputValue("#cee-sample-ai-prompt"), "TrackType: SFX, a single hardtek free tekno kick drum one-shot, hard hitting, tape");
   assert.deepEqual(page.errors, []);
 });
 
 test("cancelling stops the sounds that were still to come", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] });
+  await describe(page, "x");
   await page.click("#cee-sample-ai-go");
   await page.locator("#cee-sample-ai-new .cee-sound").first().waitFor();
   await page.click("#cee-samples-stop");
@@ -278,7 +296,8 @@ const sounds = count => Array.from({ length: count }, (_, i) => ({ id: String(17
 
 test("all sounds have a page with a search, and more come while it is scrolled", async () => {
   const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: sounds(60) });
-  assert.equal(await page.locator("#cee-sample-ai-new .cee-sound").count(), 1, "the newest one stands on the first page");
+  await describe(page, "x");
+  await page.locator("#cee-sample-ai-new .cee-sound").waitFor();
   await page.click("#cee-sample-ai-all");
   const cards = page.locator("#cee-sounds-list .cee-sound");
   await cards.first().waitFor();
@@ -335,12 +354,12 @@ test("clicking on in one place deletes one sound after the other, each with a se
 });
 
 test("a sound the app could not delete comes back", async () => {
-  const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: [{ id: "1700000000100", title: "hit", model: "sound-sfx", created: 1700000000100, took: 1100, seconds: 1, bytes: 176444, seed: 1 }] });
+  const page = await open("generated", { installed: ["sound-sfx"] }, { samples: [{ id: "1700000000100", title: "hit", model: "sound-sfx", created: 1700000000100, took: 1100, seconds: 1, bytes: 176444, seed: 1 }] });
   await page.evaluate(() => {
     const { invoke } = window.__TAURI__.core;
     window.__TAURI__.core.invoke = async (command, ...rest) => { if (command === "ai_result_remove") throw "failed"; return invoke(command, ...rest); };
   });
-  const sound = page.locator("#cee-sample-ai-new .cee-sound", { hasText: "hit" });
+  const sound = page.locator("#cee-sounds-list .cee-sound", { hasText: "hit" });
   await sound.getByRole("button", { name: "Sound löschen", exact: true }).dblclick();
   await page.locator("#app-toasts .cee-toast").waitFor();
   await sound.waitFor();

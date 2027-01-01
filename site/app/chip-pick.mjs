@@ -7,14 +7,14 @@ const OWN_LENGTH = 40;
 
 /**
  * @param {string} id
- * @param {string} label
- * @param {{ options: { value: string, text: string, not?: string }[], one?: boolean, onChange?: () => void }} options one: exactly one is picked, at first the first; not: the value that goes when this one is picked
+ * @param {HTMLElement} title its heading or label
+ * @param {{ options: { value: string, text: string, not?: string }[], one?: boolean, onChange?: () => void }} options one: at most one is picked, and a click on it keeps it; not: the value that goes when this one is picked
  */
-export function chipPick(id, label, { options, one = false, onChange = () => {} }) {
+export function chipPick(id, title, { options, one = false, onChange = () => {} }) {
   let offered = options;
-  const title = el("span", { className: "ui-field-label", id: `${id}-label`, textContent: label });
+  title.id = `${id}-label`;
   const own = el("input", { type: "text", className: "input cee-chip-own", id: `${id}-own`, maxLength: OWN_LENGTH, placeholder: t("soundai.own"), autocomplete: "off" });
-  own.setAttribute("aria-label", t("soundai.own.label", { group: label }));
+  own.setAttribute("aria-label", t("soundai.own.label", { group: title.textContent }));
   const group = el("div", { className: "ui-chipgroup", id, role: "group" });
   group.setAttribute("aria-labelledby", title.id);
 
@@ -30,7 +30,7 @@ export function chipPick(id, label, { options, one = false, onChange = () => {} 
     press(node, mine);
     return node;
   }
-  /** One that is not picked any more leaves no own chip behind, and the first one stands in where one has to be picked. */
+  /** An own one that is not picked any more goes. */
   function settle(latest = null) {
     for (const c of chips()) {
       const not = latest && offered.find(o => o.value === latest.dataset.value)?.not;
@@ -40,7 +40,6 @@ export function chipPick(id, label, { options, one = false, onChange = () => {} 
         c.remove();
       }
     }
-    if (one && !chips().some(pressed)) press(chips()[0], true);
   }
   function add(words) {
     for (const word of one ? words.slice(-1) : words) {
@@ -59,6 +58,7 @@ export function chipPick(id, label, { options, one = false, onChange = () => {} 
   }
 
   group.addEventListener("ui:toggle", event => {
+    if (one && "value" in event.target.dataset) press(event.target, true);
     settle(pressed(event.target) ? event.target : null);
     onChange();
   });
@@ -79,8 +79,10 @@ export function chipPick(id, label, { options, one = false, onChange = () => {} 
 
   const value = () => ({ ids: chips().filter(c => pressed(c) && c.dataset.value).map(c => c.dataset.value), own: chips().filter(c => "own" in c.dataset).map(c => c.dataset.own) });
   return {
-    node: el("div", { className: "ui-field" }, [title, group]),
+    title, group,
     value,
+    /** Whether a word stands in the field that is no chip yet. */
+    typing: () => typed().length > 0,
     /** Takes over what still stands in the field. */
     finish() { if (typed().length) take(); },
     set({ ids, own: words }) {
