@@ -8,8 +8,7 @@ Studio.
 ## Einen Sound öffnen
 
 - Zieh eine Datei auf die Seite oder wähl eine aus: WAV, MP3 und andere Audiodateien, bis zu 10 Minuten lang.
-- Auf der Seite Dateien hat jedes Sample den Punkt "Im Editor öffnen".
-- Im Stem Extractor, im Sample Generator und bei den generierten Samples führt die Schere hierher, im Katalog der Knopf "Bearbeiten".
+- Im Stem Extractor und bei jedem generierten Sample führt die Schere hierher.
 
 ## Schneiden
 
@@ -21,9 +20,11 @@ Zieh mit der Maus oder dem Finger über die Wellenform. Was du auswählst, läss
 | Nur das behalten | alles außer der Auswahl verschwindet |
 | Kopieren, Einfügen | das Stück kommt an die Stelle, auf die du tippst |
 | Ohne Auswahl anhören | spielt die Stelle so, wie sie nach dem Herausschneiden klingt |
-| Drei Punkte | stumm schalten, lauter, leiser, Lautstärke angleichen, ein- und ausblenden, umdrehen |
+| EQ | hebt Höhen, Mitten und Bässe an oder senkt sie ab, mit fertigen Vorlagen |
+| Drei Punkte | Stille vorn und hinten abschneiden, stumm schalten, lauter, leiser, ein- und ausblenden, Lautheit angleichen, umdrehen, so laut wie möglich |
 
-Ohne Auswahl wirken die Werkzeuge hinter den drei Punkten auf den ganzen Sound. Jeder Schritt lässt sich zurücknehmen und
+Ohne Auswahl wirken der EQ und die Werkzeuge hinter den drei Punkten auf den ganzen Sound. "Lautheit angleichen" bringt verschiedene
+Sounds auf eine Lautstärke, die gleich laut klingt. Jeder Schritt lässt sich zurücknehmen und
 wiederholen.
 
 | Taste | Wirkung |
@@ -40,8 +41,8 @@ wiederholen.
 Die Seite findet Tempo, Tonart und Grundton, zum Beispiel a-Moll · A3. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
 einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
 
-Unter "Neues Tempo" machst du den ganzen Sound schneller oder langsamer, von 60 bis 300 BPM. Die Tonhöhe bleibt gleich, die
-ausgewählten Takte bleiben ausgewählt.
+Unter "Neues Tempo" machst du den ganzen Sound schneller oder langsamer, von 60 bis 300 BPM. Die Tonhöhe bleibt gleich
+oder geht mit, die ausgewählten Takte bleiben ausgewählt.
 
 ## Speichern
 
@@ -52,8 +53,7 @@ ausgewählten Takte bleiben ausgewählt.
 | Electribe | sie ist über USB verbunden |
 | Karte | eine SD-Karte steckt im Computer |
 | Emulator | der Emulator der App läuft |
-| Katalog | immer |
-| Zu den Samples | immer, der Sound kommt in die Liste auf der Seite Dateien |
+| Katalog | immer, du wählst, in welchen |
 | Als WAV speichern | immer |
 
 Bei Electribe, Karte und Emulator wählst du den Platz, vorgeschlagen ist der nächste freie. Du kannst auch ein vorhandenes Sample
@@ -64,5 +64,5 @@ eigene Samples. Passt eins nicht mehr dazu, sagt das Fenster es vor dem Schreibe
 
 ## Katalog
 
-Der Katalog sammelt deine eigenen Sounds auf diesem Gerät, sie werden nirgends hochgeladen. Dort hörst du sie an, benennst sie um,
-bearbeitest sie weiter oder bringst sie auf die Electribe.
+Ein [Katalog](sample-catalog.md) sammelt Samples für deine Electribe. Ein Sample daraus bearbeitest du direkt dort, ein Klick auf seine
+Wellenform öffnet dieselben Werkzeuge.

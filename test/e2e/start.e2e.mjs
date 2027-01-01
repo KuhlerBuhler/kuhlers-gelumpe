@@ -110,7 +110,7 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   assert.equal(await page.locator("#cee-start-try-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
   assert.equal(await text(page, "#cee-start-device-state"), "Keine Electribe verbunden");
   assert.equal(await page.locator("#cee-start-next-update").isHidden(), true, "nothing to update without a device");
-  assert.deepEqual(await page.locator("#cee-start-next a").evaluateAll(a => a.filter(n => !n.closest("[hidden]")).map(n => n.getAttribute("href"))), ["#scripts", "#baukasten", "#splash", "#sampleset", "#patcher"]);
+  assert.deepEqual(await page.locator("#cee-start-next a").evaluateAll(a => a.filter(n => !n.closest("[hidden]")).map(n => n.getAttribute("href"))), ["#scripts", "#baukasten", "#splash", "#sample-catalog", "#patcher"]);
   // the news come from the newest release notes
   assert.equal(await text(page, "#cee-start-news-version"), `BLECHTRIBE ${APP} bringt unter anderem:`);
   assert.ok(await page.locator("#cee-start-news-list li").count() >= 1);

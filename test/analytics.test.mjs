@@ -295,7 +295,7 @@ test("tool operation metadata accepts built-in categories and strips user data",
   const attempt_id = "00000000-0000-4000-8000-000000000001";
   for (const [feature, step, item_id] of [
     ["sample_generator", "generate", "shot-kick"], ["sample_generator", "download", "sound-sfx"],
-    ["stems", "split", "stems-4"], ["sample_editor", "open"], ["usb_sound", "record"],
+    ["stems", "split", "stems-4"], ["sample_editor", "open"], ["sample_set", "create"], ["usb_sound", "record"],
     ["backup", "create"], ["emulator", "start", "esx"],
   ]) {
     const data = { feature, step, item_id, attempt_id, filename: "private-name.wav", prompt: "private-prompt" };

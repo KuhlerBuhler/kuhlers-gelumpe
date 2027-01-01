@@ -22,7 +22,7 @@ export const isAnalyticsFeature = feature => FEATURES.has(feature);
 const OUTCOMES = new Set(["success", "cancelled", "error", "initiated", "unavailable"]);
 const STEPS = new Set(["compile", "probe", "patch", "lint", "connect", "transfer", "import", "export", "preview", "start", "stop", "check",
   "generate", "split", "download", "open", "listen", "record", "create"]);
-const PAGES = new Set(["start", "pattern", "patterns", "fx", "effects", "baukasten", "scripts", "plugins", "emu", "emulator", "console", "samples", "sampleset", "sample-catalog", "sample-editor", "stems", "sample-ai", "generated", "recordings", "rescue", "patcher", "about", "support", "settings", "mod", "modulations", "splash", "anim", "loading-anim", "loading", "levels", "device", "changelog", "features", "discord", "ptools", "accessories", "backups", "card", "account", "profile"]);
+const PAGES = new Set(["start", "pattern", "patterns", "fx", "effects", "baukasten", "scripts", "plugins", "emu", "emulator", "console", "samples", "sample-catalog", "sample-editor", "stems", "sample-ai", "generated", "recordings", "rescue", "patcher", "about", "support", "settings", "mod", "modulations", "splash", "anim", "loading-anim", "loading", "levels", "device", "changelog", "features", "discord", "ptools", "accessories", "backups", "card", "account", "profile"]);
 const PRODUCTS = new Set(ACCESSORIES.filter(entry => entry.link).map(entry => entry.id));
 const HELP_TOPICS = new Set(Object.keys(FLOW));
 const CATALOG_IDS = new Set(["custom", "all", ...PRESETS.map(p => p.id), ...FX_CATALOG.map(p => p.id), ...MOD_CATALOG.map(p => p.id)]);

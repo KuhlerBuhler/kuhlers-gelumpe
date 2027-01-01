@@ -1,9 +1,12 @@
 /**
- * Another tempo for a sound at the same pitch: the sound is cut into overlapping frames that are laid out at the new spacing; each
- * frame may move a little to where its wave fits the one before (WSOLA). Frames around an attack are laid exactly and together, so a
- * drum hit stays one hit. The end runs on into the start, so a loop stays a loop. No DOM.
+ * Another tempo for a sound: with its pitch going along (resampling), or at the same pitch. For the second the sound is cut into
+ * overlapping frames that are laid out at the new spacing; each frame may move a little to where its wave fits the one before
+ * (WSOLA). Frames around an attack are laid exactly and together, so a drum hit stays one hit. The end runs on into the start, so
+ * a loop stays a loop. No DOM.
  */
 import { runSync } from "./bpm-detect.mjs";
+import { toWav16 } from "./loop-cut.mjs";
+import { resamplePcm16 } from "./sample-optimize.mjs";
 
 const FRAME_MS = 60;
 /** A frame moves this far either way: one whole wave of 40 Hz, or a few of a chord until its notes meet again. */
@@ -114,3 +117,21 @@ export function* stretchSteps(channels, rate, ratio) {
 
 /** Same as stretchSteps, in one go. */
 export const stretch = (channels, rate, ratio) => runSync(stretchSteps(channels, rate, ratio));
+
+/** Shorter or longer by `ratio` like a tape at another speed: higher when it gets faster. */
+export function repitch(channels, ratio) {
+  const length = Math.round(channels[0].length * ratio);
+  const pcm = toWav16(channels).subarray(44);
+  // The small addition keeps the resampler, which rounds down, at `length`.
+  const out = resamplePcm16(pcm, channels.length, channels[0].length / (length + 1e-3));
+  const view = new DataView(out.buffer, out.byteOffset, out.length);
+  return channels.map((_, c) => Float32Array.from({ length }, (_, i) => view.getInt16((i * channels.length + c) * 2, true) / 32768));
+}
+
+/**
+ * The sound at another tempo.
+ * @param {Float32Array[]} channels
+ * @param {number} rate
+ * @param {{ from: number, to: number, samePitch: boolean }} tempo in beats per minute
+ */
+export const atTempo = (channels, rate, { from, to, samePitch }) => (samePitch ? stretch(channels, rate, from / to) : repitch(channels, from / to));

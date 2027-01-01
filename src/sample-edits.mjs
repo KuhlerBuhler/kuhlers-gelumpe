@@ -5,8 +5,8 @@
 import { parseSampleFile, planChange, entryFromWav, editEntry, recordFields, wavChunks, FIRST_USER, LAST_USER, HEADER } from "./sample-file.mjs";
 import { optimizeWav, OptimizeSkip } from "./sample-optimize.mjs";
 
-/** The values of a sample that can change; `level` is +12 dB. */
-const FIELDS = ["slot", "name", "category", "tune", "level", "oneShot"];
+/** The values of a sample that can change; `level` is +12 dB, `loop` its loop start as the record has it. */
+const FIELDS = ["slot", "name", "category", "tune", "level", "oneShot", "loop"];
 const FACTS = ["rate", "bits", "channels", "frames", "tagNo", "layout", "dataSize", "length", "problem"];
 const pick = (from, keys) => Object.fromEntries(keys.map(k => [k, from[k]]));
 const isUserSlot = slot => slot >= FIRST_USER && slot <= LAST_USER;
@@ -23,10 +23,12 @@ function entryAsFile(entry, slot) {
 
 const is24Bit = wav => { const { fmt } = wavChunks(wav); return fmt?.size >= 16 && wav[fmt.at + 14] === 24; };
 
+const loopBytes = head => new DataView(head.buffer, head.byteOffset).getUint32(44, true);
+
 let ids = 0;
 /** An item for a sample of a parsed file; `first` holds the values it has in the file, `entry` where it lies there. */
 function itemOf(sample) {
-  const values = { slot: sample.slot, name: sample.name, ...(sample.record ? recordFields(sample.record.bytes) : { category: null, tune: 0, level: false, oneShot: true }) };
+  const values = { slot: sample.slot, name: sample.name, ...(sample.record ? { ...recordFields(sample.record.bytes), loop: loopBytes(sample.record.bytes) } : { category: null, tune: 0, level: false, oneShot: true, loop: 0 }) };
   return { id: ++ids, ...pick(sample, FACTS), ...values, first: values, entry: sample, editable: !!sample.record && !sample.problem };
 }
 
@@ -43,6 +45,9 @@ export function itemFromWav(wav, slot, name, { optimize = false } = {}) {
   const bytes = entryFromWav(from, slot, name, { tune });
   return { ...itemOf(parseSampleFile(entryAsFile(bytes, slot)).samples[0]), entry: null, bytes, wav, optimize, skip };
 }
+
+/** The same place in `next`, which holds the audio of `item` at another length. */
+const loopAt = (loop, item, next) => Math.round((loop / (2 * item.channels)) * (next.frames / item.frames)) * 2 * next.channels;
 
 /** The staged changes to `parsed`, whose header is `header`. */
 export function sampleEdits(header, parsed) {
@@ -107,7 +112,7 @@ export function sampleEdits(header, parsed) {
         if (!i.wav || !i.optimize || i.skip) return i;
         if (!made.has(i)) {
           const next = itemFromWav(i.wav, i.first.slot, i.first.name, { optimize: on });
-          made.set(i, { ...next, ...pick(i, FIELDS), id: i.id, optimize: true, tune: i.tune + next.first.tune - i.first.tune });
+          made.set(i, { ...next, ...pick(i, FIELDS), id: i.id, bpm: i.bpm, optimize: true, tune: i.tune + next.first.tune - i.first.tune, loop: i.loop === i.first.loop ? next.first.loop : loopAt(i.loop, i, next) });
         }
         return made.get(i);
       };

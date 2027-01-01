@@ -147,6 +147,9 @@ export class PatternFile {
 
   get count() { return this.blocks.length; }
 
+  /** A backup of the blue Electribe 2, whose parts play oscillators, not samples. */
+  get blue() { return ascii(this.header, 0x10, 9) === PATTERN_FILE.blueDevice; }
+
   /** Pattern n, counted from 1 as on the device. The pattern works on its own copy. */
   pattern(n) {
     if (!Number.isInteger(n) || n < 1 || n > this.count) throw new RangeError(`Pattern ${n} gibt es in dieser Datei nicht`);

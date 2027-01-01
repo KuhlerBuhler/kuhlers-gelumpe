@@ -25,9 +25,9 @@ const MODELS = {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, all: HTMLElement, open: (id: "sample-ai" | "generated") => void, toEditor: (file: File) => void }} options all: where the page of all sounds goes; open: goes to one of the two pages; toEditor: opens a sound in the editor
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, all: HTMLElement, open: (id: "sample-ai" | "generated") => void, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<void> }} options all: where the page of all sounds goes; open: goes to one of the two pages; toEditor: opens a sound in the editor; toCatalog: asks for a catalog and puts it in
  */
-export function sampleAiPage(root, { client, all, open, toEditor }) {
+export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
   let shown = null;
 
   /** The sounds one click asked for: the order, how many are done and when it began. Null when none are to come. */
@@ -52,7 +52,7 @@ export function sampleAiPage(root, { client, all, open, toEditor }) {
   ]));
 
   const options = {
-    client, toast, toEditor,
+    client, toast, toEditor, toCatalog,
     remove: id => results.remove(id),
     again(sound) {
       open("sample-ai");

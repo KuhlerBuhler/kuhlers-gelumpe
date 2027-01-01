@@ -266,8 +266,8 @@ test("what the device lives from is guarded: samples have their page, a firmware
   assert.deepEqual(await samples.locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download"]);
   await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Kick", 501: "Snare" })));
   await samples.locator("[data-act=open]").click();
-  assert.equal(await page.locator("#cee-area-sampleset").isVisible(), true);
-  await page.locator(".cee-sf-row").first().waitFor();
+  await page.locator("#cee-area-sample-catalog").waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await sampleNames(page), ["Kick", "Snare"]);
 
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
@@ -278,14 +278,14 @@ test("what the device lives from is guarded: samples have their page, a firmware
   assert.deepEqual(await sampleNames(page), ["Snare"], "a change that is not written yet stays");
 });
 
-test("a copy of the sample file opens on the Samples page and is written back to its own place", async () => {
+test("a copy of the sample file opens on the page Katalog and is written back to its own place", async () => {
   const COPY = "Backup/e2sSample alt.all";
   const page = await open({ files: { [SAMPLES]: text("samples"), [COPY]: Array.from(file({ 500: "Kick", 501: "Snare" })), "Backup/e2sSample leer.all": text("nothing") }, folder: "Backup" });
   await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Hat" })));
   const shown = () => sampleNames(page);
   assert.deepEqual(await (await offers(page, "e2sSample alt.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
   await page.locator("#cee-card-actions [data-act=open]").click();
-  await page.locator("#cee-area-sampleset .cee-sf-row").first().waitFor();
+  await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await shown(), ["Kick", "Snare"]);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /^Backup\/e2sSample alt\.all: 2 Samples/);
   await dropSample(page, 501);

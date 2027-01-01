@@ -136,7 +136,7 @@ Quelle: Messung 2026-10-19/kartenfehler-beim-start (gelöscht, `git show 03c7827
 
 Die Startseite zeigt wenige Themen vor dem Rest (`FIRST_CASES` in `data/rescue.mjs`: Hacktribe, "No File", "Invalid File", Installation, Test im Patcher), geordnet nach dem, was im Discord am häufigsten gefragt wird. Fragen zur Bedienung der App stehen darunter und kommen beim Tippen oder unter "Alle Themen zeigen": Installation und Patcher, Hacktribe, Plugins, Spiele wie Tetris, eigene Effekte, Emulator, eigene Samples (WAV), Updates, Einstellungen speichern (WRITE) und das Startbild.
 
-Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die Seiten Plugins, Studio, Dateien (Sample Manager), Splash Screen, Animationen und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates (`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
+Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die Seiten Plugins, Studio, Katalog (Sample Manager), Splash Screen, Animationen und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates (`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
 
 ## Ablauf der Seite
 

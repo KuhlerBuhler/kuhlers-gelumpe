@@ -98,3 +98,6 @@ export function* detectKeySteps(mono, rate) {
 
 /** Same as detectKeySteps, in one go. */
 export const detectKey = (mono, rate) => runSync(detectKeySteps(mono, rate));
+
+/** The same key `by` semitones higher. */
+export const transposed = ({ note = null, ...key }, by) => ({ ...key, key: NOTES[(((NOTES.indexOf(key.key) + by) % 12) + 12) % 12], note: note === null ? null : note + by });

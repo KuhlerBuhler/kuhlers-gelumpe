@@ -5,11 +5,17 @@
  * No DOM.
  */
 import { loopCandidates } from "./loop-cut.mjs";
+import { loudness } from "./sound-eq.mjs";
 
 const PEAK = 10 ** (-1 / 20);
 const SEAM_MS = 5;
 const START_MS = 1;
 const LOOP_MS = 10;
+/** Quieter than this below the loudest sample counts as silence at the ends of a sound. */
+const SILENCE = 10 ** (-45 / 20);
+const SILENCE_ROOM_MS = 5;
+/** What sounds are brought to when they are to be equally loud, in LUFS. */
+const EVEN_LUFS = -14;
 
 /** @typedef {{ src: Float32Array[], from: number, to: number, gain: number, back: boolean }} Piece */
 /** @typedef {{ at: number, bar: boolean }} Beat a beat of the grid; `bar` marks the first one of a bar */
@@ -219,6 +225,37 @@ export function soundEdit(source, rate) {
     normalize(from, to) {
       const peak = peakOf(sound, from, to);
       if (peak && Math.abs(PEAK / peak - 1) > 1e-4) level(from, to, PEAK / peak);
+    },
+
+    /** Brings the stretch to the loudness every sound gets this way, as far as its peaks leave room. */
+    even(from, to) {
+      const peak = peakOf(sound, from, to);
+      const loud = loudness(range(sound, from, to), rate);
+      if (!peak || loud === null) return;
+      const gain = Math.min(10 ** ((EVEN_LUFS - loud) / 20), PEAK / peak);
+      if (Math.abs(gain - 1) > 1e-3) level(from, to, gain);
+    },
+
+    /** Where the sound begins and ends, without the silence before and behind it. */
+    heard() {
+      const least = peakOf(sound) * SILENCE;
+      const loud = i => sound.some(data => Math.abs(data[i]) > least);
+      let from = 0;
+      let to = end();
+      while (from < to && !loud(from)) from++;
+      while (to > from && !loud(to - 1)) to--;
+      const room = samples(SILENCE_ROOM_MS);
+      return from === to ? { from: 0, to: end() } : { from: Math.max(0, from - room), to: Math.min(end(), to + room) };
+    },
+
+    /** Puts `other`, as long as the stretch, in its place; inside the sound the two run into each other within a few milliseconds. */
+    replace(from, to, other) {
+      const ramp = Math.min(samples(SEAM_MS), (to - from) >> 1);
+      const mixed = other.map((data, c) => Float32Array.from(data, (x, i) => {
+        const near = Math.min(from > 0 ? (i + 1) / ramp : 1, to < end() ? (to - from - i) / ramp : 1, 1);
+        return near === 1 ? x : sound[c][from + i] * (1 - near) + x * near;
+      }));
+      push([...part(0, from), whole(mixed), ...part(to, end())]);
     },
 
     fadeIn(from, to) { if (to > from) push([...part(0, from), ...shaped(from, to, (i, n) => i / n), ...part(to, end())]); },

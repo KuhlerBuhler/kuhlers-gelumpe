@@ -167,9 +167,10 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
 /**
  * One sample entry out of a WAV: fmt, data and the "korg" chunk with its 1172-byte "esli" record. An esli the WAV
  * brings is kept and only gets the slot, its import number and the name; without one the record is the one tools/emu/sampleset.py builds.
+ * `record` is used in place of either.
  * 24 bit becomes 16 bit: the red's loader keeps only 16 (docs/messungen/2026-10-15-sample-fehler.md), the blue's skips 24.
  */
-export function entryFromWav(wav, slot, name, { tune } = {}) {
+export function entryFromWav(wav, slot, name, { tune, record: given = null } = {}) {
   const c = wavChunks(wav);
   if (!c.fmt || c.fmt.size < 16 || !c.data) throw new SampleFileError("samplefile.chunks");
   const d = describe(wav, 0, wav.length);
@@ -182,7 +183,8 @@ export function entryFromWav(wav, slot, name, { tune } = {}) {
   if (pcm.length > SAMPLE_MAX) throw new SampleFileError("samplefile.tooBig", { size: Math.round(pcm.length / 1048576), max: 25 });
   const record = new Uint8Array(ESLI);
   const kept = d.esli !== null && c.korg.size >= 8 + ESLI;
-  if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
+  if (given) record.set(given);
+  else if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));
   else {
     const frameBytes = d.channels * 2;
     const bytesOf16 = d.frames * frameBytes;
@@ -224,11 +226,25 @@ export function entryFromWav(wav, slot, name, { tune } = {}) {
 export const recordFields = head => ({ category: u16(head, 18), tune: (head[ESLI_TUNE] << 24) >> 24, level: head[66] !== 0, oneShot: head[52] !== 0 });
 
 /**
+ * What a sample plays of its audio, in frames: from START to END, and its loop start counted from there, null for a one-shot.
+ * Loop and END are stored counted from START. A record whose points do not fit the audio plays all of it.
+ * @param {Uint8Array} head the start of its record
+ */
+export function playedPart(head, { frames, channels }) {
+  const [start, loop, end] = [40, 44, 48].map(at => Math.floor(u32(head, at) / (2 * channels)));
+  const fits = end > 0 && start < frames;
+  const from = fits ? start : 0;
+  const to = fits ? Math.min(frames, start + end + 1) : frames;
+  return { from, to, loop: head[52] ? null : loop < to - from - 1 ? loop : 0 };
+}
+
+/**
  * The start of a record with `fields` changed; what is not named stays. The firmware's import number of a user slot is the slot + 50.
  * One-shot is a flag and, as SAMPLE EDIT stores it, a loop start on the end point; off puts the loop start back to the start.
- * @param {{ slot?: number, name?: string, category?: number, tune?: number, level?: boolean, oneShot?: boolean }} fields
+ * `loop` is the loop start of a sample that is no one-shot, in bytes of 16-bit audio from its start.
+ * @param {{ slot?: number, name?: string, category?: number, tune?: number, level?: boolean, oneShot?: boolean, loop?: number }} fields
  */
-function editRecord(head, { slot, name, category, tune, level, oneShot }) {
+function editRecord(head, { slot, name, category, tune, level, oneShot, loop }) {
   const out = Uint8Array.from(head);
   if (slot !== undefined) { put16(out, 0, slot); put16(out, 20, importNumber(slot)); put16(out, 78, slot); }
   if (name !== undefined) {
@@ -243,6 +259,7 @@ function editRecord(head, { slot, name, category, tune, level, oneShot }) {
     if (oneShot) put32(out, 44, u32(out, 48));
     else if (u32(out, 44) >= u32(out, 48)) put32(out, 44, 0);
   }
+  if (loop !== undefined && !out[52]) put32(out, 44, Math.min(loop, u32(out, 48)));
   return out;
 }
 
@@ -254,6 +271,13 @@ export function editEntry(entry, fields) {
   return out;
 }
 
+/** One entry with the import number of its slot, which a file made elsewhere may not have. */
+export function numberedEntry(entry, slot) {
+  const { korg } = wavChunks(entry);
+  const right = slot < FIRST_USER || !korg || korg.size < 8 + RECORD_HEAD || u16(entry, korg.at + 8 + 20) === importNumber(slot);
+  return right ? entry : editEntry(entry, { slot });
+}
+
 /**
  * What a change to the file comes to, as little as possible to move: the new header, the entries that stay and where they
  * go (compacted, in the order they lie in the file), and the new entries appended behind them. Removing leaves no gap. A sample
@@ -261,17 +285,17 @@ export function editEntry(entry, fields) {
  * and so does the record of a user sample whose import number is not its slot's.
  * @param {Uint8Array} header the first 4096 bytes of the old file (or the whole file)
  * @param {{ samples: { slot: number, offset: number, length: number }[], size: number }} parsed
- * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[] }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots
+ * @param {{ remove?: Iterable<number>, edit?: Iterable<[number, object]>, add?: { slot: number, bytes: Uint8Array }[], anySlot?: boolean }} change `edit`: the slot in the old file and the fields of editRecord; two samples can swap their slots. `anySlot`: new entries may lie below the user slots too
  * @returns {{ header: Uint8Array, keeps: { from: number, to: number, length: number }[], moves: { from: number, to: number, length: number }[], patches: { at: number, bytes: Uint8Array }[], appends: { at: number, bytes: Uint8Array }[], size: number }}
  */
-export function planChange(header, parsed, { remove = [], edit = [], add = [] } = {}) {
+export function planChange(header, parsed, { remove = [], edit = [], add = [], anySlot = false } = {}) {
   const gone = new Set(remove);
   const edits = new Map([...edit].filter(([slot]) => !gone.has(slot)));
   const target = new Map([...edits].map(([from, { slot = from }]) => [from, slot]).filter(([from, to]) => from !== to));
   const slots = new Set(parsed.samples.map(s => s.slot).filter(s => !gone.has(s) && !target.has(s)));
   const claim = slot => {
     if (slots.has(slot)) throw new SampleFileError("samplefile.slotTaken", { slot: slot + 1 });
-    if (slot < FIRST_USER || slot > LAST_USER) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
+    if (!anySlot && (slot < FIRST_USER || slot > LAST_USER)) throw new SampleFileError("samplefile.slotRange", { slot: slot + 1 });
     slots.add(slot);
   };
   for (const to of target.values()) claim(to);

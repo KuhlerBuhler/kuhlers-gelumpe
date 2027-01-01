@@ -1,5 +1,6 @@
 /** Hearing and drawing a sample entry of the Samples page: PCM out of the WAV, its peaks, and one voice that plays. */
 import { wavChunks } from "../../src/sample-file.mjs";
+import { closeOutput, openOutput } from "./playback.mjs";
 
 const PEAKS = 120;
 
@@ -24,7 +25,6 @@ export function peaksOf(wav) {
 
 /** One voice: a new sample stops the one before, and any other player of the app. */
 export function samplePlayer() {
-  let context = null;
   let playing = null;
   const stop = () => {
     if (!playing) return;
@@ -34,16 +34,17 @@ export function samplePlayer() {
     node.onended = null;
     node.stop();
     window.ui?.releaseAudio(stop);
+    closeOutput();
     onEnd();
   };
   return {
     stop,
     /** Called in the click itself: a browser lets sound start only from there, and loading over USB takes longer. */
-    unlock() { context ??= new AudioContext(); context.resume(); },
+    unlock: openOutput,
     /** Plays `wav` at the pitch of `tune` semitones; `onProgress` gets 0 to 1. */
     play(wav, { tune = 0, onProgress, onEnd }) {
       stop();
-      this.unlock();
+      const context = openOutput();
       const { channels, frames, rate } = pcmOf(wav);
       const buffer = context.createBuffer(channels.length, frames, rate);
       channels.forEach((data, c) => buffer.copyToChannel(data, c));

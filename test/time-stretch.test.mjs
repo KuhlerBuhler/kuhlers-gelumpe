@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attacks, stretch } from "../src/time-stretch.mjs";
+import { attacks, repitch, stretch } from "../src/time-stretch.mjs";
 import { detectBpm, fftInPlace } from "../src/bpm-detect.mjs";
+import { peakOf } from "../src/sound-edit.mjs";
 import { drumTrack, RATE } from "./loop-audio.mjs";
 
 const N = 65536;
-const peakOf = (channels, from = 0, to = channels[0].length) => channels.reduce((top, data) => data.subarray(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), top), 0);
 const chord = (freqs, seconds) => Float32Array.from({ length: seconds * RATE }, (_, i) => freqs.reduce((sum, f) => sum + 0.15 * Math.sin((2 * Math.PI * f * i) / RATE), 0));
 /** How much of the sound lies within 4 Hz of these notes, in dB below everything else: -20 is one hundredth beside them. */
 function beside(x, freqs) {
@@ -57,4 +57,10 @@ test("a loop stays a loop: its end runs on into its start, in both channels", ()
   // A window of half a wave: a dip where the end meets the start cannot hide beside a full one.
   const half = Math.ceil(RATE / 96 / 2) + 2;
   for (let at = 0; at + half <= out[0].length; at += 60) assert.ok(peakOf(out, at, at + half) > 0.3, `nearly as loud as before at ${at}`);
+});
+
+test("with the pitch going along a sound gets shorter and higher by the same factor", () => {
+  const [out] = repitch([chord([220], 4)], 0.8);
+  assert.equal(out.length, 4 * RATE * 0.8);
+  assert.ok(beside(out, [275]) < -40);
 });
