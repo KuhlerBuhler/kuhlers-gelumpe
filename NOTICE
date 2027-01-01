@@ -76,7 +76,7 @@ Everything in `src/`, `bin/`, `test/`, `tools/` (except the GPL files listed bel
 measured on a Korg Electribe 2 Sampler, firmware 2.02, unless a comment says
 otherwise.
 
-## Models of the Stem Extractor and Sample AI
+## Models of the Stem Extractor and Sample Generator
 
 Neither the repository nor the installers carry a model, Python or any package below. The app loads
 them from their publishers when the user asks for a model, checks each file against the SHA-256 in

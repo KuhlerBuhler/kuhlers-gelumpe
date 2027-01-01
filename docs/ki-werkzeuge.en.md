@@ -1,8 +1,8 @@
-# Stem Extractor and Sample AI
+# Stem Extractor and Sample Generator
 
 [Deutsche Version](ki-werkzeuge.md) | English version
 
-Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks. Sample AI turns a
+Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks. The Sample Generator turns a
 description into a sound. Both run on a computer and on an Android phone and work on your device: songs, descriptions and results
 do not leave it.
 
@@ -10,7 +10,7 @@ do not leave it.
 
 The app takes the model that fits your device best. When it is not there yet, the first "Extract" or "Generate" asks whether to
 download it and goes straight on afterwards. From then on everything works offline. A download that was interrupted goes on where it
-stopped. "Change model" lets you take another one or delete one. Sample AI on a phone has only one model, there "Delete model" stands
+stopped. "Change model" lets you take another one or delete one. The Sample Generator on a phone has only one model, there "Delete model" stands
 at the bottom of the page.
 
 | Model | For | Download | Memory |
@@ -22,11 +22,11 @@ at the bottom of the page.
 | Music | melodies, chords, loops | 1.6 GB, otherwise 2.3 GB | from 8 GB |
 | Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
-For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all other computers.
-A phone has "Effects". With the first sound Sample AI adds 1 GB of working files there. The first model of each page
+For the Sample Generator the first size is for Macs with an Apple chip from macOS 15, the second for all other computers.
+A phone has "Effects". With the first sound the Sample Generator adds 1 GB of working files there. The first model of each page
 brings another 50 to 80 MB on a computer for Python and the programs that run it, and 3 to 14 MB on a phone.
 
-| System | Stem Extractor | Sample AI |
+| System | Stem Extractor | Sample Generator |
 |---|---|---|
 | Mac with Apple chip | from macOS 14 | from macOS 12 |
 | Mac with Intel | from macOS 13 | no |
@@ -48,7 +48,7 @@ Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
 | 4 tracks | 9.6 s | 1.6 GB |
 | 5 tracks | 10.8 s | 1.9 GB |
 
-## Sample AI
+## Sample Generator
 
 Choose "One-shot" or "Loop". The app then asks page by page what it should be, in which style and how it sounds: tap, then "Next". Each
 page ends with a field for words of your own, best in English. A loop also takes a tempo. The app sets the length to match, four bars for a loop. It turns what you picked into
@@ -80,7 +80,7 @@ In the app's data folder under `ai`: the models in `files`, Python in `runtime`,
 
 ## Licences
 
-The Stem Extractor uses Spleeter by Deezer (MIT licence). Sample AI uses Stable Audio 3 by Stability AI: the Stability AI Community
+The Stem Extractor uses Spleeter by Deezer (MIT licence). The Sample Generator uses Stable Audio 3 by Stability AI: the Stability AI Community
 License allows use free of charge up to a yearly revenue of 1 million US dollars. Whoever earns money with the sounds registers with
 [Stability AI](https://stability.ai/community-license) first. The app shows the licence before the first download. All sources are in
 [NOTICE](../NOTICE).

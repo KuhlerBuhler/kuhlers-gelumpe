@@ -1,4 +1,4 @@
-/** Stem Extractor and Sample AI with the app's side played by support/ai-app.mjs: no model is loaded and none runs. */
+/** Stem Extractor and Sample Generator with the app's side played by support/ai-app.mjs: no model is loaded and none runs. */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp } from "./harness.mjs";

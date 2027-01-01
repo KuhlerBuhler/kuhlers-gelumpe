@@ -1,5 +1,5 @@
 /**
- * The form of Sample AI, one question after the other: a one-shot, a loop or a description of one's own, then what it is,
+ * The form of the Sample Generator, one question after the other: a one-shot, a loop or a description of one's own, then what it is,
  * its style, how it sounds, and last the length and the button that makes it.
  */
 import { el } from "./fields.mjs";

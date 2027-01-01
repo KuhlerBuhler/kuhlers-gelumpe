@@ -1,5 +1,5 @@
 /**
- * The desktop app's side of the Stem Extractor and Sample AI (src-tauri/src/ai.rs): the computer, the models, the load
+ * The desktop app's side of the Stem Extractor and Sample Generator (src-tauri/src/ai.rs): the computer, the models, the load
  * and the job that run. Both pages share one client, for the app does one load and one job at a time.
  */
 import { t } from "./i18n.mjs";
