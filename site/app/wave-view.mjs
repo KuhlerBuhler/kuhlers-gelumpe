@@ -36,10 +36,10 @@ function overviewOf(channels) {
 }
 
 /**
- * @param {{ rate: number, snap: (pos: number, reach: number) => number, onSelect: () => void }} options
- *   snap: where a place that was set by hand comes to lie; onSelect: the stretch or the cursor changed
+ * @param {{ id: string, rate: () => number, snap: (pos: number, reach: number) => number, onSelect: () => void }} options
+ *   id: what the ids of its parts begin with; snap: where a place that was set by hand comes to lie; onSelect: the stretch or the cursor changed
  */
-export function waveView({ rate, snap, onSelect }) {
+export function waveView({ id, rate, snap, onSelect }) {
   let channels = [new Float32Array(1)];
   let overview = null;
   let beats = [];
@@ -50,15 +50,15 @@ export function waveView({ rate, snap, onSelect }) {
   let playing = null;
   let frame = 0;
 
-  const canvas = el("canvas", { className: "cee-wave-canvas", id: "cee-edit-wave", tabIndex: 0, role: "slider", ariaLabel: t("editor.wave") });
+  const canvas = el("canvas", { className: "cee-wave-canvas", id: `${id}-wave`, tabIndex: 0, role: "slider", ariaLabel: t("editor.wave") });
   const head = el("div", { className: "cee-wave-head", hidden: true });
-  const handle = (id, text) => el("div", { className: "cee-wave-handle", id, role: "slider", tabIndex: 0, ariaLabel: t(text), hidden: true }, el("span"));
-  const start = handle("cee-edit-from", "editor.wave.from");
-  const end = handle("cee-edit-to", "editor.wave.to");
+  const handle = (own, text) => el("div", { className: "cee-wave-handle", id: own, role: "slider", tabIndex: 0, ariaLabel: t(text), hidden: true }, el("span"));
+  const start = handle(`${id}-from`, "editor.wave.from");
+  const end = handle(`${id}-to`, "editor.wave.to");
   const stage = el("div", { className: "cee-wave" }, [canvas, head, start, end]);
   const mapCanvas = el("canvas", { ariaHidden: "true" });
   const mapWindow = el("div", { className: "cee-wave-window" });
-  const map = el("div", { className: "cee-wave-map", id: "cee-edit-map", hidden: true }, [mapCanvas, mapWindow]);
+  const map = el("div", { className: "cee-wave-map", id: `${id}-map`, hidden: true }, [mapCanvas, mapWindow]);
   const node = el("div", { className: "cee-wave-view" }, [stage, map]);
 
   const length = () => channels[0].length;
@@ -146,15 +146,15 @@ export function waveView({ rate, snap, onSelect }) {
 
   /** Times along the top, at round steps that leave room for the text. */
   function ruler(ctx, dpr, color, font) {
-    const step = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120].find(s => (s * rate) / per() >= 72) ?? 300;
+    const step = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120].find(s => (s * rate()) / per() >= 72) ?? 300;
     const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
     ctx.fillStyle = color;
     ctx.font = `${12 * dpr}px ${font}`;
     ctx.textBaseline = "middle";
-    for (let k = Math.ceil(from / rate / step); k * step * rate <= to; k++) {
+    for (let k = Math.ceil(from / rate() / step); k * step * rate() <= to; k++) {
       const time = k * step;
       const text = `${Math.floor(time / 60 + 1e-9)}:${(time % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, "0")}`;
-      const x = xOf(time * rate) * dpr;
+      const x = xOf(time * rate()) * dpr;
       if (x + ctx.measureText(text).width + 4 * dpr < canvas.width) ctx.fillText(text, x + 4 * dpr, (RULER * dpr) / 2);
     }
   }
@@ -176,9 +176,9 @@ export function waveView({ rate, snap, onSelect }) {
   }
   function describe(slider, pos) {
     slider.ariaValueMin = "0";
-    slider.ariaValueMax = String(Math.round((length() / rate) * 1000));
-    slider.ariaValueNow = String(Math.round((pos / rate) * 1000));
-    slider.ariaValueText = stamp(pos / rate);
+    slider.ariaValueMax = String(Math.round((length() / rate()) * 1000));
+    slider.ariaValueNow = String(Math.round((pos / rate()) * 1000));
+    slider.ariaValueText = stamp(pos / rate());
   }
 
   function select(a, b, { quiet = false } = {}) {
@@ -256,7 +256,7 @@ export function waveView({ rate, snap, onSelect }) {
       const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
       if (!way || !stretch) return;
       event.preventDefault();
-      const pos = stretch[own] + way * (event.shiftKey ? 10 : 1) * (rate / 1000);
+      const pos = stretch[own] + way * (event.shiftKey ? 10 : 1) * (rate() / 1000);
       select(stretch[other], own === "from" ? Math.min(pos, stretch.to - 1) : Math.max(pos, stretch.from + 1));
     });
   }

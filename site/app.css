@@ -5189,8 +5189,13 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .cee-sf-field-wide { grid-column: 1 / -1; }
 #cee-sf-detail :is(.muted, .cee-sf-note) { margin: 0; padding: 0; }
-#cee-sf-detail .actions { flex-flow: row wrap; }
-#cee-sf-detail .actions > .btn { flex: 1 1 auto; padding-inline: var(--space-3); }
+#cee-sf-detail .cee-sf-note:empty { display: none; }
+.ui-dialog.cee-sample-window { width: min(60rem, calc(100vw - 2 * var(--space-4))); }
+.cee-sample-window .ui-dialog-body { gap: var(--space-5); }
+.cee-sample-window .cee-wave-canvas { height: clamp(calc(var(--space-16) * 2), 26vh, calc(var(--space-16) * 4)); }
+.cee-sample-window .cee-loop-row { gap: var(--space-4) var(--space-6); }
+.cee-sample-window .cee-loop-row > .cee-loop-row { align-self: end; min-height: var(--space-10); align-items: center; }
+.cee-sample-window .ui-dialog-foot .danger { margin-inline-end: auto; }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
 .cee-sf-table input[type="checkbox"] { display: block; }
@@ -5444,6 +5449,27 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-wave-window { position: absolute; inset-block: 0; min-width: var(--space-1); border: 1px solid var(--color-accent-primary); border-radius: var(--radius-xs); background: var(--color-accent-primary-ring); }
 @media (max-width: 720px) {
   .cee-edit-times { order: 1; flex-basis: 100%; }
+}
+
+.cee-eq-stage { position: relative; }
+.cee-eq-stage canvas { display: block; width: 100%; height: clamp(calc(var(--space-16) * 3), 34vh, calc(var(--space-16) * 5)); }
+.cee-eq-point { position: absolute; display: grid; place-items: center; width: var(--control-target-min); height: var(--control-target-min); translate: -50% -50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cee-eq-point span { display: grid; place-items: center; width: var(--space-6); height: var(--space-6); border: 2px solid var(--color-accent-primary); border-radius: 50%; background: var(--color-bg-popover); font-size: var(--text-xs); color: var(--color-text-primary); }
+.cee-eq-point[data-chosen] span { background: var(--color-accent-primary); color: var(--color-bg-popover); }
+.cee-eq-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
+@media (max-width: 720px) {
+  .ui-dialog.cee-sample-window { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .cee-sample-window .ui-dialog-box { height: 100%; border: 0; }
+  .cee-sample-window .ui-dialog-body { flex: 1; }
+  /* Two fingers zoom here, and all tools fit in one row. */
+  .cee-sample-window .cee-edit-zoom { display: none; }
+  .cee-sample-window .cee-edit-bar { padding-inline: var(--space-3); }
+  .cee-sample-window .cee-edit-bar .btn { padding-inline: var(--space-2); }
+  .cee-sample-window .cee-edit-bar { gap: var(--space-1) var(--space-1); }
+}
+@media (min-width: 721px) {
+  #cee-sf-detail .cee-sf-fields { grid-template-columns: 2fr 2fr 1fr 1fr auto auto; align-items: end; }
+  #cee-sf-detail .cee-sf-field-wide { grid-column: auto; }
 }
 
 /* Stem Extractor and Sample Generator: the model, the song on its mixer, the sounds made. */

@@ -1,7 +1,7 @@
 /** The window that asks for another tempo, with the choice whether the pitch goes along, and lets it be heard before. */
 import { atTempo } from "../../src/time-stretch.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
-import { iconButton } from "./controls.mjs";
+import { iconButton, segmented } from "./controls.mjs";
 import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
@@ -17,6 +17,13 @@ export const BPM_MAX = 200;
 /** A sound may get as fast as the Electribe plays. */
 export const NEW_BPM_MAX = 300;
 
+/** The choice whether the pitch stays or goes along with the tempo. */
+export function pitchChoice(name, onChange) {
+  const choice = segmented(name, [["same", t("tempo.pitch.same")], ["along", t("tempo.pitch.along")]], t("tempo.pitch"));
+  for (const input of choice.inputs) input.addEventListener("change", onChange);
+  return { node: choice.node, along: () => choice.value() === "along", choose(along) { choice.inputs[along ? 1 : 0].checked = true; } };
+}
+
 /**
  * @param {{ tempos: number[], hear: () => Promise<{ channels: Float32Array[], rate: number }> }} sounds their tempos, and the audio of the first one for listening
  * @param {(tempo: { to: number, samePitch: boolean }, step: Function) => Promise<void>} work changes the sounds; the window shows its progress and closes behind it
@@ -26,9 +33,8 @@ export async function changeTempo({ tempos, hear }, work) {
   const job = jobDialog({ id: "cee-tempo", title: t("tempo.change"), toast });
   const player = samplePlayer();
   const bpm = el("input", { className: "input", type: "number", id: "cee-tempo-bpm", min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", value: String(Math.round(from * 10) / 10) });
-  const choice = (value, text, checked) => el("label", { className: "ui-segmented-option" }, [el("input", { type: "radio", name: "cee-tempo-pitch", value, checked, onchange: () => player.stop() }), el("span", { textContent: text })]);
-  const pitch = el("div", { className: "ui-segmented", role: "radiogroup", ariaLabel: t("tempo.pitch") }, [choice("same", t("tempo.pitch.same"), true), choice("along", t("tempo.pitch.along"), false)]);
-  const chosen = () => ({ to: Number(bpm.value), samePitch: pitch.querySelector("input:checked").value === "same" });
+  const pitch = pitchChoice("cee-tempo-pitch", () => player.stop());
+  const chosen = () => ({ to: Number(bpm.value), samePitch: !pitch.along() });
   const valid = () => bpm.value !== "" && bpm.checkValidity();
   const play = iconButton("cee-tempo-play", "play", t("loop.play"));
   let playing = false;
@@ -59,8 +65,8 @@ export async function changeTempo({ tempos, hear }, work) {
     });
     if (finished) job.dialog.close(); else show();
   } }, [
-    dialogField(t("loop.bpm"), el("div", { className: "toolbar" }, [bpm, play]), bpm.id),
-    dialogField(t("tempo.pitch"), pitch),
+    dialogField(t("loop.newBpm"), el("div", { className: "toolbar" }, [bpm, play]), bpm.id),
+    dialogField(t("tempo.pitch"), pitch.node),
   ]);
   go.setAttribute("form", form.id);
   const show = () => job.page([form], [go]);

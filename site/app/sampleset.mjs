@@ -26,6 +26,7 @@ import { readFiles } from "./sound-files.mjs";
 import { keyName } from "./key-name.mjs";
 import { searched } from "./sound-rows.mjs";
 import { changeTempo } from "./tempo-change.mjs";
+import { soundEditor, soundJob } from "./sound-editor.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
 
@@ -44,6 +45,8 @@ const FIRST_CATEGORY = 2;
 const PAGE = 100;
 /** Free slots in a row up to this many are all shown; of a longer run only the first two, until it is opened. */
 const SHORT_GAP = 4;
+/** The sample rates every browser plays. */
+const RATES = { min: 8000, max: 96000 };
 const SORTS = {
   slot: (a, b) => a.slot - b.slot,
   name: (a, b) => a.name.localeCompare(b.name) || a.slot - b.slot,
@@ -64,10 +67,9 @@ const labelled = (node, label) => { node.setAttribute("aria-label", label); retu
 
 /**
  * @param {HTMLElement} root
- * @param {{ device: object, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, add: ReturnType<import("./catalog-add.mjs").catalogAdd>, write: (catalog: import("./catalogs.mjs").Catalog) => Promise<void>,
- *   toEditor: (file: File, bpm?: number|null, over?: { catalog: number, title: string, slot: number, name: string }|null) => void }} options write: the window that writes a catalog to a device; toEditor: opens a sound, `over` says which sample of a catalog it is
+ * @param {{ device: object, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, add: ReturnType<import("./catalog-add.mjs").catalogAdd>, write: (catalog: import("./catalogs.mjs").Catalog) => Promise<void> }} options write: the window that writes a catalog to a device
  */
-export function samplesFilePage(root, { device, catalogs, add, write, toEditor }) {
+export function samplesFilePage(root, { device, catalogs, add, write }) {
   /** "catalog", "device" for the file the Electribe reads, "card" for a copy of it on the card, null while nothing is open. */
   let source = null;
   /** The open catalog. */
@@ -359,14 +361,6 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
     else saveFile(zipFiles(files), "e2s-samples.zip", { type: "application/zip", analytics });
   }
 
-  async function openInEditor(id) {
-    const raw = await entriesOf([id]);
-    if (!raw) return;
-    const item = edits.get(id);
-    const over = source === "catalog" && item.entry?.slot === item.slot ? { catalog: catalog.id, title: catalog.name, slot: item.slot, name: title(item) } : null;
-    toEditor(new File([edits.entryBytes(item, raw.get(id))], fileName(item), { type: "audio/wav" }), bpmOf(item), over);
-  }
-
   /** Copies of the picked loops at another tempo; those whose tempo is not known stay out. */
   async function otherTempo(ids) {
     player.stop();
@@ -577,24 +571,84 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
     detail.note.replaceChildren(...[noteOf(s, blue && !s.problem ? blueLoad(edits.items).skip.get(s.slot) : undefined)].filter(Boolean));
   }
 
-  /** All values of one sample in a window; they are staged at once like in the table. */
+  /** The rate a sample plays at, TUNE included, where the browser can take a sound at it. */
+  function playedRate(rate, tune) {
+    const played = Math.round(rate * 2 ** (tune / 12));
+    return played >= RATES.min && played <= RATES.max ? played : rate;
+  }
+
+  /** One sample in a window: its sound with everything to cut and change it, and its values, which are staged at once like in the table. */
   function openDetail(id) {
     const s = edits.get(id);
     const fields = fieldsOf(s);
+    /** Whether saving here saves the catalog: only when nothing else was open in it. */
+    const alone = source === "catalog" && !edits.dirty();
+    const cuttable = !s.problem && s.slot >= FIRST_USER;
+    let editor = null;
+    /** The rate in the file, which TUNE does not change. */
+    let fileRate = 0;
     const field = (key, control, className = "") => el("div", { className: `ui-field ${className}` }, [el("span", { className: "ui-field-label", textContent: t(key), ariaHidden: "true" }), control]);
     const heading = el("h2", { className: "ui-dialog-title", id: "cee-sf-detail-title" });
-    const dialog = el("dialog", { className: "ui-dialog", id: "cee-sf-detail" });
+    const dialog = el("dialog", { className: "ui-dialog cee-sample-window", id: "cee-sf-detail" });
     dialog.setAttribute("aria-labelledby", heading.id);
-    const leave = act => () => { dialog.close(); act(); };
-    const action = (key, act, props) => el("button", { type: "button", className: "btn", textContent: t(key), onclick: leave(act), ...props });
     const hear = playButton(s);
     // Reading a sample from the Electribe takes a moment, a second press must not start it again.
-    hear.onclick = async () => { hear.disabled = true; try { await play(id); } finally { hear.disabled = false; } };
+    hear.onclick = async () => {
+      hear.disabled = true;
+      try { if (cuttable) await showSound(await entriesOf([id]), true); else await play(id); } finally { hear.disabled = false; }
+    };
     detail = { id, title: heading, canvas: el("canvas", { ariaHidden: "true" }), play: hear, slot: fields.slot, note: el("div", { className: "cee-sf-note" }) };
+    const sound = el("div", { className: "cee-sec" }, el("div", { className: "cee-sf-listen" }, [hear, detail.canvas]));
+    const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-detail-save", textContent: t("common.save"), disabled: true, onclick: () => void saveSound() });
+
+    /** Brings the sound into the window, from `raw` as entriesOf() gives it. */
+    async function showSound(raw, heard = false) {
+      if (!raw || !dialog.isConnected) return;
+      const { channels, rate } = pcmOf(raw.get(id));
+      const shownRate = playedRate(rate, edits.get(id).tune);
+      const job = soundJob("cee-cut-job");
+      const last = () => [...document.querySelectorAll("dialog[open]")].at(-1) === dialog;
+      editor = soundEditor({
+        id: "cee-cut", job, brief: true, active: last, speed: () => (rate * 2 ** (edits.get(id).tune / 12)) / shownRate,
+        // A press beside the window must not throw a change away.
+        onChange: () => { saveButton.disabled = !editor.dirty; dialog.toggleAttribute("data-ui-static", editor.dirty); },
+      });
+      fileRate = rate;
+      sound.replaceChildren(editor.node, job.node);
+      if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)) }) && heard) editor.play();
+    }
+    const wav = () => toWav16(editor.channels, fileRate);
+    /** Puts the changed sound in place of the old one, with the values of the sample. Returns its item. */
+    function stageSound() {
+      const { slot, name, category, tune, level, oneShot } = edits.get(id);
+      if (!addSounds([{ name, wav: wav(), bpm: editor.bpm, values: { ...(category === null ? {} : { category }), tune, level, oneShot } }], { slot, replace: true })) return null;
+      editor.saved();
+      return edits.at(slot);
+    }
+    async function saveSound() {
+      if (!stageSound()) return;
+      dialog.close();
+      if (alone) await saveToCatalog();
+    }
+    /** Closes the window; asks before a changed sound is lost. */
+    async function leave() {
+      if (editor?.dirty && !await window.ui?.confirm({ title: t("card.discard.title"), text: t("editor.discard"), confirmLabel: t("card.discard.confirm"), danger: true })) return false;
+      dialog.close();
+      return true;
+    }
+    const menuButton = iconButton("more", t("sampleset.menu", { name: title(s) }), { onclick: () => {
+      const box = menuButton.getBoundingClientRect();
+      openMenu(box.right, box.bottom, [
+        [t("sampleset.replace"), async () => { const { slot } = edits.get(id); if (await leave()) await pickWavs({ slot, replace: true }); }, { disabled: s.slot < FIRST_USER }],
+        [t("sampleset.saveWav"), () => (editor?.dirty ? saveFile(wav(), fileName(edits.get(id)), { type: "audio/wav", analytics: { feature: "sample_set" } }) : void saveWavs([id])), { disabled: !!s.problem }],
+        [t("sampleset.optimize"), () => { const item = editor?.dirty ? stageSound() : edits.get(id); if (!item) return; dialog.close(); void optimize([item.id]); }, { disabled: blue || !s.editable || s.slot < FIRST_USER }],
+      ], menuButton);
+    } });
+    menuButton.setAttribute("aria-haspopup", "menu");
     dialog.append(el("div", { className: "ui-dialog-box" }, [
-      el("header", { className: "ui-dialog-head" }, heading),
+      el("header", { className: "ui-dialog-head" }, [heading, menuButton, iconButton("x", t("common.close"), { className: "btn icon ui-dialog-close", onclick: () => void leave() })]),
       el("div", { className: "ui-dialog-body" }, [
-        s.problem ? null : el("div", { className: "cee-sf-listen" }, [hear, detail.canvas]),
+        s.problem ? null : sound,
         detail.note,
         el("div", { className: "cee-sf-fields" }, [
           field("sampleset.col.name", fields.name, "cee-sf-field-wide"),
@@ -604,35 +658,31 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
           ...[["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"]].map(([name, key]) => { fields[name].append(t(key)); return fields[name]; }),
         ]),
         s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length), ...extras(s)].join(", ") }),
-        el("div", { className: "actions" }, [
-          action("sampleset.replace", () => pickWavs({ slot: edits.get(id).slot, replace: true }), { disabled: s.slot < FIRST_USER }),
-          action("editor.open", () => openInEditor(id), { disabled: !!s.problem }),
-          action("sampleset.saveWav", () => saveWavs([id]), { disabled: !!s.problem }),
-          bpmOf(s) ? action("tempo.change", () => void otherTempo([id])) : null,
-          blue ? null : action("sampleset.optimize", () => optimize([id]), { disabled: !s.editable || s.slot < FIRST_USER }),
-        ]),
       ]),
       el("footer", { className: "ui-dialog-foot" }, [
-        action("common.remove", () => void drop([id]), { className: "btn danger" }),
-        action("common.close", () => {}, { className: "btn cee-primary" }),
+        el("button", { type: "button", className: "btn danger", textContent: t("common.remove"), onclick: () => { dialog.close(); void drop([id]); } }),
+        cuttable ? saveButton : null,
       ]),
     ]));
-    // Escape closes without leaving the field, so what was typed would be lost.
-    dialog.addEventListener("cancel", () => document.activeElement?.blur());
-    dialog.addEventListener("close", () => { detail = null; dialog.remove(); render(); }, { once: true });
+    dialog.addEventListener("cancel", event => {
+      // Escape closes without leaving the field, so what was typed would be lost.
+      document.activeElement?.blur();
+      if (editor?.dirty) { event.preventDefault(); void leave(); }
+    });
+    dialog.addEventListener("close", () => { detail = null; editor?.end(); dialog.remove(); render(); }, { once: true });
+    player.stop();
     document.body.append(dialog);
     if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
     showDetail();
-    if (!s.problem) drawWave(s);
+    if (cuttable && bytesHere(s)) void showSound(new Map([[id, bytesHere(s)]]));
+    else if (!s.problem) drawWave(s);
   }
 
   function rowMenu(s, x, y, opener) {
     openMenu(x, y, [
       [t("common.edit"), () => openDetail(s.id)],
       [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
-      [t("editor.open"), () => openInEditor(s.id), { disabled: !!s.problem }],
       [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
-      ...(bpmOf(s) ? [[t("tempo.change"), () => void otherTempo([s.id])]] : []),
       [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
       [t("sampleset.move"), () => { if (!rowOf(s.id).querySelector(".cee-sf-nr input").offsetParent) openDetail(s.id); (detail?.slot ?? rowOf(s.id).querySelector(".cee-sf-nr input")).select(); }, { disabled: !s.editable }],
       [t("common.remove"), () => void drop([s.id])],
@@ -722,7 +772,7 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
       el("span", { className: "cee-sf-brief", textContent: brief(s) }),
     ]);
     open.setAttribute("aria-haspopup", "dialog");
-    const canvas = el("canvas", { onclick: () => { if (!busy && !s.problem) play(id); } });
+    const canvas = el("canvas", { onclick: () => { if (!busy) openDetail(id); } });
     canvas.setAttribute("aria-hidden", "true");
     const row = line("cee-sf-row", [
       cell("pick", [off ? null : gripOf(id), touchable(select)]),

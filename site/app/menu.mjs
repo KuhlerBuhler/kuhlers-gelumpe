@@ -21,7 +21,8 @@ export function openMenu(x, y, entries, opener) {
   // The event of a scroll that was over before the menu opened can come after it.
   const top = opener.getBoundingClientRect().top;
   window.addEventListener("scroll", () => { if (opener.getBoundingClientRect().top !== top) close(false); }, { capture: true, signal: own.signal });
-  document.body.append(menu);
+  // While a window is open, only what is in it can be used.
+  (opener.closest("dialog") ?? document.body).append(menu);
   // In the top layer, above the toasts.
   menu.showPopover();
   menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;

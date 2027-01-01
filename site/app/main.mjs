@@ -907,7 +907,7 @@ function boot() {
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
-  const toEditor = (file, bpm = null, over = null) => { areas?.select("sample-editor"); void editor.open(file, { bpm, over }); };
+  const toEditor = (file, bpm = null) => { areas?.select("sample-editor"); void editor.open(file, { bpm }); };
   const catalogs = catalogStore({ loose: () => t("catalogs.mine") });
   const inEmulator = async () => {
     const there = await sd.card();
@@ -919,7 +919,7 @@ function boot() {
   const ai = inApp() ? aiClient() : null;
   const add = catalogAdd({ catalogs, places, made: ai ? aiSounds(ai) : async () => [], toEditor });
   const write = chosen => writer(chosen);
-  sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write, toEditor });
+  sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write });
   const writer = catalogWriter({ catalogs, places, samples: sampleset, restart });
   const keeper = catalogKeeper({ catalogs, samples: sampleset, openSamples });
   const save = soundSaver({ places, catalogs, keeper, samples: sampleset, openSamples, restart });
