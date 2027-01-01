@@ -1,16 +1,17 @@
 /**
- * Files from one GELUMPE app straight to another over Bluetooth (src-tauri/src/nearby/). The dialog belongs to the whole app: it opens over
- * every page when somebody sends a file here. The app side keeps the state; while there is something to see, it is read again and again.
+ * Files from one GELUMPE app straight to another over Bluetooth, and a phone that steers the Electribe at a computer (src-tauri/src/nearby/).
+ * The dialog belongs to the whole app: it opens over every page when somebody sends a file here or asks to steer. The app side keeps the state; while there is something to see, it is read again and again.
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { showJob, size } from "./job.mjs";
+import { steerGuest, steerHost } from "./steer.mjs";
 import { t } from "./i18n.mjs";
 
 const toast = toastFor("app");
 const READ_MS = 400;
-const WISH = "cee.nearby.receive";
+const WISHES = { receive: "cee.nearby.receive", host: "cee.nearby.host" };
 const running = transfer => !!transfer && transfer.step !== "done" && transfer.step !== "failed";
 
 /** What went wrong, for people, by the word of the app side (commands.rs, session.rs). */
@@ -31,14 +32,19 @@ async function open(scope = globalThis) {
   if (!invoke) return null;
   try {
     const { supported } = await invoke("nearby_state");
-    return supported ? nearby(invoke, !scope.__GELUMPE_MOBILE) : null;
+    return supported ? nearby(invoke, !scope.__GELUMPE_MOBILE, scope.__TAURI__.core.Channel) : null;
   } catch { return null; }
 }
 
-function nearby(invoke, desktop) {
+function nearby(invoke, desktop, Channel) {
   const listeners = new Set();
-  let state = { found: null, receiving: false, transfer: null };
+  let state = { found: null, receiving: false, hosting: false, transfer: null };
   let file = null;                   // what is to be sent: { bytes, name }
+  let asks = false;                  // a computer to steer is wanted
+  let emulator = null;               // the drawing that steers or is steered
+  let onSteer = async () => {};      // what the app does before a phone steers and after
+  let side = null;                   // this page's end of a running steering (steer.mjs), and whom it is with
+  let turning = null;                // the start of it
   let chosen = "";                   // the name of the device that was tapped
   let trouble = null;                // why the search for devices did not start
   let timer = null;
@@ -69,32 +75,66 @@ function nearby(invoke, desktop) {
     foot.hidden = !foot.childElementCount;
   }
 
+  const pass = text => invoke("nearby_pass", { text });
+  const wanted = () => file || asks;
+  function forget() {
+    file = null;
+    asks = false;
+    void invoke("nearby_look", { on: false }).catch(() => {});
+  }
+
+  async function begin({ sends, peer }) {
+    if (sends) {
+      forget();
+      const note = await onSteer({ peer, end });
+      side = { sends, peer, ...steerGuest(pass, emulator, { onPower: note.power, onWhy: why => toast(why, "info") }) };
+    } else {
+      side = { sends, peer, ...steerHost(pass, emulator) };
+      toast(t("nearby.steer.host.on", { peer }), "info");
+    }
+  }
+
+  function finish() {
+    const { sends, peer, stop } = side;
+    side = null;
+    stop();
+    if (sends) void onSteer(null);
+    else toast(t("nearby.steer.host.off", { peer }), "info");
+  }
+
+  async function hear(text) {
+    if (!side) await read();
+    await turning;
+    side?.hear(JSON.parse(text));
+  }
+
   function drawChoice() {
     const devices = state.found ?? [];
-    const rows = devices.map(device => el("li", {}, el("button", { type: "button", className: "ui-row", onclick: () => sendTo(device) }, [
+    const rows = devices.map(device => el("li", {}, el("button", { type: "button", className: "ui-row", onclick: () => (asks ? steer(device) : sendTo(device)) }, [
       el("span", { className: "ui-row-icon" }, [icon("bluetooth")]),
       el("span", { className: "ui-row-text" }, el("span", { className: "ui-row-title", textContent: device.name || t("nearby.unnamed") })),
     ])));
-    show(t("nearby.send"), [
-      what({ name: file.name, bytes: file.bytes.length }),
+    show(t(asks ? "nearby.steer" : "nearby.send"), [
+      file && what({ name: file.name, bytes: file.bytes.length }),
       rows.length ? el("ul", { className: "ui-list", id: "cee-nearby-devices" }, rows) : null,
-      trouble ? el("p", { className: "cee-note", role: "alert", textContent: reason(trouble) }) : el("p", { className: "muted", role: "status", textContent: t(rows.length ? "nearby.searching.more" : "nearby.searching") }),
+      trouble ? el("p", { className: "cee-note", role: "alert", textContent: reason(trouble) }) : el("p", { className: "muted", role: "status", textContent: t(rows.length ? "nearby.searching.more" : asks ? "nearby.steer.searching" : "nearby.searching") }),
     ], trouble ? [button("cee-nearby-again", t("nearby.again"), look, true)] : []);
   }
 
   function drawTransfer(transfer) {
     const { sends, code, name, size: bytes, why } = transfer;
     const peer = transfer.peer || chosen || t("nearby.unnamed");
-    const heading = t(sends ? "nearby.send" : "nearby.receive");
+    const heading = t(transfer.steers ? "nearby.steer" : sends ? "nearby.send" : "nearby.receive");
     const cancel = button("cee-nearby-cancel", t("common.cancel"), end);
     step = null;
     if (transfer.step === "connecting") show(heading, [el("p", { role: "status", textContent: t("nearby.connecting", { peer }) })], [cancel]);
     if (transfer.step === "code") {
       if (sends) show(heading, [line(t("nearby.code.ask", { peer })), digits(code)], [button("cee-nearby-no", t("nearby.code.no"), () => answer(false)), button("cee-nearby-yes", t("nearby.code.yes"), () => answer(true), true)]);
-      else show(heading, [line(t("nearby.knock", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false))]);
+      else show(t("nearby.connect"), [line(t("nearby.knock", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false))]);
     }
     if (transfer.step === "waiting") show(heading, [el("p", { role: "status", textContent: t("nearby.waiting", { peer }) }), code && digits(code)], [cancel]);
     if (transfer.step === "offer") show(heading, [line(t("nearby.offer", { peer })), what({ name, bytes }), code && line(t("nearby.offer.code", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false)), button("cee-nearby-yes", t("nearby.accept"), () => answer(true), true)]);
+    if (transfer.step === "allow") show(heading, [line(t("nearby.steer.ask", { peer })), code && line(t("nearby.offer.code", { peer })), code && digits(code)], [button("cee-nearby-no", t("nearby.decline"), () => answer(false)), button("cee-nearby-yes", t("nearby.accept"), () => answer(true), true)]);
     if (transfer.step === "moving") {
       const job = el("div", { className: "ui-job", id: "cee-nearby-job" });
       show(heading, [line(t(sends ? "nearby.moving.to" : "nearby.moving.from", { peer }))]);
@@ -105,21 +145,21 @@ function nearby(invoke, desktop) {
       !sends && desktop && button("cee-nearby-show", t("nearby.show"), () => invoke("nearby_show").catch(e => toast(String(e), "error"))),
       button("cee-nearby-done", t("common.close"), end, true),
     ]);
-    if (transfer.step === "failed") show(t(sends ? "nearby.failed" : "nearby.failed.receive"), [el("p", { role: "alert", textContent: reason(why, peer) })], [
+    if (transfer.step === "failed") show(transfer.steers ? heading : t(sends ? "nearby.failed" : "nearby.failed.receive"), [el("p", { role: "alert", textContent: transfer.steers && why === "declined" ? t("nearby.steer.declined", { peer }) : reason(why, peer) })], [
       button("cee-nearby-done", t("common.close"), end),
-      sends && file && button("cee-nearby-again", t("nearby.again"), again, true),
+      sends && (file || transfer.steers) && button("cee-nearby-again", t("nearby.again"), again, true),
     ]);
   }
 
   function draw() {
     const { transfer } = state;
-    const seen = transfer ? { ...transfer, done: 0 } : file ? [state.found, trouble] : null;
+    const seen = transfer?.step === "steering" ? null : transfer ? { ...transfer, done: 0 } : wanted() ? [state.found, trouble] : null;
     // Only a real change draws anew: the focus and a half-pressed button stay.
     const now = JSON.stringify(seen);
     if (now !== drawn) {
       drawn = now;
       if (transfer) drawTransfer(transfer);
-      else if (file) drawChoice();
+      else if (wanted()) drawChoice();
     }
     if (transfer?.step === "moving") step?.(transfer.done, transfer.size);
     if (seen && !dialog.open) window.ui?.openDialog ? window.ui.openDialog(dialog) : dialog.showModal();
@@ -129,10 +169,19 @@ function nearby(invoke, desktop) {
   async function read() {
     clearTimeout(timer);
     try { state = await invoke("nearby_state"); } catch { /* read again */ }
+    const { transfer } = state;
+    if (transfer?.step === "steering" && !side) turning ??= begin(transfer).finally(() => { turning = null; });
+    if (side && transfer?.step !== "steering") finish();
+    // Who only lets others steer has nothing to answer to when that ends, and who ends it here knows.
+    if (transfer?.step === "failed" && (transfer.sends ? transfer.steers && transfer.why === "cancelled" : transfer.steers || !state.receiving)) {
+      if (transfer.sends) forget();
+      await invoke("nearby_close");
+      state.transfer = null;
+    }
     draw();
     for (const listener of listeners) listener(state);
     clearTimeout(timer);
-    if (file || state.receiving || state.transfer) timer = setTimeout(read, READ_MS);
+    if (wanted() || state.receiving || state.hosting || state.transfer) timer = setTimeout(read, READ_MS);
   }
 
   async function look() {
@@ -140,7 +189,7 @@ function nearby(invoke, desktop) {
     draw();
     try { await invoke("nearby_look", { on: true }); } catch (e) { trouble = String(e?.message ?? e); }
     // Closed while the system asked for the permission: nobody waits for devices any more.
-    if (!file) await invoke("nearby_look", { on: false });
+    if (!wanted()) await invoke("nearby_look", { on: false });
     await read();
   }
 
@@ -151,8 +200,15 @@ function nearby(invoke, desktop) {
     await read();
   }
 
-  /** Back to the list of devices with the same file. */
+  async function steer(device) {
+    chosen = device.name;
+    try { await invoke("nearby_steer", { id: device.id }); } catch (e) { toast(reason(String(e?.message ?? e), device.name), "error"); }
+    await read();
+  }
+
+  /** Back to the list of devices with the same wish. */
   async function again() {
+    asks = !file;
     await invoke("nearby_close");
     await look();
   }
@@ -162,7 +218,7 @@ function nearby(invoke, desktop) {
     const active = running(state.transfer);
     await invoke("nearby_close");
     if (!active) {
-      if (file) { file = null; void invoke("nearby_look", { on: false }).catch(() => {}); }
+      if (wanted()) forget();
       state.transfer = null;
       draw();
     }
@@ -182,22 +238,59 @@ function nearby(invoke, desktop) {
       void look();
       void read();
     },
-    /** Lets others send here, or stops it; the wish outlives the app. Gives whether they can now. */
-    async receive(on) {
-      localStorage.setItem(WISH, on ? "1" : "");
-      try { await invoke("nearby_receive", { on }); } catch (e) {
-        localStorage.removeItem(WISH);
+    /** Opens the dialog with the computers in reach whose Electribe can be steered. */
+    steer() {
+      asks = true;
+      file = null;
+      chosen = "";
+      drawn = "";
+      state.found = null;
+      void look();
+      void read();
+    },
+    /** Ends a steering from here. */
+    leave: () => (side || turning ? end() : undefined),
+    /** Lets others send files here ("receive") or steer the Electribe here ("host"), or stops it; the wish outlives the app. Gives whether they can now. */
+    async let(what, on) {
+      localStorage.setItem(WISHES[what], on ? "1" : "");
+      if (what === "host" && !on && side) await end();
+      try { await invoke(`nearby_${what}`, { on }); } catch (e) {
+        localStorage.removeItem(WISHES[what]);
         toast(reason(String(e?.message ?? e)), "error");
       }
       await read();
-      return state.receiving;
+      return what === "host" ? state.hosting : state.receiving;
     },
-    /** Takes up what was switched on the last time. */
-    start() { if (localStorage.getItem(WISH)) void this.receive(true); },
+    /** Takes up what was switched on the last time. `steers({ peer, end })` before this app steers a computer, gives `{ power(on) }`; `steers(null)` after. */
+    start(panel, steers) {
+      emulator = panel;
+      onSteer = steers;
+      const page = new Channel();
+      page.onmessage = text => void hear(text);
+      void invoke("nearby_listen", { page }).catch(() => {});
+      for (const what of Object.keys(WISHES)) if (localStorage.getItem(WISHES[what])) void this.let(what, true);
+    },
     /** `listener(state)` after every reading. */
     watch(listener) { listeners.add(listener); listener(state); },
   };
 }
+
+/** The switch of one of the two wishes; it follows what the app side really does. */
+function nearbySwitch(api, what, id, text, className = "") {
+  const toggle = el("input", { type: "checkbox", role: "switch", id });
+  toggle.addEventListener("change", async () => {
+    toggle.disabled = true;
+    toggle.checked = await api.let(what, toggle.checked);
+    toggle.disabled = false;
+  });
+  api.watch(state => { if (!toggle.disabled) toggle.checked = what === "host" ? state.hosting : state.receiving; });
+  return el("label", { className: `ui-switch ${className}`.trim() }, [toggle, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]);
+}
+
+/** The row for the emulator page's settings: a phone picks the computer to steer, a computer lets a phone steer. */
+export const steerControl = (api, { phone }) => (phone
+  ? el("button", { type: "button", className: "cee-mode-item", id: "cee-nearby-steer", onclick: () => api.steer() }, [icon("bluetooth"), t("nearby.steer")])
+  : nearbySwitch(api, "host", "cee-nearby-host", el("span", { textContent: t("nearby.steer.host") }), "cee-emu-row cee-mode-switch"));
 
 /** The button that sends what `file()` gives, `{ bytes, name }`, for the row next to saving it; it stays hidden where the app cannot. */
 export function sendButton(id, file) {
@@ -210,13 +303,8 @@ export function sendButton(id, file) {
   return button;
 }
 
-export function nearbyPage(root, api) {
-  const toggle = el("input", { type: "checkbox", role: "switch", id: "cee-nearby-receive" });
-  toggle.addEventListener("change", async () => {
-    toggle.disabled = true;
-    toggle.checked = await api.receive(toggle.checked);
-    toggle.disabled = false;
-  });
+/** The section of the settings page: a file to send, and the switch that lets others send files here. */
+export function nearbySection(api) {
   const pick = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-nearby-pick" });
   const zone = el("label", { className: "ui-dropzone", id: "cee-nearby-zone" }, [
     pick,
@@ -230,10 +318,14 @@ export function nearbyPage(root, api) {
     zone.removeAttribute("data-filled");
     if (file) api.send(new Uint8Array(await file.arrayBuffer()), file.name);
   });
-  root.replaceChildren(
-    el("p", { textContent: t("nearby.intro") }),
+  const receive = nearbySwitch(api, "receive", "cee-nearby-receive", el("span", { className: "ui-switch-text" }, [t("nearby.receive.switch"), el("span", { className: "ui-switch-hint", textContent: t("nearby.receive.hint") })]));
+  receive.setAttribute("data-end", "");
+  const section = el("section", { className: "cee-settings cee-midi", id: "cee-nearby" }, [
+    el("h2", { id: "cee-nearby-heading", textContent: t("nearby.title") }),
+    el("p", { className: "muted", textContent: t("nearby.intro") }),
     zone,
-    el("label", { className: "ui-switch" }, [toggle, el("span", { className: "ui-switch-track", ariaHidden: "true" }), el("span", { className: "ui-switch-text" }, [t("nearby.receive.switch"), el("span", { className: "ui-switch-hint", textContent: t("nearby.receive.hint") })])]),
-  );
-  api.watch(state => { if (!toggle.disabled) toggle.checked = state.receiving; });
+    receive,
+  ]);
+  section.setAttribute("aria-labelledby", "cee-nearby-heading");
+  return section;
 }

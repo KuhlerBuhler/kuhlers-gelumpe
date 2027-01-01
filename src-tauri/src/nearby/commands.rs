@@ -4,11 +4,12 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use serde::Serialize;
-use tauri::ipc::Request;
+use tauri::ipc::{Channel, Request};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::inbox::{clean_name, sweep};
@@ -16,8 +17,10 @@ use super::lan::LAN;
 use super::radio::{Door, Found, Look, Trouble, SUPPORTED};
 use super::secure::{Identity, Link};
 use super::session::{
-    receive, send, Book, Line, Me, Outgoing, Patience, Peer, ReceiverScreen, Remote, SenderScreen,
+    receive, send, Allowed, Book, Line, Me, Outgoing, Patience, Peer, ReceiverScreen, Remote,
+    SenderScreen,
 };
+use super::steer::{steer, Pages};
 use crate::midi::trusted_origin;
 use crate::open_file::sent_file;
 
@@ -33,6 +36,10 @@ pub enum Step {
     /// This side is asked whether it wants the file.
     Offer,
     Moving,
+    /// This side is asked whether the other app may steer the device here.
+    Allow,
+    /// One app steers the device at the other.
+    Steering,
     Done,
     Failed,
 }
@@ -40,7 +47,10 @@ pub enum Step {
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Transfer {
+    /// This side has started it.
     pub sends: bool,
+    /// No file: one app steers the device at the other.
+    pub steers: bool,
     pub step: Step,
     pub peer: String,
     pub platform: String,
@@ -56,6 +66,7 @@ impl Transfer {
     fn new(sends: bool, name: &str, size: u64) -> Self {
         Self {
             sends,
+            steers: false,
             step: Step::Connecting,
             peer: String::new(),
             platform: String::new(),
@@ -74,6 +85,8 @@ pub struct Shown {
     /// Other apps in reach; None while this one does not look.
     found: Option<Vec<Found>>,
     receiving: bool,
+    /// Known apps may steer the device at this computer.
+    hosting: bool,
     transfer: Option<Transfer>,
 }
 
@@ -82,6 +95,8 @@ pub struct Shown {
 struct Desk {
     transfer: Mutex<(u64, Option<Transfer>)>,
     remote: Mutex<Option<Remote>>,
+    /// The page's ear for what the other side's page says.
+    page: Mutex<Option<Channel<String>>>,
 }
 
 /// One transfer's hold on the desk. What it reports counts only until the person has called it off.
@@ -162,6 +177,15 @@ impl Run {
     }
 }
 
+impl Desk {
+    /// What a steering session gives to the page. A page that is gone hears nothing.
+    fn deliver(&self, text: String) {
+        if let Some(page) = &*self.page.lock().expect("page") {
+            let _ = page.send(text);
+        }
+    }
+}
+
 struct Screen<'a>(&'a Run);
 
 impl SenderScreen for Screen<'_> {
@@ -191,6 +215,11 @@ impl ReceiverScreen for Screen<'_> {
             t.size = size;
         });
         self.0.step(Step::Offer, peer);
+    }
+
+    fn steer(&self, peer: &Peer) {
+        self.0.change(|t| t.steers = true);
+        self.0.step(Step::Allow, peer);
     }
 
     fn progress(&self, done: u64, _: u64) {
@@ -271,6 +300,9 @@ pub struct Nearby {
     radio: Mutex<()>,
     look: Mutex<Option<Arc<Look>>>,
     door: Mutex<Option<Door>>,
+    /// What others may do at the open door.
+    files: Arc<AtomicBool>,
+    steering: Arc<AtomicBool>,
     desk: Arc<Desk>,
     /// The last received file.
     kept: Arc<Mutex<Option<PathBuf>>>,
@@ -320,10 +352,12 @@ async fn blocking<T: Send + 'static>(
 pub fn nearby_state(window: WebviewWindow, nearby: State<'_, Nearby>) -> Result<Shown, String> {
     only_main(&window)?;
     let look = nearby.look.lock().expect("look").clone();
+    let open = is_open(&nearby.door);
     Ok(Shown {
         supported: SUPPORTED,
         found: look.map(|l| l.seen()),
-        receiving: is_open(&nearby.door),
+        receiving: open && nearby.files.load(Ordering::SeqCst),
+        hosting: open && nearby.steering.load(Ordering::SeqCst),
         transfer: nearby.desk.transfer.lock().expect("transfer").1.clone(),
     })
 }
@@ -357,29 +391,50 @@ pub async fn nearby_look(window: WebviewWindow, app: AppHandle, on: bool) -> Res
 pub async fn nearby_receive(window: WebviewWindow, app: AppHandle, on: bool) -> Result<(), String> {
     only_main(&window)?;
     blocking(app, move |app, nearby| {
-        let _radio = nearby.radio.lock().expect("radio");
-        if on && is_open(&nearby.door) {
-            return Ok(());
-        }
-        {
-            let _closes_unlocked = nearby.door.lock().expect("door").take();
-        }
-        if !on {
-            return Ok(());
-        }
-        let own = nearby.own(app)?;
-        let dir = incoming_dir(app)?;
-        sweep(&dir);
-        let (desk, kept, name) = (nearby.desk.clone(), nearby.kept.clone(), own.name.clone());
-        let take = Box::new(move |link: Link| {
-            let (own, desk, kept, dir) = (own.clone(), desk.clone(), kept.clone(), dir.clone());
-            thread::spawn(move || take_file(link, &own, &desk, &kept, &dir));
-        });
-        let door = Door::open(&name, take).map_err(|t| word(&t).to_string())?;
-        *nearby.door.lock().expect("door") = Some(door);
-        Ok(())
+        nearby.files.store(on, Ordering::SeqCst);
+        open_door(app, nearby)
     })
     .await
+}
+
+/// Lets apps that a person here has allowed steer the device at this computer, or stops it.
+#[tauri::command]
+pub async fn nearby_host(window: WebviewWindow, app: AppHandle, on: bool) -> Result<(), String> {
+    only_main(&window)?;
+    blocking(app, move |app, nearby| {
+        nearby.steering.store(on, Ordering::SeqCst);
+        open_door(app, nearby)
+    })
+    .await
+}
+
+/// Opens the door while others may do something here, and closes it otherwise.
+fn open_door(app: &AppHandle, nearby: &Nearby) -> Result<(), String> {
+    let _radio = nearby.radio.lock().expect("radio");
+    let on = nearby.files.load(Ordering::SeqCst) || nearby.steering.load(Ordering::SeqCst);
+    if on && is_open(&nearby.door) {
+        return Ok(());
+    }
+    {
+        let _closes_unlocked = nearby.door.lock().expect("door").take();
+    }
+    if !on {
+        return Ok(());
+    }
+    let own = nearby.own(app)?;
+    let dir = incoming_dir(app)?;
+    sweep(&dir);
+    let (desk, kept, name) = (nearby.desk.clone(), nearby.kept.clone(), own.name.clone());
+    let (files, steering) = (nearby.files.clone(), nearby.steering.clone());
+    let take = Box::new(move |link: Link| {
+        let (own, desk, kept, dir) = (own.clone(), desk.clone(), kept.clone(), dir.clone());
+        let files = files.load(Ordering::SeqCst).then_some(dir);
+        let steering = steering.load(Ordering::SeqCst);
+        thread::spawn(move || take_call(link, &own, &desk, &kept, files.as_deref(), steering));
+    });
+    let door = Door::open(&name, take).map_err(|t| word(&t).to_string())?;
+    *nearby.door.lock().expect("door") = Some(door);
+    Ok(())
 }
 
 /// The computer's Downloads; on the phone a folder of the app, from where the plugin moves the file.
@@ -393,7 +448,35 @@ fn incoming_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn take_file(link: Link, own: &Own, desk: &Arc<Desk>, kept: &Mutex<Option<PathBuf>>, dir: &Path) {
+/// Keeps the Mac from falling asleep by itself while a phone steers it; the display may go dark.
+struct Awake(std::process::Child);
+
+impl Awake {
+    fn hold() -> Option<Self> {
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
+        let mut hold = std::process::Command::new("/usr/bin/caffeinate");
+        hold.args(["-i", "-w", &std::process::id().to_string()]);
+        hold.spawn().ok().map(Self)
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn take_call(
+    link: Link,
+    own: &Own,
+    desk: &Arc<Desk>,
+    kept: &Mutex<Option<PathBuf>>,
+    files: Option<&Path>,
+    steering: bool,
+) {
     let Some(run) = Run::begin(desk, Transfer::new(false, "", 0)) else {
         return (link.close)();
     };
@@ -401,7 +484,22 @@ fn take_file(link: Link, own: &Own, desk: &Arc<Desk>, kept: &Mutex<Option<PathBu
     let Some(line) = run.connected(link, &me.patience) else {
         return;
     };
-    let got = receive(line, &me, false, dir, &Screen(&run)).map_err(|e| e.word());
+    let awake = Mutex::new(None);
+    let started = |peer: &Peer| {
+        *awake.lock().expect("awake") = Awake::hold();
+        run.change(|t| t.steers = true);
+        run.step(Step::Steering, peer);
+    };
+    let deliver = |text| desk.deliver(text);
+    let pages = Pages {
+        started: &started,
+        deliver: &deliver,
+    };
+    let allowed = Allowed {
+        files,
+        steering: steering.then_some(&pages),
+    };
+    let got = receive(line, &me, false, allowed, &Screen(&run)).map_err(|e| e.word());
     run.end(got.and_then(|got| {
         let name = settle(&got.path).map_err(|_| "disk")?;
         *kept.lock().expect("kept") = Some(got.path);
@@ -458,6 +556,64 @@ pub async fn nearby_send(
         Ok(())
     })
     .await
+}
+
+/// Steers the device at the app `id` from here, once a person there has allowed it.
+#[tauri::command]
+pub async fn nearby_steer(window: WebviewWindow, app: AppHandle, id: String) -> Result<(), String> {
+    only_main(&window)?;
+    blocking(app, move |app, nearby| {
+        let own = nearby.own(app)?;
+        let look = nearby.look.lock().expect("look").clone().ok_or("gone")?;
+        let desk = nearby.desk.clone();
+        let mut transfer = Transfer::new(true, "", 0);
+        transfer.steers = true;
+        let run = Run::begin(&desk, transfer).ok_or("busy")?;
+        thread::spawn(move || {
+            let link = match look.dial(&id) {
+                Ok(link) => link,
+                Err(trouble) => return run.end(Err(word(&trouble))),
+            };
+            let me = own.me();
+            let Some(line) = run.connected(link, &me.patience) else {
+                return;
+            };
+            let started = |peer: &Peer| run.step(Step::Steering, peer);
+            let deliver = |text| desk.deliver(text);
+            let pages = Pages {
+                started: &started,
+                deliver: &deliver,
+            };
+            let ended = steer(line, &me, true, &Screen(&run), &pages);
+            run.end(Err(ended.word()));
+        });
+        Ok(())
+    })
+    .await
+}
+
+/// Where the page hears what the other side's page says while one steers the other.
+#[tauri::command]
+pub fn nearby_listen(
+    window: WebviewWindow,
+    nearby: State<'_, Nearby>,
+    page: Channel<String>,
+) -> Result<(), String> {
+    only_main(&window)?;
+    *nearby.desk.page.lock().expect("page") = Some(page);
+    Ok(())
+}
+
+/// Says something to the other side's page; false when the line is behind.
+#[tauri::command]
+pub fn nearby_pass(
+    window: WebviewWindow,
+    nearby: State<'_, Nearby>,
+    text: String,
+) -> Result<bool, String> {
+    only_main(&window)?;
+    let remote = nearby.desk.remote.lock().expect("remote");
+    Ok(remote.as_ref().is_some_and(|r| r.pass(text)))
 }
 
 #[tauri::command]

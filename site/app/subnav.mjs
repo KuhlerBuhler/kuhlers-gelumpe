@@ -14,7 +14,7 @@ import { t } from "./i18n.mjs";
  */
 export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
-  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, "backups", "nearby", "accessories"] },
+  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, "backups", "accessories"] },
   { title: "nav.groupSamples", items: [
     "sample-catalog", "sampleset", "sample-editor", "stems", "sample-ai",
   ] },
