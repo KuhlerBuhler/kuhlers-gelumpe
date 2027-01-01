@@ -3,6 +3,7 @@
  * (src-tauri/src/sound.rs); this starts and stops it and says what it reports.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { t } from "./i18n.mjs";
@@ -106,7 +107,7 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
     const said = typeof e === "string" ? e : e?.message ?? String(e);
     command.hidden = said !== "usb-permission";
     if (!command.hidden && !shown) openPage();
-    toast(ERRORS[said] ? t(ERRORS[said]) : t("recordings.usb.failed", { error: said }), "error");
+    toast(ERRORS[said] ? messageText(ERRORS[said]) : messageText("recordings.usb.failed", { error: said }), "error");
   }
 
   async function run(work) {
@@ -125,7 +126,7 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
 
   async function finished({ name, faults, error }) {
     keep(name, faults);
-    if (error) toast(t("recordings.usb.failed", { error }), "error");
+    if (error) toast(messageText("recordings.usb.failed", { error }), "error");
     else toast([t("recordings.usb.done", { name }), ...faultLines(faults)].join(" "), faultLines(faults).length ? "warn" : "ok");
     await onRecorded();
   }
@@ -137,7 +138,7 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
     if (now?.lost) {
       const { recording, faults, error } = now;
       now = { ...now, listening: false, recording: null };
-      toast(t("recordings.usb.lost"), "error");
+      toast(messageText("recordings.usb.lost"), "error");
       if (recording) await finished({ name: recording, faults, error }).catch(failed);
     }
     draw();

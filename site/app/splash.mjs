@@ -3,6 +3,7 @@
  * Media folder, where SPLASH IMPORT on the device takes it. Logic: src/splash-bmp.mjs, the board: pixel-editor.mjs.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
 import { writeMedia } from "./card-access.mjs";
@@ -174,7 +175,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
   const mineEmpty = el("p", { className: "muted", id: "cee-splash-mine-empty", textContent: t("splash.mine.empty") });
   const startPage = el("div", { className: "cee-home", id: "cee-splash-page-start" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("nav.splash") }),
+      el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }),
       el("p", { textContent: t("studio.splash.text") }),
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-splash-start" }, [
         startCard("cee-splash-new", "plus", t("bk.create.new"), t("splash.create.new.text"), async () => { if (await mayReplace()) openEditor({}); }),
@@ -204,7 +205,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
   // ---- Presets --------------------------------------------------------------------------
   const presetsPage = el("div", { className: "cee-home", id: "cee-splash-page-presets" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("splash.presets") }),
+      el("h1", { className: "ui-sr-only", textContent: t("splash.presets") }),
       el("ul", { className: "ui-card-grid cee-grid-screens", id: "cee-splash-gallery" }, GALLERY.map(item => card(item, () => openDetail(item)))),
     ]),
   ]);
@@ -297,7 +298,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
     const at = list.findIndex(o => o.id === ownId);
     const entry = { id: at >= 0 ? ownId : `own-${Date.now()}`, title: title(), bits: packBits(board.pixels()) };
     if (at >= 0) list[at] = entry; else list.push(entry);
-    if (!writeOwn(list)) { toast(t("splash.noStorage"), "error"); return; }
+    if (!writeOwn(list)) { toast(messageText("splash.noStorage"), "error"); return; }
     ownId = entry.id;
     kept = snapshot();
     renderMine();
@@ -319,7 +320,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
       else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(board.pixels(), target); }
     } catch (e) {
       finish("error", { error_code: "failed" });
-      toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
+      toast(messageText("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   }
   async function importPictures(files) {

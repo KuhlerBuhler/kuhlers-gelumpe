@@ -164,6 +164,7 @@ test("a failure shows the error and falls back to the release page", async () =>
   assert.equal(labels.at(-1), "Neue Version verfügbar");
   assert.equal(toasts[0][1], "error");
   assert.match(toasts[0][0], /Das Release hat keine Datei/);
+  assert.equal(toasts[0][2].errorCode, "update.failed");
   assert.deepEqual(pages, [RELEASE.html_url]);
 });
 
