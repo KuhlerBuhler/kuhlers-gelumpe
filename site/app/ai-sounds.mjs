@@ -1,4 +1,4 @@
-/** What Sample AI and the Stem Extractor made on this computer, as sounds a catalog can take. */
+/** What the Sample Generator and the Stem Extractor made on this computer, as sounds a catalog can take. */
 import { SAMPLE_MAX } from "../../src/sample-file.mjs";
 import { aiError } from "./ai-client.mjs";
 import { t } from "./i18n.mjs";

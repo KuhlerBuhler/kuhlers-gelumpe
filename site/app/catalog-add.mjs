@@ -35,7 +35,7 @@ export function freeName(list, name) {
 
 /**
  * @param {{ catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, places: () => Promise<import("./sample-places.mjs").SamplePlace[]>,
- *   made: () => Promise<import("./ai-sounds.mjs").MadeSounds[]>, toEditor: (file: File, bpm?: number|null) => void }} options made: the sounds of Sample AI and the Stem Extractor
+ *   made: () => Promise<import("./ai-sounds.mjs").MadeSounds[]>, toEditor: (file: File, bpm?: number|null) => void }} options made: the sounds of the Sample Generator and the Stem Extractor
  */
 export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
   const unnamed = async () => freeName(await catalogs.list(), t("catalogs.unnamed"));
@@ -105,7 +105,7 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
   }
 
   /**
-   * More sounds for the open list, from files, from other catalogs or from what Sample AI and the Stem Extractor made.
+   * More sounds for the open list, from files, from other catalogs or from what the Sample Generator and the Stem Extractor made.
    * @param {{ present: (keys: Set<string>) => Promise<Set<string>>, id?: number, only?: Set<number>, files?: File[]|null }} options present: which of these audio keys the list
    *   has; id: the open catalog; only: the slots that are wanted, for the gaps of the patterns; files: takes these without asking where from
    * @returns {Promise<import("./sound-files.mjs").Sound[]>}

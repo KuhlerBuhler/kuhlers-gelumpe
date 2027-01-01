@@ -1,6 +1,6 @@
 /**
  * The window that takes samples out of other catalogs, only audio the open list lacks, each once, however many catalogs have it; and the
- * sounds Sample AI and the Stem Extractor made.
+ * sounds the Sample Generator and the Stem Extractor made.
  */
 import { soundFacts } from "../../src/sample-catalog.mjs";
 import { iconButton } from "./controls.mjs";
