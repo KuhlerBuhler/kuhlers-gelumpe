@@ -17,6 +17,7 @@ const FIRST_CHOICE = {
   samples: [
     { id: "sound-medium", ram: 16, cores: 4, engine: "mlx" },
     { id: "sound-sfx", ram: 0, cores: 0 },
+    { id: "sound-music", ram: 0, cores: 0 },
   ],
 };
 
