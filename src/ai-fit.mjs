@@ -1,5 +1,5 @@
 /**
- * Which model of the Stem Extractor and Sample AI fits a computer. The desktop app reads the computer
+ * Which model of the Stem Extractor and Sample Generator fits a computer. The desktop app reads the computer
  * (src-tauri/src/ai/hardware.rs) and lists the models of data/ai-models.json with what is still to load; the pages show
  * what comes out here.
  */

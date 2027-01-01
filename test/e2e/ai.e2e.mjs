@@ -1,4 +1,4 @@
-/** Stem Extractor and Sample AI with the app's side played by support/ai-app.mjs: no model is loaded and none runs. */
+/** Stem Extractor and Sample Generator with the app's side played by support/ai-app.mjs: no model is loaded and none runs. */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp } from "./harness.mjs";
@@ -205,6 +205,9 @@ test("a description becomes a sound to hear and save", async () => {
   await page.getByText("Beschreib, was zu hören sein soll.").waitFor();
   await page.fill("#cee-sample-ai-prompt", "tiny click");
   await page.click("#cee-sample-ai-next");
+  assert.equal(await page.textContent("output[for=cee-sample-ai-seconds]"), "5 s");
+  const filled = await page.$eval("#cee-sample-ai-seconds", at => [parseFloat(at.style.getPropertyValue("--fill")), (at.value - at.min) / (at.max - at.min) * 100]);
+  assert.ok(Math.abs(filled[0] - filled[1]) < 0.01, filled.join(" "));
   await page.locator("#cee-sample-ai-seconds").fill("2");
   await page.click("#cee-sample-ai-go");
   await made(page, 4);

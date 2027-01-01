@@ -61,7 +61,7 @@ export default {
   "nav.theme": "Тема",
   "nav.stems": "Stem Extractor",
   "nav.bpm": "BPM & Loops",
-  "nav.sampleAi": "Sample AI",
+  "nav.sampleAi": "Sample Generator",
   "nav.generated": "Созданные сэмплы",
   "nav.blech2gether": "Blech2Gether",
   "nav.onlyblech": "OnlyBlech",

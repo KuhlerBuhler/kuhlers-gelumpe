@@ -5384,7 +5384,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-loop-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cee-loop-wave { box-sizing: border-box; display: block; width: 100%; height: calc(var(--space-16) * 2); background: var(--color-surface-panel-alt); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: ew-resize; touch-action: pan-y; }
 
-/* Stem Extractor and Sample AI: the model, the song on its mixer, the sounds made. */
+/* Stem Extractor and Sample Generator: the model, the song on its mixer, the sounds made. */
 .cee-ai { max-width: 48rem; }
 /* A choice carries its own hint line, so the blocks of these pages stand further apart than usual on a phone. */
 .cee-ai .cee-sec { gap: var(--space-5); }
