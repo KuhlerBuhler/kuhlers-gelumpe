@@ -11,6 +11,7 @@ import traceback
 from pathlib import Path
 
 import unicorn
+from unicorn.arm_const import UC_ARM_REG_R1
 
 import build_mode_rig as rig
 import cardstore
@@ -21,6 +22,8 @@ import menu_cases
 import node_json
 import parallel
 import script_cases
+import sysex_cases  # noqa: F401 - before usb_audio_cases, the two import each other
+import usb_audio_cases as usb
 from tools.patch import build_mode as spec
 from tools.patch import build_orders as orders
 from tools.patch import sample_swap as swap
@@ -151,14 +154,16 @@ def case_orders(payload):
 PATTERN_WRITE = 0xC004C28C      # the firmware's pattern write into the bank
 SOUND_PART = 0xC009AF20          # r0 a part -> the sound engine's object of it, +0x34 its sample
 WRITE_SCREEN = 2
+PANEL_HPF, PANEL_SEQUENCER = 0x14, 0x15
 FACTORY_LENGTH = 37             # byte of the pattern: bars minus 1
 PATTERN_BANK, PLAYER_PTR = 0xC08B2940, 0xC034029C   # the 250 patterns in RAM; the player, +0x318 the pattern that runs
 GROUP_AT = 0x3B80               # of a pattern: its sync group
 GLOBALS, CHAIN_MODE = 0xC0691324, 0x23              # the GLOBAL PARAMETERS, the byte of CHAIN MODE
+SET_LINE = 0xC0085828           # (r0 a line of the display, r1 its text)
 OPTION_PAGES = range(1, 8)
 KORG_PAGES = [(3, p) for p in (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)] + [(7, p) for p in range(8)] + [(19, 0), (21, 0)]
 TITLES_END = 1 + len(OPTION_PAGES) + len(KORG_PAGES)      # behind PART UTILITY
-COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE = range(TITLES_END, TITLES_END + 4)
+SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE = range(TITLES_END, TITLES_END + 3)
 PAGES = PLUGIN_PAGE + 1
 
 
@@ -306,11 +311,12 @@ def case_refused(payload):
     checks["note_gone"] = box.word("NOTE") == 0
     page = menu_cases.frame(box.dev)
     checks["page_back"] = box.open_menu_page()[0] == "BUILD MODE" and menu_cases.frame(box.dev) == page
+    before = [page for page in menu_cases.feature_pages() if page != "BUILD MODE"][-1]
     for name, at in (("mark", spec.MAGIC_AT), ("swap", spec.SWAP_MARK), ("switch", spec.SWITCH_MARK)):
         kept = bytes(box.m.uc.mem_read(at, 4))
         box.m.uc.mem_write(at, b"\xff" * 4)
         box.m.uc.ctl_flush_tb()
-        checks[f"no_{name}_no_page"] = box.m.uc.mem_read(at, 4) == b"\xff" * 4 and box.open_menu_page()[0] == "GLIDE SWITCH"
+        checks[f"no_{name}_no_page"] = box.m.uc.mem_read(at, 4) == b"\xff" * 4 and box.open_menu_page()[0] == before
         box.m.uc.mem_write(at, kept)
         box.m.uc.ctl_flush_tb()
     checks["page_there"] = box.open_menu_page()[0] == "BUILD MODE"
@@ -388,10 +394,10 @@ def case_pages(payload):
         seen.append((box.word("PAGE"), menu_page(box)))
         box.tap("right", 0.5)
     want = [(0, (1, 0))] + [(p, (1, 0)) for p in OPTION_PAGES] + [(8 + i, page) for i, page in enumerate(KORG_PAGES)]
-    want += [(p, (1, 0)) for p in (COPY_PART, SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE)]
+    want += [(p, (1, 0)) for p in (SAVE_PRESET, LOAD_PRESET, PLUGIN_PAGE)]
     checks["ring"] = seen == want or [pair for pair in zip(seen, want) if pair[0] != pair[1]][:3]
     checks["round"] = (box.word("PAGE"), menu_page(box)) == (0, (1, 0))
-    for _ in range(5):
+    for _ in range(4):
         box.tap("left", 0.5)
     checks["left_end"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 1, (21, 0))
     box.tap("menu", 0.5)
@@ -402,7 +408,7 @@ def case_pages(payload):
     checks["enter_opens_the_functions"] = inside == [(TITLES_END - 1, (22, page)) for page in (0, 5, 10, 11)] or inside
     box.tap("exit", 0.6)
     checks["exit_from_a_function"] = (box.word("PAGE"), menu_page(box), box.word("PROMPT")) == (0, (1, 0), 0)
-    for _ in range(6):
+    for _ in range(5):
         box.tap("left", 0.5)
     checks["left_again"] = (box.word("PAGE"), menu_page(box)) == (TITLES_END - 2, (19, 0))
     box.tap("exit", 0.6)
@@ -751,33 +757,64 @@ def part_of(block, part):
 
 
 def case_copy_part(payload):
-    """COPY PART: the pad pressed last goes to the one the dial shows, inside the workspace, and the 250 patterns stay as they are."""
+    """SHIFT and pad 13, the firmware's COPY PART: the workspace is a source of its own under the name BUILD MODE, one place before the
+    pattern Build Mode was opened from. All patterns stay choosable; that one is copied with what was not saved in it."""
     box = booted(payload)
+    named = []
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: named.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 24)).split(b"\0")[0].decode("ascii", "replace").strip()),
+                      begin=SET_LINE, end=SET_LINE)
+
+    def shown(act):
+        named.clear()
+        act()
+        return named[-1] if named else None
+
+    def sources(*clicks):
+        """The names "Select Pattern" shows: as it opens, then behind each turn of the dial."""
+        box.m.press(rig.KEY["shift"], True)
+        box.run(0.1)
+        box.pad(12, 0.1)
+        box.m.press(rig.KEY["shift"], False)
+        box.run(0.4)
+        return [shown(lambda: box.tap("menu", 0.4))] + [shown(lambda n=n: box.turn(n)) for n in clicks]
+
+    def copy(source, target):
+        """-> the parts of the workspace before and after."""
+        before = box.live()
+        box.tap("menu", 0.4)
+        box.pad(source, 0.4)
+        box.pad(target, 0.6)
+        after = box.live()
+        return before, after, [n for n in range(16) if part_of(after, n) != part_of(before, n)]
+
+    def edit(part, sample):
+        live = box.u32(rig.c.PATPTR) + 4
+        box.m.uc.mem_write(live + 0x808 + 0x330 * part, struct.pack("<H", sample))
+        box.m.uc.mem_write(live + 0x830 + 0x330 * part, bytes((1, 96, 100, 1, 61)))
+
     bank = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4))
+    edit(2, 502)
+    opened = box.live()
     checks = dict(entered=box.enter())
-    live = box.u32(rig.c.PATPTR) + 4
-    box.pad(4)
-    box.m.uc.mem_write(live + 0x808 + 0x330 * 4, struct.pack("<H", 501))
-    box.m.uc.mem_write(live + 0x830 + 0x330 * 4, bytes((1, 96, 100, 1, 61)))
-    for _ in range(4):
-        box.tap("left", 0.4)
-    checks["page"] = box.word("PAGE") == COPY_PART
-    box.turn(5)
-    before = box.live()
-    empty, source = part_of(before, 6), part_of(before, 4)
-    checks["target_is_empty"] = empty != source
-    box.tap("menu", 0.5)
-    after = box.live()
-    checks["told"] = box.word("NOTE") == 13
-    checks["copied"] = part_of(after, 6) == source or [i for i in range(0x330) if part_of(after, 6)[i] != source[i]][:8]
-    checks["source_kept"] = part_of(after, 4) == source
-    checks["others_kept"] = all(part_of(after, n) == part_of(before, n) for n in range(16) if n != 6)
-    box.run(2.5)
-    box.turn(-2)
-    box.tap("menu", 0.5)
-    checks["not_onto_itself"] = box.word("NOTE") == 0
+    edit(4, 501)
+    names = sources(1, 1, -1, -1, -1, 1)
+    checks["all_there"] = names == ["BUILD MODE", "001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "BUILD MODE", "250 Init Pattern", "BUILD MODE"] or names
+    before, after, changed = copy(4, 6)
+    checks["workspace"] = changed == [6] and part_of(after, 6) == part_of(before, 4) or changed
+    names = sources(1)
+    before, after, changed = copy(2, 8)
+    checks["opened_pattern"] = names[-1] == "001 Init Pattern" and changed == [8] and part_of(after, 8) == part_of(opened, 2) or (names, changed)
+    names = sources(1)          # the screen stayed open: it goes on from the last source
+    before, after, changed = copy(3, 6)
+    checks["other_pattern"] = names[-1] == "002 Init Pattern" and changed == [6] and part_of(after, 6) == part_of(bank[spec.PATTERN_BYTES:], 3) or (names, changed)
     checks["bank_kept"] = bytes(box.m.uc.mem_read(rig.c.BANK, spec.PATTERN_BYTES * 4)) == bank
     checks["left"] = box.leave()
+    names = sources(1, -1, -1, 1)
+    checks["outside_as_before"] = names == ["001 Init Pattern", "002 Init Pattern", "001 Init Pattern", "250 Init Pattern", "001 Init Pattern"] or names
+    before, after, changed = copy(2, 9)
+    # Two bytes (+0xB and +0x24) come out as 0 here where the source has 255, on the firmware without these hooks too.
+    plain = lambda part: part[:0xB] + part[0xC:0x24] + part[0x25:]     # noqa: E731
+    checks["outside_copy"] = changed == [9] and plain(part_of(after, 9)) == plain(part_of(before, 2)) or changed
     checks["clean"] = not box.m.asserts
     return checks
 
@@ -815,7 +852,7 @@ def case_presets(payload):
     checks["asks_a_name"] = box.word("PROMPT") == 5
     box.turn(1)
     box.tap("write", 0.2)
-    checks["saved"] = box.idle(5.0) and box.word("NOTE") == 14 or (box.word("PROMPT"), box.word("NOTE"))
+    checks["saved"] = box.idle(5.0) and box.word("NOTE") == 13 or (box.word("PROMPT"), box.word("NOTE"))
     files = on_card()
     checks["file"] = list(files) == ["QRESET.e2spat"] or list(files)
     data = next(iter(files.values()))
@@ -833,7 +870,7 @@ def case_presets(payload):
     saved = box.live()
     box.tap("write", 0.5)
     box.tap("menu", 0.2)
-    checks["replaced"] = box.idle(5.0) and box.word("NOTE") == 14 and part_of(on_card()["QRESET.e2spat"][0x100:], 6) == part_of(saved, 6)
+    checks["replaced"] = box.idle(5.0) and box.word("NOTE") == 13 and part_of(on_card()["QRESET.e2spat"][0x100:], 6) == part_of(saved, 6)
     box.run(2.5)
     edit(4, 999)
     edit(9, 500)
@@ -846,7 +883,7 @@ def case_presets(payload):
     checks["exit_keeps_it"] = box.word("PROMPT") == 0 and part_of(box.live(), 9) == part_of(changed, 9)
     box.tap("menu", 0.5)
     box.tap("write", 0.2)
-    checks["loaded"] = box.idle(5.0) and (box.word("NOTE"), box.word("PAGE"), box.word("SEL")) == (15, 0, 7) or (box.word("NOTE"), box.word("PAGE"), box.word("SEL"))
+    checks["loaded"] = box.idle(5.0) and (box.word("NOTE"), box.word("PAGE"), box.word("SEL")) == (14, 0, 7) or (box.word("NOTE"), box.word("PAGE"), box.word("SEL"))
     now = box.live()
     checks["sound_back"] = all(part_of(now, n) == part_of(saved, n) for n in (4, 6)) and part_of(now, 9) == part_of(empty, 9)
     box.run(2.5)
@@ -1126,10 +1163,121 @@ def case_chain(payload):
     return checks
 
 
+class RecordingDsp(usb.CaptureModel):
+    """The capture ring that stands still while the DSP records (mailbox command 0x3B). `orders`: what the recording and the capture were told."""
+
+    def __init__(self, machine):
+        super().__init__(machine)
+        self.orders = []
+
+    def answers(self, addr):
+        self.advance()
+        return any(start <= addr < start + size for start, size in ((self.at["state"], 44), (self.at["ring"], self.BYTES)))
+
+    def message(self, words):
+        super().message(words)
+        if words[1] == 0x3B:
+            self.sampling(bool(words[2]))
+        if words[1] in (0x37, 0x3B):
+            self.orders.append((words[1], bool(words[2])))
+
+
+def case_usb_sound(payload):
+    """A computer listens over USB: the take is the same, the sound pauses for it and goes on by itself, also when the listening begins during the take."""
+    box = booted(payload, record_dsp=True, extra={usb.BLECH_FILE: "31", menu_cases.SETTINGS_PATHS[0]: usb.settings_file(7).hex()})
+    dsp = box.m.dsp_model = RecordingDsp(box.m)
+    line = box.m.usb
+    box.m.usb_connect()
+    box.run(0.6)
+    checks = dict(sound_interface=len(usb.interfaces(line.config_desc)) == 2)
+
+    def take(name, number, listen_first):
+        """One take, dropped with EXIT; the computer listens from before it, or from its first moments on."""
+        if listen_first:
+            line.read_sound(True, box.m.time_ns)
+            box.run(0.5)
+            checks[f"{name}_heard_before"] = usb.status(box.dev)[0] == usb.SOUND
+        box.tap("write", 0.0)
+        checks[f"{name}_records"] = box.recording() or box.word("NOTE")
+        written = len(dsp.uploads)
+        if not listen_first:
+            line.read_sound(True, box.m.time_ns)
+        box.run(0.1)                            # what was read before the take is on its way until here
+        line.sound.clear()
+        box.run(0.1)
+        checks[f"{name}_sound_waits"] = usb.status(box.dev)[0] == usb.BLOCKED and len(line.sound) > 10000 and not any(line.sound)
+        at = dsp.at["state"]
+        checks[f"{name}_dsp_untouched"] = (box.tword() == rig.RECORDS and dsp.orders[-1] == (0x3B, True)
+                                           and not [w for w in dsp.uploads[written:] if at <= w[1] < at + 44]) or (box.tword(), dsp.orders)
+        pcm = box.feed_recording(number)
+        checks[f"{name}_ends"] = box.idle(20.0)
+        frames, result = box.word("FRAMES"), box.result(1)
+        checks[f"{name}_same"] = frames == 24000 and result is not None and close_to(result[LEAD * 2:], shaped(pcm[LEAD * 2:], frames))
+        box.run(0.2)
+        line.sound.clear()
+        box.run(0.3)
+        silent, count, same = usb.heard(box.dev, bytes(line.sound)[4096:])
+        checks[f"{name}_goes_on"] = (usb.status(box.dev)[0], silent, same) == (usb.SOUND, 0, True) and count > 10000 or (usb.status(box.dev), silent, count, same)
+        box.tap("exit", 0.0)
+        checks[f"{name}_dropped"] = box.idle()
+        line.read_sound(False, box.m.time_ns)
+        box.run(2.5)
+        checks[f"{name}_capture_ends"] = not dsp.on
+
+    checks["entered"] = box.enter()
+    take("listening", 0, True)
+    take("joining", 1, False)
+    checks["clean"] = not (box.m.asserts or dsp.faults or line.faults) or (box.m.asserts, dsp.faults, line.faults)
+    return checks
+
+
+def case_lights(payload):
+    """The pads and the selected part's lights show the pattern that is open: the empty one on the way in, the old one after leaving."""
+    box = booted(payload)
+    box.tap("exit")
+    uc, manager = box.m.uc, box.u32(rig.LED_MANAGER)
+    first_pad, write, lpf, hpf = 0x2C, 0x0B, 0x0C, 0x0D
+    steps = [0, 3, 7, 10, 14]
+
+    def lights():
+        """What the firmware wants the 88 LEDs to be; WRITE's breathes."""
+        return [uc.mem_read(manager + 0x4E + 8 * led, 1)[0] if led != write else 0 for led in range(88)]
+
+    def red(state):
+        return [n for n in range(16) if state[first_pad + 2 * n]]
+
+    def shows_pattern(name, want_steps, want_filter):
+        state = lights()
+        checks[f"{name}_steps"] = red(state) == want_steps or red(state)
+        checks[f"{name}_filter"] = (state[lpf], state[hpf]) == want_filter or (state[lpf], state[hpf])
+        checks[f"{name}_on_panel"] = all(sent.get(first_pad + 2 * n, 0) == state[first_pad + 2 * n] for n in range(16)) or sent
+        box.dev.call(spec.FIRMWARE["PATTERN_LIGHTS"], manager)
+        after = lights()
+        checks[f"{name}_nothing_stale"] = after == state or {led: (state[led], after[led]) for led in range(88) if state[led] != after[led]}
+
+    checks, sent = {}, box.lights()
+    for key in (PANEL_HPF, PANEL_SEQUENCER):
+        box.m.press(key, True)
+        box.run(0.1)
+        box.m.press(key, False)
+        box.run(0.4)
+    for step in steps:
+        box.pad(step, 0.1)
+    shows_pattern("before", steps, (0, 255))
+    checks["entered"] = box.enter()
+    box.run(0.5)
+    shows_pattern("open", [], (255, 0))
+    checks["left"] = box.leave()
+    box.run(0.5)
+    shows_pattern("left", steps, (0, 255))
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
           case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
           case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_take_waits_samples, case_outside_clock,
-          case_chain, case_copy_part, case_presets, case_plugins)
+          case_chain, case_copy_part, case_presets, case_plugins, case_usb_sound, case_lights)
 
 
 def group_entries(payload, i):

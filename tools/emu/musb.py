@@ -31,6 +31,9 @@ INTMSKR, INTMSKSETR, INTMSKCLRR, INTMASKEDR, EOIR = 0x2C, 0x30, 0x34, 0x38, 0x3C
 # core
 FADDR, POWER, INDEX, DEVCTL = 0x400, 0x401, 0x40E, 0x460
 FIFO0 = 0x420
+INTRTXE = 0x406
+TXFIFOSZ, RXFIFOSZ, TXFIFOADDR, RXFIFOADDR = 0x462, 0x463, 0x464, 0x466   # of the endpoint in INDEX
+FIFO_RAM = 4096              # TI SPRUFM9H 2.6; the first 64 bytes are endpoint 0's
 EP_REGS = 0x500              # 0x10 per endpoint; the INDEX window at 0x410 shows the selected one
 CSR0_REG, TXCSR1, RXCSR1 = EP_REGS + 2, EP_REGS + 0x12, EP_REGS + 0x16
 HSEN, HSMODE, SOFTCONN = 0x20, 0x10, 0x40
@@ -41,11 +44,12 @@ SERVICEDRXPKTRDY, SERVICEDSETUPEND, FLUSHFIFO0 = 0x40, 0x80, 0x100
 # TXCSR / RXCSR (peripheral)
 TXPKTRDY, FIFONOTEMPTY, UNDERRUN, TXFLUSH, TXSENDSTALL, TXSENTSTALL, TXCLRDATATOG = 1, 2, 4, 8, 0x10, 0x20, 0x40
 AUTOSET = 0x8000
+TXMODE = 0x2000
 RXPKTRDY, OVERRUN, RXFLUSH, RXSENDSTALL, RXSENTSTALL, RXCLRDATATOG = 1, 4, 0x10, 0x20, 0x40, 0x80
 AUTOCLEAR = 0x8000
 
 # INTSRCR bits: TX endpoints 0-4, RX endpoints 8-12, core USB interrupts (INTRUSB) from 16
-SRC_EP0, SRC_TX1, SRC_RX1, SRC_RESET = 1 << 0, 1 << 1, 1 << 9, 1 << (16 + 2)
+SRC_EP0, SRC_TX1, SRC_TX2, SRC_RX1, SRC_RESET = 1 << 0, 1 << 1, 1 << 2, 1 << 9, 1 << (16 + 2)
 
 EP0_MAX = 64
 MICROFRAME_NS = 125_000
@@ -105,6 +109,14 @@ def midi_bytes(events):
     return bytes(out)
 
 
+def descriptors(config):
+    """Where each descriptor of a configuration starts."""
+    at = 0
+    while config and at + 1 < len(config) and config[at]:
+        yield at
+        at += config[at]
+
+
 class MUSB:
     """USB0 and the host. Machine routes the register block here and calls service() and irq() between slices."""
 
@@ -125,7 +137,8 @@ class MUSB:
         self.eoi_wait = False            # the wrapper raised the line and waits for EOIR
         self.hs = False                  # HSMODE: the reset ended in High Speed
         # the host
-        self.connected = False           # the cable is in
+        self.connected = False           # a computer is there: the cable was in at least once
+        self.unplugged = False           # the cable is out again
         self.phase = "detached"          # detached, attach (reset at timer_at), reset (first request at timer_at), enumerate, configured
         self.timer_at = float("inf")
         self.flight = None               # [kind, done_at]: the transaction on the bus
@@ -139,18 +152,43 @@ class MUSB:
         self.out = bytearray()           # USB-MIDI events waiting to go to the device
         self.received = bytearray()      # USB-MIDI events the device sent
         self.packets_out = self.packets_in = 0
+        # endpoint 2 IN, only with the firmware's USB AUDIO (tools/patch/script_usb_audio.s)
+        self.fifo_place = {}             # (endpoint, register) -> value, as written through INDEX
+        self.queue2 = []                 # packets handed over with TXPKTRDY, not fetched yet: two with double buffering
+        self.reads_sound = False         # a program on the computer reads endpoint 2
+        self.sound = bytearray()         # what it read
+        self.marks = []                  # its short packets: (bytes of sound in front, the packet)
+        self.sound_next = False          # its turn on the bus: MIDI and sound take turns
+        self.faults = []                 # what a real controller or host would not get along with
 
     # ---- the cable -----------------------------------------------------------
     def connect(self, now):
-        self.connected = True
+        self.connected, self.unplugged = True, False
         self._attach(now)
+
+    def disconnect(self):
+        """The cable comes out. The controller keeps its registers and the packets nobody fetched until the next bus reset."""
+        packets, waiting = list(self.queue2), bytes(self.tx[2])
+        self._detach()
+        self.unplugged = True
+        self.queue2, self.tx[2] = packets, bytearray(waiting)
+        self.out.clear()
 
     def send(self, events, now):
         self.out += events
         self.kick(now)
 
+    def read_sound(self, on, now):
+        self.reads_sound = on
+        self.kick(now)
+
+    def request(self, setup, want, now):
+        """One more control request of the configured host; its end is in `requests`."""
+        self.control.append([bytes(setup), want])
+        self.kick(now)
+
     def _attach(self, now):
-        if self.connected and self.phase == "detached" and self.mem[POWER] & SOFTCONN:
+        if self.connected and not self.unplugged and self.phase == "detached" and self.mem[POWER] & SOFTCONN:
             self.phase, self.timer_at = "attach", now + ATTACH_NS
             self.wake = min(self.wake, self.timer_at)
 
@@ -159,6 +197,8 @@ class MUSB:
         self.control.clear()
         self.ready_at = float("inf")
         self.underrun_at = [float("inf")] * 5
+        self.queue2.clear()
+        self.tx[2].clear()
 
     # ---- interrupt -----------------------------------------------------------
     def irq(self):
@@ -195,7 +235,7 @@ class MUSB:
             return (self.mem[POWER] & ~HSMODE | (HSMODE if self.hs else 0)) & 0xFF
         if off == DEVCTL:
             return self.mem[DEVCTL] | 1                 # B-device with a session: the cable brings VBUS
-        if 0x402 <= off < 0x40C:                         # INTRTX/INTRRX/INTRUSB: in PDR mode the wrapper takes them
+        if 0x402 <= off < 0x406 or off == 0x40A:         # INTRTX/INTRRX/INTRUSB: in PDR mode the wrapper takes them
             return 0
         return self.mem[off]
 
@@ -237,6 +277,8 @@ class MUSB:
                     regs.setdefault(reg, [self._byte(reg, now), self._byte(reg + 1, now)])[o & 1] = b
                 else:
                     self.mem[o] = b
+                    if TXFIFOSZ <= o < RXFIFOADDR + 2:
+                        self.fifo_place[self.mem[INDEX] & 0xF, o] = b
                     if o == POWER:
                         if b & SOFTCONN:
                             self._attach(now)
@@ -251,9 +293,9 @@ class MUSB:
                 self.kick(now)
 
     def _reset_module(self):
-        held = (self.connected, self.requests, self.received, self.out)
+        held = (self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound, self.marks)
         self.__init__()
-        self.connected, self.requests, self.received, self.out = held
+        self.connected, self.unplugged, self.requests, self.received, self.out, self.reads_sound, self.sound, self.marks = held
 
     def _csr0_write(self, v):
         c = self.csr0
@@ -279,6 +321,56 @@ class MUSB:
             if self.underrun_at[ep] < float("inf"):
                 self.underrun_at[ep] = (now // MICROFRAME_NS + 1) * MICROFRAME_NS
         self.txcsr[ep] = c & ~(TXFLUSH | TXCLRDATATOG | FIFONOTEMPTY)
+        if ep == 2:
+            if v & TXFLUSH and self.queue2:
+                self.queue2.pop(0)
+            if self.txcsr[2] & TXPKTRDY and len(self.queue2) < self._buffers2():
+                self._load2()
+
+    def _buffers2(self):
+        return 2 if self.fifo_place.get((2, TXFIFOSZ), 0) & 0x10 else 1
+
+    def _load2(self):
+        """Endpoint 2's packet goes from the firmware's side to the bus side. With a second buffer free, TXPKTRDY clears at once
+        and the interrupt comes (TI SPRUFM9H, 2.7.1.2.1)."""
+        self.queue2.append(bytes(self.tx[2]))
+        self.tx[2].clear()
+        if len(self.queue2) < self._buffers2():
+            self._sent2()
+
+    def _sent2(self):
+        self.txcsr[2] &= ~TXPKTRDY
+        if self.mem[INTRTXE] & 4:
+            self.src |= SRC_TX2
+
+    def _fifo_ranges(self):
+        """(name, start, end) in the FIFO RAM of what the firmware set up: endpoint 0, and per endpoint out and in."""
+        out = [("ep0", 0, EP0_MAX)]
+        for ep in range(1, 5):
+            for name, size_at, at in ((f"in{ep}", TXFIFOSZ, TXFIFOADDR), (f"out{ep}", RXFIFOSZ, RXFIFOADDR)):
+                if (ep, size_at) in self.fifo_place:
+                    size = self.fifo_place[ep, size_at]
+                    start = 8 * (self.fifo_place.get((ep, at), 0) | self.fifo_place.get((ep, at + 1), 0) << 8)
+                    out.append((name, start, start + (8 << (size & 0xF)) * (2 if size & 0x10 else 1)))
+        return out
+
+    def _check2(self):
+        """Why endpoint 2 would not send on the chip, noted once each in `faults`."""
+        maxp, ranges = self._maxp(2, 0), self._fifo_ranges()
+        mine = next((r for r in ranges if r[0] == "in2"), None)
+        want = next((int.from_bytes(self.config_desc[i + 4:i + 6], "little") for i in descriptors(self.config_desc)
+                     if self.config_desc[i + 1] == 5 and self.config_desc[i + 2] == 0x82), 0)
+        found = []
+        if mine is None or mine[2] - mine[1] < maxp:
+            found.append("in2 has no room in the FIFO RAM")
+        elif mine[2] > FIFO_RAM or any(r is not mine and r[1] < mine[2] and mine[1] < r[2] for r in ranges):
+            found.append("in2 shares FIFO RAM with another endpoint")
+        if maxp != want:
+            found.append(f"in2: TXMAXP {maxp}, descriptor {want}")
+        if not self.txcsr[2] & TXMODE:
+            found.append("in2 is not set to transmit")
+        self.faults += [f for f in found if f not in self.faults]
+        return not found
 
     def _rxcsr_write(self, ep, v):
         c = (self.rxcsr[ep] & 0xFF) | (v & 0xFF00)
@@ -306,6 +398,8 @@ class MUSB:
         return int.from_bytes(part + bytes(size - len(part)), "little")
 
     def _fifo_write(self, ep, value, size, now):
+        if ep == 2 and self.txcsr[2] & TXPKTRDY and "in2: FIFO written with no buffer free" not in self.faults:
+            self.faults.append("in2: FIFO written with no buffer free")
         self.tx[ep] += value.to_bytes(size, "little")
         if ep and self.txcsr[ep] & AUTOSET and len(self.tx[ep]) >= self._maxp(ep, 0) > 0:
             self.txcsr[ep] |= TXPKTRDY
@@ -358,6 +452,14 @@ class MUSB:
             self.hs = bool(self.mem[POWER] & HSEN)
             self.mem[FADDR] = 0
             self.src |= SRC_RESET
+            # The controller flushes the FIFOs and clears INDEX and every control and status register, the packet sizes too
+            # (TI SPRUFM9H, 2.7.1, Reset Signaling): until the driver sets the endpoints up again they read 0.
+            self.mem[INDEX] = 0
+            self.mem[EP_REGS + 0x10:EP_REGS + 0x50] = bytes(0x40)
+            self.txcsr, self.rxcsr = [0] * 5, [0] * 5
+            for fifo in (*self.tx, *self.rx):
+                fifo.clear()
+            self.queue2.clear()
             self.phase, self.timer_at = "reset", at + RESET_NS
         elif self.phase == "reset":
             self.phase = "enumerate"
@@ -383,14 +485,20 @@ class MUSB:
             return None
         if self.phase != "configured":
             return None
+        sound = self.reads_sound and self.queue2 and not self.txcsr[2] & TXSENDSTALL and self._check2()
+        if sound and self.sound_next:
+            return "in2", len(self.queue2[0])
         if self.txcsr[1] & TXPKTRDY and not self.txcsr[1] & TXSENDSTALL:
             return "in1", len(self.tx[1])
         if self.out and not self.rxcsr[1] & (RXPKTRDY | RXSENDSTALL):
             return "out1", min(self._maxp(1, 4) or 512, len(self.out))
+        if sound:
+            return "in2", len(self.queue2[0])
         return None
 
     def _complete(self, kind, t):
         ctl = self.ctl
+        self.sound_next = kind in ("in1", "out1")
         if kind == "setup":
             self.rx[0][:] = ctl["setup"]
             self.rx_count[0], self.rx_read[0] = 8, 0
@@ -423,6 +531,13 @@ class MUSB:
             self.underrun_at[1] = (t // MICROFRAME_NS + 1) * MICROFRAME_NS
             self.src |= SRC_TX1
             self.packets_in += 1
+        elif kind == "in2" and self.queue2:
+            packet = self.queue2.pop(0)
+            if len(packet) % 64:
+                self.marks.append((len(self.sound), bytes(packet)))
+            else:
+                self.sound += packet
+            self._sent2()
         elif kind == "out1":
             n = min(self._maxp(1, 4) or 512, len(self.out))
             self.rx[1][:] = self.out[:n]

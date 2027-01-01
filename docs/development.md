@@ -583,17 +583,25 @@ Unter Windows beendet das Plugin die App hart, damit der Installer laufen kann; 
 Emulator-Dienst an, sonst kann der Installer dessen Datei nicht ersetzen.
 Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
-Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
+Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release". Auf Android lädt dieselbe Zeile die APK, siehe
+"Android (Beta)".
 
 ### Stem Extractor und Sample AI
 
-Beide Seiten gibt es nur in der Desktop-App (`canOpen()` in `site/app/open-file.mjs`). Der Installer enthält weder ein Modell noch
+Beide Seiten gibt es nur in der App (`inApp()` in `site/app/open-file.mjs`), am Computer und auf Android. Der Installer enthält weder ein Modell noch
 Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in
 den Datenordner der App und startet für jeden Auftrag `tools/ai/worker.py`. Die Datei schreibt `node tools/ai/lock.mjs`; nach einer
 neuen Version dort einmal ausführen. Was zu einem Rechner passt, entscheidet `src/ai-fit.mjs`. `tools/ai/requirements.txt` braucht
 nur `test/ai-worker.test.mjs`. Die Browser-Tests (`test/e2e/ai.e2e.mjs`) laden kein Modell: `test/e2e/support/ai-app.mjs` spielt die
 App. Den ganzen Weg mit einem echten Modell geht der Rust-Test `a_real_model_works` in `src-tauri/src/ai/job.rs`; er ist ausgenommen und
-wird von Hand gestartet, der Aufruf steht darüber. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
+wird von Hand gestartet, der Aufruf steht darüber. Auf Android läuft kein Python: `src-tauri/src/ai/spleeter.rs` macht aus Deezers Modell
+die ONNX-Dateien und `src-tauri/src/ai/splitter.rs` trennt damit in der App, wie `spleeter.py` und `splitter.py`; wer die einen ändert,
+ändert die anderen mit. Geladen wird dafür nur `libonnxruntime.so` aus dem Paket auf Maven Central, als Ausschnitt (`offset` in
+`data/ai-models.json`). Mit einem echten Modell läuft das am Mac über den ausgenommenen Test `a_real_song_is_split`. Samples macht dort
+`src-tauri/src/ai/generator.rs` mit `libLiteRt.so` (`litert.rs`), wie `generator.py`; `tokenizer.rs` zerlegt die Beschreibung. Das
+Text-Modell packt sonst sein ganzes Wörterbuch aus (1,6 GB Spitze). `short_encoder` legt eine Kopie an, in der nur die Wörter der
+Beschreibung stehen (0,06 GB); die Stellen in der Datei gelten nur für die Fassung mit dem Hash aus `data/ai-models.json`. Der
+ausgenommene Test `a_real_sample_is_that_of_the_computer` vergleicht den Sound mit dem von Python. Bedienung, Größen und Lizenzen stehen in [ki-werkzeuge.md](ki-werkzeuge.md).
 
 ### Android (Beta)
 
@@ -609,7 +617,8 @@ erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die Sma
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
-über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Zu einer echten SD-Karte im Handy gibt Android
+über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Den Ton der Electribe über USB beschreibt
+[usb.md](hintergrund/usb.md#usb-audio-app). Zu einer echten SD-Karte im Handy gibt Android
 keinen Pfad: Einmal öffnet der Nutzer ihren Ordner KORG in der Auswahl des Systems (`card_add`), `CardPlugin.kt` behält die Erlaubnis und
 findet die Karte danach selbst. Was gelesen und geschrieben werden darf, prüft `src-tauri/src/card_tree.rs`; die Befehle in
 `card_android.rs` heißen wie die der Desktop-App. Alle Ordner und Dateien der Karte, die die Seite SD-Karte zeigt, liest und
@@ -639,7 +648,8 @@ In einem virtuellen Android lässt sich die Debug-APK über das DevTools-Protoko
 `localabstract:webview_devtools_remote_<PID>`, dann direkt per WebSocket, Playwright verbindet sich dort nicht. Die Tasten des
 gezeichneten Geräts brauchen `Input.dispatchTouchEvent`, ein `click()` aus dem Skript reicht nicht. Die Frage nach
 Mitteilungen beim ersten Start des Emulators hält die Seite an, bis sie beantwortet ist. Das virtuelle Gerät braucht die GPU des
-Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen).
+Rechners: mit Software-Grafik fehlte beim Abspielen ein Teil der ESX-1-Front (alles gemessen). Große Canvas-Flächen wie die
+Wellenformen zeigte es auch mit `-gpu host` nicht, obwohl sie gezeichnet waren (Android 15, WebView 124, gemessen).
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
@@ -648,12 +658,29 @@ dasselbe Passwort. In CI liegen er (Base64) und das Passwort in den Secrets `AND
 und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy eine neue APK als Update
 der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
 
-Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
-`Kuhlers.GELUMPE_<Version>_arm64.apk` mit Emulator und hängt sie an die Beta. Vorher prüft er, dass sie höchstens
-95.000.000 Bytes hat, der Emulator vollständig ist und `tools/korg-guard.mjs` darin nichts von Korg findet. Er startet, wenn "Beta" auf develop
-veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
-Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
-develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
+Der Workflow "Android APK" (`.github/workflows/android-apk.yml`) baut daraus die signierte APK
+`Kuhlers.GELUMPE_<Version>_arm64.apk` mit Emulator. Er prüft, dass sie signiert ist, höchstens
+95.000.000 Bytes hat, der Emulator vollständig ist und `tools/korg-guard.mjs` darin nichts von Korg findet. Zwei Workflows rufen ihn auf:
+
+- "Release" (`release.yml`) legt die APK zu den Dateien des Release. Fehlt sie, erscheint kein Release
+  (`tools/release-lib.mjs`, `TARGETS`).
+- "Android beta" (`.github/workflows/android-beta.yml`) hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+  veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
+  Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
+  develop. Ein Pull Request, der eine der beiden Dateien ändert, baut dieselbe APK nur als Artefakt.
+
+**Update auf dem Handy.** "Neue Version verfügbar" und "Beta-Versionen installieren" gibt es wie am Rechner
+(`site/app/update.mjs`). Ein Release zählt dort erst, wenn die APK genau seiner Version dabei ist (`hasApk`), denn die Beta
+bekommt ihre später als die anderen Dateien. Ein Tipp lädt die APK in den Zwischenspeicher der App (`update/`,
+`src-tauri/src/update.rs`), beendet einen laufenden Emulator, damit er Karte und Flash sichert, und öffnet den
+Installationsdialog von Android (`install` in `EmulatorPlugin.kt`, über den FileProvider). Darf die App noch nichts installieren,
+führt Android selbst zu dieser Einstellung. Wer den Dialog abbricht, bekommt ihn beim nächsten Tipp ohne neuen Download; beim
+nächsten Start löscht die App die APK. Android nimmt sie nur mit derselben Signatur und Anwendungs-ID an, eine Debug-APK ersetzt
+sie also nicht. Auf einem Handy ist dieser Weg noch nicht getestet.
+
+Den `versionCode` rechnet die Tauri-CLI aus der Version: Major x 1.000.000 + Minor x 1.000 + Patch, `-beta.N` zählt nicht mit
+(`generate_tauri_properties` in der CLI 2.12.4, gelesen). Jede 1.5.0-beta.N und die 1.5.0 haben also 1005000. Android lehnt nur einen
+kleineren Code ab, damit gehen Beta auf neuere Beta und Beta auf fertige Version (hergeleitet, nicht gemessen).
 
 ## Release
 
@@ -671,7 +698,7 @@ develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Arte
 2. Pull Request `develop` -> `main` mergen. Den Release-PR `release/X.Y.Z` -> `main` merged der Workflow "Release
    merge" selbst, sobald jemand mit Schreibrecht ihn freigegeben hat und alle Checks grün sind (siehe unten).
 3. Der Merge startet den Workflow. Steht in `package.json` eine Version ohne Tag und gibt es ihre Notizen, baut er die
-   Apps auf allen Systemen (`build-apps.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
+   Apps auf allen Systemen (`build-apps.yml`) und die APK für Android (`android-apk.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
    2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), daneben die ESX-1 auf ihren drei Dateien
    (`esx-firmware-check.yml`), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
@@ -714,7 +741,7 @@ sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien (auch `dat
   Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
 - In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
   (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
-  Laufzeit auf `releases/download/beta/latest.json`.
+  Laufzeit auf `releases/download/beta/latest.json`. Auf Android zählt sie, sobald ihre APK dabei ist.
 - Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
   ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
 - `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.

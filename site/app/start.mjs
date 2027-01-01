@@ -190,7 +190,7 @@ function paintUpdate(hub, kind) {
 }
 
 /** The hub's device card: connected or how to connect, red or blue, Korg's and BLECHTRIBE's version against this app. */
-function paintDevice(hub, session, current) {
+function paintDevice(hub, session, current, connectsItself) {
   const card = hub.querySelector("#cee-start-device");
   if (!card) return;
   const [name, state, facts, version] = ["name", "state", "facts", "version"].map(id => card.querySelector(`#cee-start-device-${id}`));
@@ -203,7 +203,7 @@ function paintDevice(hub, session, current) {
   if (!session) {
     stateLine(state, "neutral", t("start.hub.none"));
     facts.hidden = false;
-    facts.textContent = t("start.hub.connect");
+    facts.textContent = t(connectsItself() ? "start.hub.plug" : "start.hub.connect");
     version.hidden = true;
     paintUpdate(hub, null);
     return;
@@ -247,7 +247,7 @@ function paintNews(hub) {
  * and `opened()` when the page comes into view. `drawPlugin` and `openTry` belong to the card "Probier mal" (start-try.mjs).
  * The view starts from the merker, so a returning visitor does not see the welcome flash by while things load.
  */
-export function startPage(root, { storage = null, session = () => null, emulator = () => null, paint = () => {}, drawPlugin, openTry } = {}) {
+export function startPage(root, { storage = null, session = () => null, emulator = () => null, connectsItself = () => false, paint = () => {}, drawPlugin, openTry } = {}) {
   let seen = seenBefore(storage);
   let shown = null;
   const views = { welcome: root.querySelector("#cee-start-welcome"), hub: root.querySelector("#cee-start-hub") };
@@ -289,7 +289,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
     const hubOpen = !!views.hub && visible && shown === "hub";
     if (hubOpen && painted !== current) {
       painted = current;
-      paintDevice(views.hub, current, () => current);
+      paintDevice(views.hub, current, () => current, connectsItself);
     }
     // Every time the page opens the hub has something else to try.
     if (hubOpen && !inHub) tries.next();

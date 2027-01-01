@@ -234,8 +234,8 @@ test("the declared areas are the ones the docs name: the editor's 4 KiB, the plu
   assert.equal(area("splash-editor", 0xC0182000).end, 0xC0182100);
   assert.equal(declaredAreas(byId(patches, "splash-editor")).own.at(-1).end, 0xC0183000);
   assert.equal(area("script-runtime", 0xC276F000).end - 0xC276F000, 131072, "pool above the image, between the sample swap's areas");
-  const poolsOldPlace = declaredAreas(byId(patches, "script-runtime")).own.filter(a => a.start < 0xC01F7000 && a.end > 0xC01D7000);
-  assert.ok(poolsOldPlace.every(a => a.start >= 0xC01EB000 && a.end <= 0xC01F3000), "the pool's old place in the image holds code only: Build Mode's");
+  const poolsOldPlace = declaredAreas(byId(patches, "script-runtime")).own.filter(a => a.start < 0xC01F7000 && a.end > 0xC01D7000 && !a.what.startsWith("USB AUDIO: ") && !/kept free for USB AUDIO/.test(a.what));
+  assert.ok(poolsOldPlace.every(a => a.start >= 0xC01EB000 && a.end <= 0xC01F3000), "the pool's old place in the image holds code only, Build Mode's, and the state of USB AUDIO");
   assert.equal(area("script-runtime", 0xC01F7000).end, 0xC01F8000, "card work area");
   assert.equal(area("script-runtime", 0xC01F8000).end, 0xC01FFFF0, "block buffer ends where the free run ends");
 });

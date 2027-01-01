@@ -4,8 +4,8 @@
 // below: node tools/ai/lock.mjs
 //
 // The numbers come from the publishers: PyPI's metadata for the wheels, the release's SHA256SUMS for Python, Spleeter's
-// checksum.json, the LFS hashes of the Hugging Face repository. Only the small source files of stable-audio-3 are read
-// and hashed here.
+// checksum.json, the LFS hashes of the Hugging Face repository. The small source files of stable-audio-3 and the part of
+// the Android package the phone loads are read and hashed here.
 
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -23,6 +23,14 @@ const PLATFORMS = {
   "macos-x86_64": { triple: "x86_64-apple-darwin", wheel: /macosx_\d+_\d+_(x86_64|universal2)\.whl$/ },
   "windows-x86_64": { triple: "x86_64-pc-windows-msvc", wheel: /win_amd64\.whl$/ },
   "linux-x86_64": { triple: "x86_64-unknown-linux-gnu", wheel: /manylinux[^/]*_x86_64\.whl$/ },
+};
+
+// The phone runs the networks without Python (src-tauri/src/ai/splitter.rs, generator.rs) and needs one library of each package.
+const ANDROID = {
+  onnx: { name: "onnxruntime", version: "1.32.0", library: "jni/arm64-v8a/libonnxruntime.so",
+    url: "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.aar" },
+  "litert-app": { name: "litert", version: "2.5.0", library: "jni/arm64-v8a/libLiteRt.so",
+    url: "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/2.5.0/litert-2.5.0.aar" },
 };
 
 const NUMPY = ["numpy", "2.5.5"];
@@ -78,6 +86,30 @@ async function python() {
   return files;
 }
 
+/** Bytes `from` to `to` (without it) of an address. */
+async function part(url, from, to) {
+  const answer = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` } });
+  if (answer.status !== 206) throw new Error(`${url}: ${answer.status} for a part`);
+  return Buffer.from(await answer.arrayBuffer());
+}
+
+/** Where a library for the phone lies in its package, a ZIP file: the packed bytes without the ZIP's own headers. */
+async function androidLibrary({ name: title, version, library, url }) {
+  const head = await fetch(url, { method: "HEAD" });
+  const length = Number(head.headers.get("content-length"));
+  if (!head.ok || !length) throw new Error(`${url}: ${head.status}`);
+  const end = await part(url, Math.max(length - 65536, 0), length);
+  const name = end.indexOf(library, end.indexOf("PK\x01\x02", 0, "latin1"));
+  const entry = name - 46;
+  if (name < 0 || end.readUInt32LE(entry) !== 0x02014b50 || end.readUInt16LE(entry + 10) !== 8) throw new Error(`${library}: not in the package`);
+  const size = end.readUInt32LE(entry + 20);
+  const local = end.readUInt32LE(entry + 42);
+  const header = await part(url, local, local + 30);
+  const offset = local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+  const sha256 = createHash("sha256").update(await part(url, offset, offset + size)).digest("hex");
+  return { path: `packs/${title}-${version}-android-arm64.deflate`, url, offset, size, sha256 };
+}
+
 async function engines() {
   const out = {};
   for (const [engine, platforms] of Object.entries(ENGINES)) {
@@ -89,6 +121,7 @@ async function engines() {
       out[engine][platform] = { ...mac, files };
     }
   }
+  for (const [engine, library] of Object.entries(ANDROID)) (out[engine] ??= {})["android-aarch64"] = { files: [await androidLibrary(library)] };
   return out;
 }
 
@@ -152,15 +185,28 @@ async function stableAudio() {
     t5: weight("tflite/t5gemma/encoder_fp16.tflite"),
     tokenizer: weight("tokenizer.model"),
   });
-  const model = async (id, [mlxName, mlxModel, tfliteName, decoder], ram) => ({
+  // What the engines write beside the files: their weights in another order, and on the phone the shorter text encoder.
+  const MADE_ON_PHONE = 1_010_000_000;
+  const phone = dit => ({
+    engine: "litert-app", ram: 4, room: MADE_ON_PHONE,
+    files: {
+      dit: weight(`tflite/sa3-${dit}/dit_w8a8.tflite`),
+      same: weight("tflite/same-s/dec_w8a8.tflite"),
+      t5: weight("tflite/t5gemma/encoder_fp16.tflite"),
+      tokenizer: weight("tokenizer.model"),
+      ...papers,
+    },
+  });
+  const model = async (id, [mlxName, mlxModel, tfliteName, decoder], ram, more = []) => ({
     id, tool: "samples", ram, licence: "stability",
     variants: [
       { engine: "mlx", files: { ...await mlx(mlxName, mlxModel, decoder), ...papers } },
-      { engine: "litert", files: { ...await litert(tfliteName, decoder), ...papers } },
+      { engine: "litert", room: weight(`tflite/sa3-${tfliteName}/dit_fp32.tflite`).size, files: { ...await litert(tfliteName, decoder), ...papers } },
+      ...more,
     ],
   });
   return [
-    await model("sound-sfx", ["sm-sfx", "dit_mlx", "sm-sfx", "s"], 8),
+    await model("sound-sfx", ["sm-sfx", "dit_mlx", "sm-sfx", "s"], 8, [phone("sm-sfx")]),
     await model("sound-music", ["sm-music", "dit_mlx", "sm-music", "s"], 8),
     await model("sound-medium", ["medium", "dit_mlx_medium", "m", "l"], 16),
   ];

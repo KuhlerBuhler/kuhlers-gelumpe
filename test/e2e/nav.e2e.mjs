@@ -99,7 +99,7 @@ test("the settings menu of the emulator page has the mode switch: off is the emu
   await page.focus("#cee-sd-menu-button");
   await page.keyboard.press("Enter");
   assert.equal(await page.getAttribute("#cee-sd-menu-button", "aria-expanded"), "true", "the button opens the menu");
-  assert.deepEqual((await page.locator("#cee-sd-menu").getByRole("button").allTextContents()).map(text => text.trim()), ["Nicht angemeldet", "SD-Karte öffnen", "Eigenes Fenster", "Emulator zurücksetzen", "Erweiterte Einstellungen"], "the account first, then the SD card's folder, the emulator's own window and its reset, the settings page last");
+  assert.deepEqual((await page.locator("#cee-sd-menu").getByRole("button").allTextContents()).map(text => text.trim()), ["Nicht angemeldet", "Eigenes Fenster", "Emulator zurücksetzen", "Erweiterte Einstellungen"], "the account first, then the emulator's own window and its reset, the settings page last");
   assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and the card's switch");
   assert.deepEqual(await page.locator("#cee-sd-menu").getByRole("radio").evaluateAll(all => all.map(r => [r.value, r.checked])), [["e2", true], ["esx", false]], "under the account the choice of the emulated device");
   assert.equal(await page.evaluate(() => document.activeElement.id), "cee-menu-account", "the focus goes to the first row");
@@ -115,7 +115,7 @@ test("the settings menu of the emulator page has the mode switch: off is the emu
   const names = async () => (await rows()).map(([name]) => name);
   const usable = async () => (await rows()).filter(([, on]) => on).map(([name]) => name);
   const all = await names();
-  assert.deepEqual(all, ["cee-menu-account", "e2", "esx", "cee-mode-switch", "cee-sd-inserted", "cee-sd-open", "cee-emu-pop", "cee-emu-reset", "cee-menu-settings"]);
+  assert.deepEqual(all, ["cee-menu-account", "e2", "esx", "cee-mode-switch", "cee-sd-inserted", "cee-emu-pop", "cee-emu-reset", "cee-menu-settings"]);
   await page.focus("#cee-mode-switch");
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true);
@@ -142,12 +142,12 @@ test("the settings menu of the emulator page has the mode switch: off is the emu
   assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "another page shuts it");
 });
 
-test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the settings menu", async () => {
+test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card's switch is in the settings menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   assert.deepEqual(await page.locator("#cee-sub-emu button").allTextContents(), ["Konsole"], "only the console folds out under the entry");
-  assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the settings menu");
-  assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and its switch sits above it");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").getAttribute("hidden"), "", "the SD card's files are on their own page");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "its switch is there");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), true, "the power key stays in the page");
   assert.equal(await page.locator(".cee-main #cee-emu-offer").isVisible(), true, "a switched-off device offers the firmware on its display");
   assert.match(await page.locator("#cee-emu-offer").textContent(), /SYSTEM\.VSB/);
@@ -398,6 +398,47 @@ test("the settings page names the app's version in the app, and has no such line
   await app.addInitScript(() => { window.__GELUMPE_APP = { version: "1.2.0" }; });
   await app.goto(`${h.url}#settings`);
   assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.2.0");
+});
+
+test("the Android app names its version, offers the beta once its APK is there and hands it to Android's install dialog", async () => {
+  const name = version => `Kuhlers.GELUMPE_${version}_arm64.apk`;
+  const beta = { tag_name: "beta", name: "1.5.0-beta.12", prerelease: true, html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/beta", assets: [] };
+  const latest = { tag_name: "v1.4.11", prerelease: false, html_url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/v1.4.11", assets: [{ name: "Kuhlers.GELUMPE_1.4.11_x64.dmg" }] };
+  const app = await h.page();
+  await app.route("https://api.github.com/**", route => {
+    const url = route.request().url();
+    const body = url.endsWith("/releases/latest") ? latest : url.endsWith("/releases/tags/beta") ? beta : [];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await app.addInitScript(() => {
+    window.__GELUMPE_MOBILE = { version: "1.4.10", platform: "android" };
+    window.__updates = [];
+    window.__TAURI__ = { core: { Channel: class {}, invoke: async (command, args) => {
+      if (command !== "update_install") throw new Error(`no ${command} here`);
+      window.__updates.push(args.tag);
+      args.events.onmessage({ stage: "download", received: 1, total: 4 });
+      await new Promise(resolve => { window.__installed = resolve; });
+      return { file: null, quits: false, restarts: false };
+    } } };
+  });
+  const checked = () => app.waitForResponse(r => r.url().endsWith("/releases/tags/beta"));
+  await app.goto(`${h.url}#settings`);
+  assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.4.10");
+  const entry = app.locator("#cee-update");
+  const hidden = () => entry.evaluate(link => link.hidden);
+  const toggle = () => app.locator("#cee-set-beta").evaluate(box => box.click());
+  await Promise.all([checked(), toggle()]);
+  await app.waitForTimeout(200);
+  assert.equal(await hidden(), true, "neither the release nor the beta has an APK yet");
+  beta.assets = [{ name: name("1.5.0-beta.11") }, { name: name("1.5.0-beta.12") }];
+  await toggle();
+  await Promise.all([checked(), toggle()]);
+  await app.waitForFunction(() => !document.getElementById("cee-update").hidden);
+  await entry.evaluate(link => link.click());
+  await app.waitForFunction(() => document.querySelector("#cee-update span").textContent === "Lade … 25 %");
+  await app.evaluate(() => window.__installed());
+  await app.waitForFunction(() => document.querySelector("#cee-update span").textContent === "Neue Version verfügbar");
+  assert.deepEqual(await app.evaluate(() => window.__updates), ["beta"]);
 });
 
 test("the settings page shows the licences inside the page", async () => {

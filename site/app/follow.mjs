@@ -4,7 +4,6 @@
  * page opens the effect the device shows (plan 3.4).
  */
 import { el } from "./fields.mjs";
-import { toast } from "./toast.mjs";
 import { BUTTONS } from "../../data/panel.mjs";
 import { t, localize } from "./i18n.mjs";
 
@@ -80,7 +79,6 @@ export function followDevice({ device, emulator: emu, probe, fx, storage = null 
     if (!current?.port.emulator || last?.fx?.kind !== sent.kind || last.fx.slot !== sent.slot || last.overlay) return;
     await emulator.button(button("exit"));
     await emulator.button(button("menu"));
-    toast(t("follow.redrawn"), "info");
   }
 
   setInterval(tick, POLL_MS);

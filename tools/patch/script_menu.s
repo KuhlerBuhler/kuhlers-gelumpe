@@ -172,7 +172,7 @@
 .equ SETTINGS_SIZE, 24
 .equ SETTINGS_SIZE_V1, 20
 .equ SETTINGS_MAX, 24+4*MENU_MAX_TRUST    ; the size of each settings buffer, MENU_FILE_A and MENU_FILE_B
-.equ SETTINGS_VERSION, 6      ; the newest version known, a newer one is read as this one; 6 written only with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
+.equ SETTINGS_VERSION, 7      ; the newest version known, a newer one is read as this one with USB AUDIO off; 7 written only with USB AUDIO on, else 6 with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
 .equ M_STATE_WORDS, 128
 .equ SWITCH_SCREEN, 0xC0083D28
 .equ PC_CODE, 0xC018B000        ; the patch pad-colors (tools/patch/pad_colors.py), FF where the set does not have it; its entries:
@@ -305,6 +305,8 @@ menu_arm_zero:
     str r1, [r0, #8]
     str r1, [r0, #12]
     str r1, [r0, #16]
+    ldr r0, =USB_AUDIO
+    str r1, [r0, #UA_SET]
     mov r0, #1
     str r0, [r4, #M_COUNT]
     ldr r1, =LOAD_METER         ; LOAD METER measures from now on (script_load_meter.s:LM_ARMED), not with EXIT held at power-on
@@ -372,6 +374,7 @@ menu_arm_load:
     popeq {pc}
     bl menu_arm
     bl menu_settings_load
+    bl ua_start
     ldr r0, =MENU_STATE
     mov r1, #0
     str r1, [r0, #M_INV_HW]     ; the display shows normal: the next page write sends 0xA7 when the settings want it inverted
@@ -633,16 +636,17 @@ acmd41_round:
 .pool
 
 ; ---- settings file: settings.a.bin and settings.b.bin alternate, the newer valid one is read.
-; magic, version u16 (1 to 6), count u16 (version 4 to 6: byte 6 alone, version 6 with bit 7 IDLE SAVE BATTERY ONLY, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
+; magic, version u16 (1 to 7), count u16 (version 4 to 7: byte 6 alone, version 6 and 7 with bit 7 IDLE SAVE BATTERY ONLY, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
 ; bit 1 MFX 2, bit 2 the pattern confirmation is OFF, bit 3 TAP MOTION is OFF, bit 5 TAP MOTION is ONCE (only when bit 3 is clear), bit 4 NOTE ASSIST is OFF: a file without the bit, or no file, means ON; byte 5: bit 0 METER LOUD RAINBOW, bit 1 METER STILL OFF, bit 2 STEREO 1 PAD OFF, bit 3 LAST PATTERN OFF, bit 4 KEY PADS OFF, bit 5 FILTER TOGGLE OFF, bit 6 KNOB LEDS OFF (it was HT OSC OFF on develop for half a day before 1.4.5, no release wrote it), bit 7 AUTO SAVE OFF), version 2 to 4 only: look u32 (bits 0 to 1 bottom LED mode 0 METER 1 COLOR 2 OFF, bits 4 to 15 LED red, green, blue
 ; level 0 to 15 each, all zero means the stock colours, bits 16 to 27 backlight red, green, blue level 0 to 15 each, all zero
 ; means the stock white, bit 28 the display inverted (no file or a version 1 file: inverted), bits 2 to 3 and 29 to 30 the pad colours (tools/patch/pad_colors.py); the pages show an all-zero triple as 15 each: a missing file or a zero word is the stock state, which is what the device shows, full light), count checksums u32, CRC-32 of
 ; everything before it: version 1 20 to 84 bytes, version 2 24 to 88 bytes (both up to 16 checksums), version 3 24 to 280 bytes (up to
 ; 64, MENU_MAX_TRUST), version 4 the same as 3, version 5 the same as 4 with TUBE ASYM xor 4 (1 to 7) in bits 5 to 7 of byte 4 (the version is
-; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6. Written as version 6 with BATTERY ONLY, else as
-; version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions 1 to 6 are read,
-; 7 to 31 (a newer BLECH's) as version 6: what they have more is ignored, length and CRC have to be right. A
-; BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to 1.4.8 not version 6
+; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6, version 7 the same as 6 and USB AUDIO is on (no other
+; version has it on). Written as version 7 with USB AUDIO on, else as version 6 with BATTERY ONLY, else as
+; version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions 1 to 7 are read,
+; 8 to 31 (a newer BLECH's) as version 7 with USB AUDIO off: what they have more is ignored, length and CRC have to be right. A
+; BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to 1.4.8 not versions 6 and 7
 ; (it takes the other copy or the defaults). IDLE SAVE in a file without the bits of version 6 is ON or OFF: a file from before keeps it.
 ; Called from the card hook wrapper after menu_arm, before the script loader reads M_EFF_RUN.
 menu_settings_load:
@@ -717,6 +721,11 @@ menu_load_apply:
     cmp r3, #SETTINGS_VERSION
     mov r8, #0                  ; r8 = 1: a newer version than this BLECH writes (menu_load_flash_mark)
     movhi r8, #1
+    mov r12, #0
+    moveq r12, #1
+    ldr lr, =USB_AUDIO
+    str r12, [lr, #UA_SET]      ; ua_start takes it at power-on, a card put in later only changes the page
+    cmp r3, #6
     blo menu_load_idle
     ldrb r3, [r0, #6]
     tst r3, #IDLE_BATT_BIT
@@ -998,8 +1007,8 @@ menu_flash_check:
     and r0, r0, #0x1F           ; from version 5: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
     subs r0, r0, #3
     bmi menu_flash_check_fail
-    cmp r0, #SETTINGS_VERSION-3 ; a newer version as version 6
-    movhi r0, #SETTINGS_VERSION-3
+    cmp r0, #3                  ; version 7 and newer: the shape of version 6
+    movhi r0, #3
     ldrb r1, [r7, #7]           ; version 3: the high byte of the count; from version 4: the second flag byte, the count is byte 6 alone
     ldrb r2, [r7, #6]
     cmp r0, #3                  ; version 6: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY
@@ -1089,8 +1098,8 @@ menu_record_body:
 menu_record_version:
     subs r0, r0, #1
     bmi menu_read_fail
-    cmp r0, #SETTINGS_VERSION-1 ; a newer version as version 6
-    movhi r0, #SETTINGS_VERSION-1
+    cmp r0, #5                  ; version 7 and newer: the shape of version 6
+    movhi r0, #5
     cmp r0, #0
     moveq r2, #SETTINGS_SIZE_V1
     movne r2, #SETTINGS_SIZE
@@ -1218,6 +1227,10 @@ menu_save_sp_done:
     movne r0, #5
     cmp r12, #IDLE_BATT         ; version 6 only with BATTERY ONLY (a BLECH up to 1.4.8 does not read it)
     moveq r0, #6
+    ldr r2, =USB_AUDIO
+    ldr r2, [r2, #UA_SET]
+    cmp r2, #1
+    moveq r0, #SETTINGS_VERSION
     orr r0, r0, r1, lsl #TUBE_ASYM_SHIFT
     strb r0, [r7, #4]
     ldr r8, [r4, #M_GEN]
@@ -2867,6 +2880,8 @@ menu_orig_flag:
     sub r0, r4, #64
     cmp r0, #2
     bls menu_orig_tube
+    cmp r4, #76
+    beq menu_orig_usb
     ldr r5, =orig_masks
 menu_orig_find:
     ldrb r0, [r5]
@@ -2913,6 +2928,17 @@ menu_orig_find:
 menu_orig_no:
     mov r0, #0
     pop {r4, r5, pc}
+; USB AUDIO (76): the file's version says it
+menu_orig_usb:
+    ldr r1, =MENU_FILE_B
+    ldrb r3, [r1, #4]
+    and r3, r3, #0x1F
+    cmp r3, #SETTINGS_VERSION
+    moveq r3, #1
+    movne r3, #0
+    ldr r2, =USB_AUDIO
+    ldr r2, [r2, #UA_SET]
+    b menu_orig_tube_cmp
 ; TUBE (64): ON or OFF as stored; TUBE DRIVE (65): the step the page shows (M_TUBE_DRIVE, the default before one was set) as stored,
 ; the default when the file holds TUBE OFF (a step set while OFF is not kept); TUBE ASYM (66): bits 5 to 7 of byte 4
 menu_orig_tube:
@@ -3626,7 +3652,7 @@ menu_texts_clear:
     cmp r0, #43
     cmpne r0, #75
     beq menu_text_export
-    cmp r0, #76
+    cmp r0, #77
     beq menu_text_build
     cmp r0, #45
     beq menu_text_lp
@@ -3646,6 +3672,8 @@ menu_texts_clear:
     beq menu_text_idle
     cmp r0, #63
     beq menu_text_batt
+    cmp r0, #76
+    beq menu_text_usb
     cmp r0, #61
     cmpne r0, #62
     beq menu_text_glide
@@ -4454,6 +4482,18 @@ menu_text_batt:
     add r0, r5, #M_VALUE
     bl menu_copy
     b menu_text_look_line3
+; USB AUDIO (script_usb_audio.s): works from the next start, as MFX 2
+menu_text_usb:
+    mov r0, #3
+    bl menu_title_prefix
+    ldr r1, =str_usb_audio
+    bl menu_copy
+    ldr r1, =USB_AUDIO
+    ldr r6, [r1, #UA_SET]
+    ldr r4, [r1, #UA_ON]
+    cmp r4, #1
+    movne r4, #0
+    b menu_text_onoff
 ; GLIDE CHAIN (r0 = 61) and GLIDE SWITCH (62): the tempo glides to the next pattern's (script_glide.s), bits 2 and 3 of byte 7
 menu_text_glide:
     mov r6, r0
@@ -5071,7 +5111,7 @@ menu_confirm_add:
 ; set's version and the firmware it is built for, no group). Each group is again "press [ Enter ]". ENTER on a group opens level 2,
 ; the pages of that group, M_GROUP (0 PLUGINS, 1 GAMES, 2 TOOLS, 3 CUSTOMIZATION, 4 FEATURES, 5 DISPLAY, 6 LED, 7 PAD COLOR, 8 POWER
 ; SAVE, 9 SPLASH). Those five are rows of CUSTOMIZATION that open their pages; EXIT there goes back to that row. FEATURES holds the
-; built-in features with their switches: MFX 2, PATTERN CONFIRM, TAP MOTION, NOTE ASSIST, LAST PATTERN, STEREO 1 PAD, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH (the main dial
+; built-in features with their switches: MFX 2, PATTERN CONFIRM, TAP MOTION, NOTE ASSIST, LAST PATTERN, STEREO 1 PAD, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO (the main dial
 ; changes them, WRITE keeps them). ENTER on PLUGINS opens level 5 (M_LEVEL_PLUGIN) straight away, one page a plugin with its name and its
 ; state, the dial moves through the list as in the firmware's file browser, EXIT goes back to the row PLUGINS; the one page of the group, MANAGE PLUGINS, only shows when
 ; there is no plugin or after REMOVE, ENTER there opens the list again; ENTER on a plugin opens level 6 (M_LEVEL_PSUB), the pages of that plugin: ACTIVE (the dial switches
@@ -5086,7 +5126,7 @@ menu_confirm_add:
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
 ; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
-; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM, 76 BUILD MODE; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
+; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 76 USB AUDIO, 77 BUILD MODE, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
     push {r4, r5, lr}
     ldr r4, =MENU_STATE
@@ -5197,7 +5237,7 @@ menu_kind_sub:
     mov r1, #0
     b menu_kind_done
 menu_kind_features:
-    bl menu_page_count          ; BUILD MODE, where the set has it, is the last page, before it KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, behind LAST PATTERN and STEREO 1 PAD where the set has them, and TUBE, TUBE DRIVE and TUBE ASYM right before them where it has tube-curve
+    bl menu_page_count          ; BUILD MODE, where the set has it, is the last page, before it KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO, behind LAST PATTERN and STEREO 1 PAD where the set has them, and TUBE, TUBE DRIVE and TUBE ASYM right before them where it has tube-curve
     mov r1, #0
     mov r2, r0
     bl bld_present
@@ -5205,9 +5245,13 @@ menu_kind_features:
     bne menu_kind_ft_last
     sub r0, r0, #1
     cmp r5, r0
-    moveq r0, #76
+    moveq r0, #77
     beq menu_kind_done
 menu_kind_ft_last:
+    sub r0, r0, #1
+    cmp r5, r0
+    moveq r0, #76
+    beq menu_kind_done
     sub r0, r0, #1
     cmp r5, r0
     moveq r0, #62
@@ -5544,7 +5588,7 @@ menu_count_led:
 menu_count_list:
     cmp r1, #3
     bls menu_count_apps
-    mov r0, #9                  ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve, BUILD MODE where it has build-mode
+    mov r0, #10                 ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH and USB AUDIO, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve, BUILD MODE where it has build-mode
     mov r1, r0
     bl tube_patched
     addeq r1, r1, #3
@@ -7704,6 +7748,8 @@ menu_value_not_dug:
     beq menu_value_batt
     cmp r0, #67
     beq menu_value_se
+    cmp r0, #76
+    beq menu_value_usb
     cmp r0, #61
     cmpne r0, #62
     beq menu_value_glide
@@ -8131,6 +8177,16 @@ menu_value_batt:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
+; USB AUDIO: ON up, OFF down; WRITE keeps it, ua_start reads it at the next start
+menu_value_usb:
+    mov r1, #0
+    cmp r5, #0
+    movgt r1, #1
+    ldr r2, =USB_AUDIO
+    str r1, [r2, #UA_SET]
+    mov r3, #0
+    str r3, [r6, #M_STATUS]
+    b menu_value_done
 ; GLIDE CHAIN and GLIDE SWITCH act at once (the frame follows the switch), WRITE keeps them: ON up, OFF down
 menu_value_glide:
     cmp r0, #61
@@ -8424,7 +8480,7 @@ menu_slot_keys:
     beq menu_keys_rs
     cmp r0, #23
     beq menu_keys_splash_draw
-    cmp r0, #76
+    cmp r0, #77
     beq menu_keys_build
     cmp r0, #35
     beq menu_keys_splash_reset
@@ -9205,6 +9261,8 @@ str_glide_chain:
     .asciz "GLIDE CHAIN"
 str_glide_switch:
     .asciz "GLIDE SWITCH"
+str_usb_audio:
+    .asciz "USB AUDIO"
 str_idle:
     .asciz "IDLE SAVE"
 str_batt:

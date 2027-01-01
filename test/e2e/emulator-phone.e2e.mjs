@@ -69,10 +69,6 @@ test("phone: the power key starts the service, and nothing starts before it", as
   await running();
   assert.equal(starts(), 1);
   assert.equal(app.services[0].seen.firmware, 0x200100);
-  await page.click("#cee-sd-menu-button");
-  await page.click("#cee-sd-open");
-  assert.equal(app.calls.at(-1), "emulator_card e2", "the phone's file manager shows the card");
-  assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
   await go(page, "settings");
   await page.click("#cee-emu-log");
   assert.equal(app.calls.at(-1), "emulator_log", "the log goes to another app");
@@ -129,6 +125,39 @@ test("phone: held sideways the whole device is on the screen, larger with the to
   await page.setViewportSize({ width: 380, height: 860 });
   assert.ok((await device()).round < 0.25);
   assert.equal(await page.locator("#cee-nav-fold").isVisible(), false);
+});
+
+test("phone: held sideways the background reaches the edges and every control keeps clear of the camera", async () => {
+  const { page } = await phonePage();
+  await page.setViewportSize({ width: 780, height: 360 });
+  const cdp = await page.context().newCDPSession(page);
+  const camera = 40;
+  const places = async insets => {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const box = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return [r.left, r.right]; };
+      return { ground: box(".cee-bg"), bar: box("#cee-navbar"), menu: box(".cee-menu"), fold: box("#cee-nav-fold"), device: box("#cee-e2 .cee-e2-body"), over: document.documentElement.scrollWidth - innerWidth };
+    });
+  };
+  for (const [side, insets] of [["left", { left: camera }], ["right", { right: camera }]]) {
+    const at = await places(insets);
+    const text = `${side}: ${JSON.stringify(at)}`;
+    for (const edge of [at.ground, at.bar]) assert.ok(edge[0] <= 0 && edge[1] >= 780, text);
+    for (const control of [at.menu, at.fold, at.device]) {
+      if (side === "left") assert.ok(control[0] >= camera, text);
+      else assert.ok(control[1] <= 780 - camera, text);
+    }
+    assert.ok(at.over <= 0, text);
+  }
+  await page.evaluate(() => document.querySelector("#app-toasts").replaceChildren());
+  await page.click("#cee-nav-fold");
+  for (const insets of [{}, { left: camera }, { right: camera }]) {
+    const at = await places(insets);
+    const text = `folded, ${JSON.stringify({ insets, ...at })}`;
+    assert.ok(at.device[0] >= (insets.left ?? 0) && at.device[1] <= at.fold[0], text);
+    assert.ok(at.device[1] - at.device[0] > 600 && at.over <= 0, text);
+  }
 });
 
 test("phone: a crashed service is started again on its new port with the same firmware, once", async () => {
@@ -199,7 +228,8 @@ test("phone: the ESX-1 has a service of its own, next to the Electribe 2's", asy
   assert.equal(app.services[1].seen.firmware, 3 * 512);
   await page.click("#cee-sd-menu-button");
   await page.click("#cee-sd-open");
-  assert.equal(app.calls.at(-1), "emulator_card esx");
+  assert.equal(app.calls.at(-1), "emulator_card esx", "the phone's file manager shows the card");
+  assert.deepEqual(app.services[1].seen.sdCalls, [], "the service has no file manager to open");
   await pickModel(page, "e2");
   await page.click("#cee-e2-power");
   await running();

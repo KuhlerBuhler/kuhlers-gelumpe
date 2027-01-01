@@ -1,5 +1,4 @@
 pub mod account;
-#[cfg(desktop)]
 pub mod ai;
 pub mod blech_card;
 pub mod card;
@@ -12,6 +11,7 @@ pub mod midi;
 pub mod nearby;
 pub mod open_file;
 pub mod save;
+pub mod sound;
 pub mod update;
 
 #[cfg(target_os = "android")]

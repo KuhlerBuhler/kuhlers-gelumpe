@@ -91,8 +91,9 @@ test("settings: the button opens their page, particles go off and stay off, moti
   assert.deepEqual(blocked.errors.filter(e => !/blocked/.test(e)), []);
 });
 
-test("toasts: success goes by itself, an error stays until it is closed, live regions say polite and assertive", async () => {
+test("toasts: success goes after 5 seconds, an error after 30 or when it is closed, live regions say polite and assertive", async () => {
   const page = await h.page();
+  await page.clock.install();
   await page.goto(h.url);
   await toastNow(page, "Alles gut", "ok");
   await toastNow(page, "Das ging schief", "error");
@@ -103,8 +104,12 @@ test("toasts: success goes by itself, an error stays until it is closed, live re
   assert.equal(await page.getAttribute("#cee-toasts-polite", "aria-live"), "polite");
   assert.equal(await page.getAttribute("#cee-toasts-assertive", "aria-live"), "assertive");
   assert.deepEqual(await severeViolations(page), [], "toasts");
-  await ok.waitFor({ state: "detached", timeout: 8000 });
+  await page.clock.fastForward(5000);
+  await ok.waitFor({ state: "detached" });
   assert.equal(await bad.count(), 1, "the error is still there");
+  await page.clock.fastForward(25_000);
+  await bad.waitFor({ state: "detached" });
+  await toastNow(page, "Das ging schief", "error");
   await bad.getByRole("button", { name: "Schließen" }).click();
   await bad.waitFor({ state: "detached" });
 });

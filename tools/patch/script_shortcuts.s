@@ -920,7 +920,9 @@ script_part_copy_glue:
     strb r1, [sp, #0x41]
     strb r2, [sp, #0x42]
     mov r0, sp
-    mov r1, r2
+    bl bld_copy_source
+    mov r0, sp
+    ldrb r1, [sp, #0x42]
     ldr r12, =PART_COPY
     blx r12
     add sp, sp, #0x48

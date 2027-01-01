@@ -318,6 +318,15 @@ Befehlszahlen sind Unicorn-Befehle, Zeit rechnet mit 5 ns je Befehl (Annahme des
   auch die Taste tot. Die Panel-Meldung `06 01` (Fall `power_off` in `tools/emu/power_off_cases.py`) geht über UiTask `0xC0077A14`
   und umgeht diese Sperre; sie ist nicht die Taste.
   Quelle: Messung 2026-11-29/ausschalten-karte-haengt
+- **Warten auf die Karte (BLECHTRIBE, `card_busy_wait` in `tools/patch/script_card_lock.s`):** eine SD-Karte darf beim Schreiben bis
+  zu 250 ms beschäftigt sein. Korgs Treiber zählt diese Zeit in zwei Schleifen in Schritten von 1 µs ab, am Ende eines Blocks
+  (DATDNE, `0xC00182C8`, Aufruf bei `0xC0018310`, blau `0xC0013BCC`) und vor dem nächsten Befehl (`0xC0017890`, Aufruf bei `0xC00178E0`,
+  blau `0xC001319C`). Die SDCardDriverTask (Priorität 5) hält damit CommandTask (6) und VoiceTask (7) an. Die Sperre des DSP
+  (`0xC0000D80(1)`) kennt keine Prioritätsvererbung: steht die VoiceTask mitten in einer Übertragung, wartet auch die UiTask für den Rest der
+  Zeit. Mit BLECHTRIBE schläft der Treiber nach 200 Runden je Runde 1 ms und zählt sie als 1000, die Grenze von 5.000.000 Runden bleibt also bei
+  rund 5 s. Vor dem Start des Schedulers und mit gesperrten Interrupts zählt er wie Korg. Im Emulator pausiert die VoiceTask bei
+  400 ms Hänger höchstens 3 ms, ohne den Eingriff 400 ms (Hacktribe, rot und blau).
+  Quelle: Messung im Emulator 2026-12-23
 - **Notausgang der Ein/Aus-Taste (BLECHTRIBE, Patch `power-off`):** an Stelle des Vergleichs `cmp r3, #0` in `0xC0028D08`
   (blau `0xC002617C`) zählt eigener Code (`0xC01A4A00`, RAM `0xC01A4BF0`), wie lange die Taste während eines Befehls gehalten wird;
   20 ms ohne Zählen (Taste los oder Befehl zu Ende) beginnen die 8 s neu. Nach 8 s gehen LEDs und Display-Licht aus wie beim

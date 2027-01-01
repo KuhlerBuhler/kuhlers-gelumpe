@@ -3,31 +3,29 @@ import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 
 const WORDS = {
-  present: ["ok", "usb.present", "usb.short.present"],
-  connected: ["ok", "usb.connected", "usb.short.connected"],
-  absent: ["off", "usb.absent", "usb.short.absent"],
-  unknown: ["off", "usb.unknown", "usb.short.unknown"],
+  present: ["ok", "usb.present"],
+  connected: ["ok", "usb.connected"],
+  absent: ["off", "usb.absent"],
+  silent: ["off", "usb.silent"],
+  unknown: ["off", "usb.unknown"],
 };
 
 /**
- * The USB state of the navbar: the plug icon and a short word, lit while an Electribe is plugged in. A click turns
+ * The USB state of the navbar: the plug icon, lit while an Electribe is plugged in, its words in the tooltip. A click turns
  * the switch "Echtes Gerät" on, which connects it. Screen readers hear the change.
  */
 export function usbIndicator(root, watch, open) {
   const note = el("span", { className: "ui-sr-only", role: "status" });
-  const word = el("span", { className: "cee-usb-word" });
-  const button = el("button", { type: "button", className: "cee-usb-button", id: "cee-usb-button", onclick: open }, [icon("usb"), word]);
+  const button = el("button", { type: "button", className: "cee-usb-button", id: "cee-usb-button", onclick: open }, [icon("usb")]);
   const badge = el("span", { className: "cee-usb", id: "cee-usb" }, [button, note]);
   root.append(badge);
   watch.subscribe(state => {
-    const [tone, key, short] = WORDS[state];
+    const [tone, key] = WORDS[state];
     const text = t(key);
     badge.dataset.tone = tone;
     badge.dataset.state = state;
     badge.title = text;
-    word.textContent = t(short);
-    // The name starts with the visible word (WCAG 2.5.3, label in name); on a phone the word is hidden and the plug alone has no name.
-    button.setAttribute("aria-label", `${word.textContent}, ${text}`);
+    button.setAttribute("aria-label", text);
     note.textContent = text;
   });
   return badge;
