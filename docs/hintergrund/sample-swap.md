@@ -148,6 +148,10 @@ Korgs freie Bytes (`0xC004E218`) sehen sie nicht. Für die Speicheranzeige im Sa
 blieben nach drei Patternwechseln (Budget 512 KiB) 40.000 Byte Lücke unter dem Zeiger, die Korgs Zahl nicht enthielt und die Anzeige
 jetzt mitzählt. Quelle: Emulatorfall `swap:the_memory_line_counts_the_gaps_the_swap_left_below_the_cursor`.
 
+Korgs Löschen (`0xC004E558`) senkt den Frei-Zeiger nur, wenn die Zeile genau an ihm endet. Der Swap rundet ihn aber auf 32 Byte auf. Wer bei
+eingeschaltetem Swap eine Zeile löscht, vergleicht den Zeiger deshalb auch mit dem aufgerundeten Zeilenende (`bld_drop_row` in
+`tools/patch/build_orders.py`), sonst fehlt der Platz für Aufnahmen. **im Emulator gemessen**
+
 ## Verdrängen und Veröffentlichen
 
 Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):

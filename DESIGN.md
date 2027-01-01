@@ -210,6 +210,7 @@ Seitenrand: `--page-gutter` (32, mobil 16).
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
    Zurück links, Weiter rechts. Mehrere Knöpfe stehen in einer gemeinsamen `.actions`, nie einzeln
    untereinander: auf dem Handy teilen sich zwei eine Zeile, ein langer Text bricht im Knopf um.
+   `hidden` wirkt nicht auf die Reihe selbst (`.actions` setzt `display`), nur auf die Knöpfe darin.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein
    absolut gesetztes Icon in einer Karte bekommt seinen Platz als `padding` reserviert.
 
