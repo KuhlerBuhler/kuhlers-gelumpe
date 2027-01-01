@@ -3067,7 +3067,7 @@ EXPORT_LIST = r"""
 ; progress (+0x19 canceled, +0x1C bytes in all, +0x20 bytes done). The swap's library is the file IMPORT SAMPLE loaded last:
 ; another file than e2sSample.all is copied over it, byte for byte, and is the swap's library from then on. The two are
 ; compared by their first cluster, since the browser spells the same path another way. The library's own file needs no
-; export: every change is in it already (export_refuse). A copy that fails or is canceled leaves no e2sSample.all.
+; export: every change is in it already (export_refuse), also while the card holds no library yet. A copy that fails or is canceled leaves no e2sSample.all.
 export_list:
     push {r4-r11, lr}
     sub sp, sp, #12
@@ -3093,7 +3093,13 @@ xl_library:
     mov r2, #1
     bl F_OPEN
     cmp r0, #0
-    bne xl_out
+    beq xl_opened
+    cmp r0, #4
+    cmpne r0, #5
+    cmpeq r6, #0
+    beq xl_refuse
+    b xl_out
+xl_opened:
     ldr r7, [r4, #12]
     ldr r9, [r4, #0x10]
     mov r0, r4
@@ -3101,9 +3107,12 @@ xl_library:
     cmp r0, #0
     bne xl_out
     cmp r6, r9
-    addeq sp, sp, #12
-    popeq {r4-r11, lr}
-    beq export_refuse
+    bne xl_room
+xl_refuse:
+    add sp, sp, #12
+    pop {r4-r11, lr}
+    b export_refuse
+xl_room:
     mov r0, sp
     bl CARD_FREE
     cmp r0, #0
