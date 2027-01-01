@@ -11,11 +11,11 @@ import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
-import { canOpen } from "./open-file.mjs";
+import { inApp } from "./open-file.mjs";
 import { nameField, startCard, trashButton } from "./controls.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
-import { catalogBrowse } from "./catalog-browse.mjs";
+import { catalogBrowse, plain } from "./catalog-browse.mjs";
 import { creatorLine, creatorName, metaFields, metaProblem } from "./creator.mjs";
 import { clamp } from "./dials.mjs";
 import { parseUnits } from "../../src/units.mjs";
@@ -112,7 +112,7 @@ const CREATORS = {
 };
 /** The sub-items in the sidebar. The home opens with the entry itself; splash and anim are pages of the app. */
 const PAGES = [["splash", "nav.splash", "image"], ["anim", "nav.anim", "film"], ...Object.entries(CREATORS).map(([id, c]) => [id, c.title, c.icon]), ["export", "bk.page.export", "download"]];
-/** The home, section by section: a card opens a page of the app (`area`) or a creator (`creator`); without either the page is still to come. `desktop`: only in the app for a computer. */
+/** The home, section by section: a card opens a page of the app (`area`) or a creator (`creator`); without either the page is still to come. `app`: only in the app, `desktop`: only in the one for a computer. */
 const HOME = [
   { id: "design", title: "nav.groupDesign", cards: [
     { id: "splash", title: "nav.splash", text: "studio.splash.text", icon: "image", area: "splash" },
@@ -127,8 +127,8 @@ const HOME = [
   { id: "workflow", title: "studio.workflow", cards: [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
     { id: "editor", title: "plugins.page.editor", text: "studio.editor.text", icon: "scissors", area: "sample-editor" },
-    { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", desktop: true },
-    { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", desktop: true },
+    { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", app: true },
+    { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", app: true },
     { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sample-catalog" },
   ] },
 ];
@@ -225,7 +225,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     ]);
   }
   const homePage = el("div", { className: "cee-home", id: "cee-bk-page-home" }, HOME.map(({ id, title, cards }) => el("section", { className: "cee-sec", id: `cee-studio-${id}` }, [
-    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.filter(card => !card.desktop || canOpen()).map(homeCard)),
+    el("h2", { textContent: t(title) }), el("ul", { className: "ui-card-grid cee-grid-three" }, cards.filter(card => !card.app || inApp()).map(homeCard)),
   ])));
 
   // ---- Presets ------------------------------------------------------------------------
@@ -843,7 +843,6 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (modId === id) modId = null;
     renderMine();
     renderExport();
-    toast(t("bk.removed", { name }), "ok");
   }
   /** An own or imported piece in the editor. */
   async function openPiece(preset, id = null) {
@@ -860,7 +859,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (/\.vsb$/i.test(file.name)) { await takeFirmware(file); return; }
     const read = readFx(await file.text(), await loadUnits());
     if (!read.ok) { toast(t("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
-    if (await openPiece(read.preset)) toast(t(read.preset.kind === "mod" ? "bk.opened.mod" : "bk.opened.fx", { file: file.name }), "ok");
+    await openPiece(read.preset);
   });
 
   // Presets out of a firmware file: who has Korg's original (free at Korg) or Hacktribe takes its presets over as own pieces.
@@ -939,12 +938,16 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   let firmwareFile = null;     // {name, bytes} dropped on the export page, kept for this visit only
   const firmwareCache = new Map();   // target -> bytes the app loaded or made
   const native = () => globalThis.__TAURI__?.core?.invoke;
-  const firmwareTabs = FIRMWARES.map(id => {
-    const input = el("input", { type: "radio", name: "cee-bk-firmware", value: id, checked: id === deviceFirmware, onchange: () => { deviceFirmware = id; writeDeviceFirmware(id); licenceLink.href = licenceOf(id); } });
-    return el("label", { className: "ui-segmented-option", id: `cee-bk-firmware-${id}` }, [input, el("span", { textContent: t(DEVICE_NAME[id]) })]);
+  const firmwareSelect = el("select", { className: "select", id: "cee-bk-firmware" }, [
+    deviceFirmware ? null : el("option", { value: "", textContent: t("bk.device.choose"), disabled: true, selected: true }),
+    ...FIRMWARES.map(id => el("option", { value: id, textContent: t(DEVICE_NAME[id]), selected: id === deviceFirmware })),
+  ]);
+  firmwareSelect.addEventListener("change", () => {
+    deviceFirmware = firmwareSelect.value;
+    writeDeviceFirmware(deviceFirmware);
+    licenceLink.href = licenceOf(deviceFirmware);
   });
-  const firmwareSwitch = el("div", { className: "ui-segmented cee-bk-firmware-switch", role: "radiogroup", id: "cee-bk-firmware" }, firmwareTabs);
-  firmwareSwitch.setAttribute("aria-label", t("bk.device"));
+  const firmwareField = el("label", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("bk.device") }), firmwareSelect]);
   const firmwareInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-bk-firmware-file", accept: fileAccept(".VSB,.vsb") });
   const firmwareFiles = el("span", { className: "ui-dropzone-files" });
   const firmwareDrop = el("label", { className: "ui-dropzone" }, [
@@ -962,10 +965,11 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     firmwareFiles.textContent = file.name;
   });
   const firmwareZone = dropzoneClear(firmwareInput, () => { firmwareFile = null; firmwareCache.clear(); }).node;
+  firmwareZone.hidden = !!native();    // the app loads the firmware itself
   // The licence is that of the Korg firmware the target is made from: the blue's for its synth, the red's for the rest.
   const licenceOf = id => KORG_DOWNLOADS[targetHardware(id)]?.page ?? KORG_DOWNLOADS.red.page;
   const licenceLink = el("a", { className: "cee-text-link", id: "cee-bk-firmware-licence", href: licenceOf(deviceFirmware), target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") });
-  const firmwareHelp = el("p", { className: "muted", id: "cee-bk-firmware-help" }, tNodes("bk.device.help", { link: licenceLink }));
+  const firmwareHelp = el("p", { className: "muted", id: "cee-bk-firmware-help", hidden: !native() }, tNodes("bk.device.help", { link: licenceLink }));
   const hacktribePatch = async () => {
     const res = await fetch(HACKTRIBE_PATCH_RAW);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -999,7 +1003,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const liveFor = target => (liveOf()?.build === target ? live : null);
   const canRead = () => !reading && device?.session?.device?.ram === "blech";
   const liveRead = el("button", { type: "button", className: "btn", id: "cee-bk-device-read", disabled: !canRead() }, [icon("usb"), t("bk.live.read")]);
-  const liveHelp = el("p", { className: "muted", id: "cee-bk-device-read-help", textContent: t("bk.live.help") });
+  const liveHelp = el("p", { className: "muted", id: "cee-bk-device-read-help", hidden: true });
+  const liveRow = el("div", { className: "actions", hidden: device?.session?.device?.ram !== "blech" }, [liveRead]);
   const LIVE_ERROR = { noBlech: "bk.live.noBlech", build: "bk.live.build", presets: "bk.live.presets", modTable: "bk.live.modTable" };
   const CARD_TEXT = { ok: "bk.live.card.ok", none: "bk.live.card.none", skipped: "bk.live.card.skipped", build: "bk.live.card.build", bad: "bk.live.card.bad" };
   let autoRead = null;       // the session whose effects were read on connect
@@ -1014,7 +1019,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       live = { ...got, session };
       deviceFirmware = got.build;
       writeDeviceFirmware(got.build);
-      for (const tab of firmwareTabs) { const input = tab.querySelector("input"); input.checked = input.value === got.build; }
+      firmwareSelect.value = got.build;
       licenceLink.href = licenceOf(got.build);
       const lines = [t("bk.live.state", { build: t(DEVICE_NAME[got.build]), ifx: got.counts.ifx, mfx: got.counts.mfx })];
       if (got.card) lines.push(t(CARD_TEXT[got.card.status], { count: got.card.loaded }));
@@ -1025,6 +1030,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
         lines.push(t("bk.live.file.taken", { count: got.file.read.entries.length }));
       }
       liveHelp.textContent = lines.join(" ");
+      liveHelp.hidden = false;
       renderExport();
       if (!auto) toast(lines[0], "ok");
     } catch (e) {
@@ -1040,7 +1046,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const allDrop = el("label", { className: "ui-dropzone" }, [
     allInput,
     el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("bk.all.drop", { file: COLLECTION_FILE }) }), t("common.pick")]),
-    el("span", { className: "ui-dropzone-hint", textContent: t("bk.all.hint", { folder: COLLECTION_FOLDER }) }),
+    el("span", { className: "ui-dropzone-hint", textContent: t("bk.all.hint", { file: COLLECTION_FILE }) }),
     allFiles,
   ]);
   const allZone = dropzoneClear(allInput).node;
@@ -1104,38 +1110,42 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       return new Map();
     }
   }
-  function slotRow(kind, slot, own, slots, factory) {
-    const assigned = slots[kind][slot] ?? "";
+  /** What the place holds, in the page's words. */
+  function nameOf(id, factory) {
+    const from = factoryFrom(id);
+    if (from) return factory.has(from) ? t("bk.factory.fromNamed", { slot: from, name: factory.get(from) }) : t("bk.factory.from", { slot: from });
+    const item = [...FX_CATALOG, ...MOD_CATALOG].find(x => catalogId(x) === id);
+    const own = item ? null : ownList().find(x => x.id === id);
+    return item?.name ?? (own ? parse(own).name : t("bk.export.anEntry"));
+  }
+  const placesOf = kind => Array.from({ length: kind === "mod" ? MOD_COUNT : SLOT_COUNT_FX }, (_, i) => i + 1);
+  /** The first place behind the firmware's own presets. Without their names: Korg's 38 insert and 32 master effects,
+   * then the catalog that BLECHTRIBE appends (docs/effekt-katalog.md). With none left the last empty one. */
+  function nextPlace(kind) {
+    const slots = readSlots()[kind];
+    const factory = factoryNames(kind);
+    const behind = Math.max(0, ...factory.keys()) || { ifx: 38, mfx: 32, mod: MOD_COUNT }[kind] + catalogOf(kind).length;
+    const empty = placesOf(kind).filter(slot => !slots[slot]);
+    return empty.find(slot => slot > behind) ?? empty.at(-1) ?? null;
+  }
+  function put(kind, slot, id) {
+    const slots = readSlots();
+    if (!id || id === `factory:${slot}`) delete slots[kind][slot]; else slots[kind][slot] = id;
+    writeSlots(slots);
+    renderExport();
+  }
+  function slotRow(kind, slot, id, factory, alone) {
     const stock = factory.get(slot);
-    const moved = factoryFrom(assigned);
-    const taken = takenElsewhere(slots[kind], slot);
-    const catalogFree = catalogOf(kind).filter(x => !taken.has(catalogId(x)));
-    const ownFree = own.filter(x => !taken.has(x.id));
-    const select = el("select", { className: "select", id: `cee-bk-slot-${kind}-${slot}` }, [
-      el("option", { value: "", textContent: stock ? t("bk.factory.named", { name: stock }) : t("bk.factory") }),
-      moved ? el("option", { value: assigned, selected: true, textContent: (factory.get(moved) ? t("bk.factory.fromNamed", { slot: moved, name: factory.get(moved) }) : t("bk.factory.from", { slot: moved })) }) : null,
-      ownFree.length ? el("optgroup", { label: kind === "mod" ? t("bk.mine.mod") : t("bk.mine.fx") }, ownFree.map(o => el("option", { value: o.id, textContent: parse(o).name, selected: o.id === assigned }))) : null,
-      catalogFree.length ? el("optgroup", { label: t("plugins.page.catalog") }, catalogFree.map(item => el("option", { value: catalogId(item), textContent: item.name, selected: catalogId(item) === assigned }))) : null,
-    ]);
-    select.setAttribute("aria-label", t("bk.slotLabel", { kind: t(KIND_WORD[kind]), slot }));
-    select.addEventListener("change", () => {
-      const next = readSlots();
-      if (select.value) next[kind][slot] = select.value; else delete next[kind][slot];
-      writeSlots(next);
-      renderExport();
-    });
-    const clear = el("button", { type: "button", className: "btn icon sm", title: t("bk.slot.clear", { slot }), disabled: !assigned, onclick: () => {
-      const next = readSlots();
-      delete next[kind][slot];
-      writeSlots(next);
-      renderExport();
-    } }, [icon("trash")]);
+    const clear = el("button", { type: "button", className: "btn icon sm", title: t("bk.slot.clear", { slot }), onclick: () => put(kind, slot, null) }, [icon("trash")]);
     clear.setAttribute("aria-label", t("bk.slot.clearLabel", { kind: t(KIND_WORD[kind]), slot }));
-    const grip = el("span", { className: "cee-bk-grip", title: t("bk.grip") }, [icon("grip")]);
-    const name = el("span", { className: "cee-bk-slot-factory", textContent: stock ?? "" });
-    if (stock && assigned) name.title = t("bk.replaces", { name: stock });
-    const row = el("li", { className: `cee-bk-slot${assigned ? " cee-bk-slot-set" : ""}` }, [
-      grip, el("span", { className: "cee-bk-slot-number", textContent: String(slot) }), name, select, clear,
+    const grip = el("span", { className: "cee-bk-grip", title: t("bk.grip"), hidden: alone }, [icon("grip")]);
+    const row = el("li", { className: "ui-row cee-bk-slot" }, [
+      grip,
+      el("button", { type: "button", className: "cee-row-button ui-row-link", onclick: () => openPicker(kind, slot) }, el("span", { className: "ui-row-text" }, [
+        el("span", { className: "ui-row-title", textContent: nameOf(id, factory) }),
+        el("span", { className: "ui-row-meta", textContent: stock ? t("bk.place.replaces", { slot, name: stock }) : t("bk.place", { slot }) }),
+      ])),
+      clear,
     ]);
     row.dataset.kind = kind;
     row.dataset.slot = String(slot);
@@ -1161,7 +1171,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
         row.classList.remove("cee-bk-dragging");
         over?.classList.remove("cee-bk-drop");
         const target = ev.type === "pointerup" ? under(ev) : null;
-        if (target && target !== row) swap(kind, slot, Number(target.dataset.slot));
+        if (target && target !== row) movePlace(kind, slot, Number(target.dataset.slot));
       };
       grip.addEventListener("pointermove", move);
       grip.addEventListener("pointerup", up);
@@ -1169,42 +1179,119 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     });
     return row;
   }
-  /** A takes the place of B and B the place of A; a place with nothing set holds its own factory preset, if the loaded
-   * firmware has one there, and that moves too. */
-  function swap(kind, a, b) {
+  /** A goes onto the place of B; what was set there takes the place of A. */
+  function movePlace(kind, a, b) {
     const slots = readSlots();
+    const [x, y] = [slots[kind][a], slots[kind][b]];
+    put(kind, b, x);
+    put(kind, a, y);
+  }
+
+  // ---- What goes on a place: a dialog over the page ------------------------------------
+  // Opened by a row it changes that place and closes; opened by Hinzufügen it stays open and takes one after the other.
+  const picker = el("dialog", { className: "ui-dialog cee-bk-picker", id: "cee-bk-picker" });
+  picker.setAttribute("aria-labelledby", "cee-bk-picker-title");
+  const pickerTitle = el("h2", { className: "ui-dialog-title", id: "cee-bk-picker-title" });
+  const pickerPlace = el("select", { className: "select", id: "cee-bk-picker-place" });
+  const pickerSearch = el("input", { className: "input", id: "cee-bk-picker-search", type: "search", placeholder: t("plugins.catalog.search"), spellcheck: false, autocomplete: "off" });
+  const pickerBody = el("div", { className: "ui-dialog-body", id: "cee-bk-picker-list" });
+  picker.append(el("form", { method: "dialog", className: "ui-dialog-box" }, [
+    el("header", { className: "ui-dialog-head" }, pickerTitle),
+    el("div", { className: "cee-bk-picker-tools" }, [
+      el("label", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("bk.picker.place") }), pickerPlace]),
+      pickerSearch,
+    ]),
+    pickerBody,
+    el("footer", { className: "ui-dialog-foot" }, el("button", { type: "submit", className: "btn", value: "close", textContent: t("draw.done") })),
+  ]));
+  document.body.append(picker);
+  let picking = null;   // {kind, slot, edit}: the place the next tap fills, and whether it belongs to a row
+  function openPicker(kind, slot = null) {
+    picking = { kind, slot: slot ?? nextPlace(kind), edit: slot !== null };
+    pickerSearch.value = "";
+    pickerSearch.setAttribute("aria-label", t(kind === "mod" ? "bk.catalog.searchLabel.mod" : "bk.catalog.searchLabel.fx"));
+    renderPicker();
+    if (window.ui?.openDialog) window.ui.openDialog(picker); else picker.showModal?.();
+    pickerBody.scrollTop = 0;
+  }
+  pickerSearch.addEventListener("input", () => { renderPicker(); pickerBody.scrollTop = 0; });
+  // Enter in the search would submit the form and close the dialog.
+  pickerSearch.addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
+  pickerPlace.addEventListener("change", () => {
+    const slot = Number(pickerPlace.value);
+    if (picking.edit) movePlace(picking.kind, picking.slot, slot);
+    picking.slot = slot;
+    renderPicker();
+  });
+  function renderPicker() {
+    const { kind, slot, edit } = picking;
+    const slots = readSlots()[kind];
     const factory = factoryNames(kind);
-    const own = slot => slots[kind][slot] ?? (factory.has(slot) ? `factory:${slot}` : undefined);
-    const [x, y] = [own(a), own(b)];
-    const put = (slot, id) => { if (!id || id === `factory:${slot}`) delete slots[kind][slot]; else slots[kind][slot] = id; };
-    put(a, y);
-    put(b, x);
-    writeSlots(slots);
-    renderExport();
+    pickerTitle.textContent = edit ? t("bk.slotLabel", { kind: t(KIND_WORD[kind]), slot }) : t("bk.add.title", { kind: t(KIND_WORD[kind]) });
+    pickerPlace.replaceChildren(...placesOf(kind).filter(n => edit || !slots[n]).map(n => {
+      const name = slots[n] ? nameOf(slots[n], factory) : factory.get(n);
+      return el("option", { value: String(n), textContent: name ? `${n} · ${name}` : String(n), selected: n === slot });
+    }));
+    const placeOf = new Map(Object.entries(slots).map(([n, id]) => [id, Number(n)]));
+    const taken = edit ? takenElsewhere(slots, slot) : new Set();   // a row's place is not offered what another one holds
+    const terms = plain(pickerSearch.value).split(/\s+/).filter(Boolean);
+    const described = (id, preset) => {
+      const { label } = categoryOf(preset);
+      return { id, name: preset.name, meta: label, words: [preset.name, label, localize(preset.description ?? ""), preset.creator ? creatorName(preset.creator) : ""] };
+    };
+    const groups = [
+      [t(CREATORS[kind].mine), ownList().filter(o => o.kind === kind).map(o => described(o.id, parse(o)))],
+      [t("plugins.page.catalog"), catalogOf(kind).map(item => described(catalogId(item), item))],
+      [t("bk.factory.plural"), [...factory].map(([n, name]) => ({ id: `factory:${n}`, name, meta: t("bk.place", { slot: n }), words: [name] }))],
+    ];
+    const shown = groups.map(([title, list]) => [title, list.filter(x => !taken.has(x.id) && terms.every(w => plain(x.words.join(" ")).includes(w)))]).filter(([, list]) => list.length);
+    pickerBody.replaceChildren(...(shown.length ? shown.map(([title, list]) => el("section", { className: "cee-bk-group" }, [
+      el("h3", { textContent: title }),
+      el("ul", { className: "ui-list ui-list-plain" }, list.map(x => {
+        const at = placeOf.get(x.id);
+        const button = el("button", { type: "button", className: "ui-row", disabled: slot === null && !at, onclick: () => pick(x.id, at) }, [
+          el("span", { className: "ui-row-text" }, [el("span", { className: "ui-row-title", textContent: x.name }), x.meta ? el("span", { className: "ui-row-meta", textContent: x.meta }) : null]),
+          at ? el("span", { className: "ui-row-end cee-bk-picked" }, [icon("check"), t("bk.place", { slot: at })]) : null,
+        ]);
+        button.setAttribute("aria-pressed", String(!!at));
+        button.dataset.id = x.id;
+        return el("li", {}, button);
+      })),
+    ])) : [el("p", { className: "muted", textContent: t(kind === "mod" ? "bk.catalog.none.mod" : "bk.catalog.none.fx") })]));
+  }
+  function pick(id, at) {
+    const { kind, slot, edit } = picking;
+    if (edit) { put(kind, slot, id); picker.close(); return; }
+    put(kind, at ?? slot, at ? null : id);
+    picking.slot = nextPlace(kind);
+    renderPicker();
+    // The rows are new nodes; the keyboard stays on the one that was pressed.
+    pickerBody.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
   // One file holds all three, so the export switches between them on its own page, not by Effekte/Modulationen.
   let exportKind = "ifx";
   const pickExport = id => { exportKind = id; for (const tab of exportTabs) { const input = tab.querySelector("input"); input.checked = input.value === id; } renderExport(); };
+  const exportCounts = {};
   const exportTabs = [["ifx", t("bk.plural.ifx")], ["mfx", t("bk.plural.mfx")], ["mod", t("bk.plural.mod")]].map(([id, text]) => {
     const input = el("input", { type: "radio", name: "cee-bk-export-kind", value: id, checked: id === exportKind, onchange: () => { exportKind = id; renderExport(); } });
-    return el("label", { className: "ui-segmented-option", id: `cee-bk-export-tab-${id}` }, [input, el("span", { textContent: text })]);
+    exportCounts[id] = el("span", { className: "ui-tab-count" });
+    return el("label", { className: "ui-segmented-option", id: `cee-bk-export-tab-${id}` }, [input, el("span", {}, [text, exportCounts[id]])]);
   });
   const exportSwitch = el("div", { className: "ui-segmented cee-bk-export-switch", role: "radiogroup" }, exportTabs);
   exportSwitch.setAttribute("aria-label", t("bk.export.which"));
+  const addButton = el("button", { type: "button", className: "btn", id: "cee-bk-add", onclick: () => openPicker(exportKind) }, [icon("plus"), t("bk.add")]);
   function renderExport() {
     // Remembered here, so the tick in update() does not draw the rows again under a drag that has already started.
     factoryShown = shownFrom();
-    const list = ownList();
     const slots = readSlots();
-    const kinds = [[exportKind, exportKind === "mod" ? MOD_COUNT : SLOT_COUNT_FX]];
-    exportLists.replaceChildren(...kinds.map(([kind, count]) => {
-      const own = list.filter(o => o.kind === kind);
-      const factory = factoryNames(kind);
-      return el("section", { className: "cee-bk-export-kind" }, [
-        el("h3", { textContent: t(kind === "mod" ? "bk.plural.mod" : kind === "mfx" ? "bk.plural.mfx" : "bk.plural.ifx") }),
-        el("ol", { className: "cee-bk-slots", id: `cee-bk-slots-${kind}` }, Array.from({ length: count }, (_, i) => slotRow(kind, i + 1, own, slots, factory))),
-      ]);
-    }));
+    const kind = exportKind;
+    const factory = factoryNames(kind);
+    for (const [id, node] of Object.entries(exportCounts)) node.textContent = Object.keys(slots[id]).length || "";
+    const set = Object.entries(slots[kind]).map(([slot, id]) => [Number(slot), id]).sort(([a], [b]) => a - b);
+    if (!set.length) { exportLists.replaceChildren(el("p", { className: "muted", id: "cee-bk-export-empty", textContent: t("bk.export.empty") })); return; }
+    const places = el("ol", { className: "ui-list", id: `cee-bk-slots-${kind}` }, set.map(([slot, id]) => slotRow(kind, slot, id, factory, set.length < 2)));
+    places.setAttribute("aria-label", t(kind === "mod" ? "bk.plural.mod" : kind === "mfx" ? "bk.plural.mfx" : "bk.plural.ifx"));
+    exportLists.replaceChildren(places);
   }
   /** The collection for the chosen firmware as bytes, or null after a toast that says why not. */
   async function buildExport() {
@@ -1260,7 +1347,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       close();
       finish(done.ok ? "success" : "error");
       if (!done.ok) { toast(t("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
-      toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok");
+      toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok", { long: true });
     } catch (e) {
       finish("error", { error_code: "failed" });
       close();
@@ -1275,15 +1362,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   exportButton.addEventListener("click", exportAll);
   const exportPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-export" }, [
     el("h2", { className: "cee-subtitle", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
-    el("p", { className: "muted", textContent: t("bk.export.lead", { folder: COLLECTION_FOLDER }) }),
-    el("h3", { textContent: t("bk.device") }),
-    firmwareSwitch,
+    el("p", { className: "muted", textContent: t("bk.export.lead") }),
+    firmwareField,
     firmwareHelp,
-    el("div", { className: "actions" }, [liveRead]),
+    liveRow,
     liveHelp,
     firmwareZone,
     allZone,
-    exportSwitch,
+    el("div", { className: "cee-bk-export-bar" }, [exportSwitch, addButton]),
     exportLists,
   ]);
 
@@ -1346,9 +1432,10 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     update() {
       showSend();
       liveRead.disabled = !canRead();
+      liveRow.hidden = device?.session?.device?.ram !== "blech";
       writeButton.hidden = !canWriteCollection(writeTarget());
       writeButton.disabled = !canWrite();
-      if (live && !liveOf()) { live = null; liveHelp.textContent = t("bk.live.help"); }
+      if (live && !liveOf()) { live = null; liveHelp.hidden = true; }
       // Once per connection the device's own effects fill the places that are still empty.
       if (units && canRead() && autoRead !== device.session) { autoRead = device.session; readLive(true); }
       // Runs every second (main.mjs): the slots are drawn again only when where the names come from changes.

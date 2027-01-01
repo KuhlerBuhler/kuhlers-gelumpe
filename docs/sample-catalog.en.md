@@ -45,7 +45,7 @@ sample file or another catalogue.
 ## Change the tempo
 
 Enter the new tempo and listen to it first. The pitch stays the same or follows the tempo. This makes new samples with the tempo in their
-name, the old ones stay. The editor has the same button beside the tempo.
+name, the old ones stay. In the editor you enter a new tempo for a single sound.
 
 ## Write to the Electribe
 

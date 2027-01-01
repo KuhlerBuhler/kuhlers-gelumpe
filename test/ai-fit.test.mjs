@@ -33,16 +33,25 @@ test("a nearly full disk leaves the large model out and takes the next one", () 
   assert.equal(fits(aiStatus({ ram: 32, free: 0, installed: ["sound-medium"] }))["sound-medium"], "installed");
 });
 
+test("a phone gets the one sound model that is made for phones, with room for the files it makes", () => {
+  const phone = aiStatus({ ram: 6, engine: "litert-app" });
+  assert.deepEqual(fits(phone), { "stems-2": "ok", "stems-4": "ok", "stems-5": "memory", "sound-sfx": "ok" });
+  assert.equal(recommended("samples", phone), "sound-sfx");
+  assert.equal(fits(aiStatus({ ram: 6, free: 2, engine: "litert-app" }))["sound-sfx"], "space");
+});
+
 test("memory counts as it is sold", () => {
   const { memory } = aiStatus({ ram: 15.6 }).hardware;
   assert.equal(memoryGb(memory), 16);
   assert.equal(recommended("samples", aiStatus({ ram: 15.6 })), "sound-medium");
 });
 
-test("a job runs with the picked model, or with one that is there", () => {
+test("a tool takes the picked model, else one that is there, else the recommended one", () => {
   const both = aiStatus({ ram: 32, installed: ["stems-2", "stems-4"] });
   assert.equal(modelFor("stems", both, "stems-2"), "stems-2");
-  assert.equal(modelFor("stems", both, "stems-5"), "stems-4", "a deleted model gives way to the recommended one");
+  assert.equal(modelFor("stems", both, "stems-5"), "stems-5", "a picked model that is not loaded yet stays picked");
+  assert.equal(modelFor("stems", both, null), "stems-4");
   assert.equal(modelFor("stems", aiStatus({ ram: 32, installed: ["stems-2"] }), null), "stems-2");
-  assert.equal(modelFor("stems", aiStatus({ ram: 32 }), "stems-4"), null);
+  assert.equal(modelFor("stems", aiStatus({ ram: 32 }), null), "stems-4");
+  assert.equal(modelFor("samples", aiStatus({ ram: 8, engine: "litert" }), "sound-medium"), "sound-sfx", "one that does not fit gives way");
 });

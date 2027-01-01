@@ -184,6 +184,18 @@ test("the beats move with their sound, and undo brings them back", () => {
   assert.equal(edit.beats, grid);
 });
 
+test("another version of the whole sound takes the beats to their new places, undo gives the old one back", () => {
+  const edit = soundEdit([sine(110)], RATE);
+  edit.beats = beatsEvery(6000, LENGTH);
+  const [was, grid] = [edit.channels, edit.beats];
+  edit.retime([sine(110, 0.5, LENGTH / 2)], 0.5);
+  assert.equal(edit.length, LENGTH / 2);
+  assert.deepEqual(edit.beats, grid.map(b => ({ ...b, at: b.at / 2 })));
+  edit.undo();
+  assert.equal(edit.channels, was);
+  assert.equal(edit.beats, grid);
+});
+
 test("a handle goes to the nearest beat or bar within reach, else it stays", () => {
   const beats = beatsEvery(24000, 240000);
   assert.equal(snapBeat(beats, 25000, 2000), 24000);

@@ -1,6 +1,7 @@
 /**
  * The key of a mono signal: a chroma vector (energy per pitch class) from an FFT of 4096 samples at a hop of 2048, correlated
- * with the Krumhansl-Kessler profiles in all 12 rotations of major and minor.
+ * with the Krumhansl-Kessler profiles in all 12 rotations of major and minor. The root note is the octave in which the key's note
+ * sounds most.
  */
 import { fftInPlace, runSync } from "./bpm-detect.mjs";
 
@@ -8,9 +9,27 @@ const SIZE = 4096;
 const HOP = 2048;
 const LOW_HZ = 27.5;
 const HIGH_HZ = 4200;
+/** The root note is looked for from C3 up, where melodies are; below it only when it hardly sounds there. */
+const MELODY_FROM = 48;
+const MELODY_SHARE = 0.2;
+/** Semitones from a note up to its 2nd, 3rd, 4th and 8th partial, and that partial: it is about 1/n as loud as the note. */
+const OVERTONES = [[12, 2], [19, 3], [24, 4], [36, 8]];
+const OVERTONE_ROOM = 1.5;
 export const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+/** The note of pitch class `root` that sounds most, null when it never does. */
+function rootNote(heard, root) {
+  const loudest = from => {
+    let best = null;
+    for (let note = root; note < heard.length; note += 12) if (note >= from && heard[note] > (best === null ? 0 : heard[best])) best = note;
+    return best;
+  };
+  const any = loudest(0);
+  const melody = loudest(MELODY_FROM);
+  return melody !== null && heard[melody] >= heard[any] * MELODY_SHARE ? melody : any;
+}
 
 function correlation(a, b) {
   const n = a.length;
@@ -26,7 +45,7 @@ function correlation(a, b) {
 /**
  * @param {Float32Array} mono
  * @param {number} rate
- * @returns {Generator<number, { key: string, mode: "major"|"minor", confidence: number } | null>} null for silence
+ * @returns {Generator<number, { key: string, mode: "major"|"minor", note: number|null, confidence: number } | null>} null for silence; note: the root note as a MIDI number
  */
 export function* detectKeySteps(mono, rate) {
   const first = Math.max(2, Math.floor((LOW_HZ * SIZE) / rate));
@@ -37,12 +56,15 @@ export function* detectKeySteps(mono, rate) {
   const re = new Float64Array(SIZE);
   const im = new Float64Array(SIZE);
   const chroma = new Float64Array(12);
+  const heard = new Float64Array(128);
+  const level = new Float64Array(128);
   const frames = Math.floor((mono.length - SIZE) / HOP) + 1;
   for (let f = 0; f < frames; f++) {
     const pos = f * HOP;
     for (let i = 0; i < SIZE; i++) { re[i] = mono[pos + i] * win[i]; im[i] = 0; }
     fftInPlace(re, im);
     for (let k = first - 1; k <= last + 1; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+    level.fill(0);
     // Each spectral peak counts once, at its interpolated frequency: a bin is wider than a semitone below 200 Hz.
     for (let k = first; k <= last; k++) {
       const m = mag[k];
@@ -51,8 +73,12 @@ export function* detectKeySteps(mono, rate) {
       const c = Math.log(m + 1e-12);
       const r = Math.log(mag[k + 1] + 1e-12);
       const delta = 0.5 * (l - r) / (l - 2 * c + r);
-      const midi = 69 + 12 * Math.log2(((k + delta) * rate) / SIZE / 440);
-      chroma[((Math.round(midi) % 12) + 12) % 12] += Math.sqrt(m);
+      const midi = Math.round(69 + 12 * Math.log2(((k + delta) * rate) / SIZE / 440));
+      chroma[((midi % 12) + 12) % 12] += Math.sqrt(m);
+      if (midi >= 0 && midi < 128) level[midi] = Math.max(level[midi], m);
+    }
+    for (let note = 0; note < 128; note++) {
+      if (level[note] > 0 && !OVERTONES.some(([up, n]) => level[note - up] * OVERTONE_ROOM >= level[note] * n)) heard[note] += Math.sqrt(level[note]);
     }
     if ((f & 63) === 63) yield f / frames;
   }
@@ -67,11 +93,8 @@ export function* detectKeySteps(mono, rate) {
     }
   }
   yield 1;
-  return { key: NOTES[best.root], mode: best.mode, confidence: Math.max(0, Math.min(1, (best.score - second) * 5)) };
+  return { key: NOTES[best.root], mode: best.mode, note: rootNote(heard, best.root), confidence: Math.max(0, Math.min(1, (best.score - second) * 5)) };
 }
 
 /** Same as detectKeySteps, in one go. */
 export const detectKey = (mono, rate) => runSync(detectKeySteps(mono, rate));
-
-/** A key moved by semitones, to the nearest note. */
-export const transposed = ({ key, mode }, semitones) => ({ key: NOTES[(((NOTES.indexOf(key) + Math.round(semitones)) % 12) + 12) % 12], mode });

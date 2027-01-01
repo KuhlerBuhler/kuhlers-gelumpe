@@ -1,179 +1,144 @@
 /**
- * The page Sample AI: a description becomes a sound, made by a model on this computer (src-tauri/src/ai.rs), to hear,
- * save or hand to the Samples page.
+ * The page Sample AI: what is picked, or a description, becomes a few sounds, made by a model on this device
+ * (src-tauri/src/ai.rs). The newest ones stand below, all of them on a page of their own (sample-sounds.mjs).
  */
 import { el } from "./fields.mjs";
-import { locale, t } from "./i18n.mjs";
-import { iconButton, twoClickDelete } from "./controls.mjs";
+import { t } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
-import { saveFile } from "./save-file.mjs";
-import { showJob, size } from "./job.mjs";
 import { aiError, aiResults } from "./ai-client.mjs";
-import { modelPanel, stabilityLine } from "./ai-models.mjs";
-import { clock, soundPlayer } from "./playback.mjs";
-import { modelFor } from "../../src/ai-fit.mjs";
-import { number } from "../../src/text.mjs";
+import { progressSlot, stabilityLine, toolModel } from "./ai-models.mjs";
+import { clock } from "./playback.mjs";
+import { soundCards, soundsPage } from "./sample-sounds.mjs";
+import { soundForm } from "./sound-form.mjs";
+import { MODELS_FOR } from "../../src/sound-words.mjs";
 
 const toast = toastFor("h:wavs");
-const PICKED = "cee.ai.samples";
-const LONGEST = 30;
-const PROMPT_MAX = 600;
-/** File systems take 255 bytes; this leaves room for any script. */
-const NAME_LENGTH = 50;
+/** How many sounds one click makes: each comes out different. */
+const TAKES = 4;
 const MODELS = {
   "sound-sfx": { title: "soundai.sfx", text: "soundai.sfx.text" },
   "sound-music": { title: "soundai.music", text: "soundai.music.text" },
   "sound-medium": { title: "soundai.medium", text: "soundai.medium.text" },
 };
 
-const when = time => new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(time);
-const seconds = value => `${number(value, { maximumFractionDigits: 1 })} s`;
-const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().slice(0, NAME_LENGTH).trim()}.wav`;
-
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<void> }} options toEditor: opens a sound in the editor; toCatalog: asks for a catalog and puts it in
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, all: HTMLElement, open: (id: "sample-ai" | "generated") => void, toEditor: (file: File) => void, toCatalog: (sound: { name: string, wav: Uint8Array }) => Promise<void> }} options all: where the page of all sounds goes; open: goes to one of the two pages; toEditor: opens a sound in the editor; toCatalog: asks for a catalog and puts it in
  */
-export function sampleAiPage(root, { client, toEditor, toCatalog }) {
-  let shown = false;
-  let step = null;
-  let sending = false;
-  /** The sound made last on this visit; it stands above the others. */
-  let fresh = null;
-  let picked = null;
-  try { picked = localStorage.getItem(PICKED); } catch {}
-  const cards = new Map();
+export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
+  let shown = null;
 
-  const prompt = el("textarea", { className: "textarea", id: "cee-sample-ai-prompt", rows: 4, maxLength: PROMPT_MAX, placeholder: t("soundai.prompt.example") });
-  const length = el("input", { type: "range", className: "ui-range", id: "cee-sample-ai-seconds", min: "1", max: String(LONGEST), step: "1", value: "5" });
-  const lengthOut = el("output", { className: "ui-range-value", ariaHidden: "true" });
-  lengthOut.htmlFor = length.id;
-  lengthOut.dataset.unit = " s";
-  const kind = el("select", { className: "select", id: "cee-sample-ai-model", onchange: () => { picked = kind.value; try { localStorage.setItem(PICKED, picked); } catch {} } });
-  const field = (text, control, extra) => el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: control.id }, [text, extra]), control]);
-  const kindField = field(t("soundai.model"), kind);
+  /** The sounds one click asked for: the order, how many are done and when it began. Null when none are to come. */
+  let batch = null;
+  const model = toolModel(client, { tool: "samples", words: MODELS, toast, stability: true, suits: id => MODELS_FOR[form.mode].includes(id), onChange: draw });
   const go = el("button", { type: "submit", className: "btn cee-primary", id: "cee-sample-ai-go" }, [icon("sparkles"), el("span", { textContent: t("soundai.go") })]);
-  const promptField = field(t("soundai.prompt"), prompt);
-  promptField.append(el("p", { className: "ui-field-help", textContent: t("soundai.prompt.hint") }));
-  const form = el("form", { className: "cee-sec", noValidate: true, autocomplete: "off" }, [promptField, el("div", { className: "cee-sample-ai-row" }, [field(t("soundai.length"), length, lengthOut), kindField]), el("div", { className: "actions" }, go)]);
   const job = el("div", { className: "ui-job", id: "cee-sample-ai-job", hidden: true });
-  const work = el("div", { className: "cee-sec", id: "cee-sample-ai-work", hidden: true }, [form, job]);
-  const panel = modelPanel(client, { tool: "samples", toast, stability: true, words: Object.fromEntries(Object.entries(MODELS).map(([id, { title, text }]) => [id, { title: t(title), text: t(text) }])) });
-  const newest = el("ul", { className: "ui-card-grid cee-sample-ai-new", id: "cee-sample-ai-new" });
-  const newPart = el("div", { className: "cee-sec", hidden: true }, [el("h2", { className: "ui-section-title", textContent: t("soundai.new") }), newest]);
-  const used = el("span", { className: "ui-section-meta" });
-  const list = el("ul", { className: "ui-card-grid cee-sample-ai-list", id: "cee-sample-ai-list" });
-  const past = el("div", { className: "cee-sec", hidden: true }, [el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("ai.past") }), used]), list]);
-  const page = el("div", { className: "cee-sec" }, [
-    el("h1", { className: "cee-home-title", textContent: t("nav.sampleAi") }),
-    el("p", { textContent: t("soundai.intro") }),
-    work, panel.node, newPart, past, stabilityLine(),
+  const form = soundForm({ note: model.note, tools: [model.change, go], onPage: paged });
+  const progress = progressSlot("samples", job, form.buttons);
+  form.node.append(job);
+  const list = el("ul", { className: "ui-card-grid cee-sounds", id: "cee-sample-ai-new" });
+  const newest = el("div", { className: "cee-sec", id: "cee-sample-ai-newest", hidden: true }, [
+    el("div", { className: "ui-section-head" }, [
+      el("h2", { className: "cee-subtitle", textContent: t("soundai.new") }),
+      el("div", { className: "ui-section-actions" }, el("button", { type: "button", className: "btn sm", id: "cee-sample-ai-all", textContent: t("soundai.all"), onclick: () => open("generated") })),
+    ]),
+    list,
   ]);
-  page.addEventListener("pointermove", event => { if (!event.target.closest(".ui-card-grid")) page.style.minHeight = ""; });
-  root.replaceChildren(page);
-  window.ui?.syncRange(length);
+  root.replaceChildren(el("div", { className: "cee-home cee-ai" }, [
+    el("div", { className: "cee-sec" }, [el("h1", { className: "ui-sr-only", textContent: t("nav.sampleAi") }), form.node]),
+    newest, stabilityLine(model.drop),
+  ]));
 
-  function card(sound) {
-    const read = () => client.read("ai_result_read", { tool: "samples", id: sound.id, name: "sound" });
-    const player = soundPlayer({ name: sound.title, seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
-    const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
-    const cut = iconButton("", "scissors", t("editor.open"));
-    cut.addEventListener("click", attempt(async () => { const file = new File([await read()], fileName(sound.title), { type: "audio/wav" }); player.stop(); toEditor(file); }));
-    const save = iconButton("", "download", t("loop.save"));
-    save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
-    const keep = iconButton("", "archive", t("catalog.put", { name: t("soundai.sound") }));
-    keep.addEventListener("click", attempt(async () => toCatalog({ name: sound.title, wav: new Uint8Array(await read()) })));
-    const again = iconButton("", "pencil", t("soundai.again"));
-    again.addEventListener("click", () => { prompt.value = sound.title; window.ui?.setFieldError(prompt, null); prompt.scrollIntoView({ block: "center" }); prompt.focus(); });
-    const name = t("soundai.sound");
-    const drop = twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), attempt(async () => {
-      const order = () => [...newest.children, ...list.children];
-      const at = order().indexOf(node);
-      // The page keeps its height, so it does not scroll and the next trash can comes to lie under the mouse.
-      page.style.minHeight = `${page.offsetHeight}px`;
-      const removal = results.remove(sound.id);
-      const next = order()[at] ?? order().at(-1);
-      const target = [...cards.values()].find(entry => entry.node === next)?.drop ?? prompt;
-      target.focus({ preventScroll: true });
-      await removal;
-    }));
-    const node = el("li", { className: "ui-card cee-sample-ai-card" }, [
-      el("p", { className: "cee-sample-ai-text", title: sound.title, textContent: sound.title }),
-      player.node,
-      el("p", { className: "muted", textContent: `${when(sound.created)} · ${t("soundai.took", { time: seconds(sound.took / 1000) })}` }),
-      el("div", { className: "actions" }, [cut, keep, save, again, drop]),
-    ]);
-    return { node, drop, stop: player.stop };
-  }
-
-  /** Cards that are there stay as they are, so a sound that plays goes on. */
-  function show(sounds) {
-    for (const [id, { node, stop }] of cards) if (!sounds.some(sound => sound.id === id)) { stop(); node.remove(); cards.delete(id); }
-    for (const sound of sounds) if (!cards.has(sound.id)) cards.set(sound.id, card(sound));
-    const others = sounds.filter(sound => sound.id !== fresh);
-    const place = (host, wanted) => { if (host.children.length !== wanted.length || wanted.some((node, i) => host.children[i] !== node)) host.replaceChildren(...wanted); };
-    place(newest, sounds.filter(sound => sound.id === fresh).map(sound => cards.get(sound.id).node));
-    place(list, others.map(sound => cards.get(sound.id).node));
-    newPart.hidden = !newest.children.length;
-    past.hidden = !others.length;
-    used.textContent = size(others.reduce((all, sound) => all + sound.bytes, 0));
-  }
-  const results = aiResults(client, "samples", {
-    show,
-    done(id) {
-      fresh = id;
-      show(results.list);
-      if (!shown) toast(t("soundai.done"), "ok");
+  const options = {
+    client, toast, toEditor, toCatalog,
+    remove: id => results.remove(id),
+    again(sound) {
+      open("sample-ai");
+      form.take(sound, false);
     },
-    failed: ({ error }) => toast(aiError(error), "error"),
+    more(sound) {
+      open("sample-ai");
+      form.take(sound, true);
+      generate();
+    },
+  };
+  const cards = soundCards(list, { ...options, rest: () => go });
+  const page = soundsPage(all, options);
+  const results = aiResults(client, "samples", {
+    show(sounds) {
+      cards.show(sounds.filter((sound, i) => !i || (sound.batch && sound.batch === sounds[0].batch)));
+      paged();
+      page.show(sounds);
+    },
+    done() {
+      if (!batch) return;
+      batch.done++;
+      if (batch.done < TAKES) { void next(batch); return; }
+      batch = null;
+      draw();
+      if (shown !== "sample-ai") toast(t("soundai.done"), "ok");
+    },
+    failed({ error }) {
+      batch = null;
+      draw();
+      toast(aiError(error), "error");
+    },
   });
 
-  client.listen(status => {
-    if (!status) return;
-    const there = status.models.filter(m => m.tool === "samples" && m.installed);
-    work.hidden = !there.length;
-    kindField.hidden = there.length < 2;
-    const key = there.map(m => m.id).join();
-    if (kind.dataset.of !== key) {
-      kind.dataset.of = key;
-      kind.replaceChildren(...there.map(({ id }) => el("option", { value: id, textContent: t(MODELS[id].title) })));
-    }
-    kind.value = modelFor("samples", status, picked) ?? "";
-    const running = client.working() && status.job.tool === "samples" ? status.job : null;
-    go.disabled = sending || !!running;
-    if (running) {
-      step ??= showJob(job, running.title, { id: "cee-sample-ai-stop", cancel: () => void client.run("ai_stop") });
-      step(running.progress, 1, t("soundai.working", { time: clock((Date.now() - running.started) / 1000) }));
-    } else { step = null; job.hidden = true; }
-  });
+  /** The sounds stand under the page that makes them, not under the questions. */
+  function paged() {
+    newest.hidden = !form.ready || !results.list.length;
+    model.refresh();
+  }
 
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    const title = prompt.value.trim();
-    window.ui?.setFieldError(prompt, title ? null : t("soundai.prompt.missing"));
-    if (!title) { prompt.focus(); return; }
-    sending = true;
-    go.disabled = true;
+  function draw() {
+    const running = client.working() && client.status.job.tool === "samples" ? client.status.job : null;
+    const { order, done, began } = batch ?? { order: { notes: {} }, done: 0, began: running?.started };
+    go.disabled = !!batch || !model.fits;
+    form.offer(client.status);
+    // Between two sounds of a batch no job runs; what stands in the place of the buttons stays.
+    progress(model.load ?? ((running || batch) && {
+      key: "job", name: order.notes.name ?? order.title ?? running.title, done: done + (running?.progress ?? 0), total: batch ? TAKES : 1,
+      cancel: () => { batch = null; void client.run("ai_stop"); },
+      line: batch ? t("soundai.working", { at: done + 1, all: TAKES, time: clock((Date.now() - began) / 1000) }) : undefined,
+    }));
+  }
+
+  /** Starts the next sound of `mine`, unless it was cancelled meanwhile. */
+  async function next(mine) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
     try {
-      const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
-      await client.read("ai_start", { order: { model: modelFor("samples", client.status, picked), title, seconds: Number(length.value), seed } });
-      // The sound of before takes its place among the others.
-      fresh = null;
-      show(results.list);
+      await client.read("ai_start", { order: { ...mine.order, seed } });
+      if (batch !== mine) await client.run("ai_stop");
     } catch (code) {
+      if (batch === mine) batch = null;
       toast(aiError(code), "error");
-    } finally {
-      sending = false;
-      await client.refresh();
     }
-  });
+    await client.refresh();
+  }
+
+  function generate() {
+    const order = form.order();
+    if (batch) return;
+    const began = Date.now();
+    void model.use(id => {
+      batch = { order: { ...order, model: id, notes: { ...order.notes, batch: began } }, done: 0, began: Date.now() };
+      draw();
+      void next(batch);
+    });
+  }
+  form.node.addEventListener("submit", event => { event.preventDefault(); generate(); });
 
   return {
-    select(on) {
-      if (on === shown) return;
-      shown = on;
-      if (!on) { for (const { stop } of cards.values()) stop(); page.style.minHeight = ""; return; }
+    /** Tells the two pages which one is open, null for neither. */
+    select(id) {
+      if (id === shown) return;
+      cards.stop();
+      page.leave();
+      const first = shown === null;
+      shown = id;
+      if (!id || !first) return;
       void client.refresh();
       void results.load();
     },

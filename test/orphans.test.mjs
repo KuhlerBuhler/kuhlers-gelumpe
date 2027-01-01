@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempDir } from "./support/lifetime.mjs";
-import { emuPython } from "./support/emu.mjs";
+import { emuPython, freePort } from "./support/emu.mjs";
 
 // No emulator process outlives the run that started it, whatever ended the run. Each case starts a
 // "run" of its own (a node or Python process that starts the service or the pool), ends it the hard
@@ -168,15 +168,6 @@ setInterval(() => {}, 1000);
   }
 });
 
-/** A port nothing listens on, so a case can give it to a page server of its own. */
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer();
-  probe.once("error", reject);
-  probe.listen(0, "127.0.0.1", () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-});
 /** Whether nothing holds `port`, so a case can tell an emulator that is still there from one that is gone. */
 const nothingListens = port => new Promise(resolve => {
   const probe = createServer();

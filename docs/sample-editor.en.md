@@ -8,7 +8,7 @@ The page Editor in the Sample Manager cuts and edits sounds and puts them on the
 
 - Drop a file on the page or pick one: WAV, MP3 and other audio files, up to 10 minutes long.
 - In the [catalogue](sample-catalog.en.md) every sample has the entry "Open in the editor".
-- In the Stem Extractor and in Sample AI the scissors lead here.
+- In the Stem Extractor and on every generated sample the scissors lead here.
 
 ## Cut
 
@@ -35,9 +35,11 @@ Without a selection the tools behind the three dots change the whole sound. Ever
 
 ## BPM & loops
 
-The page finds tempo and key. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
-the handles on the nearest beat. The metronome lets you hear whether the tempo is right. "Change the tempo" makes the
-sound faster or slower, the pitch stays the same or follows.
+The page finds tempo, key and root note, for example A minor · A3. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
+the handles on the nearest beat. The metronome lets you hear whether the tempo is right.
+
+"New tempo" makes the whole sound faster or slower, from 60 to 300 BPM. The pitch stays the same and the bars you picked stay
+picked.
 
 ## Save
 

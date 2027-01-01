@@ -242,6 +242,69 @@ ifx_quiet_busy_out:
     pop {r4-r8, pc}
 .pool
 
+; Returns the parts whose effect runs an oscillator (units 17 to 22: chorus, flanger, phaser, tremolo, level mod, ring
+; mod): a sleeping part stops it, and it would come back off the beat. A failed read counts as one.
+ifx_quiet_oscillators:
+    push {r4, r5, lr}
+    sub sp, sp, #36
+    mov r1, #32
+    mvn r0, #0
+ifx_quiet_units_fill:
+    subs r1, r1, #4
+    str r0, [sp, r1]
+    bne ifx_quiet_units_fill
+    ldr r0, =IQ_DSP_UNITS
+    mov r1, sp
+    mov r2, #16
+    mov r3, #2
+    ldr r12, =IQ_DSP_READ
+    blx r12
+    mov r0, #0
+    mov r4, #0
+    mov r5, #1
+ifx_quiet_unit:
+    ldrb r1, [sp, r4]
+    and r1, r1, #0x7F
+    cmp r1, #0x7F
+    beq ifx_quiet_unit_oscillator
+    sub r1, r1, #17
+    cmp r1, #6
+    bhs ifx_quiet_unit_next
+ifx_quiet_unit_oscillator:
+    mov r2, r4, lsr #1
+    orr r0, r0, r5, lsl r2
+ifx_quiet_unit_next:
+    add r4, r4, #1
+    cmp r4, #32
+    blo ifx_quiet_unit
+    add sp, sp, #36
+    pop {r4, r5, pc}
+.pool
+
+; r0 parts: switches them on as the note path does and forgets that they slept.
+ifx_quiet_wake:
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    mov r5, #0
+ifx_quiet_wake_part:
+    mov r6, #1
+    tst r4, r6, lsl r5
+    beq ifx_quiet_wake_next
+    mov r0, r5
+    mov r1, #0
+    ldr r12, =IQ_PART_ON
+    blx r12
+ifx_quiet_wake_next:
+    add r5, r5, #1
+    cmp r5, #16
+    blo ifx_quiet_wake_part
+    ldr r1, =IFX_QUIET
+    ldr r0, [r1, #IQ_SLEEP]
+    bic r0, r0, r4
+    str r0, [r1, #IQ_SLEEP]
+    pop {r4, r5, r6, pc}
+.pool
+
 ifx_quiet_tick:
     push {r4-r11, lr}
     sub sp, sp, #4
@@ -322,6 +385,8 @@ ifx_quiet_tick_started:
     cmp r0, r1
     beq ifx_quiet_tick_mask
 ifx_quiet_tick_reset:
+    ldr r0, [r4, #IQ_SLEEP]
+    bl ifx_quiet_wake
     ldr r0, =OS_TICKS
     ldr r2, [r0]
     mov r0, r4
@@ -340,6 +405,15 @@ ifx_quiet_candidates:
     add r8, r8, #1
     cmp r8, #16
     blo ifx_quiet_candidates
+    ldr r0, [r4, #IQ_SLEEP]
+    orrs r0, r0, r7
+    beq ifx_quiet_tick_new_bits
+    bl ifx_quiet_oscillators
+    bic r7, r7, r0
+    ldr r1, [r4, #IQ_SLEEP]
+    ands r0, r0, r1
+    blne ifx_quiet_wake
+ifx_quiet_tick_new_bits:
     ; At most IQ_NEW_BITS newly eligible parts a tick: each new bit costs the DSP monitor a store, and 16 in the first
     ; sample of an IFX ON ramp exceed its budget (docs/messungen/2026-11-24-ifx-dsp-last.md).
     and r2, r7, r9

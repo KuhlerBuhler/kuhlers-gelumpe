@@ -14,6 +14,8 @@ const toast = toastFor("h:wavs");
 const HEAR_SECONDS = 8;
 export const BPM_MIN = 60;
 export const BPM_MAX = 200;
+/** A sound may get as fast as the Electribe plays. */
+export const NEW_BPM_MAX = 300;
 
 /**
  * @param {{ tempos: number[], hear: () => Promise<{ channels: Float32Array[], rate: number }> }} sounds their tempos, and the audio of the first one for listening
@@ -23,7 +25,7 @@ export async function changeTempo({ tempos, hear }, work) {
   const [from] = tempos;
   const job = jobDialog({ id: "cee-tempo", title: t("tempo.change"), toast });
   const player = samplePlayer();
-  const bpm = el("input", { className: "input", type: "number", id: "cee-tempo-bpm", min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", value: String(Math.round(from * 10) / 10) });
+  const bpm = el("input", { className: "input", type: "number", id: "cee-tempo-bpm", min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", value: String(Math.round(from * 10) / 10) });
   const choice = (value, text, checked) => el("label", { className: "ui-segmented-option" }, [el("input", { type: "radio", name: "cee-tempo-pitch", value, checked, onchange: () => player.stop() }), el("span", { textContent: text })]);
   const pitch = el("div", { className: "ui-segmented", role: "radiogroup", ariaLabel: t("tempo.pitch") }, [choice("same", t("tempo.pitch.same"), true), choice("along", t("tempo.pitch.along"), false)]);
   const chosen = () => ({ to: Number(bpm.value), samePitch: pitch.querySelector("input:checked").value === "same" });

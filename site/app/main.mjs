@@ -27,7 +27,7 @@ import { aiClient } from "./ai-client.mjs";
 import { aiSounds } from "./ai-sounds.mjs";
 import { stemsPage } from "./stems-page.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
-import { canOpen } from "./open-file.mjs";
+import { inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -54,6 +54,8 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
+import { recordingsPage } from "./recordings.mjs";
+import { usbSound } from "./usb-sound.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -61,7 +63,7 @@ import { loadBlechSet } from "../../src/patcher.mjs";
 import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
-import { watchForUpdate, showNews } from "./update.mjs";
+import { installedApp, watchForUpdate, showNews } from "./update.mjs";
 import { apply as applySettings, get as setting, reducedMotion, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -501,6 +503,8 @@ function navbar({ onMode }) {
     emulates(id) { emulated = id; renderRows(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
     card(node) { cardButton = node; placeRows(); },
+    /** The switch for the real device's sound over USB. */
+    usbSound(node) { $("#cee-sound-row").replaceChildren(node); },
     /** Öffnen and Speichern of the plugin editor while it is open. */
     plugins(nodes) { pluginActions = nodes; render(); },
     /** Exportieren of the Baukasten while its export page is open. */
@@ -625,15 +629,19 @@ function boot() {
   });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
   // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
-  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
-  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
+  // off while none is. `want` is how it was last turned by hand, null until then: the app connects by itself whenever an
+  // Electribe is there ("Automatisch verbinden"), also after a pull turned the switch off, unless it was turned off by hand.
+  // Untouched, the switch leaves the Electribe alone while the emulator is in use.
   let mode = "emu";
-  let want = "emu";
+  let want = null;
+  const emulating = () => areas?.current === "emu" || !!emulator?.port.running;
+  const connectsItself = () => setting("autoConnect") && (want === "device" || (want === null && !emulating()));
   const pickMode = id => {
     mode = want = id;
     if (id === "device") return device.chosen();
-    // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
-    else device.leaveReal();
+    // The panel shows and drives the emulator only: a real device's mirror, inputs and sound belong to "Echtes Gerät".
+    void recordings?.mute();
+    device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
   const onReal = on => {
@@ -709,9 +717,10 @@ function boot() {
     fold.setAttribute("aria-expanded", String(!folded));
   });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
-  settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
+  settingsPage($("#cee-settings"), installedApp(), { transport, permissions: navigator.permissions, usb });
   usb.start();
   sidebarFold();
+  if (!usbSound()) for (const id of ["tab", "area"]) $(`#cee-${id}-recordings`).remove();
   const options = subnav();
   options.owns("start", ["about"]);
   options.owns("emu", ["device"]);
@@ -728,7 +737,9 @@ function boot() {
   const ownedPages = [
     single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
     single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
+    ...(inApp() ? [single("sample-ai", { id: "generated", title: t("nav.generated"), icon: "list" })] : []),
   ];
+  nav.under("sample-ai", ["generated"]);
   const changelog = changelogPage($("#cee-changelog"), [$("#cee-tab-patcher"), $("#cee-patcher-page-changelog")]);
   let fx = null;
   let patterns = null;
@@ -745,6 +756,7 @@ function boot() {
   let sampleAi = null;
   let card = null;
   let backups = null;
+  let recordings = null;
   let splash = null;
   let animations = null;
   let start = null;
@@ -764,7 +776,7 @@ function boot() {
     view: () => emulator,
     probe,
     usb,
-    auto: () => want === "device" && setting("autoConnect"),
+    auto: connectsItself,
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
     onReal,
   });
@@ -777,8 +789,8 @@ function boot() {
   // Pattern-Werkzeuge and Samples are built but not offered (docs/entscheidungen.md). Without ?labs their tabs
   // leave the list before ui.tabs reads it, so neither the navigation nor #ptools / #samples reaches them.
   if (!new URLSearchParams(location.search).has("labs")) for (const tab of document.querySelectorAll("#cee-areas [data-labs]")) tab.remove();
-  // Their models run on a computer only, so the website and the phone do not list them.
-  if (!canOpen()) for (const tab of document.querySelectorAll("#cee-areas [data-desktop]")) tab.remove();
+  // The app runs their models.
+  if (!inApp()) for (const tab of document.querySelectorAll("#cee-areas [data-app]")) tab.remove();
   const listed = () => areas.ids.filter(id => !$(`#cee-tab-${id}`).hidden && $(`#cee-tab-${id}`).getAttribute("aria-disabled") !== "true");
   /** Korgs plain build or the synth's in the emulator and no real device: Presets and Modulationen stay shut, visibly. The synth with BLECH opens Presets, whose records BLECH writes there too. */
   let plainStock = false;
@@ -807,6 +819,7 @@ function boot() {
     persist: "cee.area",
     onChange: id => {
       recordPage(id);
+      device.wake();
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
@@ -824,13 +837,14 @@ function boot() {
       editor?.select(id === "sample-editor");
       catalog?.select(id === "sample-catalog");
       stems?.select(id === "stems");
-      sampleAi?.select(id === "sample-ai");
+      sampleAi?.select(["sample-ai", "generated"].includes(id) ? id : null);
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
       if (id === "start") start?.opened();
       card?.select(id === "card");
       backups?.select(id === "backups");
+      recordings?.select(id === "recordings");
     },
   }) : null;
   $("#cee-sidebar").addEventListener("click", e => { if (e.target.closest("[role=tab], .cee-nav-subitem")) drawer.close(); });
@@ -902,7 +916,7 @@ function boot() {
   const places = () => samplePlaces({ session: cabled(), emulator: inEmulator, toast });
   const restart = () => (emulator.port.running ? () => emulator.restart() : null);
   const openSamples = () => areas?.select("sample-catalog");
-  const ai = canOpen() ? aiClient() : null;
+  const ai = inApp() ? aiClient() : null;
   const add = catalogAdd({ catalogs, places, made: ai ? aiSounds(ai) : async () => [], toEditor });
   const write = chosen => writer(chosen);
   sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write, toEditor });
@@ -919,9 +933,9 @@ function boot() {
   catalog.select(areas?.current === "sample-catalog");
   if (ai) {
     stems = stemsPage($("#cee-stems"), { client: ai, toEditor, toCatalog: keeper.ask });
-    sampleAi = sampleAiPage($("#cee-sample-ai"), { client: ai, toEditor, toCatalog: keeper.ask });
+    sampleAi = sampleAiPage($("#cee-sample-ai"), { client: ai, all: $("#cee-generated"), open: id => areas?.select(id), toEditor, toCatalog: keeper.ask });
     stems.select(areas?.current === "stems");
-    sampleAi.select(areas?.current === "sample-ai");
+    sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);
   }
   let fxFirmware = null;
   let modFirmware = null;
@@ -971,6 +985,7 @@ function boot() {
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
   start = startPage($("#cee-start-page"), {
     storage, session: cabled, emulator: () => emulator, drawPlugin: renderThumb,
+    connectsItself: () => usb.state !== "unknown" && connectsItself(),
     openTry: (kind, id) => {
       areas?.select(kind === "plugin" ? "scripts" : "baukasten");
       (kind === "plugin" ? scripts : baukasten).open(id);
@@ -983,8 +998,8 @@ function boot() {
     target: () => target,
     test: () => tested,
     read: {
-      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent }), mode),
-      version: () => checkVerdict(window.__GELUMPE_APP?.version),
+      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: installedApp(), agent: navigator.userAgent }), mode),
+      version: () => checkVerdict(installedApp()?.version),
     },
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
@@ -1001,6 +1016,11 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
+  if (usbSound()) {
+    recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
+    nav.usbSound(recordings.listenSwitch);
+  }
+  recordings?.select(areas?.current === "recordings");
   splash = splashPage($("#cee-splash"), { trail: (parts, home) => nav.trail("splash", parts, home), device });
   animations = animationsPage($("#cee-animations"), { trail: (parts, home) => nav.trail("anim", parts, home), device });
   // A run from the console opens the Plugins page, where the run area shows it.

@@ -63,8 +63,11 @@ function verdictText(input, items, waiting) {
 
 /** `onTest(failure)` hears the last test as testFailure (data/rescue.mjs) gives it: null when it passed, for the Rettung page. */
 /** The toast key for a USB action without a MIDI session: the cable can be in while the app is not connected. */
+/** An Electribe on the cable without a session; also one that stopped answering, a click tries it again. */
+const listed = state => state === "present" || state === "silent";
+
 export function notConnectedKey(state) {
-  return state === "present" ? "patcher.usb.notSession" : "patcher.usb.notConnected";
+  return listed(state) ? "patcher.usb.notSession" : "patcher.usb.notConnected";
 }
 
 export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", connect = async () => {}, onTarget = () => {}, onTest = () => {} }) {
@@ -772,7 +775,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     verdictBox.replaceChildren(...(v ? [stateText(v.tone, v.word), el("span", { textContent: ` ${v.text}` }), ...(v.link ? [" ", el("a", { className: "cee-text-link", href: v.link[1], target: "_blank", rel: "noopener noreferrer", textContent: v.link[0] })] : [])] : []));
     verdictBox.hidden = !v;
     // A new file brings a new verdict: the toast of the old one goes, so two verdicts never stand side by side.
-    if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "info", { stay: true, ...toRescue("normal:patch") }) : () => {}; }
+    if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "warn", { ...toRescue("normal:patch") }) : () => {}; }
     toldVerdict = v?.text ?? "";
     // the goal decides whether Hacktribe goes on: then only the field for hacktribe-2.patch is left of the route
     routeBox.hidden = flow.origin !== "stock" || (!!goal && flow.route !== "hacktribe");
@@ -1199,7 +1202,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     try {
       await storeUpdateFile(s, passed, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
       usbNote.hidden = true;
-      toast(t("patcher.usb.done"), "ok", { stay: true });
+      toast(t("patcher.usb.done"), "ok", { long: true });
       dispatch({ type: "downloaded" });
       buildDone("usb");
       finish("success");
@@ -1232,11 +1235,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
 
   /** The Electribe is plugged in or connected: its USB ways show, a click connects first when no session runs. */
-  const onCable = () => !!session() || usbState() === "present";
+  const onCable = () => !!session() || listed(usbState());
 
   /** The session, after connecting as the switch "Echtes Gerät" does when only the cable is there. */
   async function cableSession() {
-    if (!session() && usbState() === "present") {
+    if (!session() && listed(usbState())) {
       try { await connect(); } finally { render(); }
     }
     return session();
@@ -1287,7 +1290,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         bootNote.hidden = false;
         const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
         finish("success");
-        toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+        toast(t("patcher.boot.done", { file }), "ok", { long: true });
       } catch (e) { finish("error", { error_code: "failed" }); throw e; }
     });
   });

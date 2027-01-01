@@ -5,6 +5,7 @@ import de from "../site/app/i18n-de.mjs";
 import { t, tNodes, setLanguage, loadLanguage, language, locale, LANGUAGES, systemLanguage } from "../site/app/i18n.mjs";
 import { text, render, number, TextError } from "../src/text.mjs";
 import { ACCESSORIES } from "../data/accessories.mjs";
+import { LOOPS, SHOTS, STYLES } from "../src/sound-words.mjs";
 import { PRESETS } from "../data/script/presets.mjs";
 import { literals, looksLikeUiText, htmlText } from "./ui-text.mjs";
 
@@ -61,6 +62,7 @@ const KEYED = [
   "src/modtable-rules.mjs",
   "src/sample-rules.mjs",
   "src/pattern-rules.mjs",
+  "src/sound-words.mjs",
   "tools/site-seo.mjs",
 ];
 const keyed = KEYED.map(f => [f, readFileSync(new URL(`../${f}`, import.meta.url), "utf8")]);
@@ -158,6 +160,8 @@ const ALLOWED = {
   "card-files.mjs": ["Files"],
   // Names: the BLECHTRIBE mascot, and the gallery's pictures and their makers from the Discord channel #splash-screens.
   "splash.mjs": ["Blechy", "Kuhler Buhler", "Psytrance", "Psychosis", "Watch Dogs", "Rules for Terror", "Crank", "Acey", "Josie"],
+  // The file name of a recording: the device's name, date and time.
+  "usb-sound.mjs": ["Electribe {}-{}-{} {}-{}-{}.wav"],
   // The file name of a saved profile picture.
   "support.mjs": ["Blechy{}"],
   // The node types of the plugin language's syntax tree.
@@ -180,6 +184,8 @@ const ALLOWED = {
 ALLOWED["data/script/presets.mjs"] = PRESETS.flatMap(p => [p.title, p.creator]);
 // The names of the products on the page Zubehör, as the shop writes them.
 ALLOWED["data/accessories.mjs"] = ACCESSORIES.flatMap(e => e.product ?? []);
+// The names of sounds and styles, the same in every language, and the tags the model knows.
+ALLOWED["src/sound-words.mjs"] = [...[...SHOTS, ...LOOPS, ...STYLES].flatMap(e => e.name ?? []), ...LOOPS.flatMap(e => e.type ?? []), "TrackType: SFX", "TrackType: {}", "Genre: {}", "Instrument", "{} BPM"];
 const PLUGIN_CODE = ["data/script/presets.mjs", "data/script/templates.mjs"];
 
 const hardcoded = (file, src) => literals(src)

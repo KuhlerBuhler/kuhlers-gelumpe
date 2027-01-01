@@ -24,3 +24,8 @@
 -keepclasseswithmembers,includedescriptorclasses class de.kbproductions.gelumpe.EmulatorService {
     native <methods>;
 }
+
+# src-tauri/src/sound/android.rs exports its functions under this name.
+-keepclasseswithmembers,includedescriptorclasses class de.kbproductions.gelumpe.UsbSound {
+    native <methods>;
+}

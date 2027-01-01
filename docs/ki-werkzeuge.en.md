@@ -2,26 +2,29 @@
 
 [Deutsche Version](ki-werkzeuge.md) | English version
 
-Two pages of the desktop app in the Sample Manager section. The Stem Extractor splits a song into its tracks, Sample AI turns a
-description into a sound. Both work on your computer: songs, descriptions and results do not leave it.
+Two pages of the app in the Sample Manager section. The Stem Extractor splits a song into its tracks. Sample AI turns a
+description into a sound. Both run on a computer and on an Android phone and work on your device: songs, descriptions and results
+do not leave it.
 
 ## Download a model
 
-When you first open a page it shows your computer and the models for it. One is marked as the best fit. The download needs the
-internet, after that everything works offline. A download that was interrupted goes on where it stopped. Under "Models" you can
-download others later or delete one.
+The app takes the model that fits your device best. When it is not there yet, the first "Extract" or "Generate" asks whether to
+download it and goes straight on afterwards. From then on everything works offline. A download that was interrupted goes on where it
+stopped. "Change model" lets you take another one or delete one. Sample AI on a phone has only one model, there "Delete model" stands
+at the bottom of the page.
 
 | Model | For | Download | Memory |
 |---|---|---|---|
 | 2 tracks | vocals and accompaniment | 70 MB | from 4 GB |
 | 4 tracks | vocals, drums, bass, rest | 140 MB | from 4 GB |
 | 5 tracks | like 4 tracks, plus piano | 174 MB | from 8 GB |
-| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB | from 8 GB |
+| Effects | single sounds, hits, noises | 1.6 GB, otherwise 2.3 GB, phone 1.1 GB | from 8 GB, phone from 4 GB |
 | Music | melodies, chords, loops | 1.6 GB, otherwise 2.3 GB | from 8 GB |
 | Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
-For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all others. The first model of each page
-brings another 50 to 80 MB for Python and the programs that run it.
+For Sample AI the first size is for Macs with an Apple chip from macOS 15, the second for all other computers.
+A phone has "Effects". With the first sound Sample AI adds 1 GB of working files there. The first model of each page
+brings another 50 to 80 MB on a computer for Python and the programs that run it, and 3 to 14 MB on a phone.
 
 | System | Stem Extractor | Sample AI |
 |---|---|---|
@@ -29,10 +32,11 @@ brings another 50 to 80 MB for Python and the programs that run it.
 | Mac with Intel | from macOS 13 | no |
 | Windows (64 bit) | yes | yes |
 | Linux (64 bit, x86) | yes | yes |
+| Android (64 bit) | yes | yes |
 
 ## Stem Extractor
 
-Drop a song on the page, up to 10 minutes long. The tracks then lie below each other with level, mute and waveform. "Save mix" saves
+Drop a song on the page or choose one, up to 10 minutes long, and press "Extract". The tracks then lie below each other with level, mute and waveform. "Save mix" saves
 what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors open a track in the [editor](sample-editor.en.md),
 where you cut it and put it on the Electribe.
 
@@ -46,9 +50,20 @@ Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
 
 ## Sample AI
 
-Describe the sound, best in English, and choose its length. Silence at the start and the end is cut off, so a sound can be shorter
-than the length you chose. Every sound stays in the history: listen, save as WAV, edit, or add it to your samples, from where it gets
-onto the Electribe.
+Choose "One-shot" or "Loop". The app then asks page by page what it should be, in which style and how it sounds: tap, then "Next". Each
+page ends with a field for words of your own, best in English. A loop also takes a tempo. The app sets the length to match, four bars for a loop. It turns what you picked into
+the English description the model reads. "Write it yourself" shows you that description to change.
+
+"Generate" makes four sounds, each one different. Silence at the start and the end is cut off, so a sound can be shorter than the length
+you chose. The newest ones stand below on the last page, "Show all" opens the page "Generated samples" with all of them and a search. There you
+listen, save them as WAV, make four more with "More like this", take over their description or delete them. Add the WAV to your samples
+on the page "Files".
+
+The model "Effects" makes one-shots, the model "Music" makes loops, "Large" makes both. The phone only runs "Effects", so it has no
+loops.
+
+The words are in `src/sound-words.mjs`, their order follows the
+[guide of Stability AI](https://github.com/Stability-AI/stable-audio-3/blob/main/docs/guides/prompting.md).
 
 Measured on a Mac with M5 and 32 GB:
 

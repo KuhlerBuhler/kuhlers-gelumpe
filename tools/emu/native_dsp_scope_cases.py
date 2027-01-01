@@ -14,6 +14,7 @@ import capture_fault
 # stereo_pad_cases and native_dsp_owner_cases import this module, so they are imported where they are used (import cycle).
 
 CODE, CALL = 0xC1005000, 0xC100A000
+CLICK, CLICK_WORD = 0xC0014198, 0xE92D4800   # Korg's metronome click between the resource wrappers; USB AUDIO's hook jumps from its entry
 POINTER = c.spec.NATIVE_SCOPE
 RESOURCE_SITES = scope.RESOURCE_SITES
 TARGETS = dict(command=c.spec.FIRMWARE['PART_UPDATE'], stereo=c.spec.FIRMWARE['PART_UPDATE'],
@@ -50,6 +51,8 @@ def validation_image(payload):
         for site, original, target, _, _, _, _ in c.spec.SITES:
             word = original if original is not None else c.spec.redirect(0xEB000000, site, target)
             struct.pack_into('<I', reference, site - c.IMAGE, word)
+    if reference[CLICK - c.IMAGE + 3] == 0xEA:
+        struct.pack_into('<I', reference, CLICK - c.IMAGE, CLICK_WORD)
     image = bytes(256) + reference
     scope.validate_firmware(image)
     return image

@@ -46,7 +46,7 @@ Bevor ein benutztes Sample seinen Platz verliert, fragt die App. Spielen Pattern
 ## Tempo ändern
 
 Gib das neue Tempo ein und hör es dir vorher an. Die Tonhöhe bleibt gleich oder geht mit dem Tempo mit. Es entstehen neue Samples mit
-dem Tempo im Namen, die alten bleiben. Der Editor hat denselben Knopf neben dem Tempo.
+dem Tempo im Namen, die alten bleiben. Im Editor gibst du für einen einzelnen Sound ein neues Tempo ein.
 
 ## Auf die Electribe schreiben
 

@@ -9,7 +9,7 @@ Studio.
 
 - Zieh eine Datei auf die Seite oder wähl eine aus: WAV, MP3 und andere Audiodateien, bis zu 10 Minuten lang.
 - Im [Katalog](sample-catalog.md) hat jedes Sample den Punkt "Im Editor öffnen".
-- Im Stem Extractor und in Sample AI führt die Schere hierher.
+- Im Stem Extractor und bei jedem generierten Sample führt die Schere hierher.
 
 ## Schneiden
 
@@ -37,9 +37,11 @@ wiederholen.
 
 ## BPM & Loops
 
-Die Seite findet Tempo und Tonart. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
-einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt. "Tempo ändern" macht den Sound
-schneller oder langsamer, die Tonhöhe bleibt gleich oder geht mit.
+Die Seite findet Tempo, Tonart und Grundton, zum Beispiel a-Moll · A3. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
+einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
+
+Unter "Neues Tempo" machst du den ganzen Sound schneller oder langsamer, von 60 bis 300 BPM. Die Tonhöhe bleibt gleich, die
+ausgewählten Takte bleiben ausgewählt.
 
 ## Speichern
 

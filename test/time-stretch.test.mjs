@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { attacks, repitch, stretch } from "../src/time-stretch.mjs";
 import { detectBpm, fftInPlace } from "../src/bpm-detect.mjs";
 import { peakOf } from "../src/sound-edit.mjs";
-import { transposed } from "../src/key-detect.mjs";
 import { drumTrack, RATE } from "./loop-audio.mjs";
 
 const N = 65536;
@@ -60,10 +59,8 @@ test("a loop stays a loop: its end runs on into its start, in both channels", ()
   for (let at = 0; at + half <= out[0].length; at += 60) assert.ok(peakOf(out, at, at + half) > 0.3, `nearly as loud as before at ${at}`);
 });
 
-test("with the pitch going along a sound gets shorter and higher by the same factor, and its key moves", () => {
+test("with the pitch going along a sound gets shorter and higher by the same factor", () => {
   const [out] = repitch([chord([220], 4)], 0.8);
   assert.equal(out.length, 4 * RATE * 0.8);
   assert.ok(beside(out, [275]) < -40);
-  assert.deepEqual(transposed({ key: "A", mode: "minor" }, 12 * Math.log2(1 / 0.8)), { key: "C#", mode: "minor" });
-  assert.deepEqual(transposed({ key: "C", mode: "major" }, -1), { key: "B", mode: "major" });
 });

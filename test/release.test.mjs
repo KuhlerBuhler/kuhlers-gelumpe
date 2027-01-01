@@ -20,6 +20,7 @@ const set = v => [
   `Kuhlers GELUMPE_${v}_x64-setup.exe`,
   `Kuhlers GELUMPE_${v}_amd64.AppImage`,
   `Kuhlers GELUMPE_${v}_amd64.deb`,
+  `Kuhlers.GELUMPE_${v}_arm64.apk`,
 ];
 
 test("the first release is 1.0.0, later ones raise patch, minor or major", () => {
@@ -40,7 +41,7 @@ test("the latest tag is found numerically and odd tags are ignored", () => {
 
 test("Tauri file names map to one target each", () => {
   const ids = set("1.0.0").map(n => classifyFile(n).target.id);
-  assert.deepEqual(ids, ["macos-arm64", "macos-x64", "windows-x64", "linux-appimage", "linux-deb"]);
+  assert.deepEqual(ids, ["macos-arm64", "macos-x64", "windows-x64", "linux-appimage", "linux-deb", "android-arm64"]);
   assert.equal(classifyFile("Kuhlers GELUMPE_1.0.0_x64-setup.exe").version, "1.0.0");
 });
 
@@ -54,7 +55,7 @@ test("files that are not a release bundle are not classified", () => {
 test("a complete folder of the due version has no problems", () => {
   const { files, ignored, problems } = checkFiles([...set("1.0.1"), ".DS_Store"], "1.0.1");
   assert.deepEqual(problems, []);
-  assert.equal(files.length, 5);
+  assert.equal(files.length, 6);
   assert.deepEqual(ignored, [".DS_Store"]);
 });
 
@@ -74,7 +75,7 @@ test("BLECH.patch and BLECH.bsdiff are optional assets: listed when present, no 
   assert.deepEqual(both.problems, []);
   assert.deepEqual(both.optional.map(a => a.name), ["BLECH-for-7cb4825c.bsdiff", "BLECH.patch"]);
   assert.deepEqual(both.ignored, ["BLECH.bsdiff", "BLECH.txt"], "a bsdiff without the hash of its input in the name does not go up");
-  assert.equal(both.files.length, 5);
+  assert.equal(both.files.length, 6);
 });
 
 test("the source of Unicorn goes up with a release", () => {
@@ -86,7 +87,7 @@ test("the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff are optional a
   assert.deepEqual(all.problems, []);
   assert.deepEqual(all.optional.map(a => a.name), ["BLECH.patch", "BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"]);
   assert.deepEqual(all.ignored, ["BLECH-ESX.bsdiff", "BLECH-ESX-for-0A1B2C3D.bsdiff"], "a bsdiff without the hash of its input in the name does not go up");
-  assert.equal(all.files.length, 5);
+  assert.equal(all.files.length, 6);
 });
 
 test("a stale version is reported against the due one and against its neighbours", () => {
@@ -99,7 +100,7 @@ test("a stale version is reported against the due one and against its neighbours
 
 test("all files of an older version fail against the version that is due", () => {
   const { problems } = checkFiles(set("1.0.0"), "1.0.1");
-  assert.equal(problems.length, 5);
+  assert.equal(problems.length, 6);
 });
 
 test("two files for one target are refused", () => {
@@ -150,6 +151,13 @@ test("release notes from a file replace GitHub's generated list", () => {
 });
 
 const U = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.3.5";
+
+test("a release needs the Android APK of its version and links it in both languages", () => {
+  assert.deepEqual(checkFiles(set("1.5.0").filter(n => !n.endsWith(".apk")), "1.5.0").problems, ["Fehlt: Android (.apk)"]);
+  const link = "(https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_arm64.apk)";
+  for (const lang of ["de", "en"]) assert.ok(downloadBlock("1.5.0", set("1.5.0"), lang).includes(link), lang);
+  assert.ok(!downloadBlock("1.5.0", set("1.5.0").filter(n => !n.endsWith(".apk")), "de").includes("Android"));
+});
 
 test("the download block links every system with GitHub's dotted file names", () => {
   const de = downloadBlock("1.3.5", [...set("1.3.5"), "BLECH.patch"], "de");

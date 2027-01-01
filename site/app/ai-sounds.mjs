@@ -2,6 +2,7 @@
 import { SAMPLE_MAX } from "../../src/sample-file.mjs";
 import { aiError } from "./ai-client.mjs";
 import { t } from "./i18n.mjs";
+import { titleOf } from "./sample-sounds.mjs";
 import { RATE, STEMS, stemTitle } from "./stems-page.mjs";
 
 /**
@@ -21,7 +22,7 @@ export function aiSounds(client) {
   return async () => {
     const [samples, songs] = await Promise.all([results("samples"), results("stems")]);
     return [
-      { id: "sample-ai", name: t("nav.sampleAi"), sounds: samples.map(({ id, title, seconds }) => ({ name: title, seconds, tooLong: tooLong(seconds), wav: wav("samples", id, "sound") })) },
+      { id: "sample-ai", name: t("nav.sampleAi"), sounds: samples.map(sound => ({ name: titleOf(sound), seconds: sound.seconds, tooLong: tooLong(sound.seconds), wav: wav("samples", sound.id, "sound") })) },
       { id: "stems", name: t("nav.stems"), sounds: songs.flatMap(song => song.stems.filter(stem => stem in STEMS).map(stem => ({ name: stemTitle(stem, song), seconds: song.seconds, bpm: song.bpm, tooLong: tooLong(song.seconds), wav: wav("stems", song.id, stem) }))) },
     ].filter(page => page.sounds.length);
   };

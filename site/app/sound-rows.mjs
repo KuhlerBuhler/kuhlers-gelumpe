@@ -4,14 +4,13 @@ import { iconButton } from "./controls.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
+import { keyName } from "./key-name.mjs";
 import { samplePlayer } from "./sample-audio.mjs";
 import { secondsText } from "./sound-save.mjs";
 
 /** Analog and Audio In are the device's own oscillators, no category of a sample. */
 export const SAMPLE_CATEGORIES = CATEGORIES.map((name, i) => [i, name]).slice(2);
 export const titleOf = sound => sound.name || t("sampleset.noName");
-/** "a-Moll" in German, "A minor" in English: the table says how the note of a minor key is written. */
-export const keyName = ({ key, mode }) => t(mode === "minor" ? "key.minor" : "key.major", { note: mode === "minor" && t("key.noteCase") === "lower" ? key.toLowerCase() : key });
 /** A loop with its length and, when they are known, tempo and key. */
 export const factsOf = sound => [secondsText(sound.seconds), sound.bpm ? `${Math.round(sound.bpm)} BPM` : null, sound.tone ? keyName(sound.tone) : null].filter(Boolean);
 

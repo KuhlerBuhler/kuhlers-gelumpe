@@ -116,13 +116,20 @@ fn receive(
     stopped(cancel)?;
     let mut there = size(path);
     let mut request = agent.get(&file.url);
-    if there > 0 {
-        request = request.set("Range", &format!("bytes={there}-"));
+    if there + file.offset > 0 {
+        let to = match file.offset {
+            0 => String::new(),
+            offset => (offset + file.size - 1).to_string(),
+        };
+        request = request.set("Range", &format!("bytes={}-{to}", file.offset + there));
     }
     let answer = request.call().map_err(|_| "network")?;
-    // A server that does not know ranges sends the whole file again.
     let append = answer.status() == 206;
+    // A server that does not know ranges sends the whole file again.
     if !append {
+        if file.offset > 0 {
+            return Err("network".into());
+        }
         there = 0;
     }
     let mut out = OpenOptions::new()
@@ -214,7 +221,7 @@ pub mod tests {
                 let range = lines.iter().find_map(|l| {
                     let (name, value) = l.split_once(": bytes=")?;
                     name.eq_ignore_ascii_case("range")
-                        .then(|| value.trim_end_matches('-').to_string())
+                        .then(|| value.split('-').next().unwrap_or_default().to_string())
                 });
                 heard
                     .lock()
@@ -243,6 +250,7 @@ pub mod tests {
         File {
             path: path.into(),
             url,
+            offset: 0,
             size: body.len() as u64,
             sha256: format!("{:x}", Sha256::digest(body)),
         }

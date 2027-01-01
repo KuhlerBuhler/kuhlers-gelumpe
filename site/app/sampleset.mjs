@@ -23,7 +23,8 @@ import { openMenu } from "./menu.mjs";
 import { pressable } from "./row-press.mjs";
 import { BLUE_MODEL, ENTRY_HEAD, openDeviceSamples, writeDeviceSamples } from "./sample-places.mjs";
 import { readFiles } from "./sound-files.mjs";
-import { keyName, searched } from "./sound-rows.mjs";
+import { keyName } from "./key-name.mjs";
+import { searched } from "./sound-rows.mjs";
 import { changeTempo } from "./tempo-change.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
@@ -873,7 +874,7 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
     const p = progress(name, stop && (() => stop.abort()));
     try { return await work(p); }
     catch (e) {
-      if (stop?.signal.aborted) { toast(t("common.aborted"), "info"); return undefined; }
+      if (stop?.signal.aborted) return undefined;
       toast(e instanceof SampleFileError || e instanceof SwapInterrupted ? e.message : `${name}: ${e.message}`, "error");
       return undefined;
     } finally {
@@ -930,7 +931,7 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
     if (got === null) { toast(t("sampleset.device.downloadNone"), "info"); return; }
     if (!got) return;
     const broken = got.parsed.samples.filter(x => x.problem).length;
-    if (broken) toast(t("sampleset.device.downloadProblems", { count: broken }), "info", { stay: true });
+    if (broken) toast(t("sampleset.device.downloadProblems", { count: broken }), "warn");
     saveFile(got.bytes, "e2sSample.all", { analytics: { feature: "sample_set" } });
   }
 
@@ -996,7 +997,6 @@ export function samplesFilePage(root, { device, catalogs, add, write, toEditor }
     if (!bytes) return false;
     try { showCopy(bytes, from); }
     catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
-    toast(t("sampleset.read", { name: from.path, count: parsed.samples.length }), "ok");
     return true;
   }
 

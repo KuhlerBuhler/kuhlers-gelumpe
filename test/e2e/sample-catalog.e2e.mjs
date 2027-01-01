@@ -131,7 +131,7 @@ test("the sounds of Sample AI and the tracks of the Stem Extractor are offered b
   const page = await h.page();
   const song = { created: 1700000000000, took: 1, model: "stems-4", bytes: 1 };
   await aiApp(page, aiStatus({ installed: ["stems-4"] }), {
-    samples: [{ id: "1", title: "Warmer Bass mit Hall", seconds: 1, created: 1700000000000, took: 1, bytes: 1 }],
+    samples: [{ id: "1", name: "Warmer Bass mit Hall", title: "TrackType: Instrument, a warm bass", seconds: 1, created: 1700000000000, took: 1, bytes: 1 }],
     stems: [{ ...song, id: "2", title: "Kurz", seconds: 2, bpm: 125, stems: ["vocals", "drums"] }, { ...song, id: "3", title: "Lang", seconds: 200, stems: ["bass"] }],
   });
   await page.goto(`${h.url}#sample-catalog`);
@@ -324,6 +324,9 @@ test("several loops get one tempo; the new ones keep the category and stand besi
   await page.check("#cee-sf-all");
   await page.locator("#cee-sf-batch").getByRole("button", { name: "Tempo ändern" }).click();
   await page.fill("#cee-tempo-bpm", "140");
+  assert.deepEqual(await severeViolations(page), []);
+  await page.click("#cee-tempo-play");
+  await page.locator("#cee-tempo-play[title=Stopp]").waitFor();
   await page.getByRole("dialog").getByRole("button", { name: "Ändern" }).click();
   await rows(page).nth(4).waitFor();
   assert.deepEqual(await names(page), ["Break 125", "Beat", "Kick", "Break_140", "Beat_140"]);

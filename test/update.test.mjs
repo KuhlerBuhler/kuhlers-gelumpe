@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isNewer, newerRelease, releaseVersion, unseenNews, showNews, installRelease } from "../site/app/update.mjs";
+import { hasApk, installedApp, isNewer, newerRelease, releaseVersion, unseenNews, showNews, installRelease } from "../site/app/update.mjs";
 
 test("version comparison is numeric, not textual", () => {
   assert.equal(isNewer("v0.10.0", "0.9.9"), true);
@@ -40,6 +40,27 @@ test("only the prerelease beta with a beta version in its name is a beta", () =>
   assert.equal(releaseVersion(STABLE), "v1.4.11");
 });
 
+const withApk = (release, version) => ({ ...release, assets: [{ name: "Kuhlers.GELUMPE_1.4.11_x64.dmg" }, { name: `Kuhlers.GELUMPE_${version}_arm64.apk` }] });
+
+test("on Android a release counts only with the APK of exactly its version", async () => {
+  assert.equal(hasApk(withApk(BETA, "1.5.0-beta.12")), true);
+  assert.equal(hasApk(withApk(STABLE, "1.4.11")), true);
+  assert.equal(hasApk(withApk(BETA, "1.5.0-beta.11")), false, "the APK of the beta before");
+  assert.equal(hasApk(BETA), false);
+  assert.equal(hasApk(null), false);
+  const github = beta => async url => ({ ok: true, json: async () => (url.endsWith("/releases/latest") ? withApk(STABLE, "1.4.11") : beta) });
+  const ready = withApk(BETA, "1.5.0-beta.12");
+  assert.equal(await newerRelease("1.4.10", github(ready), { beta: true, apk: true }), ready);
+  assert.equal((await newerRelease("1.4.10", github(BETA), { beta: true, apk: true })).tag_name, "v1.4.11", "the beta waits for its APK, the release does not");
+  assert.equal(await newerRelease("1.4.10", both, { beta: true, apk: true }), null);
+});
+
+test("the installed app is the desktop app or the Android app, never a browser", () => {
+  assert.deepEqual(installedApp({ __GELUMPE_APP: { version: "1.4.0" } }), { version: "1.4.0" });
+  assert.deepEqual(installedApp({ __GELUMPE_MOBILE: { version: "1.5.0", platform: "android" } }), { version: "1.5.0", platform: "android" });
+  assert.equal(installedApp({}), undefined);
+});
+
 test("a newer release is returned, an older or equal one is not", async () => {
   const release = { tag_name: "v0.2.0", html_url: "https://github.com/x/y/releases/tag/v0.2.0" };
   assert.deepEqual(await newerRelease("0.1.0", answer(true, release)), release);
@@ -62,7 +83,7 @@ test("the news since the version last seen, or only this version's after the fir
   assert.deepEqual(unseenNews("1.3.1", null, NEWS), [], "a patch release without news says nothing");
 });
 
-test("the news shows once, as a toast that stays, and never in a browser", () => {
+test("the news shows once, as a toast, and never in a browser", () => {
   const store = new Map();
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const shown = [];
@@ -72,7 +93,7 @@ test("the news shows once, as a toast that stays, and never in a browser", () =>
   showNews(toast, undefined, storage);
   assert.equal(shown.length, 1);
   assert.equal(shown[0][0], "BLECHTRIBE 1.4 ist da. Was neu ist, steht unter Changelogs.");
-  assert.deepEqual(shown[0].slice(1), ["info", { stay: true }]);
+  assert.deepEqual(shown[0].slice(1), ["info", { long: true }]);
 });
 
 test("the toast names the newest unseen version, also when the notes run newest first", () => {
@@ -106,6 +127,19 @@ test("the install shows the progress, then says what happens next", async () => 
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0][1], "ok");
   assert.deepEqual(pages, []);
+});
+
+test("on Android the entry is as before once the system's install dialog is open", async () => {
+  const labels = [], toasts = [], pages = [];
+  const core = fakeCore((command, args) => {
+    args.events.onmessage({ stage: "download", received: 100, total: 200 });
+    args.events.onmessage({ stage: "install", inPlace: false });
+    return { file: null, quits: false, restarts: false };
+  });
+  const ok = await installRelease(BETA, { core, toast: (...a) => toasts.push(a), label: t => labels.push(t), openPage: u => pages.push(u) });
+  assert.equal(ok, true);
+  assert.deepEqual(labels, ["Lade …", "Lade … 50 %", "Installation startet …", "Neue Version verfügbar"]);
+  assert.deepEqual([toasts, pages], [[], []]);
 });
 
 test("an update in place says the app restarts", async () => {

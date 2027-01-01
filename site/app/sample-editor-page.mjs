@@ -10,15 +10,15 @@ import { openMenu } from "./menu.mjs";
 import { closeOutput, openOutput } from "./playback.mjs";
 import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
-import { keyName } from "./sound-rows.mjs";
+import { keyName } from "./key-name.mjs";
 import { secondsText } from "./sound-save.mjs";
-import { BPM_MAX, BPM_MIN, changeTempo } from "./tempo-change.mjs";
+import { BPM_MAX, BPM_MIN, NEW_BPM_MAX } from "./tempo-change.mjs";
 import { stamp, waveView } from "./wave-view.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
-import { detectKeySteps, transposed } from "../../src/key-detect.mjs";
+import { detectKeySteps } from "../../src/key-detect.mjs";
 import { findDownbeat, snapZero } from "../../src/loop-cut.mjs";
 import { beatCandidates, snapBeat, soundEdit } from "../../src/sound-edit.mjs";
-import { atTempo } from "../../src/time-stretch.mjs";
+import { stretchSteps } from "../../src/time-stretch.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
 
 const toast = toastFor("h:wavs");
@@ -60,14 +60,17 @@ export function sampleEditorPage(root, { save }) {
   /** Samples from beat to beat, null while no tempo is known. */
   let period = null;
   /** The key of the sound, null while none is known. */
-  let tone = null;
   let bars = null;
   let cands = [];
   let clip = null;
   /** What was picked before each step, so undo brings that back too. */
   let trail = [];
-  /** Tempo and key of every step. */
-  let grids = [];
+  /**
+   * The tempo at each step. track: the tempo of the track it was, null while the sound still has it; speed: how much faster than
+   * the step before, only where the step is that change.
+   * @type {{ period: number|null, track: number|null, speed: number|null }[]}
+   */
+  let tempos = [];
   let step = 0;
   let savedStep = 0;
 
@@ -84,9 +87,9 @@ export function sampleEditorPage(root, { save }) {
 
   const jobMeta = el("span", { className: "ui-job-meta" });
   const jobBar = el("div", { className: "ui-progress", role: "progressbar" }, [el("span", { className: "ui-progress-bar" })]);
-  const job = el("div", { className: "ui-job", id: "cee-edit-job", hidden: true }, [
-    el("div", { className: "ui-job-head" }, el("span", { className: "ui-job-name", textContent: t("loop.analysing") })), jobBar, jobMeta,
-  ]);
+  const jobName = el("span", { className: "ui-job-name" });
+  const job = el("div", { className: "ui-job", id: "cee-edit-job", hidden: true }, [el("div", { className: "ui-job-head" }, jobName), jobBar, jobMeta]);
+  const showJob = (name, text, percent = null) => { jobName.textContent = name; jobMeta.textContent = text; window.ui?.setProgress(jobBar, percent, name); };
 
   const button = (id, text, onclick, className = "btn") => el("button", { type: "button", className, id, textContent: text, onclick });
   const field = (label, control, props = {}) => el("div", { className: "ui-field" }, [el(props.htmlFor ? "label" : "span", { className: "ui-field-label", textContent: label, ...props }), control]);
@@ -134,8 +137,7 @@ export function sampleEditorPage(root, { save }) {
   const tools = el("div", { className: "cee-edit-bar", id: "cee-edit-tools" }, [undo, redo, cut, keep, copy, paste, more]);
 
   const bpmInput = el("input", { className: "input", type: "number", id: "cee-edit-bpm", min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", onchange: () => setBpm(Number(bpmInput.value)) });
-  const halve = button("cee-edit-halve", "/2", () => setBpm(bpm() / 2));
-  const double = button("cee-edit-double", "x2", () => setBpm(bpm() * 2));
+  const newBpmInput = el("input", { className: "input", type: "number", id: "cee-edit-new-bpm", min: String(BPM_MIN), max: String(NEW_BPM_MAX), step: "0.1", onchange: () => void setNewBpm(Number(newBpmInput.value)) });
   const keyOut = el("output", { className: "cee-loop-key", id: "cee-edit-key" });
   const keyField = field(t("loop.key"), keyOut);
   const barsSwitch = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-edit-bars", ariaLabel: t("loop.bars") }, BARS.map(n => option("cee-edit-bars", n, String(n), false, () => findLoops(n))));
@@ -144,13 +146,12 @@ export function sampleEditorPage(root, { save }) {
   const candField = field(t("loop.cands"), candBox);
   const beatSnap = switchOf("cee-edit-snap", t("editor.snap"), true);
   const metro = switchOf("cee-edit-metro", t("loop.metronome"), false);
-  const faster = button("cee-edit-tempo", t("tempo.change"), () => void otherTempo());
   const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, metro.node]);
   const shifts = [-10, -1, 1, 10].map(ms => button(`cee-edit-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift(ms * MS), "btn sm"));
   const shiftRow = field(t("loop.shift"), el("div", { className: "toolbar", id: "cee-edit-shifts" }, shifts));
   const beat = el("div", { className: "cee-sec", id: "cee-edit-beat" }, [
     el("h2", { className: "ui-section-title", textContent: t("nav.bpm") }),
-    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double, faster]), { htmlFor: bpmInput.id }), keyField, barsField, candField, shiftRow]),
+    el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), bpmInput, { htmlFor: bpmInput.id }), field(t("loop.newBpm"), newBpmInput, { htmlFor: newBpmInput.id }), keyField, barsField, candField, shiftRow]),
     beatRow,
   ]);
   const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-edit-save", textContent: t("common.save"), onclick: () => void saveSound() });
@@ -214,20 +215,19 @@ export function sampleEditorPage(root, { save }) {
     looks();
   }
 
-  /** Runs a step on the picked stretch or on everything; `work` may give the stretch to pick afterwards. */
-  function change(work, now = { period, key: tone }) {
+  /** Runs a step on the picked stretch or on everything; `work` may give the stretch to pick afterwards. before: what undo picks. */
+  function change(work, { tempo = { ...tempos[step], speed: null }, before = { stretch: wave.stretch, cursor: wave.cursor } } = {}) {
     if (!edit) return;
     const was = edit.length;
     const could = edit.canRedo;
     const { from, to } = reach();
-    const before = { stretch: wave.stretch, cursor: wave.cursor };
     stop();
     const mark = edit.channels;
     const next = work(from, to);
     if (edit.channels === mark && edit.length === was && edit.canRedo === could) return;
     trail = [...trail.slice(0, step), before];
     step++;
-    grids = [...grids.slice(0, step), now];
+    tempos = [...tempos.slice(0, step), tempo];
     recall();
     if (savedStep >= step) savedStep = -1;
     refresh();
@@ -263,11 +263,15 @@ export function sampleEditorPage(root, { save }) {
   }
 
   // ---- Tempo and loops ---------------------------------------------------------------------
+  const same = (a, b) => a.toFixed(1) === b.toFixed(1);
+  /** The tempo of the track the sound comes from. */
+  const trackBpm = () => tempos[step].track ?? bpm();
   function setBpm(value) {
     if (value >= BPM_MIN && value <= BPM_MAX) {
       const first = edit.beats[0]?.at ?? 0;
-      period = (60 * RATE) / value;
-      grids[step] = { period, key: tone };
+      const { track } = tempos[step];
+      period = (60 * RATE) / (track === null ? value : (value * bpm()) / track);
+      tempos[step] = { ...tempos[step], period, track: track && value };
       const beats = [];
       for (let at = first % period; at < edit.length; at += period) beats.push(at);
       markBeats(beats);
@@ -277,36 +281,64 @@ export function sampleEditorPage(root, { save }) {
     }
     showBpm();
   }
-  function otherTempo() {
+  /** Makes the whole sound faster or slower. A tempo after a tempo starts from the sound as it was before, so it does not wear out. */
+  async function setNewBpm(value) {
+    if (!period || !(value >= BPM_MIN && value <= NEW_BPM_MAX) || same(value, bpm())) { showBpm(); return; }
     stop();
-    const from = bpm();
-    const { from: start, to: end } = reach();
-    return changeTempo({ tempos: [from], hear: async () => ({ channels: edit.channels.map(data => data.subarray(start, end)), rate: RATE }) }, async ({ to, samePitch }) => {
-      const sound = atTempo(edit.channels, RATE, { from, to, samePitch });
-      const key = samePitch || !tone ? tone : transposed(tone, 12 * Math.log2(to / from));
-      change(() => { edit.retime(sound, from / to); return { from: 0, to: 0 }; }, { period: (60 * RATE) / to, key });
-    });
+    const mine = token;
+    const { speed } = tempos[step];
+    const from = bpm() / (speed ?? 1);
+    const back = speed !== null && same(value, from);
+    let source = edit.channels;
+    if (speed !== null) { edit.undo(); source = edit.channels; edit.redo(); }
+    let sound = null;
+    if (!back) {
+      const typing = document.activeElement === newBpmInput;
+      const name = t("editor.tempo.working");
+      const slow = setTimeout(() => { job.hidden = false; }, 300);
+      result.inert = true;
+      showJob(name, "", 0);
+      sound = await runChunked(stretchSteps(source, RATE, from / value), { onProgress: p => { if (token === mine) showJob(name, "", Math.round(p * 100)); } });
+      clearTimeout(slow);
+      result.inert = false;
+      // Another sound is being opened, the bar is its own now.
+      if (token !== mine) return;
+      job.hidden = true;
+      if (typing) newBpmInput.focus();
+    }
+    const ratio = bpm() / value;
+    const track = trackBpm();
+    const places = ({ from: a, to: b }) => ({ from: Math.round(a * ratio), to: Math.round(b * ratio) });
+    const pickedNow = places(wave.stretch ?? { from: wave.cursor, to: wave.cursor });
+    const loops = { bars, cands: cands.map(c => ({ ...c, start: Math.round(c.start * ratio), end: Math.round(c.end * ratio) })), at: [...candBox.querySelectorAll("input")].findIndex(input => input.checked) };
+    let before;
+    if (speed !== null) {
+      edit.undo();
+      step--;
+      recall();
+      before = trail[step];
+      if (!same(bpm(), from)) setBpm((trackBpm() * from) / bpm());
+    }
+    if (back) refresh();
+    else change(() => edit.retime(sound, from / value), { before, tempo: { period: (60 * RATE) / value, track, speed: value / from } });
+    ({ bars, cands } = loops);
+    showLoops(loops.at);
+    wave.select(Math.min(pickedNow.from, edit.length), Math.min(pickedNow.to, edit.length));
   }
   function markBeats(places) {
     const down = findDownbeat(edit.mono, RATE, places.map(at => at / RATE));
     edit.beats = places.map((at, i) => ({ at: Math.round(at), bar: (i - down) % 4 === 0 }));
     wave.beats = edit.beats;
   }
-  /** Tempo and key as they are at this step. */
+  /** The tempo as it is at this step. */
   function recall() {
-    ({ period, key: tone } = grids[step]);
+    ({ period } = tempos[step]);
     showBpm();
-    showKey();
-  }
-  function showKey() {
-    keyField.hidden = !tone;
-    keyOut.textContent = tone ? keyName(tone) : "";
   }
   function showBpm() {
-    faster.disabled = !period;
-    bpmInput.value = period ? bpm().toFixed(1) : "";
-    halve.disabled = !period || bpm() / 2 < BPM_MIN;
-    double.disabled = !period || bpm() * 2 > BPM_MAX;
+    bpmInput.value = period ? trackBpm().toFixed(1) : "";
+    newBpmInput.value = period ? bpm().toFixed(1) : "";
+    newBpmInput.disabled = !period;
   }
 
   function findLoops(count) {
@@ -321,13 +353,13 @@ export function sampleEditorPage(root, { save }) {
     wave.select(snapZero(edit.mono, cands[i].start, RATE), snapZero(edit.mono, cands[i].end, RATE));
     wave.reveal();
   }
-  function showLoops() {
+  function showLoops(at = 0) {
     const beats = edit.beats.length;
     for (const input of barsSwitch.querySelectorAll("input")) { input.checked = Number(input.value) === bars; input.disabled = Number(input.value) * 4 >= beats; }
     barsField.hidden = beats <= BARS[0] * 4;
     beatRow.hidden = !beats;
     candField.hidden = cands.length < 2;
-    candBox.replaceChildren(...cands.map((c, i) => option("cee-edit-cand", i, clock(c.start / RATE), i === 0, () => pickLoop(i))));
+    candBox.replaceChildren(...cands.map((c, i) => option("cee-edit-cand", i, clock(c.start / RATE), i === at, () => pickLoop(i))));
   }
   function shift(samples) {
     const { from, to } = wave.stretch;
@@ -439,7 +471,7 @@ export function sampleEditorPage(root, { save }) {
     if (!await mayDrop()) return;
     stop();
     const mine = token = {};
-    const say = (text, percent = null) => { jobMeta.textContent = text; window.ui?.setProgress(jobBar, percent, t("loop.analysing")); };
+    const say = (text, percent) => showJob(t("loop.analysing"), text, percent);
     const run = (steps, text) => runChunked(steps, { onProgress: p => { if (token === mine) say(text, Math.round(p * 100)); } });
     const fail = text => { job.hidden = true; pickZone.hidden = !!edit; result.hidden = !edit; showName(fileName); toast(text, "error"); };
     pickZone.hidden = result.hidden = true;
@@ -464,9 +496,9 @@ export function sampleEditorPage(root, { save }) {
     bars = null;
     cands = [];
     period = tempo.bpm ? (60 * RATE) / tempo.bpm : null;
-    tone = key;
-    grids = [{ period, key }];
-    showKey();
+    tempos = [{ period, track: null, speed: null }];
+    keyField.hidden = !key;
+    keyOut.textContent = key ? keyName(key) : "";
     job.hidden = true;
     result.hidden = false;
     loop.ariaPressed = "false";
@@ -501,7 +533,7 @@ export function sampleEditorPage(root, { save }) {
 
   // ---- Keys --------------------------------------------------------------------------------
   document.addEventListener("keydown", event => {
-    if (!shown || result.hidden || event.defaultPrevented || document.querySelector("dialog[open], .cee-sf-menu")) return;
+    if (!shown || result.hidden || result.inert || event.defaultPrevented || document.querySelector("dialog[open], .cee-sf-menu")) return;
     if (event.target.closest?.("input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]")) return;
     const command = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();

@@ -13,7 +13,7 @@ im Emulator (`tools/emu/build_mode_cases.py`) geprüft, der Lauf am Gerät ist *
    gerade nicht spielen.
 2. Die Seiten wechselt EDIT◄/►: BUILD, STEPS, LOOP START, LOOP FINE, MONO/STEREO, NORMALIZE, CUT SILENCE, FADE OUT, danach
    Korgs Seiten für Pattern und Part, STEP EDIT und PART UTILITY. In den letzten beiden öffnet MENU die Funktionen, EDIT◄/► blättert
-   sie durch und EXIT führt zurück. Dahinter liegen COPY PART, SAVE PRESET, LOAD PRESET und PLUGINS; von BUILD aus sind sie mit EDIT◄
+   sie durch und EXIT führt zurück. Dahinter liegen SAVE PRESET, LOAD PRESET und PLUGINS; von BUILD aus sind sie mit EDIT◄
    am schnellsten erreicht. STEPS sagt, wie viele Steps aufgenommen werden (1 bis 64, am Anfang 4).
 3. WRITE nimmt auf. Fehlen noch Samples des Patterns, steht dort `WORKING...`, bis sie geladen sind; EXIT bricht das ab. Ein Sample,
    das auf der Karte fehlt, hält nichts auf. Geht das Laden zehn Sekunden lang nicht voran, nimmt WRITE nichts auf und meldet
@@ -32,8 +32,10 @@ verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
 Klappt eine Aufnahme nicht, steht dort `RECORDING FAILED` mit einer Zahl. Das Pattern und alle Schritte bleiben, WRITE versucht es
 noch einmal. Die Zahl sagt, welcher Auftrag stecken blieb (`WHY` in `tools/patch/build_mode.py`).
 
-- **COPY PART** kopiert ein Pad mit Klang und Schritten auf ein anderes. Ein Druck auf ein Pad wählt die Quelle, das Drehrad das Ziel,
-  MENU kopiert. Darunter steht, ob das Ziel leer ist oder ersetzt wird.
+- **SHIFT + Pad 13** (COPY PART) kopiert ein Pad mit Klang und Schritten auf ein anderes, wie außerhalb von Build Mode: MENU, unter
+  "Select Pattern" die Quelle wählen, MENU, das Pad der Quelle drücken, dann das Pad des Ziels. Zuerst steht dort `BUILD MODE`, der
+  offene Schritt; das Drehrad führt zu allen 250 Patterns. Gleich hinter `BUILD MODE` liegt das Pattern, aus dem Build Mode geöffnet
+  wurde, mit den Änderungen, die darin noch nicht gespeichert sind.
 - **SAVE PRESET** speichert das Pattern des offenen Schritts und die Aufnahme-Einstellungen unter einem Namen auf die Karte. MENU öffnet
   den Namen, WRITE speichert. Gibt es den Namen schon, fragt `REPLACE PRESET`. Pads, die das Ergebnis des vorigen Schritts spielen,
   sind im Preset leer, denn dieses Sample gibt es nur in Build Mode.
@@ -90,6 +92,9 @@ Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs R
 
 ## Anfang und Metronom
 
+- **Gemessen im Emulator** (Korgs DSP-Code ausgeführt, Hacktribe, 17 Aufnahmen): Hört ein Rechner über USB mit
+  ([USB AUDIO](usb.md#usb-audio-ton)), pausiert sein Ton während der Aufnahme. Die Aufnahme unterscheidet sich dann nicht stärker als zwei
+  Aufnahmen ohne USB: Bis Frame 823 schwankt der Tonanfang je nach Startzeitpunkt, danach sind alle gleich.
 - **Gemessen im Emulator** (beide Firmwares): Der erste Step klingt 54 bis 106 Frames nach dem Start der Aufnahme. Build Mode
   schneidet vorn 48 Frames ab (`TAKE_LEAD`), davor bleiben also höchstens 58 Frames Stille, gut 1 ms.
 - **Gemessen im Emulator** (beide Firmwares): Der Klick des Metronoms ist am Ausgang zu hören, die Aufnahme eines stillen Patterns
