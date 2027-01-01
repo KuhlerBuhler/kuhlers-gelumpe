@@ -4371,8 +4371,24 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   outline-offset: 2px;
 }
 
-.cee-bk-export-switch {
-  align-self: flex-start;
+.cee-bk-export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* On a phone the three kinds stand below each other, as long as the names are. */
+@media (max-width: 640px) {
+  .cee-bk-export-switch {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .cee-bk-export-bar > .btn {
+    flex: 1;
+  }
 }
 
 .cee-own-shelf[hidden] {
@@ -4493,6 +4509,7 @@ button.cee-text-link:hover {
 
 .cee-bk > *,
 .cee-bk-page > *,
+.cee-bk-export > *,
 .cee-bk-builder > *,
 .cee-bk-mod-body > * {
   margin: 0;
@@ -4511,16 +4528,6 @@ button.cee-text-link:hover {
 .cee-bk-builder[hidden],
 .cee-bk-catalog[hidden] {
   display: none;
-}
-
-/* The firmware's names are whole sentences: on a phone they wrap inside the switch. */
-.cee-bk-firmware-switch > .ui-segmented-option {
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.cee-bk-firmware-switch > .ui-segmented-option > span {
-  white-space: normal;
 }
 
 /* The trash can sits above the button that reaches over the whole card. */
@@ -4630,36 +4637,9 @@ button.cee-text-link:hover {
   color: var(--color-text-muted);
 }
 
-/* Export: one row per place of the Electribe; a row dragged onto another swaps the two. */
-.cee-bk-export,
-.cee-bk-export-kind {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.cee-bk-export-kind > * {
-  margin: 0;
-}
-
-.cee-bk-slots {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* Export: one row per filled place; a row dragged onto another swaps the two. */
 .cee-bk-slot {
-  display: grid;
-  grid-template-columns: auto 3rem minmax(0, 1fr) minmax(0, 1.5fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-panel-alt);
+  flex-wrap: nowrap;
 }
 
 .cee-bk-grip {
@@ -4669,34 +4649,35 @@ button.cee-text-link:hover {
   touch-action: none;
 }
 
-.cee-bk-slot-set {
-  border-color: var(--color-border-accent-strong);
-}
-
-.cee-bk-slot-number {
-  font-family: var(--font-mono);
-  color: var(--color-text-secondary);
-}
-
-.cee-bk-slot-factory {
-  overflow: hidden;
-  color: var(--color-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A place that gets an own effect: the factory preset it replaces is struck through. */
-.cee-bk-slot-set .cee-bk-slot-factory {
-  color: var(--color-text-muted);
-  text-decoration: line-through;
-}
-
 .cee-bk-dragging {
   opacity: 0.5;
 }
 
 .cee-bk-drop {
   outline: 2px solid var(--color-focus-ring);
+}
+
+.cee-bk-grip[hidden] {
+  display: none;
+}
+
+/* The search and the place stay put while the list below them scrolls; the height stays while a search narrows it. */
+.cee-bk-picker .ui-dialog-box {
+  height: 92dvh;
+}
+
+.cee-bk-picker-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+.cee-bk-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-accent);
 }
 
 .cee-bk-kind {
