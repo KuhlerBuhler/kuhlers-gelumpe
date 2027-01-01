@@ -5199,6 +5199,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-edit-tabs > .ui-tab:not([aria-selected="true"]) { border-color: transparent; background: none; color: var(--color-text-secondary); }
 .cee-edit-pages { display: grid; }
 .cee-edit-pages > .ui-tabpanel { display: grid; align-content: start; gap: var(--space-4); grid-area: 1 / 1; min-width: 0; }
+.cee-sf-check[hidden] { display: none; }
 .cee-edit-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
@@ -5447,7 +5448,14 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-wave-handle span { position: absolute; bottom: 0; width: var(--space-4); height: var(--space-8); background: var(--color-accent-primary); }
 .cee-wave-handle[data-side="-1"] span { right: 0; border-radius: var(--radius-xs) 0 0 0; }
 .cee-wave-handle[data-side="1"] span { left: 0; border-radius: 0 var(--radius-xs) 0 0; }
-:is(.cee-wave-head, .cee-wave-handle, .cee-wave-map)[hidden] { display: none; }
+/* The loop start: only its flag takes the pointer, so a stretch can be picked across the line. */
+.cee-wave-flag { position: absolute; top: var(--space-5); bottom: 0; width: var(--control-target-min); pointer-events: none; touch-action: none; }
+.cee-wave-flag::before { content: ""; position: absolute; inset-block: 0; left: -1px; border-left: 2px dashed var(--color-accent-secondary); }
+.cee-wave-flag span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: var(--space-8); height: var(--space-6); border-radius: 0 var(--radius-xs) var(--radius-xs) 0; background: var(--color-accent-secondary); color: var(--color-bg-popover); cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.cee-wave-flag[data-side="-1"] span { left: calc(var(--space-8) * -1); border-radius: var(--radius-xs) 0 0 var(--radius-xs); }
+.cee-wave-flag span::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); }
+.cee-wave-flag svg { width: var(--space-4); height: var(--space-4); }
+:is(.cee-wave-head, .cee-wave-handle, .cee-wave-flag, .cee-wave-map)[hidden] { display: none; }
 .cee-wave-map { position: relative; height: var(--space-10); border-top: 1px solid var(--color-border-faint); cursor: grab; touch-action: none; }
 .cee-wave-map canvas { display: block; width: 100%; height: 100%; }
 .cee-wave-window { position: absolute; inset-block: 0; min-width: var(--space-1); border: 1px solid var(--color-accent-primary); border-radius: var(--radius-xs); background: var(--color-accent-primary-ring); }

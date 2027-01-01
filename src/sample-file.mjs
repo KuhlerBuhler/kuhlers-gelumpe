@@ -226,11 +226,25 @@ export function entryFromWav(wav, slot, name, { tune, record: given = null } = {
 export const recordFields = head => ({ category: u16(head, 18), tune: (head[ESLI_TUNE] << 24) >> 24, level: head[66] !== 0, oneShot: head[52] !== 0 });
 
 /**
+ * What a sample plays of its audio, in frames: from START to END, and its loop start counted from there, null for a one-shot.
+ * Loop and END are stored counted from START. A record whose points do not fit the audio plays all of it.
+ * @param {Uint8Array} head the start of its record
+ */
+export function playedPart(head, { frames, channels }) {
+  const [start, loop, end] = [40, 44, 48].map(at => Math.floor(u32(head, at) / (2 * channels)));
+  const fits = end > 0 && start < frames;
+  const from = fits ? start : 0;
+  const to = fits ? Math.min(frames, start + end + 1) : frames;
+  return { from, to, loop: head[52] ? null : loop < to - from - 1 ? loop : 0 };
+}
+
+/**
  * The start of a record with `fields` changed; what is not named stays. The firmware's import number of a user slot is the slot + 50.
  * One-shot is a flag and, as SAMPLE EDIT stores it, a loop start on the end point; off puts the loop start back to the start.
- * @param {{ slot?: number, name?: string, category?: number, tune?: number, level?: boolean, oneShot?: boolean }} fields
+ * `loop` is the loop start of a sample that is no one-shot, in bytes of 16-bit audio from its start.
+ * @param {{ slot?: number, name?: string, category?: number, tune?: number, level?: boolean, oneShot?: boolean, loop?: number }} fields
  */
-function editRecord(head, { slot, name, category, tune, level, oneShot }) {
+function editRecord(head, { slot, name, category, tune, level, oneShot, loop }) {
   const out = Uint8Array.from(head);
   if (slot !== undefined) { put16(out, 0, slot); put16(out, 20, importNumber(slot)); put16(out, 78, slot); }
   if (name !== undefined) {
@@ -245,6 +259,7 @@ function editRecord(head, { slot, name, category, tune, level, oneShot }) {
     if (oneShot) put32(out, 44, u32(out, 48));
     else if (u32(out, 44) >= u32(out, 48)) put32(out, 44, 0);
   }
+  if (loop !== undefined && !out[52]) put32(out, 44, Math.min(loop, u32(out, 48)));
   return out;
 }
 

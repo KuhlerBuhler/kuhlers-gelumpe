@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sampleEdits, itemFromWav } from "../src/sample-edits.mjs";
-import { parseSampleFile, applyPlan } from "../src/sample-file.mjs";
+import { parseSampleFile, applyPlan, playedPart } from "../src/sample-file.mjs";
 import { wav, file } from "./support/sample-file.mjs";
 
 const open = slots => { const bytes = file(slots); return { bytes, edits: sampleEdits(bytes, parseSampleFile(bytes)) }; };
@@ -68,4 +68,29 @@ test("an optimized WAV goes back to its full length for a blue, the values set s
   assert.deepEqual([edits.at(501).frames, edits.at(501).tune, edits.at(501).category], [100, 2, 9]);
   edits.setOptimizing(true);
   assert.deepEqual([edits.at(501).frames, edits.at(501).tune], [50, -10]);
+});
+
+test("the loop start lands in the record, at most on the end; a one-shot has none", () => {
+  const { bytes, edits } = open({ 500: "Kick" });
+  const { id, frames } = edits.at(500);
+  const part = list => playedPart(list.at(500).entry.record.bytes, { frames, channels: 1 });
+  assert.deepEqual(part(edits), { from: 0, to: frames, loop: null });
+  edits.edit([id], { oneShot: false, loop: 40 });
+  const now = written({ bytes, edits });
+  assert.equal(now.at(500).loop, 40);
+  assert.deepEqual(part(now), { from: 0, to: frames, loop: 20 });
+  edits.edit([id], { loop: 9999 });
+  assert.equal(written({ bytes, edits }).at(500).loop, (frames - 1) * 2);
+  edits.edit([id], { oneShot: true, loop: 40 });
+  assert.equal(part(written({ bytes, edits })).loop, null);
+});
+
+test("a sample plays from START to END, its loop counts from START", () => {
+  const head = new Uint8Array(80);
+  const view = new DataView(head.buffer);
+  const points = (start, loop, end) => [start, loop, end].forEach((n, i) => view.setUint32(40 + 4 * i, n * 4, true));
+  points(100, 50, 299);
+  assert.deepEqual(playedPart(head, { frames: 1000, channels: 2 }), { from: 100, to: 400, loop: 50 });
+  points(1200, 50, 299);
+  assert.deepEqual(playedPart(head, { frames: 1000, channels: 2 }), { from: 0, to: 1000, loop: 50 }, "points beyond the audio");
 });

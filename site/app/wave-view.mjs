@@ -4,6 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
+import { icon } from "./icons.mjs";
 
 /** Samples per entry of the overview the wide views are drawn from. */
 const BLOCK = 256;
@@ -36,10 +37,11 @@ function overviewOf(channels) {
 }
 
 /**
- * @param {{ id: string, rate: () => number, snap: (pos: number, reach: number) => number, onSelect: () => void }} options
- *   id: what the ids of its parts begin with; snap: where a place that was set by hand comes to lie; onSelect: the stretch or the cursor changed
+ * @param {{ id: string, rate: () => number, snap: (pos: number, reach: number) => number, onSelect: () => void, onMark?: (pos: number) => void }} options
+ *   id: what the ids of its parts begin with; snap: where a place that was set by hand comes to lie; onSelect: the stretch or the cursor changed;
+ *   onMark: the flag of the loop start was moved
  */
-export function waveView({ id, rate, snap, onSelect }) {
+export function waveView({ id, rate, snap, onSelect, onMark = () => {} }) {
   let channels = [new Float32Array(1)];
   let overview = null;
   let beats = [];
@@ -47,6 +49,8 @@ export function waveView({ id, rate, snap, onSelect }) {
   let to = 1;
   let stretch = null;
   let cursor = 0;
+  /** Where the loop starts, null while there is none. */
+  let mark = null;
   let playing = null;
   let frame = 0;
 
@@ -55,7 +59,8 @@ export function waveView({ id, rate, snap, onSelect }) {
   const handle = (own, text) => el("div", { className: "cee-wave-handle", id: own, role: "slider", tabIndex: 0, ariaLabel: t(text), hidden: true }, el("span"));
   const start = handle(`${id}-from`, "editor.wave.from");
   const end = handle(`${id}-to`, "editor.wave.to");
-  const stage = el("div", { className: "cee-wave" }, [canvas, head, start, end]);
+  const flag = el("div", { className: "cee-wave-flag", id: `${id}-mark`, role: "slider", tabIndex: 0, ariaLabel: t("editor.loopPoint"), title: t("editor.loopPoint"), hidden: true }, el("span", {}, icon("repeat")));
+  const stage = el("div", { className: "cee-wave" }, [canvas, head, start, end, flag]);
   const mapCanvas = el("canvas", { ariaHidden: "true" });
   const mapWindow = el("div", { className: "cee-wave-window" });
   const map = el("div", { className: "cee-wave-map", id: `${id}-map`, hidden: true }, [mapCanvas, mapWindow]);
@@ -169,6 +174,13 @@ export function waveView({ id, rate, snap, onSelect }) {
       grip.dataset.side = (side < 0 ? x < grip.offsetWidth : x > width() - grip.offsetWidth) ? String(-side) : String(side);
       describe(grip, pos);
     }
+    const flagAt = mark === null ? -1 : xOf(mark);
+    flag.hidden = flagAt < -0.5 || flagAt > width() + 0.5;
+    if (!flag.hidden) {
+      flag.style.left = `${flagAt}px`;
+      flag.dataset.side = flagAt > width() - flag.offsetWidth ? "-1" : "1";
+      describe(flag, mark);
+    }
     describe(canvas, cursor);
     const at = playing === null ? -1 : xOf(playing);
     head.hidden = at < 0 || at > width();
@@ -260,6 +272,23 @@ export function waveView({ id, rate, snap, onSelect }) {
       select(stretch[other], own === "from" ? Math.min(pos, stretch.to - 1) : Math.max(pos, stretch.from + 1));
     });
   }
+  {
+    let held = null;
+    const put = pos => { mark = pos; onMark(pos); draw(); };
+    flag.addEventListener("pointerdown", event => {
+      if (event.button > 0) return;
+      flag.setPointerCapture(event.pointerId);
+      held = posAt(event) - mark;
+    });
+    flag.addEventListener("pointermove", event => { if (held !== null) put(placed(posAt(event) - held)); });
+    for (const type of ["pointerup", "pointercancel"]) flag.addEventListener(type, () => { held = null; });
+    flag.addEventListener("keydown", event => {
+      const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+      if (!way) return;
+      event.preventDefault();
+      put(clamp(mark + way * (event.shiftKey ? 10 : 1) * (rate() / 1000)));
+    });
+  }
   canvas.addEventListener("keydown", event => {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (way) {
@@ -300,6 +329,7 @@ export function waveView({ id, rate, snap, onSelect }) {
       draw();
     },
     set beats(grid) { beats = grid; draw(); },
+    set mark(pos) { mark = pos; draw(); },
     select,
     zoom,
     /** Moves the view so the stretch is in it, with room on both sides. */

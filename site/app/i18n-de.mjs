@@ -3748,6 +3748,7 @@ export default {
   "editor.discard": "Was du geändert hast, ist noch nicht gespeichert.",
   "editor.snap": "Am Takt einrasten",
   "editor.loop": "Als Loop abspielen",
+  "editor.loopPoint": "Loop-Punkt",
   "editor.without": "Ohne Auswahl anhören",
   "editor.cut": "Herausschneiden",
   "editor.keep": "Nur das behalten",

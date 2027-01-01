@@ -8,7 +8,7 @@ import { icon } from "./icons.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
-import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
+import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, playedPart, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
 import { sampleEdits, itemFromWav } from "../../src/sample-edits.mjs";
 import { audioKey, giveSlots, soundFacts } from "../../src/sample-catalog.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
@@ -376,8 +376,10 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         await new Promise(next => setTimeout(next));
         const { channels, rate } = pcm(item);
         const { category, tune, level, oneShot } = item;
+        const head = soundFacts(edits.entryBytes(item, raw.get(item.id))).record;
+        const { from, loop } = head ? playedPart(head, { frames: channels[0].length, channels: channels.length }) : { from: 0, loop: null };
         const name = item.name.replace(new RegExp(`[ _-]?${Math.round(bpmOf(item))}$`), "").slice(0, NAME_MAX - ending.length);
-        made.push({ name: `${name}${ending}`, wav: toWav16(atTempo(channels, rate, { from: bpmOf(item), to, samePitch }), rate), values: { ...(category === null ? {} : { category }), tune, level, oneShot }, bpm: to });
+        made.push({ name: `${name}${ending}`, wav: toWav16(atTempo(channels, rate, { from: bpmOf(item), to, samePitch }), rate), values: { ...(category === null ? {} : { category }), tune, level, oneShot, ...(loop === null ? {} : { loop: Math.round(((from + loop) * bpmOf(item)) / to) * 2 * channels.length }) }, bpm: to });
       }
       selected.clear();
       if (addSounds(made)) render();
@@ -606,7 +608,11 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     /** Brings the sound into the window, from `raw` as entriesOf() gives it. */
     async function showSound(raw, heard = false) {
       if (!raw || !dialog.isConnected) return;
-      const { channels, rate } = pcmOf(raw.get(id));
+      const { channels: all, rate, frames } = pcmOf(raw.get(id));
+      const now = edits.get(id);
+      const head = soundFacts(edits.entryBytes(now, raw.get(id))).record;
+      const { from, to, loop } = head ? playedPart(head, { frames, channels: all.length }) : { from: 0, to: frames, loop: null };
+      const channels = all.map(data => data.subarray(from, to));
       const shownRate = playedRate(rate, edits.get(id).tune);
       const job = soundJob("cee-cut-job");
       const last = () => [...document.querySelectorAll("dialog[open]")].at(-1) === dialog;
@@ -616,15 +622,20 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         onChange: () => { saveButton.disabled = !editor.dirty && !typed; dialog.toggleAttribute("data-ui-static", editor.dirty); },
       });
       fileRate = rate;
+      // The loop switch beside the waveform is the other side of ONE SHOT.
+      fields.shot.hidden = true;
       sound.replaceChildren(editor.node, job.node);
       editor.show(tab);
-      if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)) }) && heard) editor.play();
+      if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)), loop }) && heard) editor.play();
     }
     const wav = () => toWav16(editor.channels, fileRate);
     /** Puts the changed sound in place of the old one, with the values of the sample. Returns its item. */
     function stageSound() {
-      const { slot, name, category, tune, level, oneShot } = edits.get(id);
-      if (!addSounds([{ name, wav: wav(), bpm: editor.bpm, values: { ...(category === null ? {} : { category }), tune, level, oneShot } }], { slot, replace: true })) return null;
+      const { slot, name, category, tune, level } = edits.get(id);
+      const loop = editor.loopPoint;
+      const values = { oneShot: loop === null, ...(loop === null ? {} : { loop: loop * 2 * editor.channels.length }) };
+      if (!editor.changed) { editRow(id, values); editor.saved(); return edits.get(id); }
+      if (!addSounds([{ name, wav: wav(), bpm: editor.bpm, values: { ...(category === null ? {} : { category }), tune, level, ...values } }], { slot, replace: true })) return null;
       editor.saved();
       return edits.at(slot);
     }

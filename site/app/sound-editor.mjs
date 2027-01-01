@@ -68,6 +68,10 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   let tempos = [];
   let step = 0;
   let savedStep = 0;
+  /** Whether the sample goes round on the Electribe, and where its loop starts, at each step of the sound. */
+  let looped = false;
+  let loopStarts = [0];
+  let savedLoop = null;
 
 
   const button = (id, text, onclick, className = "btn") => el("button", { type: "button", className, id, textContent: text, onclick });
@@ -80,7 +84,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const symbolTool = (id, glyph, key, act) => { const b = symbolButton(id, glyph, t(key)); b.addEventListener("click", act); return b; };
   const small = (id, glyph, key, act) => { const b = iconButton(id, glyph, t(key)); b.addEventListener("click", act); return b; };
 
-  const wave = waveView({ id, rate: () => rate, snap, onSelect: picked });
+  const wave = waveView({ id, rate: () => rate, snap, onSelect: picked, onMark: pos => setLoopPoint(pos) });
   const times = el("output", { className: "cee-edit-times", id: `${id}-times` });
 
   const play = el("button", { type: "button", className: "btn cee-edit-play", id: `${id}-play`, onclick: () => toggle() });
@@ -129,6 +133,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const candBox = el("div", { className: "ui-segmented", role: "radiogroup", id: `${id}-cands`, ariaLabel: t("loop.cands") });
   const candField = field(t("loop.cands"), candBox);
   const beatSnap = switchOf(`${id}-snap`, t("editor.snap"), true);
+  const loopSwitch = switchOf(`${id}-loop-point`, t("editor.loopPoint"), false, () => { looped = loopSwitch.input.checked; showLoopPoint(); if (looped) setLoop(true); onChange(); });
   const metro = switchOf(`${id}-metro`, t("loop.metronome"), false);
   const beatRow = el("div", { className: "cee-loop-row" }, [beatSnap.node, metro.node]);
   const shifts = [-10, -1, 1, 10].map(ms => button(`${id}-shift-${ms}`, `${ms > 0 ? "+" : ""}${ms} ms`, () => shift((ms * rate) / 1000), "btn sm"));
@@ -137,7 +142,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const board = el("div", { className: "cee-edit-board" }, [wave.node, transport, tools]);
   const named = list => el("div", { className: "cee-edit-tools" }, list.map(entry => (Array.isArray(entry) ? button("", ...entry) : entry)));
   const pages = brief ? [
-    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), beatSnap.node]],
+    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), el("div", { className: "cee-loop-row" }, [loopSwitch.node, beatSnap.node])]],
     ["tempo", [el("div", { className: "cee-loop-row" }, tempoFields)]],
     ["sound", [named([...shaping, eq])]],
     ["values", [values]],
@@ -202,6 +207,17 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     wider.disabled = !wave.zoomed;
   }
 
+  const loopPoint = () => (looped ? loopStarts[step] : null);
+  /** The loop keeps at least a millisecond, and with it its start stays before the end. */
+  const loopable = pos => Math.max(0, Math.min(Math.round(pos), edit.length - Math.ceil(rate / 1000)));
+  const showLoopPoint = () => { wave.mark = loopPoint(); };
+  function setLoopPoint(pos) {
+    loopStarts[step] = loopable(pos);
+    showLoopPoint();
+    restart();
+    onChange();
+  }
+
   function setLoop(on) {
     loop.ariaPressed = String(on);
     restart();
@@ -211,14 +227,16 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   /** Shows the sound as it is after a step. */
   function refresh() {
     wave.show(edit.channels, edit.beats);
+    showLoopPoint();
     bars = null;
     cands = [];
     showLoops();
     looks();
   }
 
-  /** Runs a step on the picked stretch or on everything; `work` may give the stretch to pick afterwards. before: what undo picks. */
-  function change(work, { tempo = { ...tempos[step], speed: null }, before = { stretch: wave.stretch, cursor: wave.cursor } } = {}) {
+  /** Runs a step on the picked stretch or on everything; `work` may give the stretch to pick afterwards. before: what undo picks;
+   * moved: where the loop start goes. */
+  function change(work, { moved = at => at, tempo = { ...tempos[step], speed: null }, before = { stretch: wave.stretch, cursor: wave.cursor } } = {}) {
     if (!edit) return;
     const was = edit.length;
     const could = edit.canRedo;
@@ -228,6 +246,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     const next = work(from, to);
     if (edit.channels === mark && edit.length === was && edit.canRedo === could) return;
     trail = [...trail.slice(0, step), before];
+    loopStarts = [...loopStarts.slice(0, step + 1), loopable(moved(loopStarts[step], from, to))];
     step++;
     tempos = [...tempos.slice(0, step), tempo];
     recall();
@@ -236,19 +255,19 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     if (next) wave.select(next.from, next.to);
     onChange();
   }
-  const cutPick = () => { if (wave.stretch) change((from, to) => { edit.cutOut(from, to); return { from: Math.min(from, edit.length), to: Math.min(from, edit.length) }; }); };
-  const keepPick = () => { if (wave.stretch) change((from, to) => { edit.keep(from, to, { loop: looping() }); return looping() ? { from: 0, to: edit.length } : { from: 0, to: 0 }; }); };
+  const cutPick = () => { if (wave.stretch) change((from, to) => { edit.cutOut(from, to); return { from: Math.min(from, edit.length), to: Math.min(from, edit.length) }; }, { moved: (at, from, to) => (at < from ? at : Math.max(from, at - (to - from))) }); };
+  const keepPick = () => { if (wave.stretch) change((from, to) => { edit.keep(from, to, { loop: looping() }); return looping() ? { from: 0, to: edit.length } : { from: 0, to: 0 }; }, { moved: (at, from, to) => (at < to ? at - from : 0) }); };
   function copyPick() {
     if (!wave.stretch) return;
     clip = edit.copy(wave.stretch.from, wave.stretch.to);
     looks();
   }
-  const pasteClip = () => { if (clip) change(() => { const at = wave.cursor; edit.paste(clip, at); return { from: at, to: at + clip.length }; }); };
+  const pasteClip = () => { if (clip) change(() => { const at = wave.cursor; edit.paste(clip, at); return { from: at, to: at + clip.length }; }, { moved: at => (at < wave.cursor ? at : at + clip.length) }); };
   /** Takes the silence off both ends of the sound. */
   function trimPick() {
     const { from, to } = edit.heard();
     if (from === 0 && to === edit.length) { toast(t("editor.trim.none"), "info"); return; }
-    change(() => { edit.keep(from, to); return { from: 0, to: 0 }; });
+    change(() => { edit.keep(from, to); return { from: 0, to: 0 }; }, { moved: at => (at < to ? at - from : 0) });
   }
   async function equalize() {
     stop();
@@ -326,6 +345,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     }
     const ratio = bpm() / value;
     const track = trackBpm();
+    const loopStart = loopStarts[step] * ratio;
     const places = ({ from: a, to: b }) => ({ from: Math.round(a * ratio), to: Math.round(b * ratio) });
     const pickedNow = places(wave.stretch ?? { from: wave.cursor, to: wave.cursor });
     const loops = { bars, cands: cands.map(c => ({ ...c, start: Math.round(c.start * ratio), end: Math.round(c.end * ratio) })), at: [...candBox.querySelectorAll("input")].findIndex(input => input.checked) };
@@ -337,8 +357,8 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
       before = trail[step];
       if (!same(bpm(), from)) setBpm((trackBpm() * from) / bpm());
     }
-    if (back) refresh();
-    else change(() => edit.retime(sound, from / value), { before, tempo: { period: (60 * rate) / value, track, speed: value / from, along, higher: tempos[step].higher + (along ? 12 * Math.log2(value / from) : 0) } });
+    if (back) { loopStarts[step] = loopable(loopStart); refresh(); }
+    else change(() => edit.retime(sound, from / value), { before, moved: () => loopStart, tempo: { period: (60 * rate) / value, track, speed: value / from, along, higher: tempos[step].higher + (along ? 12 * Math.log2(value / from) : 0) } });
     ({ bars, cands } = loops);
     showLoops(loops.at);
     wave.select(Math.min(pickedNow.from, edit.length), Math.min(pickedNow.to, edit.length));
@@ -420,6 +440,8 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     const { stretch } = wave;
     const cycle = kind === "play" && looping();
     const { from, to } = stretch ?? { from: cycle || wave.cursor >= edit.length - rate / 1000 ? 0 : wave.cursor, to: edit.length };
+    // With a loop start the sound runs to its end once and goes on from there, as on the Electribe.
+    const again = cycle && !stretch ? loopPoint() : null;
     const source = audio.createBufferSource();
     let offset = 0;
     let seconds = (to - from) / rate;
@@ -433,19 +455,25 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
       seconds = sound[0].length / rate;
       place = at => (at < lead ? from - lead + at : to + at - lead);
       beats = [];
-    } else if (cycle) {
+    } else if (cycle && again === null) {
       source.buffer = bufferOf(edit.stretch(from, to, { loop: true }));
       source.loop = true;
     } else {
       if (whole?.of !== edit.channels) whole = { of: edit.channels, buffer: bufferOf(edit.channels) };
       source.buffer = whole.buffer;
       offset = from / rate;
+      if (cycle) {
+        source.loop = true;
+        source.loopStart = again / rate;
+        source.loopEnd = edit.length / rate;
+        place = at => (from + at < edit.length ? from + at : again + ((from + at - again) % (edit.length - again)));
+      }
     }
     const fast = speed();
     source.playbackRate.value = fast;
     source.connect(audio.destination);
     const begun = audio.currentTime + 0.05;
-    if (cycle) source.start(begun); else source.start(begun, offset, seconds);
+    if (cycle) source.start(begun, offset); else source.start(begun, offset, seconds);
     seconds /= fast;
     let next = 0;
     const timer = setInterval(() => {
@@ -462,7 +490,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     showPlay();
     const run = () => {
       const passed = Math.max(0, audio.currentTime - begun);
-      wave.play(place((cycle ? passed % seconds : Math.min(passed, seconds)) * fast * rate));
+      wave.play(place((again !== null ? passed : cycle ? passed % seconds : Math.min(passed, seconds)) * fast * rate));
       player.frame = requestAnimationFrame(run);
     };
     run();
@@ -515,8 +543,12 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
     get picked() { const { stretch } = wave; return stretch && stretch.to - stretch.from < edit.length ? stretch : null; },
     pickedSound: () => edit.stretch(wave.stretch.from, wave.stretch.to, { loop: looping() }),
     looping,
-    get dirty() { return edit !== null && step !== savedStep; },
-    saved() { savedStep = step; },
+    /** Whether the sound is another one; `dirty` also when only its loop start is. */
+    get changed() { return edit !== null && step !== savedStep; },
+    get dirty() { return edit !== null && (step !== savedStep || loopPoint() !== savedLoop); },
+    saved() { savedStep = step; savedLoop = loopPoint(); },
+    /** Where the loop starts, null for a one-shot. */
+    get loopPoint() { return loopPoint(); },
     play() { if (!player) start(); },
     /** Opens a tab: cut, tempo, sound or values. */
     show: name => tabs.select(name),
@@ -528,9 +560,9 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
 
     /**
      * Takes a sound and finds its tempo and key. bpm: the tempo of the song it comes from; a bass or a voice alone does not tell it
-     * reliably. say: told what is being looked for and how far it is. False when another sound came in the meantime.
+     * reliably. loop: where its loop starts, null for a one-shot. say: told what is being looked for and how far it is. False when another sound came in the meantime.
      */
-    async load(sound, { rate: its, bpm: known = null, say = () => {} }) {
+    async load(sound, { rate: its, bpm: known = null, loop: loopsAt = null, say = () => {} }) {
       const mine = token = {};
       const next = soundEdit(sound, its);
       lock(true);
@@ -547,6 +579,9 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
       tone = key;
       trail = [];
       step = savedStep = 0;
+      looped = loopSwitch.input.checked = loopsAt !== null;
+      loopStarts = [loopable(loopsAt ?? 0)];
+      savedLoop = loopPoint();
       bars = null;
       cands = [];
       period = tempo.bpm ? (60 * rate) / tempo.bpm : null;
@@ -554,6 +589,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
       loop.ariaPressed = "false";
       wave.show(edit.channels, [], { fresh: true });
       wave.select(0, 0, { quiet: true });
+      showLoopPoint();
       if (period) markBeats(tempo.beats.map(at => at * rate));
       showLoops();
       showBpm();

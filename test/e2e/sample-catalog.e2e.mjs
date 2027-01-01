@@ -248,6 +248,47 @@ test("a click on the waveform opens the sample in a window; the changed sound ke
   assert.deepEqual(page.errors, []);
 });
 
+test("the loop start has a flag of its own: it moves with a cut and is saved with the sample", async () => {
+  const page = await start();
+  await create(page, ["Live.all", fileOf([[640, "Tone", 48000], [641, "Other", 24000]])]);
+  const window = page.locator("#cee-sf-detail");
+  const flag = page.locator("#cee-cut-mark");
+  const open = async () => { await rows(page).first().locator(".cee-sf-wave").click(); await page.waitForFunction(() => document.querySelector("#cee-cut-wave")?.ariaValueMax === "1000"); };
+  const at = async () => Number(await flag.getAttribute("aria-valuenow"));
+  const save = async () => { await page.click("#cee-sf-detail-save"); await window.waitFor({ state: "detached" }); await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled); };
+  const head = async () => { const { record: { bytes }, frames } = parseSampleFile(Uint8Array.from(await fileOfOpen(page))).samples[0]; const view = new DataView(bytes.buffer, bytes.byteOffset); return { oneShot: bytes[52], loop: view.getUint32(44, true) / 2, end: view.getUint32(48, true) / 2, frames }; };
+
+  await open();
+  assert.equal(await flag.isVisible(), false, "a one-shot has none");
+  await window.getByText("Loop-Punkt").click();
+  await flag.waitFor();
+  const wave = await page.locator("#cee-cut-wave").boundingBox();
+  const grip = await flag.locator("span").boundingBox();
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(grip.x + 10, y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 10 + wave.width / 2, y, { steps: 4 });
+  await page.mouse.up();
+  assert.ok(Math.abs(await at() - 500) <= 20, String(await at()));
+  await save();
+  const first = await head();
+  assert.deepEqual([first.oneShot, first.end, first.frames], [0, 47999, 48000]);
+  assert.ok(Math.abs(first.loop - 24000) <= 1000, String(first.loop));
+
+  await open();
+  assert.ok(Math.abs(await at() - first.loop / 48) <= 1, "it is where it was saved");
+  await page.mouse.move(wave.x + wave.width * 0.1, wave.y + wave.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(wave.x + wave.width * 0.3, wave.y + wave.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  await window.getByRole("button", { name: "Herausschneiden" }).click();
+  await save();
+  const cut = await head();
+  assert.ok(cut.frames < 40000);
+  assert.equal(cut.loop, first.loop - (48000 - cut.frames), "the same place in the sound");
+  assert.deepEqual(page.errors, []);
+});
+
 test("a sample the patterns play is removed only after a question; the gap is filled from another catalogue", async () => {
   const page = await start();
   await create(page, ["Alt.all", fileOf([[500, "Kick", 100], [505, "Lost", 200], [600, "Unused", 300]])]);
