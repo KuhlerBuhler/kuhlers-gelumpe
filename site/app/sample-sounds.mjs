@@ -9,22 +9,27 @@ import { soundPlayer } from "./playback.mjs";
 /** File systems take 255 bytes; this leaves room for any script. */
 const NAME_LENGTH = 50;
 const when = time => new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(time);
+/** What the user picked or wrote; `title` is what the model read. */
+const titleOf = sound => sound.name ?? sound.title;
 const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().slice(0, NAME_LENGTH).trim()}.wav`;
 
 /**
- * The cards in `host`. `again` takes a sound's description over, `remove` deletes a sound, `rest` is where the focus goes
+ * The cards in `host`. `again` takes a sound's description over, `more` makes more of it, `remove` deletes a sound, `rest` is where the focus goes
  * after the last one, `hold` runs before a card is taken away.
  */
-export function soundCards(host, { client, toast, again, remove, rest, hold = () => {} }) {
+export function soundCards(host, { client, toast, again, more, remove, rest, hold = () => {} }) {
   const cards = new Map();
 
   function card(sound) {
+    const title = titleOf(sound);
     const read = () => client.read("ai_result_read", { tool: "samples", id: sound.id, name: "sound" });
     const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
     const save = iconButton("", "download", t("loop.save"));
-    save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(sound.title), { type: "audio/wav", analytics: { feature: "samples" } })));
+    save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(title), { type: "audio/wav", analytics: { feature: "samples" } })));
     const edit = iconButton("", "pencil", t("soundai.again"));
-    edit.addEventListener("click", () => again(sound.title));
+    edit.addEventListener("click", () => again(sound));
+    const others = iconButton("", "sparkles", t("soundai.more"));
+    others.addEventListener("click", () => more(sound));
     const name = t("soundai.sound");
     const drop = twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), attempt(async () => {
       const at = [...host.children].indexOf(node);
@@ -35,7 +40,7 @@ export function soundCards(host, { client, toast, again, remove, rest, hold = ()
       target.focus({ preventScroll: true });
       await removal;
     }));
-    const player = soundPlayer({ name: sound.title, title: sound.title, meta: when(sound.created), actions: [save, edit, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
+    const player = soundPlayer({ name: title, title, meta: when(sound.created), actions: [save, others, edit, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
     const node = el("li", { className: "ui-card ui-card--static cee-sound" }, player.node);
     return { node, drop, stop: player.stop };
   }
@@ -68,7 +73,7 @@ export function soundsPage(root, options) {
 
   function draw() {
     const words = search.value.trim().toLocaleLowerCase(locale()).split(/\s+/);
-    const found = all.filter(({ title }) => { const text = title.toLocaleLowerCase(locale()); return words.every(word => text.includes(word)); });
+    const found = all.filter(sound => { const text = titleOf(sound).toLocaleLowerCase(locale()); return words.every(word => text.includes(word)); });
     cards.show(more.cut(found));
     search.hidden = !all.length;
     none.textContent = found.length ? "" : t(all.length ? "soundai.none" : "soundai.empty");

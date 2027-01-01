@@ -5415,7 +5415,9 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-hint { display: none; }
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-files { font: inherit; font-size: var(--text-lg); color: var(--color-accent-primary); }
 .cee-ai h2.cee-subtitle { font-size: var(--text-xl); line-height: var(--leading-snug); }
-.actions[hidden] { display: none; }
+:is(.actions, .cee-ai .ui-field, .cee-ai .cee-loop-row, .cee-ai .ui-segmented-option)[hidden] { display: none; }
+/* A field among chips, as tall as they are. */
+.input.cee-chip-own { width: calc(var(--space-12) * 3); min-height: var(--control-target-min); padding-inline: var(--space-4); border-radius: var(--radius-pill); font-size: var(--text-sm); }
 .cee-ai-facts { font-size: var(--text-sm); color: var(--color-text-muted); }
 :is(button.cee-row-button, .cee-link-button) { border: 0; background: none; padding: 0; font: inherit; text-align: start; cursor: pointer; }
 #cee-stems-list > :last-child, #cee-ai-change .ui-row:last-child { border-bottom: 0; }

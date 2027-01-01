@@ -50,10 +50,20 @@ Measured on a Mac with M5 and 32 GB, a song of 4 minutes:
 
 ## Sample AI
 
-Describe the sound, best in English, and choose its length. Silence at the start and the end is cut off, so a sound can be shorter
-than the length you chose. The newest sound stands right below, "Show all" opens the page "Generated samples" with all of
-them and a search. There you listen, save them as WAV, take over their description or delete them. Add the WAV to your samples on
-the page "Files".
+Choose "One-shot" or "Loop". The app then asks page by page what it should be, in which style and how it sounds: tap, then "Next". Each
+page ends with a field for words of your own, best in English. A loop also takes a tempo. The app sets the length to match, four bars for a loop. It turns what you picked into
+the English description the model reads. "Write it yourself" shows you that description to change.
+
+"Generate" makes four sounds, each one different. Silence at the start and the end is cut off, so a sound can be shorter than the length
+you chose. The newest ones stand below on the last page, "Show all" opens the page "Generated samples" with all of them and a search. There you
+listen, save them as WAV, make four more with "More like this", take over their description or delete them. Add the WAV to your samples
+on the page "Files".
+
+The model "Effects" makes one-shots, the model "Music" makes loops, "Large" makes both. The phone only runs "Effects", so it has no
+loops.
+
+The words are in `src/sound-words.mjs`, their order follows the
+[guide of Stability AI](https://github.com/Stability-AI/stable-audio-3/blob/main/docs/guides/prompting.md).
 
 Measured on a Mac with M5 and 32 GB:
 

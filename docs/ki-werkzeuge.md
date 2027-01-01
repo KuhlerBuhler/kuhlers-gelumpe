@@ -50,10 +50,20 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 
 ## Sample AI
 
-Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Stille am Anfang und am Ende wird
-abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Der neueste Sound steht direkt
-darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite "Generierte Samples", mit Suche. Dort hörst du sie an, speicherst
-sie als WAV, übernimmst ihre Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
+Wähl "One-Shot" oder "Loop". Danach fragt die App Seite für Seite, was es sein soll, in welchem Stil und wie es klingt: antippen,
+"Weiter". Auf jeder Seite steht am Ende ein Feld für eigene Wörter, am besten auf Englisch. Beim Loop kommt das Tempo dazu, die Dauer passt die App an: beim Loop auf vier Takte. Aus
+der Auswahl macht sie die englische Beschreibung für das Modell. Mit "Selbst schreiben" siehst und änderst du diese Beschreibung.
+
+"Generieren" macht vier Sounds, jeder klingt anders. Stille am Anfang und am Ende wird abgeschnitten, ein Sound kann deshalb kürzer
+sein als die gewählte Dauer. Die neuesten stehen auf der letzten Seite darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite
+"Generierte Samples", mit Suche. Dort hörst du sie an, speicherst sie als WAV, machst mit "Mehr davon" vier weitere, übernimmst ihre
+Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
+
+One-Shots macht das Modell "Effekte", Loops das Modell "Musik", "Groß" macht beides. Auf dem Handy läuft nur "Effekte", Loops gibt es
+dort deshalb nicht.
+
+Die Wörter stehen in `src/sound-words.mjs`, ihr Aufbau folgt der
+[Anleitung von Stability AI](https://github.com/Stability-AI/stable-audio-3/blob/main/docs/guides/prompting.md).
 
 Gemessen auf einem Mac mit M5 und 32 GB:
 
