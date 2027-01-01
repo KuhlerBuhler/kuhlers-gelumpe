@@ -619,9 +619,10 @@ function boot() {
   const emu = takeLink();
   let areas = null;
   let measuredPage = null;
+  let accountState = "unknown";
   let analysisOn = getConsent().app;
   const recordPage = id => {
-    if (id && id !== measuredPage && track("page_viewed", { page: id })) measuredPage = id;
+    if (id && id !== measuredPage && track("page_viewed", { page: id, account_state: accountState })) measuredPage = id;
   };
   subscribeConsent(choice => {
     const wasOn = analysisOn;
@@ -672,7 +673,12 @@ function boot() {
     onDelete: forgetProfileDraft,
     onProfile: openProfile,
     onSettings: () => areas?.select("settings"),
-    onState({ user }) {
+    onSignIn: () => track("account_sign_in"),
+    onState({ user, accountState: state }) {
+      if (state !== accountState) {
+        accountState = state;
+        if (measuredPage && state !== "unknown") track("account_state_observed", { account_state: state });
+      }
       const avatar = $("#cee-menu-account-avatar");
       $("#cee-menu-account-name").textContent = user?.display_name ?? t("account.none");
       avatar.hidden = !user?.avatar_url;

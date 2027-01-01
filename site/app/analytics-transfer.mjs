@@ -1,13 +1,11 @@
-import { analyticsIdentity, connectionEnvironment, track } from "./analytics.mjs";
+import { analyticsIdentity, connectionEnvironment, getConsent, isAnalyticsFeature, isTransferRoute, track } from "./analytics.mjs";
 
-const FEATURES = new Set(["plugins", "effects", "modulations", "firmware", "patterns", "samples", "sample_set", "splash", "loading_animation", "rescue", "support"]);
-const ROUTES = new Set(["usb", "sd", "file_picker", "download"]);
 const OUTCOMES = new Set(["success", "cancelled", "error", "initiated", "unavailable"]);
 const ERRORS = new Set(["cancelled", "unavailable", "failed"]);
 
 /** A transfer has one attempt and at most one terminal result. */
 export function beginTransfer(meta, { capture = track, uuid = () => globalThis.crypto.randomUUID() } = {}) {
-  if (!FEATURES.has(meta?.feature) || !ROUTES.has(meta?.route)) return () => {};
+  if (!isAnalyticsFeature(meta?.feature) || !isTransferRoute(meta?.route)) return () => {};
   let props;
   try {
     props = { feature: meta.feature, route: meta.route, attempt_id: uuid() };
@@ -27,8 +25,21 @@ export function beginTransfer(meta, { capture = track, uuid = () => globalThis.c
     finished = true;
     if (capture === track && analyticsIdentity() !== identity) return;
     const values = { ...props, outcome };
-    if (ROUTES.has(result.route)) values.route = result.route;
+    if (isTransferRoute(result.route)) values.route = result.route;
     if (ERRORS.has(result.error_code)) values.error_code = result.error_code;
     emit("transfer_result", values);
+  };
+}
+
+export function beginOperation(feature, step, item_id) {
+  if (!getConsent().app || !globalThis.crypto?.randomUUID) return () => {};
+  const values = { feature, step, attempt_id: crypto.randomUUID(), item_id };
+  if (!track("operation_started", values)) return () => {};
+  const identity = analyticsIdentity();
+  let finished = false;
+  return (outcome, count) => {
+    if (finished || analyticsIdentity() !== identity) return;
+    finished = true;
+    track("operation_result", { ...values, outcome, count, error_code: outcome === "error" ? "failed" : undefined });
   };
 }

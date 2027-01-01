@@ -15,6 +15,7 @@ import { secondsText } from "./sound-save.mjs";
 import { stamp, waveView } from "./wave-view.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { findDownbeat, snapZero } from "../../src/loop-cut.mjs";
 import { beatCandidates, snapBeat, soundEdit } from "../../src/sound-edit.mjs";
 import { stretchSteps } from "../../src/time-stretch.mjs";
@@ -472,24 +473,26 @@ export function sampleEditorPage(root, { save }) {
   async function open(file, { bpm: known = null } = {}) {
     if (!await mayDrop()) return;
     stop();
+    const finish = beginOperation("sample_editor", "open");
     const mine = token = {};
     const say = (text, percent) => showJob(t("loop.analysing"), text, percent);
     const run = (steps, text) => runChunked(steps, { onProgress: p => { if (token === mine) say(text, Math.round(p * 100)); } });
-    const fail = text => { job.hidden = true; pickZone.hidden = !!edit; result.hidden = !edit; showName(fileName); toast(text, "error"); };
+    const fail = text => { job.hidden = true; pickZone.hidden = !!edit; result.hidden = !edit; showName(fileName); finish("error"); toast(text, "error"); };
     pickZone.hidden = result.hidden = true;
     job.hidden = false;
     showName(file.name);
     say(t("loop.step.read"));
     let sound;
     try { sound = await decodeFile(file); } catch { sound = undefined; }
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
     if (!sound?.[0]?.length && sound !== null) { fail(t("loop.unreadable", { name: file.name })); return; }
     if (sound === null) { fail(t("loop.tooLong")); return; }
     const next = soundEdit(sound, RATE);
     const tempo = await run(detectBpmSteps(next.mono, RATE, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
     const key = await run(detectKeySteps(next.mono, RATE), t("loop.step.key"));
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
+    finish("success");
     edit = next;
     fileName = file.name;
     trail = [];

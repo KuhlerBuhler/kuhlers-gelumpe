@@ -153,7 +153,7 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
       slot.addEventListener("change", look);
       go.addEventListener("click", async () => {
         const at = Number(slot.value);
-        const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : "sd" });
+        const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : place.kind === "emulator" ? "emulator" : "sd" });
         const now = await run(t("editor.writing", { place: place.name }), step => place.write(state, plan, step));
         end(now ? "success" : "error");
         if (!now) { back(); return; }
