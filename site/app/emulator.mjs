@@ -6,6 +6,7 @@
  * front of the device whose firmware was chosen last.
  */
 import { el, fileAccept } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { identify, buildOf, hardwareOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
@@ -535,7 +536,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       await attach();
       return true;
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
       return false;
     }
   }
@@ -604,7 +605,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (model === which) showStatus(answer);
       toast(t("emu.reset.done"), "ok");
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       resetting = false;
       renderOffer();
@@ -861,7 +862,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     // A file that is no VSB leaves the ESX-1 shown, and both devices' files, as they are.
     if (bytes.length !== VSB_SIZE && model === "esx") {
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
-      toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
+      toast(messageText("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
       return false;
     }
     useModel("e2");
@@ -871,7 +872,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     keep.delete("vsb");
     if (bytes.length !== VSB_SIZE) {
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
-      toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
+      toast(messageText("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
       showStatus({ state: "empty" });
       return false;
     }
@@ -941,7 +942,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (linkOf(model)?.port === asked) showStatus(answer);   // a service that is gone by now runs nothing
     } catch (e) {
       say("error", t("common.error"), e.message);
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       for (const input of Object.values(modelInputs)) input.disabled = false;
     }
@@ -1113,7 +1114,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Switches the Electribe 2 in the emulator off and on again with the firmware it runs, so it reads its card anew. */
     async restart() {
-      try { showStatus(await api("/start", "{}", "application/json")); } catch (e) { toast(e.message, "error"); }
+      try { showStatus(await api("/start", "{}", "application/json")); } catch (e) { toast(e.text ?? e.message, "error"); }
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {

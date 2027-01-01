@@ -10,6 +10,7 @@
  * on develop, named by its version ("1.5.0-beta.12"). The newer of the two wins.
  */
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { t } from "./i18n.mjs";
 
 const REPO = "KuhlerBuhler/kuhlers-gelumpe";
@@ -102,7 +103,7 @@ export async function installRelease(release, { core = globalThis.__TAURI__?.cor
     return true;
   } catch (reason) {
     label(idle);
-    toast(t("update.failed", { reason: reason?.message ?? reason }), "error");
+    toast(messageText("update.failed", { reason: reason?.message ?? reason }), "error");
     openPage(release.html_url);
     return false;
   }

@@ -304,3 +304,51 @@ test("all consent actions stay side by side and accepting all enables only avail
   assert.equal(requests.length, count);
   assert.deepEqual(page.errors, []);
 });
+
+test("accessory views, shop clicks, help choices and deduplicated errors respect consent", async () => {
+  const { page, requests } = await configuredPage();
+  await page.goto(h.url);
+  await page.locator("#cee-analytics-consent").waitFor();
+  assert.deepEqual(requests, []);
+  await page.click("#cee-analytics-choice-accept-all");
+  await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
+  const captured = event => page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/")
+    && request.method() === "POST" && request.postDataJSON().event === event);
+  const impression = captured("accessory_viewed");
+  await page.click("#cee-tab-accessories");
+  await impression;
+  const click = captured("accessory_clicked");
+  await page.locator("#cee-accessory-usb a").evaluate(link => {
+    link.addEventListener("click", event => event.preventDefault(), { once: true });
+    link.click();
+  });
+  assert.equal((await click).postDataJSON().properties.item_id, "usb");
+  await page.click("#cee-tab-rescue");
+  const answer = captured("rescue_choice");
+  await page.click("#cee-rescue-case-nofile");
+  assert.equal((await answer).postDataJSON().properties.answer, "nofile");
+  const error = captured("toast_error");
+  await page.evaluate(async () => {
+    const { toast } = await import("/app/toast.mjs");
+    const { text } = await import("/src/text.mjs");
+    const message = text("patcher.zip.error", { file: "private.vsb", error: "secret detail" });
+    toast(message, "error");
+    toast(message, "error");
+  });
+  const { properties } = (await error).postDataJSON();
+  assert.equal(properties.error_code, "patcher.zip.error");
+  assert.equal(properties.page, "rescue");
+  await go(page, "settings");
+  await page.click("#cee-analytics-settings-reject");
+  const before = requests.length;
+  await page.click("#cee-tab-accessories");
+  await page.locator("#cee-accessory-usb a").evaluate(link => {
+    link.addEventListener("click", event => event.preventDefault(), { once: true });
+    link.click();
+  });
+  await page.evaluate(async () => (await import("/app/toast.mjs")).toast("private.vsb", "error"));
+  assert.equal(requests.length, before);
+  assert.equal(requests.filter(r => r.event === "toast_error").length, 1);
+  assert.doesNotMatch(JSON.stringify(requests), /private\.vsb|secret detail|thomann\.de/);
+  assert.deepEqual(page.errors, []);
+});

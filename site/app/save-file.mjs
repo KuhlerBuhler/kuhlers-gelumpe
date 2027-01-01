@@ -3,6 +3,7 @@
  * without a word, and a second click then looks like the first one hung.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { toast } from "./toast.mjs";
 import { t } from "./i18n.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
@@ -44,7 +45,7 @@ async function saveMobile(bytes, name, note, analytics, transfer) {
     return { saved: !!saved };
   } catch (e) {
     finish("error", { error_code: "failed" });
-    toast(t("save.failed", { name, error: e?.message ?? String(e) }), "error");
+    toast(messageText("save.failed", { name, error: e?.message ?? String(e) }), "error");
     return { saved: false, failed: true };
   }
 }

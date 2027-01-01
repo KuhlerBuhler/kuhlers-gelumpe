@@ -5,7 +5,7 @@
 import { blueLoad, cleanSampleName, BLUE_MAX, FIRST_USER, LAST_USER, NAME_MAX, SAMPLE_MAX } from "../../src/sample-file.mjs";
 import { itemFromWav, sampleEdits } from "../../src/sample-edits.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
-import { number } from "../../src/text.mjs";
+import { number, text as messageText } from "../../src/text.mjs";
 import { segmented } from "./controls.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -90,7 +90,7 @@ export function soundSaver({ places, sounds, samples, openSamples, restart }) {
         await sounds.add(wav(), { name: called(), seconds: part.frames / rate, channels: channels(), bpm });
         toast(t("editor.saved.sounds", { name: called() }), "ok");
         finish();
-      } catch (e) { toast(t("editor.saved.failed", { error: e?.message ?? String(e) }), "error"); }
+      } catch (e) { toast(messageText("editor.saved.failed", { error: e?.message ?? String(e) }), "error"); }
     }
 
     /** Runs `work(step)` with its progress in the window, which stays open meanwhile. Undefined when it failed. */

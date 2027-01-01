@@ -3,6 +3,7 @@
  * or to cut a loop from. A model on this computer splits it (src-tauri/src/ai.rs), so nothing is sent anywhere.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
@@ -291,7 +292,7 @@ export function stemsPage(root, { client, toEditor }) {
   /** The tracks as loud as the faders have them, as one WAV. */
   function mixdown() {
     const heard = open.tracks.map(({ buffer, gain, muted }) => ({ buffer, gain: muted ? 0 : gain })).filter(({ gain }) => gain > 0);
-    if (!heard.length) { toast(t("stems.silent"), "error"); return; }
+    if (!heard.length) { toast(messageText("stems.silent"), "error"); return; }
     const { length, sampleRate } = heard[0].buffer;
     const mix = [0, 1].map(channel => {
       const sum = new Float32Array(length);
