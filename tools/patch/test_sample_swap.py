@@ -2411,15 +2411,18 @@ class ChangedRows(unittest.TestCase):
 
 class ExportAll(unittest.TestCase):
     def test_export_all_is_refused_while_the_dsp_holds_part_of_the_file(self):
-        for mode, refused in ((0, False), (1, True), (2, True), (0xFFFFFFFF, False)):
+        # mode 1 opens e2sSample.all and the library to compare them; here both are the same file
+        for mode, refused, modes in ((0, False, [0x0A]), (1, True, [1, 1]), (2, True, []), (0xFFFFFFFF, False, [0x0A])):
             with self.subTest(mode=mode):
                 s = Swap()
                 s.set_state("MODE", mode)
                 opened = []
                 s.uc.mem_write(F["F_OPEN"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_OPEN"]).bytes)
-                s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: opened.append(1), begin=F["F_OPEN"], end=F["F_OPEN"])
+                s.uc.mem_write(F["F_CLOSE"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_CLOSE"]).bytes)
+                s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: opened.append(uc.reg_read(R.UC_ARM_REG_R2)),
+                              begin=F["F_OPEN"], end=F["F_OPEN"])
                 result = s.call("ss_export_open", 0xC1000000, 0xC1000100, 0x0A)
-                self.assertEqual(bool(opened), not refused)
+                self.assertEqual(opened, modes)
                 self.assertEqual(result, p.EXPORT_REFUSED if refused else 0)
                 if refused:
                     lines = [bytes(s.uc.mem_read(p.sample_errors.STATE + at, 32)).split(b"\0")[0]
