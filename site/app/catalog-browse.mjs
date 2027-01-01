@@ -6,7 +6,7 @@ import { el } from "./fields.mjs";
 import { t, locale } from "./i18n.mjs";
 
 const GROUP_SIZE = 5;
-const plain = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase(locale());
+export const plain = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase(locale());
 
 /**
  * @param {object} options

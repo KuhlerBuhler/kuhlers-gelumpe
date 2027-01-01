@@ -1,4 +1,4 @@
-//! Stem Extractor (also on the phone) and Sample AI on the user's own computer (site/app/stems-page.mjs, site/app/sample-ai-page.mjs). The
+//! Stem Extractor (also on the phone) and Sample Generator on the user's own computer (site/app/stems-page.mjs, site/app/sample-ai-page.mjs). The
 //! installer carries neither a model nor Python: the page asks for one of the models in data/ai-models.json, this module
 //! loads its files with their fixed SHA-256 (download.rs), unpacks Python and its packages (runtime.rs) and starts
 //! tools/ai/worker.py for a job (job.rs); the phone runs the networks itself (splitter.rs). Everything lies in the app's data folder below `ai`:

@@ -89,7 +89,7 @@ not copied into this repository:
 - if-addrs (MIT OR BSD-3-Clause), https://github.com/messense/if-addrs: the
   addresses of the computer in the local network.
 
-## Models of the Stem Extractor and Sample AI
+## Models of the Stem Extractor and Sample Generator
 
 Neither the repository nor the installers carry a model, Python or any package below. The app loads
 them from their publishers when the user asks for a model, checks each file against the SHA-256 in
