@@ -243,6 +243,47 @@ test("on a phone the sidebar is a drawer behind the menu button and the page doe
   }
 });
 
+test("going back on a phone closes what is open, takes one step, then the page before, and leaves only on the start page", async () => {
+  const page = await h.page();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(h.url);
+  const back = () => page.evaluate(() => window.__GELUMPE_BACK());
+  const open = async tab => { await page.click("#cee-menu"); await page.click(`#cee-tab-${tab}`); };
+  const shown = id => page.locator(id).evaluate(n => n.getClientRects().length > 0);
+  assert.equal(await back(), false, "the start page has nothing before it");
+  await open("features");
+  await open("baukasten");
+  await page.click("#cee-menu");
+  assert.equal(await back(), true);
+  assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false", "the drawer goes first");
+  await page.click("#cee-sd-menu-button");
+  assert.equal(await back(), true);
+  assert.equal(await shown("#cee-sd-menu"), false);
+  assert.equal(await selectedTab(page), "baukasten");
+  await page.evaluate(() => { location.hash = "splash"; });
+  await page.waitForFunction(() => !document.querySelector("#cee-area-splash").hidden);
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "baukasten", "up to the page it belongs to");
+  await page.evaluate(() => { document.body.append(Object.assign(document.createElement("dialog"), { id: "probe" })); document.querySelector("#probe").showModal(); });
+  assert.equal(await back(), true);
+  assert.equal(await page.evaluate(() => document.querySelector("#probe").open), false);
+  assert.equal(await selectedTab(page), "baukasten");
+  await open("scripts");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "baukasten", "the page before, not once more the one already left");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "features");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "start");
+  assert.equal(await back(), false);
+  // Opened on another page, the app goes to the start page before it leaves.
+  await page.goto(`${h.url}?again#about`);
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "start");
+  assert.equal(await back(), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the page title and the sidebar toggle share one centre line in the navbar, expanded and folded", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1440, height: 900 });
