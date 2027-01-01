@@ -239,6 +239,7 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
   `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Lange Liste** (`growing()` in `site/app/controls.mjs`): wächst beim Scrollen von selbst, ohne Knopf zum Nachladen.
+- **Auswahl mit eigenem Wort** (`chipPick()` in `site/app/chip-pick.mjs`): Chips zum Antippen, am Ende ein Feld (`.cee-chip-own`) für ein eigenes Wort. Ein eigenes Wort wird ein Chip, ein Klick darauf entfernt es.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 
 Wie ein Baustein aussieht und mit welchem Markup er gebaut wird, steht auf der Design-System-Seite

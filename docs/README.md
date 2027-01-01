@@ -17,7 +17,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [test-modus.md](test-modus.md) | Test-Modus (das Gerät sieht ausgeschaltet aus) und Bedienung des Geräts über USB |
 | [plugins.md](plugins.md) | Plugins: das erste eigene Plugin, Rezepte und die Liste aller Seiten in [plugins/](plugins/): jeder Aufruf mit Beispiel, das BLECH-Menü, Karte, Editor, Teststand ([English](plugins.en.md), [Französisch, nur der Einstieg](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
-| [ki-werkzeuge.md](ki-werkzeuge.md) | Stem Extractor und Sample AI: Modelle, was der Rechner braucht, wo die Dateien liegen, Lizenzen ([English](ki-werkzeuge.en.md)) |
+| [ki-werkzeuge.md](ki-werkzeuge.md) | Stem Extractor und Sample Generator: Modelle, was der Rechner braucht, wo die Dateien liegen, Lizenzen ([English](ki-werkzeuge.en.md)) |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
 | [geraetetests/](geraetetests/README.md) | Schritt-für-Schritt-Anleitungen, um BLECHTRIBE und die Kartenfunktionen am eigenen Gerät zu testen |

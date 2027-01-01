@@ -89,18 +89,23 @@ export function progressSlot(tool, job, actions) {
 
 /**
  * @param {ReturnType<import("./ai-client.mjs").aiClient>} client
- * @param {{ tool: string, words: Record<string, { title: string, text: string }>, toast: Function, stability?: boolean, onChange: () => void }} options words: the keys of each model's name and what it gives; onChange runs with every new status and choice
+ * @param {{ tool: string, words: Record<string, { title: string, text: string }>, toast: Function, stability?: boolean, suits?: (id: string) => boolean, onChange: () => void }} options words: the keys of each model's name and what it gives; suits: which models can do what the page is set to; onChange runs with every new status and choice
  */
-export function toolModel(client, { tool, words, toast, stability = false, onChange }) {
+export function toolModel(client, { tool, words, toast, stability = false, suits = () => true, onChange }) {
   const PICKED = `cee.ai.${tool}`;
   let picked = kept(PICKED);
+  /** The one shown last: it stays when the page is set to something else it can do as well. */
+  let last = null;
   /** What goes on once the model it asked for is there. */
   let waiting = null;
   /** Draws the open dialog again. */
   let redraw = null;
 
-  const mine = () => client.status?.models.filter(m => m.tool === tool) ?? [];
-  const now = () => mine().find(m => m.id === modelFor(tool, client.status, picked)) ?? null;
+  const all = () => client.status?.models.filter(m => m.tool === tool) ?? [];
+  const mine = () => all().filter(m => suits(m.id));
+  /** The status with only the models that suit. */
+  const suited = () => ({ ...client.status, models: mine() });
+  const now = () => mine().find(m => m.id === modelFor(tool, suited(), suits(picked) ? picked : last)) ?? null;
   const usable = model => ["ok", "installed"].includes(fitOf(model, client.status));
 
   /** Why a model cannot run here, or what is still to load; empty for one that is ready. */
@@ -113,6 +118,7 @@ export function toolModel(client, { tool, words, toast, stability = false, onCha
   }
   function pick(id) { picked = id; keep(PICKED, id); update(); }
   async function remove(id) {
+    if (last === id) last = null;
     if (picked === id) pick(null);
     await client.run("ai_remove", { model: id }).catch(code => toast(aiError(code), "error"));
   }
@@ -130,7 +136,7 @@ export function toolModel(client, { tool, words, toast, stability = false, onCha
     const dialog = openDialog("cee-ai-change", t("ai.change"), list);
     redraw = () => {
       const chosen = now()?.id;
-      const best = recommended(tool, client.status);
+      const best = recommended(tool, suited());
       const held = document.activeElement.closest("li");
       const at = [...list.children].indexOf(held);
       list.replaceChildren(...mine().map(model => {
@@ -153,6 +159,7 @@ export function toolModel(client, { tool, words, toast, stability = false, onCha
   function update() {
     const model = now();
     if (!model) return;
+    last = model.id;
     const several = mine().filter(m => m.engine).length > 1;
     const { title, text } = words[model.id];
     const loading = client.status.install?.model === model.id && !client.status.install.error;
@@ -169,7 +176,7 @@ export function toolModel(client, { tool, words, toast, stability = false, onCha
     if (waiting) {
       const { id, run } = waiting;
       const error = status.install?.model === id ? status.install.error : null;
-      if (mine().find(m => m.id === id)?.installed) { waiting = null; run(id); }
+      if (all().find(m => m.id === id)?.installed) { waiting = null; run(id); }
       else if (error) { waiting = null; if (error !== "cancelled") toast(aiError(error), "error"); }
     }
     update();
@@ -177,12 +184,14 @@ export function toolModel(client, { tool, words, toast, stability = false, onCha
 
   return {
     note, change, drop,
+    /** Chooses again, after what `suits` tells has changed. */
+    refresh: () => { if (client.status) update(); },
     /** Whether the chosen model can run here. */
     get fits() { const model = now(); return !!model && usable(model); },
     /** The load that runs for this tool as progressSlot takes it, null when none does. */
     get load() {
       const load = client.status?.install;
-      if (!load || load.error || !mine().some(m => m.id === load.model)) return null;
+      if (!load || load.error || !all().some(m => m.id === load.model)) return null;
       const ready = load.unpacking;
       return { key: "load", name: t("ai.loading"), done: ready ? 1 : load.done, total: ready ? 1 : load.total, line: ready ? t("ai.unpacking") : undefined, cancel: () => void client.run("ai_install_stop").catch(code => toast(aiError(code), "error")) };
     },

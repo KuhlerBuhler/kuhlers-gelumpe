@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes data/ai-models.json: every file the Stem Extractor and Sample AI load on the user's computer, with its address,
+// Writes data/ai-models.json: every file the Stem Extractor and Sample Generator load on the user's computer, with its address,
 // size and SHA-256. The app loads nothing that is not in there (src-tauri/src/ai/). Run it after changing a version
 // below: node tools/ai/lock.mjs
 //
