@@ -7,6 +7,7 @@
  * firmware file comes in phase 4a.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { el, control } from "./fields.mjs";
 import { stateText, setStateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
@@ -332,7 +333,7 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
       const used = state.rec.map;
       const free = Array.from({ length: field("fx.map.source").repeat[0].count }, (_, i) => i).find(i => b[base + i * size] === 0);
       if (free === undefined || !used.length) {
-        toast(t("presets.map.full"), "error");
+        toast(messageText("presets.map.full"), "error");
         return;
       }
       const donor = used[used.length - 1].index;

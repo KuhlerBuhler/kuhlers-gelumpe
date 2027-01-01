@@ -3,6 +3,7 @@
  * or to cut a loop from. A model on this computer splits it (src-tauri/src/ai.rs), so nothing is sent anywhere.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
@@ -12,6 +13,7 @@ import { aiError, aiResults } from "./ai-client.mjs";
 import { progressSlot, toolModel } from "./ai-models.mjs";
 import { clock, decodeSound, dragPosition, playback, showPlaying } from "./playback.mjs";
 import { keyName } from "./key-name.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
@@ -96,7 +98,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
   const more = growing(list, () => showSongs(results.list));
   const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("h2", { className: "cee-subtitle", textContent: t("stems.past") }), list]);
   const home = el("div", { className: "cee-home cee-ai" }, [
-    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
+    el("div", { className: "cee-sec" }, [el("h1", { className: "ui-sr-only", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
     past,
   ]);
 
@@ -114,6 +116,12 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
     return el("li", { className: "ui-row" }, [link, drop]);
   }
 
+  let splitting = null;
+  function finishSplit(outcome) {
+    splitting?.(outcome);
+    splitting = null;
+  }
+
   const rows = new Map();
   function showSongs(songs) {
     past.hidden = !songs.length;
@@ -122,12 +130,13 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
   const results = aiResults(client, "stems", {
     show: showSongs,
     done(id) {
+      finishSplit("success");
       const song = results.list.find(entry => entry.id === id);
       if (!song) return;
       if (shown && !open) void show(song);
       else toast(t("stems.done", { name: song.title }), "ok");
     },
-    failed: ({ error }) => toast(aiError(error), "error"),
+    failed({ error }) { finishSplit("error"); toast(aiError(error), "error"); },
   });
 
   function work() {
@@ -135,16 +144,17 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
     go.disabled = !model.fits;
     pick.disabled = !!running || !!reading;
     progress(model.load ?? (running ? {
-      key: "job", name: running.title, done: running.progress, total: 1, cancel: () => void client.run("ai_stop"),
+      key: "job", name: running.title, done: running.progress, total: 1, cancel: () => { finishSplit("cancelled"); void client.run("ai_stop"); },
       line: t("stems.splitting", { percent: Math.round(running.progress * 100), time: clock((Date.now() - running.started) / 1000) }),
-    } : reading && { key: "read", name: reading.title, done: 0, total: 1, line: t("stems.reading"), cancel: () => { reading = null; work(); } }));
+    } : reading && { key: "read", name: reading.title, done: 0, total: 1, line: t("stems.reading"), cancel: () => { finishSplit("cancelled"); reading = null; work(); } }));
   }
 
   /** Reads the song, hands it to the app and starts the job. */
   async function split(file, id) {
-    if (client.working()) { toast(aiError("busy"), "error"); return; }
+    if (reading || client.working()) { toast(aiError("busy"), "error"); return; }
     const title = plainName(file.name);
     const mine = (reading = { title });
+    splitting = beginOperation("stems", "split", id);
     work();
     try {
       const song = await decode(file).catch(() => { throw new Error(t("loop.unreadable", { name: file.name })); });
@@ -161,7 +171,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
       pick.value = "";
       window.ui?.dropzoneFiles(pick, []);
     } catch (error) {
-      if (reading === mine) toast(error instanceof Error ? error.message : aiError(error), "error");
+      if (reading === mine) { finishSplit("error"); toast(error instanceof Error ? error.message : aiError(error), "error"); }
     } finally {
       if (reading === mine) { reading = null; await client.refresh(); }
     }
@@ -295,7 +305,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
   /** The tracks as loud as the faders have them, as one WAV. */
   function mixdown() {
     const heard = open.tracks.map(({ buffer, gain, muted }) => ({ buffer, gain: muted ? 0 : gain })).filter(({ gain }) => gain > 0);
-    if (!heard.length) { toast(t("stems.silent"), "error"); return; }
+    if (!heard.length) { toast(messageText("stems.silent"), "error"); return; }
     const { length, sampleRate } = heard[0].buffer;
     const mix = [0, 1].map(channel => {
       const sum = new Float32Array(length);

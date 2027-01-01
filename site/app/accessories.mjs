@@ -1,5 +1,6 @@
 /** The page Zubehör: what one needs around the Electribe 2, a card per thing. The entries are in data/accessories.mjs. */
 import { ACCESSORIES, PARTNER_LINKS } from "../../data/accessories.mjs";
+import { getConsent, subscribeConsent, track } from "./analytics.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
@@ -7,6 +8,9 @@ import { t } from "./i18n.mjs";
 function offer(entry, partner) {
   const label = t(partner ? "accessories.adLink" : "accessories.shopLink");
   const link = el("a", { className: "btn cee-accessory-link", href: entry.link, target: "_blank", rel: `${partner ? "sponsored " : ""}noopener noreferrer`, textContent: label });
+  const clicked = () => track("accessory_clicked", { item_id: entry.id });
+  link.addEventListener("click", clicked);
+  link.addEventListener("auxclick", event => { if (event.button === 1) clicked(); });
   link.setAttribute("aria-label", `${label}: ${entry.product}`);
   return [el("p", {}, [t("accessories.example"), entry.product]), link];
 }
@@ -36,6 +40,27 @@ function card(entry, partner) {
   ]);
 }
 
+function observeProducts(root) {
+  if (!globalThis.IntersectionObserver) return;
+  const visible = new Set();
+  const view = card => track("accessory_viewed", { item_id: card.id.slice("cee-accessory-".length) });
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting, intersectionRatio } of entries) {
+      if (!isIntersecting || intersectionRatio < 0.5) visible.delete(target);
+      else if (!visible.has(target)) {
+        visible.add(target);
+        view(target);
+      }
+    }
+  }, { threshold: 0.5 });
+  for (const link of root.querySelectorAll(".cee-accessory-link")) observer.observe(link.closest("li"));
+  let enabled = getConsent().app;
+  subscribeConsent(choice => {
+    if (choice.app && !enabled) visible.forEach(view);
+    enabled = choice.app;
+  });
+}
+
 export function accessoriesPage(root, entries = ACCESSORIES, partner = PARTNER_LINKS) {
   const groups = [...new Set(entries.map(e => e.group))];
   root.replaceChildren(
@@ -49,4 +74,5 @@ export function accessoriesPage(root, entries = ACCESSORIES, partner = PARTNER_L
       el("ul", { className: "ui-card-grid" }, entries.filter(e => e.group === group).map(e => card(e, partner))),
     ])),
   );
+  observeProducts(root);
 }

@@ -16,6 +16,7 @@ import { BPM_MAX, BPM_MIN, NEW_BPM_MAX } from "./tempo-change.mjs";
 import { stamp, waveView } from "./wave-view.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { findDownbeat, snapZero } from "../../src/loop-cut.mjs";
 import { beatCandidates, snapBeat, soundEdit } from "../../src/sound-edit.mjs";
 import { stretchSteps } from "../../src/time-stretch.mjs";
@@ -103,7 +104,9 @@ export function sampleEditorPage(root, { save }) {
 
   const title = el("h1", { className: "cee-home-title cee-loop-name", id: "cee-edit-name" });
   const other = small("cee-edit-other", "swap", "backup.other", () => pick.click());
-  const showName = name => { title.textContent = name || t("plugins.page.editor"); other.hidden = !name; };
+  const head = el("div", {}, [title, other]);
+  // Without a sound the title would repeat the page name of the navbar.
+  const showName = name => { title.textContent = name || t("plugins.page.editor"); head.className = name ? "cee-loop-head" : "ui-sr-only"; other.hidden = !name; };
 
   const wave = waveView({ rate: RATE, snap, onSelect: picked });
   const times = el("output", { className: "cee-edit-times", id: "cee-edit-times" });
@@ -161,7 +164,7 @@ export function sampleEditorPage(root, { save }) {
     el("div", { className: "actions" }, saveButton),
   ]);
   showName("");
-  root.replaceChildren(el("div", { className: "cee-sec" }, [el("div", { className: "cee-loop-head" }, [title, other]), pickZone, job, result]));
+  root.replaceChildren(el("div", { className: "cee-sec" }, [head, pickZone, job, result]));
 
   // ---- What is picked ----------------------------------------------------------------------
   const bpm = () => (60 * RATE) / period;
@@ -470,24 +473,26 @@ export function sampleEditorPage(root, { save }) {
   async function open(file, { bpm: known = null, over: from = null } = {}) {
     if (!await mayDrop()) return;
     stop();
+    const finish = beginOperation("sample_editor", "open");
     const mine = token = {};
     const say = (text, percent) => showJob(t("loop.analysing"), text, percent);
     const run = (steps, text) => runChunked(steps, { onProgress: p => { if (token === mine) say(text, Math.round(p * 100)); } });
-    const fail = text => { job.hidden = true; pickZone.hidden = !!edit; result.hidden = !edit; showName(fileName); toast(text, "error"); };
+    const fail = text => { job.hidden = true; pickZone.hidden = !!edit; result.hidden = !edit; showName(fileName); finish("error"); toast(text, "error"); };
     pickZone.hidden = result.hidden = true;
     job.hidden = false;
     showName(file.name);
     say(t("loop.step.read"));
     let sound;
     try { sound = await decodeFile(file); } catch { sound = undefined; }
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
     if (!sound?.[0]?.length && sound !== null) { fail(t("loop.unreadable", { name: file.name })); return; }
     if (sound === null) { fail(t("loop.tooLong")); return; }
     const next = soundEdit(sound, RATE);
     const tempo = await run(detectBpmSteps(next.mono, RATE, { min: BPM_MIN, max: BPM_MAX, known }), t("loop.step.tempo"));
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
     const key = await run(detectKeySteps(next.mono, RATE), t("loop.step.key"));
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
+    finish("success");
     edit = next;
     fileName = file.name;
     over = from;

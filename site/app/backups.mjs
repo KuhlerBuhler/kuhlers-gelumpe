@@ -10,6 +10,7 @@ import { showJob, size } from "./job.mjs";
 import { findCards } from "./target.mjs";
 import { addPhoneCard, onPhone } from "./phone-card.mjs";
 import { t } from "./i18n.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { render, text, TextError } from "../../src/text.mjs";
 import { backupFile, backupZip, cardExports, readPatterns, readSamples } from "../../src/backup.mjs";
 
@@ -44,6 +45,7 @@ export function backupsPage(root, { session }) {
   async function run(work) {
     if (busy) return;
     busy = true;
+    const finish = beginOperation("backup", "create");
     result = null;
     const stop = new AbortController();
     const cancel = () => stop.abort();
@@ -51,8 +53,10 @@ export function backupsPage(root, { session }) {
     try {
       const { files, notes } = await work(name => showJob(job, name, { id: "cee-backups-cancel", cancel }), stop.signal);
       result = { ...backupZip(files), files: files.map(({ kind, count, bytes }) => ({ kind, count, size: bytes.length })), notes, saved: false };
+      finish("success");
       await save();
     } catch (e) {
+      if (!result) finish(stop.signal.aborted ? "cancelled" : "error");
       if (!stop.signal.aborted) toast(e instanceof TextError && e.text.key?.startsWith("backups.") ? e.message : t("backups.failed", { error: e.message ?? String(e) }), "error");
     } finally {
       busy = false;
@@ -65,7 +69,7 @@ export function backupsPage(root, { session }) {
   /** On Android the system asks for a place, which can be called off: the backup stays here then, for another try. */
   async function save() {
     const { name, bytes } = result;
-    const outcome = await saveFile(bytes, name, { type: "application/zip", analytics: { feature: "patterns", item_id: "all" } });
+    const outcome = await saveFile(bytes, name, { type: "application/zip", analytics: { feature: "backup" } });
     result.saved = outcome?.saved ?? true;
     if (result.saved) result.bytes = null;
     draw();

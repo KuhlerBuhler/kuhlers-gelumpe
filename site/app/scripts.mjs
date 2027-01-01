@@ -4,6 +4,7 @@
  * exactly this text (src/script/gate.mjs).
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
 import { simPanel } from "./sim-panel.mjs";
@@ -116,7 +117,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     try {
       const target = await chooseTarget({ session: linked() });
       if (target.kind === "cancelled") return;
-      if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
+      if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(messageText(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
       const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
       toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
     } catch (e) {
@@ -352,7 +353,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const copyName = async name => {
-    try { await navigator.clipboard.writeText(name); toast(t("plugins.copied", { name }), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+    try { await navigator.clipboard.writeText(name); toast(t("plugins.copied", { name }), "ok"); } catch { toast(messageText("plugins.noClipboard"), "error"); }
   };
 
   function renderNames() {
@@ -635,7 +636,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       pictureSource = await createImageBitmap(file);
       await takePicture();
     } catch {
-      toast(t("plugins.picture.bad", { file: file.name }), "error");
+      toast(messageText("plugins.picture.bad", { file: file.name }), "error");
     }
   });
   pictureInvert.addEventListener("change", takePicture);
@@ -722,7 +723,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     names: el("div", { className: "cee-doc-section" }, [el("div", { className: "cee-names-head" }, [namesFilter, el("p", { className: "muted", textContent: t("plugins.names.hint") })]), namesBody]),
     trail: parts => { if (shown === "docs") trail(parts); },
     copy: async code => {
-      try { await navigator.clipboard.writeText(code); toast(t("plugins.docs.copied"), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+      try { await navigator.clipboard.writeText(code); toast(t("plugins.docs.copied"), "ok"); } catch { toast(messageText("plugins.noClipboard"), "error"); }
     },
   });
 
@@ -829,7 +830,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   const PAGES = [
     { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
       el("div", { className: "cee-sec" }, [
-        el("div", { className: "cee-catalog-head" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), mineNav]),
+        el("div", { className: "cee-catalog-head" }, [el("h1", { className: "ui-sr-only", textContent: t("plugins.page.catalog") }), mineNav]),
         catalog,
       ]),
     ]) },

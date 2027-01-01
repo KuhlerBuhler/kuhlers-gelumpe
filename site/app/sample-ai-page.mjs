@@ -11,7 +11,8 @@ import { progressSlot, stabilityLine, toolModel } from "./ai-models.mjs";
 import { clock } from "./playback.mjs";
 import { soundCards, soundsPage } from "./sample-sounds.mjs";
 import { soundForm } from "./sound-form.mjs";
-import { MODELS_FOR } from "../../src/sound-words.mjs";
+import { MODELS_FOR, kindOf } from "../../src/sound-words.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 
 const toast = toastFor("h:wavs");
 /** How many sounds one click makes: each comes out different. */
@@ -75,11 +76,13 @@ export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
       if (!batch) return;
       batch.done++;
       if (batch.done < TAKES) { void next(batch); return; }
+      batch.finish("success", batch.done);
       batch = null;
       draw();
       if (shown !== "sample-ai") toast(t("soundai.done"), "ok");
     },
     failed({ error }) {
+      if (batch) batch.finish("error", batch.done);
       batch = null;
       draw();
       toast(aiError(error), "error");
@@ -100,7 +103,7 @@ export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
     // Between two sounds of a batch no job runs; what stands in the place of the buttons stays.
     progress(model.load ?? ((running || batch) && {
       key: "job", name: order.notes.name ?? order.title ?? running.title, done: done + (running?.progress ?? 0), total: batch ? TAKES : 1,
-      cancel: () => { batch = null; void client.run("ai_stop"); },
+      cancel: () => { if (batch) batch.finish("cancelled", batch.done); batch = null; void client.run("ai_stop"); },
       line: batch ? t("soundai.working", { at: done + 1, all: TAKES, time: clock((Date.now() - began) / 1000) }) : undefined,
     }));
   }
@@ -112,7 +115,7 @@ export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
       await client.read("ai_start", { order: { ...mine.order, seed } });
       if (batch !== mine) await client.run("ai_stop");
     } catch (code) {
-      if (batch === mine) batch = null;
+      if (batch === mine) { mine.finish("error", mine.done); batch = null; }
       toast(aiError(code), "error");
     }
     await client.refresh();
@@ -123,7 +126,10 @@ export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
     if (batch) return;
     const began = Date.now();
     void model.use(id => {
-      batch = { order: { ...order, model: id, notes: { ...order.notes, batch: began } }, done: 0, began: Date.now() };
+      const choice = order.notes.choice;
+      const kind = choice && kindOf(choice);
+      const finish = beginOperation("sample_generator", "generate", kind ? `${choice.mode}-${kind.id}` : "custom");
+      batch = { finish, order: { ...order, model: id, notes: { ...order.notes, batch: began } }, done: 0, began: Date.now() };
       draw();
       void next(batch);
     });

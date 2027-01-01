@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp, sdMenu, connectReal, go } from "./harness.mjs";
+import { aiApp } from "./support/ai-app.mjs";
+import { aiStatus } from "../support/ai-status.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -241,6 +243,70 @@ test("on a phone the sidebar is a drawer behind the menu button and the page doe
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.equal(wide, 0, `${tab} scrolls sideways by ${wide}px`);
   }
+});
+
+test("going back on a phone closes what is open, takes one step, then the page before, and leaves only on the start page", async () => {
+  const page = await h.page();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(h.url);
+  const back = () => page.evaluate(() => window.__GELUMPE_BACK());
+  const open = async tab => { await page.click("#cee-menu"); await page.click(`#cee-tab-${tab}`); };
+  const shown = id => page.locator(id).evaluate(n => n.getClientRects().length > 0);
+  assert.equal(await back(), false, "the start page has nothing before it");
+  await open("features");
+  await open("baukasten");
+  await page.click("#cee-menu");
+  assert.equal(await back(), true);
+  assert.equal(await page.getAttribute("#cee-menu", "aria-expanded"), "false", "the drawer goes first");
+  await page.click("#cee-sd-menu-button");
+  assert.equal(await back(), true);
+  assert.equal(await shown("#cee-sd-menu"), false);
+  assert.equal(await selectedTab(page), "baukasten");
+  await page.evaluate(() => { location.hash = "splash"; });
+  await page.waitForFunction(() => !document.querySelector("#cee-area-splash").hidden);
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "baukasten", "up to the page it belongs to");
+  await page.evaluate(() => { document.body.append(Object.assign(document.createElement("dialog"), { id: "probe" })); document.querySelector("#probe").showModal(); });
+  assert.equal(await back(), true);
+  assert.equal(await page.evaluate(() => document.querySelector("#probe").open), false);
+  assert.equal(await selectedTab(page), "baukasten");
+  await open("scripts");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "baukasten", "the page before, not once more the one already left");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "features");
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "start");
+  assert.equal(await back(), false);
+  // Opened on another page, the app goes to the start page before it leaves.
+  await page.goto(`${h.url}?again#about`);
+  assert.equal(await back(), true);
+  assert.equal(await selectedTab(page), "start");
+  assert.equal(await back(), false);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a page does not repeat the name that stands in the navbar", async () => {
+  const page = await h.page();
+  await aiApp(page, aiStatus());
+  await page.goto(h.url);
+  const repeated = () => page.evaluate(() => {
+    const names = [...document.querySelector("#cee-nav-title").childNodes].map(n => n.textContent);
+    return [...document.querySelectorAll("main :is(h1, h2)")].filter(n => n.getClientRects().length && !n.closest(".ui-sr-only") && names.includes(n.textContent)).map(n => n.textContent);
+  });
+  const open = async id => {
+    await page.evaluate(to => { location.hash = to; }, id);
+    await page.waitForFunction(to => !document.querySelector(`#cee-area-${to}`).hidden, id);
+  };
+  for (const id of ["scripts", "splash", "anim", "sample-editor", "stems", "sample-ai", "account", "settings"]) {
+    await open(id);
+    assert.deepEqual(await repeated(), [], id);
+    assert.ok(await page.locator(`#cee-area-${id} :is(h1, h2)`).count(), `${id} still has a heading for screen readers`);
+  }
+  await open("anim");
+  await page.click("#cee-anim-from-presets");
+  assert.deepEqual(await repeated(), [], "the presets under Animationen");
+  assert.deepEqual(page.errors, []);
 });
 
 test("the page title and the sidebar toggle share one centre line in the navbar, expanded and folded", async () => {

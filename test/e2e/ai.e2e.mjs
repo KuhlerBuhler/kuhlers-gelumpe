@@ -437,3 +437,38 @@ test("a track and a made sound go into a catalogue, the last one used is offered
   assert.deepEqual((await names.evaluateAll(list => list.map(i => i.value))).sort(), ["Begleitung Alte", "tiny click"]);
   assert.deepEqual(page.errors, []);
 });
+
+test("consented tool analytics count a split and one four-sample batch without user text", async () => {
+  const page = await h.page();
+  await aiApp(page, aiStatus({ installed: ["stems-4", "sound-sfx"] }));
+  const events = [];
+  await page.route("**/app/analytics-config.mjs", route => route.fulfill({
+    contentType: "text/javascript",
+    body: 'export const ANALYTICS_CONFIG = { enabled: true, projectKey: "phc_test", privacyUrl: "./analytics-privacy.html", policyVersion: "tools-analytics-test", geoipReady: true };',
+  }));
+  await page.route("https://eu.i.posthog.com/**", route => {
+    if (route.request().method() === "POST") events.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 1 }, headers: { "access-control-allow-origin": "*" } });
+  });
+  const outcome = feature => page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/")
+    && request.method() === "POST" && request.postDataJSON().event === "operation_result"
+    && request.postDataJSON().properties.feature === feature);
+  await page.goto(`${h.url}#stems`);
+  await page.locator("#cee-analytics-consent").waitFor();
+  assert.deepEqual(events, []);
+  await page.click("#cee-analytics-choice-accept-all");
+  const stemResult = outcome("stems");
+  await split(page);
+  assert.equal((await stemResult).postDataJSON().properties.item_id, "stems-4");
+  await page.goto(`${h.url}#sample-ai`);
+  await describe(page, "private generator words");
+  const batchResult = outcome("sample_generator");
+  await page.click("#cee-sample-ai-go");
+  await made(page, 4);
+  const { properties } = (await batchResult).postDataJSON();
+  assert.equal(properties.item_id, "custom");
+  assert.equal(properties.count, 4);
+  assert.equal(properties.outcome, "success");
+  assert.equal(events.filter(e => e.event === "operation_result" && e.properties.feature === "sample_generator").length, 1);
+  assert.doesNotMatch(JSON.stringify(events), /private generator words|Mein Track/);
+});

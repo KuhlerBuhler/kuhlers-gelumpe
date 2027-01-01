@@ -6,6 +6,7 @@
  * front of the device whose firmware was chosen last.
  */
 import { el, fileAccept } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
 import { identify, buildOf, hardwareOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
@@ -19,6 +20,7 @@ import { firmwareDialog } from "./firmware-dialog.mjs";
 import { icon } from "./icons.mjs";
 import { unzipFirmware } from "../../src/zip.mjs";
 import { t } from "./i18n.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
 
@@ -370,6 +372,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let resume = false;         // the service went away while the firmware ran: once it answers again, the page boots it again
   // Which emulated device the area shows and talks to: "e2" (a VSB, the Electribe 2's service) or "esx" (the ESX-1's
   // three files, its own service, `link.esx`). The ESX-1's files never reach `firmware`, `port` or the editor.
+  /** The power key was pressed, and the service has not said yet how the start ended. */
+  let starting = null;
+  function finishStart(outcome) {
+    starting?.(outcome);
+    starting = null;
+  }
   let model = "e2";
   let esx = null;             // the ESX-1's files: {BFS, BSS, BDS}, each {name, bytes, version}
   let esxPushed = null;       // the files the ESX-1's service holds
@@ -535,7 +543,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       await attach();
       return true;
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
       return false;
     }
   }
@@ -604,7 +612,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (model === which) showStatus(answer);
       toast(t("emu.reset.done"), "ok");
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       resetting = false;
       renderOffer();
@@ -659,6 +667,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       lastDeviceMs = s.device_ms;
     }
     if (s.state === "running" && lastState !== "running") generation++;
+    if (s.error || s.state === "hung") finishStart("error");
+    else if (s.state === "running" && s.booted !== false) finishStart("success");
+    else if (s.state === "stopped") finishStart("cancelled");
     lastState = s.state;
     booted = s.state === "running" && s.booted !== false;
     if (stopped) port.ondisconnect?.();
@@ -689,6 +700,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let revived = -Infinity;
   /** The Android app's service of the shown device is gone and comes back on another port, if at all: what ended it decides. */
   async function lostPhone() {
+    finishStart("error");
     events.close();
     const which = model;
     const before = { service: linkOf(which), pushed, esxPushed };
@@ -803,6 +815,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
    */
   function useModel(next) {
     if (next === model) return;
+    finishStart("cancelled");
     if (fake) endFake();   // on the front that showed it
     model = next;
     modelInputs[model].checked = true;
@@ -861,7 +874,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     // A file that is no VSB leaves the ESX-1 shown, and both devices' files, as they are.
     if (bytes.length !== VSB_SIZE && model === "esx") {
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
-      toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
+      toast(messageText("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
       return false;
     }
     useModel("e2");
@@ -871,7 +884,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     keep.delete("vsb");
     if (bytes.length !== VSB_SIZE) {
       showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
-      toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
+      toast(messageText("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
       showStatus({ state: "empty" });
       return false;
     }
@@ -922,26 +935,32 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   /** The power key of a switched-off device: the firmware goes to the service, then it starts; on the ESX-1 with the keys held on the drawing while it was off. */
   async function boot() {
     if (booting) return;
-    if (model === "esx" ? !esx : !vsb) { startFake(); return; }
-    booting = bootService().finally(() => { booting = null; });
+    finishStart("cancelled");
+    const finish = beginOperation("emulator", "start", model);
+    if (model === "esx" ? !esx : !vsb) { finish("unavailable"); startFake(); return; }
+    booting = bootService(finish).finally(() => { booting = null; });
     await booting;
   }
-  async function bootService() {
+  async function bootService(finish) {
     // the device that starts stays shown until its service answered: the switch waits
     for (const input of Object.values(modelInputs)) input.disabled = true;
     try {
-      if (!linkOf(model) && !await start()) return;
+      if (!linkOf(model) && !await start()) { finish("unavailable"); return; }
       if (model === "esx") {
         if (esxPushed !== esx) { await api("/firmware", esxUpload(esx)); esxPushed = esx; }
       } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
       // keys held from power on choose the bootloader's start mode (PATTERN and STEP EDIT: ND VerUp)
       const request = model === "esx" ? { held: esxFront.held(), controls: esxFront.controls() } : {};
       const asked = linkOf(model)?.port;
+      starting = finish;
       const answer = await api("/start", JSON.stringify(request), "application/json");
-      if (linkOf(model)?.port === asked) showStatus(answer);   // a service that is gone by now runs nothing
+      if (linkOf(model)?.port !== asked) finishStart("error");
+      else showStatus(answer);
     } catch (e) {
+      finish("error");
+      if (starting === finish) starting = null;
       say("error", t("common.error"), e.message);
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       for (const input of Object.values(modelInputs)) input.disabled = false;
     }
@@ -1113,7 +1132,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Switches the Electribe 2 in the emulator off and on again with the firmware it runs, so it reads its card anew. */
     async restart() {
-      try { showStatus(await api("/start", "{}", "application/json")); } catch (e) { toast(e.message, "error"); }
+      try { showStatus(await api("/start", "{}", "application/json")); } catch (e) { toast(e.text ?? e.message, "error"); }
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {

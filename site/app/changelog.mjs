@@ -7,6 +7,7 @@
  * be reached, come from the notes the app carries (data/release-notes.mjs).
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { stateText } from "./state.mjs";
 import { toast } from "./toast.mjs";
 import { t, tNodes, locale, language } from "./i18n.mjs";
@@ -144,7 +145,7 @@ function downloadCard(r) {
   ]);
   const copy = el("button", { className: "btn", type: "button", textContent: t("changelog.copy") });
   copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(MAC_COMMAND); toast(t("changelog.copied"), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+    try { await navigator.clipboard.writeText(MAC_COMMAND); toast(t("changelog.copied"), "ok"); } catch { toast(messageText("plugins.noClipboard"), "error"); }
   });
   const hint = plan.hint === "mac"
     ? el("div", { className: "cee-get-hint" }, [el("span", { textContent: t("changelog.hint.mac") }), el("code", { textContent: MAC_COMMAND }), copy])

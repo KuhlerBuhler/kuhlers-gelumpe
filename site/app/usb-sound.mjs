@@ -3,9 +3,11 @@
  * (src-tauri/src/sound.rs); this starts and stops it and says what it reports.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { t } from "./i18n.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 
 const toast = toastFor("app");
 const RUNNING_MS = 100;              // how often the page asks while the sound runs: the level
@@ -106,7 +108,20 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
     const said = typeof e === "string" ? e : e?.message ?? String(e);
     command.hidden = said !== "usb-permission";
     if (!command.hidden && !shown) openPage();
-    toast(ERRORS[said] ? t(ERRORS[said]) : t("recordings.usb.failed", { error: said }), "error");
+    toast(ERRORS[said] ? messageText(ERRORS[said]) : messageText("recordings.usb.failed", { error: said }), "error");
+  }
+
+  let finishRecording = null;
+  function recordResult(outcome, gaps) {
+    finishRecording?.(outcome, gaps);
+    finishRecording = null;
+  }
+  async function listenTo(on) {
+    const finish = on ? beginOperation("usb_sound", "listen") : null;
+    try {
+      await invoke("sound_listen", { on });
+      finish?.("success");
+    } catch (e) { finish?.("error"); throw e; }
   }
 
   async function run(work) {
@@ -124,8 +139,9 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
   }
 
   async function finished({ name, faults, error }) {
+    recordResult(error ? "error" : "success", Math.min(65535, faults?.gaps ?? 0));
     keep(name, faults);
-    if (error) toast(t("recordings.usb.failed", { error }), "error");
+    if (error) toast(messageText("recordings.usb.failed", { error }), "error");
     else toast([t("recordings.usb.done", { name }), ...faultLines(faults)].join(" "), faultLines(faults).length ? "warn" : "ok");
     await onRecorded();
   }
@@ -137,7 +153,8 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
     if (now?.lost) {
       const { recording, faults, error } = now;
       now = { ...now, listening: false, recording: null };
-      toast(t("recordings.usb.lost"), "error");
+      recordResult("error", Math.min(65535, faults?.gaps ?? 0));
+      toast(messageText("recordings.usb.lost"), "error");
       if (recording) await finished({ name: recording, faults, error }).catch(failed);
     }
     draw();
@@ -146,17 +163,24 @@ export function usbSoundPanel(invoke, { onRecorded, openPage }) {
     if (shown || running) timer = setTimeout(ask, running ? (shown ? RUNNING_MS : AWAY_MS) : IDLE_MS);
   }
 
-  listen.addEventListener("click", () => run(() => invoke("sound_listen", { on: !now?.listening })));
+  listen.addEventListener("click", () => run(() => listenTo(!now?.listening)));
   listenBox.addEventListener("change", () => {
     const on = listenBox.checked;
     if (busy) draw();
-    else run(() => invoke("sound_listen", { on }));
+    else run(() => listenTo(on));
   });
   record.addEventListener("click", () => run(async () => {
-    if (!now?.recording) { await invoke("sound_record", { name: recordingName() }); return; }
-    const done = await invoke("sound_record_stop");
-    now = { ...now, recording: null };
-    if (done) await finished(done);
+    try {
+      if (!now?.recording) {
+        finishRecording = beginOperation("usb_sound", "record");
+        await invoke("sound_record", { name: recordingName() });
+        return;
+      }
+      const done = await invoke("sound_record_stop");
+      now = { ...now, recording: null };
+      if (done) await finished(done);
+      else recordResult("unavailable");
+    } catch (e) { recordResult("error"); throw e; }
   }));
   draw();
   ask();                             // the sound may still run from before a reload
