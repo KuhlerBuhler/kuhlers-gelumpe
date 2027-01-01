@@ -1,5 +1,5 @@
 /**
- * What Sample AI offers to pick, and the English description it makes of it. The tags and the order follow Stability's guide
+ * What the Sample Generator offers to pick, and the English description it makes of it. The tags and the order follow Stability's guide
  * (docs/guides/prompting.md in Stability-AI/stable-audio-3): one-shots come from `TrackType: SFX` with the source, how it
  * sounds and how it ends; loops from `TrackType: Instrument` with genre, instrument, mood and tempo.
  *

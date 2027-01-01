@@ -5446,7 +5446,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-edit-times { order: 1; flex-basis: 100%; }
 }
 
-/* Stem Extractor and Sample AI: the model, the song on its mixer, the sounds made. */
+/* Stem Extractor and Sample Generator: the model, the song on its mixer, the sounds made. */
 .cee-ai { max-width: 48rem; }
 /* A choice carries its own hint line, so the blocks of these pages stand further apart than usual on a phone. */
 .cee-ai .cee-sec { gap: var(--space-5); }

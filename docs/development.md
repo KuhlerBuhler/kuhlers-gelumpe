@@ -586,7 +586,7 @@ die App wie früher den Installer in den Downloads-Ordner und startet ihn. Schei
 Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release". Auf Android lädt dieselbe Zeile die APK, siehe
 "Android (Beta)".
 
-### Stem Extractor und Sample AI
+### Stem Extractor und Sample Generator
 
 Beide Seiten gibt es nur in der App (`inApp()` in `site/app/open-file.mjs`), am Computer und auf Android. Der Installer enthält weder ein Modell noch
 Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in

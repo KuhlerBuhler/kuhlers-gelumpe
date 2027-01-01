@@ -1,5 +1,5 @@
 /**
- * The page Sample AI: what is picked, or a description, becomes a few sounds, made by a model on this device
+ * The page Sample Generator: what is picked, or a description, becomes a few sounds, made by a model on this device
  * (src-tauri/src/ai.rs). The newest ones stand below, all of them on a page of their own (sample-sounds.mjs).
  */
 import { el } from "./fields.mjs";

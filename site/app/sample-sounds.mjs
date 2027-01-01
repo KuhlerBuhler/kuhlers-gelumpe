@@ -1,4 +1,4 @@
-/** The sounds Sample AI made: a card for each, and the page that lists them all with a search. */
+/** The sounds the Sample Generator made: a card for each, and the page that lists them all with a search. */
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton, twoClickDelete } from "./controls.mjs";
