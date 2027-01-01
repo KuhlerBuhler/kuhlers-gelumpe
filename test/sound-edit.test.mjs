@@ -234,3 +234,37 @@ test("what is heard before a cut or a loop is what the step then makes, and hear
   edit.keep(10109, 30000, { loop: true });
   loop.forEach((data, c) => same(data, edit.channels[c], "the loop"));
 });
+
+test("the silence before and behind a sound is found, and nothing of the sound is taken for it", () => {
+  const sound = new Float32Array(LENGTH);
+  sound.set(sine(220, 0.5, 20000), 10000);
+  sound.fill(0.001, 0, 9000);                             // a hiss of 54 dB below the sound
+  const edit = soundEdit([sound, new Float32Array(LENGTH)], RATE);
+  const { from, to } = edit.heard();
+  assert.ok(from <= 10000 && from > 10000 - 250, `begins at ${from}`);
+  assert.ok(to >= 29990 && to < 30000 + 250, `ends at ${to}`);
+  const silent = soundEdit([new Float32Array(1000)], RATE);
+  assert.deepEqual(silent.heard(), { from: 0, to: 1000 }, "all of a silent sound stays");
+});
+
+test("sounds of different level come out equally loud, but never above -1 dBFS", () => {
+  const levels = [0.05, 0.3].map(level => { const edit = soundEdit([sine(997, level)], RATE); edit.even(0, LENGTH); return peakOf(edit.channels); });
+  assert.ok(Math.abs(levels[0] - levels[1]) < 1e-3, String(levels));
+  const click = new Float32Array(LENGTH);
+  click.set([0.5, -0.5], 1000);
+  const edit = soundEdit([click], RATE);
+  edit.even(0, LENGTH);
+  assert.ok(Math.abs(peakOf(edit.channels) - 10 ** (-1 / 20)) < 1e-3, "a short click is held by its peak");
+});
+
+test("a stretch put in place of another leaves the rest as it was, without a step at its edges", () => {
+  const sound = [sine(110)];
+  const edit = soundEdit(sound, RATE);
+  const other = sine(110, 0.5).subarray(10109, 20800).map(x => -x);
+  edit.replace(10109, 20800, [other]);
+  const [data] = edit.channels;
+  same(data.subarray(0, 10109), sound[0].subarray(0, 10109), "before");
+  same(data.subarray(20800), sound[0].subarray(20800), "behind");
+  same(data.subarray(11000, 20000), other.subarray(891, 9891), "the middle is the other sound");
+  assert.ok(jump(data) < 3 * jump(sound[0]), `jumps by ${jump(data)}`);
+});

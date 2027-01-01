@@ -69,8 +69,11 @@ export function responseAt(bands, rate, freq) {
   }, 0);
 }
 
-/** How the ear weighs a sound (ITU-R BS.1770): a little more of the highs, less of the lowest. */
-const EAR = [{ type: "highshelf", freq: 1681.97, gain: 4, q: FLAT_Q }, { type: "highpass", freq: 38.14, q: 0.5 }];
+/**
+ * How the ear weighs a sound (ITU-R BS.1770): a little more of the highs, less of the lowest. The standard names the shelf by
+ * the frequency of its poles, 1681.97 Hz; the cookbook takes the middle of the slope, which lies lower by the fourth root of the gain.
+ */
+const EAR = [{ type: "highshelf", freq: 1681.97 / 10 ** (4 / 80), gain: 4, q: FLAT_Q }, { type: "highpass", freq: 38.14, q: 0.5 }];
 const lufs = power => -0.691 + 10 * Math.log10(power);
 /** The loudness of a sound in LUFS after ITU-R BS.1770, null for silence. A sound shorter than one block is measured as a whole. */
 export function loudness(channels, rate) {
