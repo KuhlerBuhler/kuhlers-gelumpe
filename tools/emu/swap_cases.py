@@ -17,6 +17,7 @@ import re
 import struct
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT))
@@ -2034,6 +2035,93 @@ def case_two_ended(payload, flash):
     return out
 
 
+def library_path(box):
+    return bytes(box.m.uc.mem_read(spec.STATE + spec.PATH, 128)).split(b"\0")[0].decode("latin1")
+
+
+def restarted(payload, flash, box, live):
+    """A new start of the same card."""
+    image = bytes(box.m.mmc.card.medium.data)
+    with patch.object(sys.modules[__name__], "card", lambda *_args, **_kwargs: SDCard(MemoryMedium(bytearray(image)))):
+        return Box(payload, flash, {}, live)
+
+
+def case_export_imported_list(payload, flash):
+    """IMPORT SAMPLE of a whole .all makes that file the library until the next start, which loads e2sSample.all again. EXPORT ALL
+    SAMPLE then copies it over e2sSample.all, also the samples the DSP does not hold. The library's own file stays refused, by
+    whatever path the browser opened it, and a canceled copy leaves no half file."""
+    import import_preview_cases as preview
+    own = sampleset.build({500: ("own", 1000)})
+    other = {500: ("foreign", 3000), 600: ("second", 90_000)}
+    foreign = sampleset.build(other)
+    folder = f"KORG/{cardstore.card_folder(payload)}/Sample"
+    default = f"SD:{folder}/e2sSample.all"
+
+    def stored(box):
+        volume = fat32.Volume(bytes(box.m.mmc.card.medium.data))
+        try:
+            return volume.read(f"{folder}/e2sSample.all")
+        except fat32.NotFound:
+            return None
+        finally:
+            volume.close()
+
+    def imported(walk):
+        box = Box(payload, flash, {500: ("own", 1000)}, [500], extra={"/LISTS/other.all": foreign.hex()})
+        box.data_utility("import sample")
+        box.tap("menu", 0.6)
+        for name in walk:
+            preview.goto(box, name)
+            box.tap("menu", 0.6)
+        box.run(4.0)                  # the last MENU answered "Import All Samples"
+        box.to_main()
+        return box
+
+    def export(box):
+        codes = []
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: codes.append(uc.reg_read(box.m.A.UC_ARM_REG_R0)),
+                          begin=0xC0039FC0, end=0xC0039FC0)
+        found = box.data_utility("export all sample")
+        box.tap("menu", 3.0)
+        box.to_main()
+        return found, codes
+
+    out = []
+    box = imported(["LISTS", "other.all", "other.all"])
+    before = library_path(box), stored(box) == own, box.resident(600)
+    found, codes = export(box)
+    again = restarted(payload, flash, box, [600])
+    loaded = again.until(lambda: again.resident(600), 10.0)
+    detail = dict(before=before, found=found, codes=codes, saved=stored(box) == foreign, path=library_path(box), loaded=loaded,
+                  owner=box.u32(spec.FILE_OWNER), mode=box.state("MODE"), asserts=box.m.asserts + again.m.asserts)
+    out.append(entry("export_all_sample_saves_an_imported_list", before == ("SD:/LISTS/other.all", True, False) and found
+                     and codes == [0] and detail["saved"] and detail["path"] == default and loaded and detail["owner"] == 0
+                     and detail["mode"] == 1 and not detail["asserts"], detail))
+
+    box = imported(["KORG", cardstore.card_folder(payload), "Sample", "e2sSample.all", "e2sSample.all"])
+    path = library_path(box)
+    found, codes = export(box)
+    detail = dict(path=path, found=found, codes=codes, unchanged=stored(box) == own, asserts=box.m.asserts)
+    out.append(entry("export_all_sample_never_copies_a_list_onto_itself", found and codes == [spec.sample_errors.OUR_CODE]
+                     and path != default and detail["unchanged"] and not box.m.asserts, detail))
+
+    box = imported(["LISTS", "other.all", "other.all"])
+
+    def cancel(uc, *_):
+        uc.mem_write(uc.reg_read(box.m.A.UC_ARM_REG_R0) + 0x19, b"\1")
+
+    at = spec.FIRMWARE["EXPORT_PROGRESS"]
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, cancel, begin=at, end=at)
+    found, codes = export(box)
+    again = restarted(payload, flash, box, [500])
+    detail = dict(found=found, codes=codes, file=stored(box) is not None, path=library_path(box), owner=box.u32(spec.FILE_OWNER),
+                  mode=box.state("MODE"), screen=again.m.screen(), asserts=box.m.asserts + again.m.asserts)
+    out.append(entry("a_canceled_export_keeps_the_imported_list_playing", found and codes == [1] and not detail["file"]
+                     and detail["path"] == "SD:/LISTS/other.all" and detail["owner"] == 0 and detail["mode"] == 1
+                     and detail["screen"] == 1 and not detail["asserts"], detail))
+    return out
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -2048,7 +2136,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
           case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
-          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended, case_corner_counter, case_value_window)
+          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended, case_corner_counter, case_value_window,
+          case_export_imported_list)
 
 
 def group_entries(payload, flash, i):

@@ -1081,7 +1081,7 @@
       },
       "code2": {
         "at": "0xC018A4E0",
-        "length": 2580,
+        "length": 2584,
         "size": 2592
       },
       "code3": {
@@ -1096,7 +1096,7 @@
       },
       "protection": {
         "at": "0xC019C400",
-        "length": 7024,
+        "length": 7028,
         "size": 7168
       },
       "persistence": {
@@ -1111,7 +1111,7 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 3052,
+        "length": 3592,
         "size": 4096
       },
       "code": {

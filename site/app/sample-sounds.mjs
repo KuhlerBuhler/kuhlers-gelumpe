@@ -14,10 +14,10 @@ const titleOf = sound => sound.name ?? sound.title;
 const fileName = text => `${text.replace(/[\\/:*?"<>|\n\r\t]+/g, " ").trim().slice(0, NAME_LENGTH).trim()}.wav`;
 
 /**
- * The cards in `host`. `again` takes a sound's description over, `more` makes more of it, `remove` deletes a sound, `rest` is where the focus goes
- * after the last one, `hold` runs before a card is taken away.
+ * The cards in `host`. `again` takes a sound's description over, `more` makes more of it, `remove` deletes a sound, `toEditor` opens it in the
+ * editor, `rest` is where the focus goes after the last one, `hold` runs before a card is taken away.
  */
-export function soundCards(host, { client, toast, again, more, remove, rest, hold = () => {} }) {
+export function soundCards(host, { client, toast, again, more, remove, toEditor, rest, hold = () => {} }) {
   const cards = new Map();
 
   function card(sound) {
@@ -26,6 +26,8 @@ export function soundCards(host, { client, toast, again, more, remove, rest, hol
     const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
     const save = iconButton("", "download", t("loop.save"));
     save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(title), { type: "audio/wav", analytics: { feature: "samples" } })));
+    const cut = iconButton("", "scissors", t("editor.open"));
+    cut.addEventListener("click", attempt(async () => { const file = new File([await read()], fileName(title), { type: "audio/wav" }); player.stop(); toEditor(file); }));
     const edit = iconButton("", "pencil", t("soundai.again"));
     edit.addEventListener("click", () => again(sound));
     const others = iconButton("", "sparkles", t("soundai.more"));
@@ -40,7 +42,7 @@ export function soundCards(host, { client, toast, again, more, remove, rest, hol
       target.focus({ preventScroll: true });
       await removal;
     }));
-    const player = soundPlayer({ name: title, title, meta: when(sound.created), actions: [save, others, edit, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
+    const player = soundPlayer({ name: title, title, meta: when(sound.created), actions: [cut, save, others, edit, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
     const node = el("li", { className: "ui-card ui-card--static cee-sound" }, player.node);
     return { node, drop, stop: player.stop };
   }
@@ -62,7 +64,7 @@ export function soundsPage(root, options) {
   const search = el("input", { type: "search", className: "input", id: "cee-sounds-search", placeholder: t("soundai.search"), ariaLabel: t("soundai.search"), spellcheck: false, autocomplete: "off", oninput: () => { more.reset(); draw(); } });
   const list = el("ul", { className: "ui-card-grid cee-sounds", id: "cee-sounds-list" });
   const none = el("p", { className: "muted", id: "cee-sounds-none", role: "status" });
-  const title = el("h1", { className: "cee-home-title", tabIndex: -1, textContent: t("nav.generated") });
+  const title = el("h1", { className: "ui-sr-only", tabIndex: -1, textContent: t("nav.generated") });
   const page = el("div", { className: "cee-sec" }, [title, search, list, none]);
   root.replaceChildren(page);
   /** Keeps the page's height and place, so the next trash can comes to lie under the mouse. */

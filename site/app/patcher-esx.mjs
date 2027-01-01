@@ -17,7 +17,7 @@ import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypa
 import { esxPart, esxUpload, ESX_KINDS, ESX_MODEL } from "../../src/firmware.mjs";
 import { unzipFirmware } from "../../src/zip.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
-import { number } from "../../src/text.mjs";
+import { number, text as messageText } from "../../src/text.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { wayOf, classify, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, goalsFor, goalMismatch, patchLabel, VERIFIED_URL, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE, KORG_DOWNLOADS } from "../../src/patcher.mjs";
 import { mark, choiceItem, choiceGroup, choiceCard, markChoices, cardText } from "./patcher-cards.mjs";
@@ -267,7 +267,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
       const zip = new Uint8Array(await native()("korg_firmware", { device: "esx" }));
       if (await take([{ name: "ESX_V102.zip", bytes: zip }]) && emulator.keepEsx?.(files)) toast(t("patcher.esx.korg.kept"), "info");
     } catch (e) {
-      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
+      toast(messageText("patcher.korg.failed", { error: e?.message ?? e }), "error");
     } finally {
       close();
     }
@@ -321,7 +321,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   async function take(chosen) {
     const list = [];
     for (const file of chosen) {
-      try { list.push(...await unzipFirmware(file)); } catch (e) { toast(t("patcher.zip.error", { file: file.name, error: e.message }), "error"); return false; }
+      try { list.push(...await unzipFirmware(file)); } catch (e) { toast(messageText("patcher.zip.error", { file: file.name, error: e.message }), "error"); return false; }
     }
     const parts = {};
     for (const { name, bytes } of list) {
@@ -334,14 +334,14 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
       parts[part.kind] = { name, bytes, version: part.version };
     }
     const missing = ESX_KINDS.filter(kind => !parts[kind]);
-    if (missing.length) { toast(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), "error"); return false; }
+    if (missing.length) { toast(messageText("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), "error"); return false; }
     const input = await classify(parts.BSS.bytes, (await loadSet())?.patches ?? []);
     files = parts;
     passed = null;
     dispatch({ type: "input", input });
     if (isOriginal()) makeOriginal();
     const wrong = mismatch();
-    if (wrong) toast(t(wrong), "error");
+    if (wrong) toast(messageText(wrong), "error");
     return input.kind === "esx";
   }
 
@@ -362,7 +362,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
       ownPatch = await readAnyPatch(new Uint8Array(await file.arrayBuffer()));
     } catch (e) {
       ownPatch = null;
-      toast(t("patcher.blech.wrong", { file: file.name, error: e.message }), "error");
+      toast(messageText("patcher.blech.wrong", { file: file.name, error: e.message }), "error");
     }
     anew();
   });
@@ -624,7 +624,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
       showHint();
       show("emu");
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       afraid.disabled = !allowed(flow).test;
     }

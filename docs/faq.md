@@ -124,6 +124,15 @@ Die Datei liegt danach im Ordner Downloads. Umgekehrt geht es genauso, auch zwis
 Geräte im selben WLAN, läuft die Datei darüber. Über Bluetooth allein braucht eine `SYSTEM.VSB` etwa eine Minute
 (**gemessen**, MacBook und Galaxy S26 Ultra), eine große Sample-Datei mehrere Minuten.
 
+## Warum sind importierte Patterns oder Samples nach dem Neustart weg?
+
+Der Import lädt sie, gespeichert werden sie mit einem eigenen Schritt, wie bei Korg (**gemessen** im Emulator):
+
+- **Ein Pattern (IMPORT PATTERN):** danach WRITE drücken, sonst liegt es nur im Arbeitsspeicher.
+- **Alle Patterns (IMPORT ALL PATTERN):** landen beim Import im Flash. Erst ausschalten, wenn der Import fertig ist.
+- **Eine ganze Sample-Liste (IMPORT SAMPLE mit einer `.all`):** danach DATA UTILITY > SAMPLE > EXPORT ALL SAMPLE. Das ersetzt
+  deine bisherige `e2sSample.all`. Einzelne WAVs speichert BLECHTRIBE ab 1.5 sofort auf die Karte.
+
 ## Lädt der Start die Sicherung in `Patterns/`?
 
 Nein. Der Start lädt keine Pattern-Datei von der Karte, auch nicht

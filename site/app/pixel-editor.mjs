@@ -1,5 +1,6 @@
 /** Drawing on the 128 x 64 pixels of the display: the start image (splash.mjs) and the pictures of an animation (animations.mjs). */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 import { segmented, iconButton, symbolButton } from "./controls.mjs";
@@ -31,7 +32,7 @@ export async function readPictures(files, toast) {
     try {
       return await loadImage(url);
     } catch {
-      toast(t("splash.notImage", { name: file.name }), "error");
+      toast(messageText("splash.notImage", { name: file.name }), "error");
       return null;
     } finally {
       URL.revokeObjectURL(url);

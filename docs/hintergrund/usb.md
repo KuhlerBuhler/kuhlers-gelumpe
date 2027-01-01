@@ -93,10 +93,16 @@ der blauen mono. Den Klick des Metronoms macht die App ([Metronom](#usb-audio-me
 - **Windows:** lädt WinUSB über die MS-OS-Deskriptoren, MIDI läuft daneben weiter. Windows fragt je VID, PID und Gerätestand (`bcdDevice`) nur
   einmal nach ihnen und merkt sich ein Nein (`usbflags\0944012E0100`, `osvc` 0). An einem PC, der die Electribe schon ohne USB AUDIO kannte, blieb
   Schnittstelle 1 deshalb ohne Treiber (Code 28), nach dem Löschen des Eintrags lud WinUSB. **gemessen** (Windows 10, Hacktribe, 30.12.2026).
-  Mit USB AUDIO meldet die Firmware darum Gerätestand 1.01 statt Korgs 1.00.
+  Mit USB AUDIO meldet die Firmware darum Gerätestand 1.01 statt Korgs 1.00. Damit lud WinUSB am selben PC von selbst, Hören und Aufnehmen in
+  der App gehen. **gemessen** (Windows 10, Hacktribe, 31.12.2026)
+- **Kabel:** Einmal bei laufendem Testton gezogen und wieder gesteckt: MIDI war nach 1,5 s zurück, der Ton kam ohne Lücke. **gemessen am Gerät**
+  (Mac, Hacktribe, 26.12.2026)
 
 Die Fälle in `tools/emu/usb_audio_cases.py` vergleichen jeden Frame, während MIDI-Clock, Noten und eine Datei über Schnittstelle 0 gehen, und
 lassen SOFTWARE UPDATE von der Karte mit eingeschaltetem Ton laufen. **im Emulator gemessen** auf Hacktribe, Korg rot und blau.
+
+Ohne die App liest `tools/device/usb_audio_read.py` die Schnittstelle (braucht libusb 1.0): `info` zeigt die Schnittstellen des Geräts, `read` misst
+die Rate. Seine Zahlen zu Lücken und falschen Frames gelten nur für den Testton aus der Entwicklung, echten Ton zählt es als falsch.
 
 **Dateien über MIDI:** Die vorhandenen Bulk-Endpunkte haben bei High Speed schon 512 Byte. Der Engpass beim SysEx-Weg
 ist eher die Arbeit im Gerät (7-Bit-Packen, ein Block unterwegs) als der Bus: gemessen sind 152 bis 200 KiB/s beim
@@ -119,7 +125,9 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
 - **Zustand für den Rechner:** Die Herstelleranfrage `C1 22 00 00 01 00 10 00` liefert 16 Byte: Version (1), Zustand (0 wartet, 1 Ton, 2 belegt,
   3 DSP ohne Abgriff, 4 Host-Port gestört), Kanäle, 0, dann je 32 Bit zu spät gelesene Ringe, ausgelassene Frames, gesendete Frames.
 - **Genauigkeit:** Der Ton gleicht der Ausgabe von Korgs DSP-Code auf 1,1 LSB, mit gedrehter Polarität. Aufnahmen mit RESAMPLING sind mit laufendem
-  Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot; am Gerät offen.
+  Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot. Am Gerät (rot, Hacktribe) klingt das Hören
+  am Mac, am Android-Handy und unter Windows sauber, das Aufnehmen am Mac und unter Windows, geprüft nach Gehör (26. bis 31.12.2026). Offen am Gerät: blau, 10 Minuten volles
+  Pattern mit LOAD, Start mit EXIT, Linux.
 
 ### <a id="usb-audio-metronom"></a>Metronom
 
@@ -158,7 +166,7 @@ ausgeschaltet, hört auch das Hören auf, eine Aufnahme läuft weiter.
   auch bei ausgeschaltetem Bildschirm. Wird das Kabel gezogen oder die App weggewischt, ist die Aufnahme gleich abgeschlossen. Aufnahmen liegen in den
   Dateien der App (`no_backup/recordings`), "Speichern" kopiert eine über den Dialog des Systems.
 - **Android geprüft:** in einem virtuellen Android 15 mit einer nachgebauten Electribe über USB/IP, die die Deskriptoren der Firmware nutzt: 72 Sekunden
-  Aufnahme ohne fehlenden Frame, davon 40 mit ausgeschaltetem Bildschirm. **gemessen**. Ein Handy mit einer Electribe daran ist offen.
+  Aufnahme ohne fehlenden Frame, davon 40 mit ausgeschaltetem Bildschirm. **gemessen**. An einem Samsung-Handy mit der roten Electribe geht das Hören.
 
 ## Im Emulator
 
@@ -330,6 +338,6 @@ Die Befehlsaufgabe schreibt eine Antwort Byte für Byte in einen Ausgangsring vo
 - Device-Qualifier und BOS am Gerät (brauchen Root für `lsusb -v`).
 - Ob der Handler EP2 bis EP4 schon im Interrupt abfragt oder nur EP1.
 - Größe des FIFO-RAM und ob Doppelpuffer genutzt wird.
-- Verhalten von macOS, Windows und Korgs Treiber bei einer zweiten Schnittstelle.
+- Verhalten von Korgs Windows-Treiber bei einer zweiten Schnittstelle.
 
 Quelle: Messung 2026-10-24/usb

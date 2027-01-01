@@ -63,10 +63,10 @@ test("the phone lists both pages, splits a song and makes a sample", async () =>
 test("the website lists neither page", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#stems`);
-  await page.locator("#cee-tab-loop").waitFor();
+  await page.locator("#cee-tab-sample-editor").waitFor();
   assert.equal(await page.locator("#cee-tab-stems, #cee-tab-sample-ai, #cee-tab-generated").count(), 0);
   await page.goto(`${h.url}#baukasten`);
-  await page.locator("#cee-studio-card-tools").waitFor();
+  await page.locator("#cee-studio-card-editor").waitFor();
   assert.equal(await page.locator("#cee-studio-card-stems, #cee-studio-card-sample-ai").count(), 0);
 });
 
@@ -155,7 +155,7 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.equal(wavShape(mix).channels, 2);
   await page.click("#cee-stems-play");
   await page.locator("#cee-stems-play[title=Pause]").waitFor();
-  await page.click("#cee-tab-loop");
+  await page.click("#cee-tab-sample-editor");
   await page.click("#cee-tab-stems");
   await page.locator("#cee-stems-play[title=Abspielen]").waitFor();
   for (const mute of await page.locator(".cee-stems-channel button").all()) await mute.click();
@@ -164,14 +164,14 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.deepEqual(page.errors, []);
 });
 
-test("a track goes on to BPM & Loops, a song leaves the list when it is deleted", async () => {
+test("a track goes on to the editor, a song leaves the list when it is deleted", async () => {
   const page = await open("stems", { installed: ["stems-2"] }, { stems: [{ id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 97.4, bytes: 2e6, stems: ["vocals", "accompaniment"] }] });
   await page.locator(".cee-stems-open", { hasText: "Alter Song" }).click();
   await page.locator("#cee-stems-play:enabled").waitFor();
   await page.getByRole("button", { name: "Loop aus Begleitung schneiden" }).click();
-  await page.locator("#cee-loop-result").waitFor();
-  assert.match(await page.locator("#cee-loop-name").textContent(), /^Alter Song Begleitung/);
-  assert.equal(await page.locator("#cee-loop-bpm").inputValue(), "97.4");
+  await page.locator("#cee-edit-result").waitFor();
+  assert.match(await page.locator("#cee-edit-name").textContent(), /^Alter Song Begleitung/);
+  assert.equal(await page.locator("#cee-edit-bpm").inputValue(), "97.4");
   await page.click("#cee-tab-stems");
   await page.click("#cee-stems-new");
   await page.getByRole("button", { name: "Alter Song löschen" }).click();
@@ -319,6 +319,20 @@ test("all sounds have a page with a search, and more come while it is scrolled",
   await page.fill("#cee-sounds-search", "hit 1");
   await cards.first().getByRole("button", { name: "Beschreibung übernehmen" }).click();
   assert.equal(await page.locator("#cee-sample-ai-prompt").inputValue(), "hit 1");
+  assert.deepEqual(page.errors, []);
+});
+
+test("a made sound opens in the editor under its name, from the newest ones and from the page of all", async () => {
+  const page = await open("sample-ai", { installed: ["sound-sfx"] }, { samples: sounds(3) });
+  await describe(page, "x");
+  for (const [list, count] of [["#cee-sample-ai-new", 1], ["#cee-sounds-list", 3]]) {
+    if (count > 1) { await page.click("#cee-tab-sample-ai"); await page.click("#cee-sample-ai-all"); }
+    const card = page.locator(`${list} .cee-sound`).nth(count - 1);
+    const name = await card.locator(".ui-player-title").textContent();
+    await card.getByRole("button", { name: "Im Editor öffnen" }).click();
+    await page.locator("#cee-area-sample-editor").waitFor();
+    await page.waitForFunction(want => !document.querySelector("#cee-edit-result").hidden && document.querySelector("#cee-edit-name").textContent === want, `${name.slice(0, 50).trim()}.wav`);
+  }
   assert.deepEqual(page.errors, []);
 });
 

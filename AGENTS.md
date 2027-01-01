@@ -123,7 +123,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   a help text that belongs to the page) is not a message and stays in the page as `cee-note`.
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
-  its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
+  its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language. The first part of a
+  key is all lowercase (`card.phone.pick`, not `phoneCard.pick`), the test does not see other keys.
   The effect catalog and the device map keep their German text in `data/`; `localize()` looks it up by that text in
   `site/app/i18n-<lang>-device.mjs`. A changed or new text needs its entry in all ten, `test/fx-catalog-text.test.mjs`
   names what is missing.
@@ -199,6 +200,8 @@ Docs state what holds now; before and after belong in commits and release notes.
   [docs/messungen/2026-11-24-ifx-dsp-last.md](docs/messungen/2026-11-24-ifx-dsp-last.md).
 - `tools/patch/arm.py` has no character literals: `#'0'` is read as the number 0 (`#'7'` as 7), not as ASCII,
   and without an error. Write `#0x30`. It also has no `.hword`; use `.word` or `.byte`.
+  A second `.equ` of the same name overwrites the first without an error, and the runtime's `script_*.s` files share one symbol
+  table: give the constants of a module their own prefix (`BLD_`, `KEYS_`). `EV_` names are the plugin event numbers.
 - The runtime patches (`data/patches/script-runtime*.json`) are built, not committed: `npm test`,
   `npm start`, `npm run serve`, `build:site`, `build:sidecar`, `check_sets.mjs` and `verify-patches.mjs`
   build what is missing or older than the sources (`tools/patch/ensure-runtime.mjs`); by hand
@@ -206,7 +209,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   `data/patches/` and have their builder next to them in `tools/patch/`.
 - Runtime code lives in MORE3 (`tools/patch/script_hooks.py`). New RAM goes into an area declared in
   `ram_areas()` or the patch's `ram` list; `test/patch-ram.test.mjs` fails when two patches claim the
-  same RAM. A word inside a block that is already in use collides silently, check the block first.
+  same RAM. A word inside a block that is already in use collides silently, check the block first. The test sees only your
+  tree: before you take a free area, search the branches of the open firmware pull requests for it too
+  (`git grep -nE '0xC01[0-9A-F]{5}' origin/<branch> -- tools/patch`).
 - Memory in the DSP address space is declared under `dspRam` in the patch JSON (exactly this key, another one is not checked) and
   has to lie in a free run of `data/dsp-ram.mjs`.
 - Code hooked into a task that runs from power-on (for example CommandTask at `0xC002A628`) already runs in the start phase, even

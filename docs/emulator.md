@@ -971,7 +971,7 @@ führen zum Fehler. Das ist keine Freigabe für Gerätezugriffe.
 
 ### Fälle von Hand starten
 
-Fünf Stolpersteine, die wie ein Fehler im Code aussehen:
+Sieben Stolpersteine beim Starten und Schreiben von Fällen:
 
 - **Die Fälle laufen auf einem leeren Flash.** `check.py` führt die Fälle der Patches auf einem leeren Flash aus
   (wie CI, `--hardware blue` für einen blauen), nicht auf dem eines Nutzers: sie erwarten die Init-Patterns eines leeren
@@ -991,6 +991,10 @@ Fünf Stolpersteine, die wie ein Fehler im Code aussehen:
 - **Auf der blauen lädt eine Testkarte höchstens 64 Samples.** Bei mehr steht nach dem Start das Fenster der übersprungenen
   Samples, und MENU öffnet kein Menü, solange es offen ist. Fälle, die Tasten drücken, nehmen darum höchstens 64
   (`USER_MAX`, Beispiel `tools/emu/loadbar_synth_cases.py`).
+- **CHAIN MODE ist auf dem leeren Flash aus.** Ein Fall mit CHAIN TO schaltet es vorher ein (`CHAIN_MODE` in
+  `tools/emu/build_mode_cases.py`). Sonst wird nie gekettet, und der Fall ist auch mit einem Fehler in der Firmware grün.
+- **Jede Warteschleife braucht eine Obergrenze.** Ohne sie gibt es keinen roten Fall: der Prüfteil läuft in CI bis ins
+  Zeitlimit, und der Bericht nennt den Fall nicht.
 
 ### Tests
 
