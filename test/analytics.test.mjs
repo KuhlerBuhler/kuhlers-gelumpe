@@ -270,3 +270,21 @@ test("only the public website emits sanitized PostHog pageviews and rotates its 
   client.track("page_viewed", { page: "scripts" });
   assert.equal(views().length, 3);
 });
+
+test("login analytics require consent and accept only a fixed status and successful sign-in", () => {
+  const { client, requests } = fixture();
+  const privateData = { discord_id: "private-profile", token: "private-token", user: { name: "private-name" } };
+  assert.equal(client.track("account_sign_in", privateData), false);
+  assert.equal(client.track("account_state_observed", { account_state: "signed_in" }), false);
+  client.setConsent({ app: true });
+  assert.equal(client.track("page_viewed", { page: "start", account_state: "unknown", ...privateData }), true);
+  assert.equal(client.track("account_state_observed", { account_state: "signed_in", ...privateData }), true);
+  assert.equal(client.track("account_sign_in", privateData), true);
+  assert.equal(client.track("account_state_observed", { account_state: "private-profile" }), false);
+  assert.deepEqual(requests.map(r => [r.body.event, r.body.properties.account_state]), [
+    ["page_viewed", "unknown"], ["account_state_observed", "signed_in"], ["account_sign_in", undefined],
+  ]);
+  assert.doesNotMatch(JSON.stringify(requests), /private/);
+  client.setConsent({ app: false });
+  assert.equal(client.track("account_sign_in"), false);
+});

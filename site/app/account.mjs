@@ -5,7 +5,8 @@ import { toast } from "./toast.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
 import { createAccountClient } from "./account-client.mjs";
 
-export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {}, onDelete = () => {}, onProfile = () => {}, onSettings = () => {} } = {}) {
+export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {}, onSignIn = () => {}, onDelete = () => {}, onProfile = () => {}, onSettings = () => {} } = {}) {
+  let statusKnown = false;
   let busy = false, loginUrl = "", polling = false, revision = 0;
   const button = (id, key, run, danger = false) => el("button", { id, type: "button", className: `btn${danger ? " danger" : ""}`, textContent: t(key), disabled: busy, onclick: run });
   function errorToast(error) {
@@ -30,7 +31,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   }
   function logout() {
     if (busy || !client.session()) return;
-    return act(() => client.logout());
+    return act(async () => { await client.logout(); statusKnown = true; });
   }
   async function cancel() {
     loginUrl = ""; polling = false;
@@ -42,10 +43,12 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     polling = true;
     // Keep the clicked link mounted until the browser has followed its default action.
     queueMicrotask(() => { if (current === revision) render(); });
-    try { await client.complete(); } catch (error) { if (current === revision) errorToast(error); }
+    let signedIn = false;
+    try { signedIn = !!(await client.complete()); } catch (error) { if (current === revision) errorToast(error); }
     finally {
       if (current === revision) {
         polling = false; loginUrl = ""; render();
+        if (signedIn) onSignIn();
         root.querySelector("#cee-account-logout, #cee-account-login")?.focus();
       }
     }
@@ -55,6 +58,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     const id = client.session()?.user.id;
     await act(async () => {
       await client.deleteAccount();
+      statusKnown = true;
       if (id) onDelete(id);
     });
   }
@@ -82,11 +86,15 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     root.replaceChildren(head, intro, body);
     if (busy && !loginUrl) body.append(el("p", { role: "status", textContent: t("account.checking") }));
     root.setAttribute("aria-busy", String(busy));
-    onState({ user: session?.user });
+    onState({ user: session?.user, accountState: session ? "signed_in" : statusKnown ? "signed_out" : "unknown" });
   }
   async function restore() {
     if (!client.available() || busy || loginUrl || polling) return;
-    await act(() => client.restore(), false);
+    await act(async () => {
+      statusKnown = false;
+      await client.restore();
+      statusKnown = true;
+    }, false);
   }
   globalThis.addEventListener?.("pagehide", () => { void client.cancel().catch(() => {}); });
   globalThis.addEventListener?.("focus", () => { void restore(); });

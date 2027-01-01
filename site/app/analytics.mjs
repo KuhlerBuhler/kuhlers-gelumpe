@@ -7,7 +7,8 @@ import { FLOW } from "../../data/rescue.mjs";
 import de from "./i18n-de.mjs";
 
 const WEB_ORIGIN = "https://gelumpe.morgenschiss.de";
-const CONSENT_SCOPE = 2;
+const CONSENT_SCOPE = 3;
+const ACCOUNT_STATES = new Set(["signed_in", "signed_out", "unknown"]);
 const ENDPOINT = "https://eu.i.posthog.com/i/v0/e/";
 const CONSENT_KEY = "cee.analytics.consent";
 const ID_KEY = "cee.analytics.id";
@@ -27,6 +28,10 @@ export { analyticsReady };
 
 function propertiesFor(event, source) {
   if (!source || typeof source !== "object") return null;
+  if (event === "account_sign_in") return {};
+  if (event === "account_state_observed") {
+    return ACCOUNT_STATES.has(source.account_state) ? { account_state: source.account_state } : null;
+  }
   if (event === "accessory_viewed" || event === "accessory_clicked") {
     return PRODUCTS.has(source.item_id) ? { item_id: source.item_id } : null;
   }
@@ -61,7 +66,9 @@ function propertiesFor(event, source) {
     props.slot = source.slot;
   }
   switch (event) {
-    case "page_viewed": return props.page ? props : null;
+    case "page_viewed":
+      if (ACCOUNT_STATES.has(source.account_state)) props.account_state = source.account_state;
+      return props.page ? props : null;
     case "catalog_item_viewed": return props.feature && props.item_id ? props : null;
     case "transfer_started": return props.feature && props.route ? props : null;
     case "transfer_result": return props.feature && props.route && props.outcome ? props : null;

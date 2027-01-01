@@ -173,7 +173,9 @@ Ein Verzeichnis der Verarbeitungstätigkeiten, dokumentierte technische und orga
 
 | Ereignis | Aussage | Fachliche Eigenschaften |
 | --- | --- | --- |
-| `page_viewed` | Ein bekannter App-Bereich wurde geöffnet | `page` |
+| `page_viewed` | Ein bekannter App-Bereich wurde geöffnet | `page`, `account_state` |
+| `account_state_observed` | Der Anmeldestatus wurde nach dem Seitenaufruf festgestellt oder hat sich geändert | `account_state` |
+| `account_sign_in` | Eine aktive Anmeldung wurde erfolgreich abgeschlossen | keine zusätzlichen Eigenschaften |
 | `$pageview` | Ein Seitenaufruf auf der öffentlichen Website für PostHog Web Analytics | `page`, `$current_url`, `$pathname`, `$host`, `$session_id`, `$lib` |
 | `accessory_viewed` | Mindestens die Hälfte einer Produktkarte mit Shop-Link ist sichtbar | `item_id` |
 | `accessory_clicked` | Der Shop-Link wurde angeklickt | `item_id` |
@@ -184,7 +186,7 @@ Ein Verzeichnis der Verarbeitungstätigkeiten, dokumentierte technische und orga
 | `transfer_result` | Ein Ergebnis desselben beobachteten Versuchs liegt vor | dieselbe `attempt_id`, tatsächliche `route`, `outcome`, gegebenenfalls kontrollierter `error_code` |
 | `operation_result` | Ein fachlicher Prüf-/Verarbeitungsschritt meldet ein Ergebnis | `feature`, `step`, `outcome`, gegebenenfalls kontrollierter `error_code` |
 
-Web Analytics zählt nur die zusätzlichen `$pageview`-Ereignisse auf `https://gelumpe.morgenschiss.de`. Die App setzt den Pfad aus dem bekannten Bereich zusammen. Suchparameter, Fragmente und Verweise bleiben außen vor. Eine zufällige Sitzungskennung gilt im Tab bis zum Neuladen, Widerruf, 30 Minuten ohne Seitenwechsel oder spätestens 24 Stunden. Für die App-Statistik zählt nur `page_viewed`.
+Web Analytics zählt nur die zusätzlichen `$pageview`-Ereignisse auf `https://gelumpe.morgenschiss.de`. Die App setzt den Pfad aus dem bekannten Bereich zusammen. Suchparameter, Fragmente und Verweise bleiben außen vor. Eine zufällige Sitzungskennung gilt im Tab bis zum Neuladen, Widerruf, 30 Minuten ohne Seitenwechsel oder spätestens 24 Stunden. Für die Zahl aktiver Installationen zählt nur `page_viewed`. Eine automatische Wiederherstellung zählt nicht als neue Anmeldung. Eine Installation erscheint pro Kalendertag in der höchsten beobachteten Gruppe: angemeldet, abgemeldet, unbekannt. Frühere Ereignisse ohne Status und nicht auflösbare Sitzungen bleiben unbekannt. Die Erweiterung auf den Anmeldestatus erfordert eine neue Zustimmung.
 
 Zubehöransichten zählen beim Erreichen der Sichtbarkeitsschwelle. Ein erneutes Einblenden kann eine weitere Ansicht ergeben. Klicks belegen keinen Kauf. Blechys Suchtext und die Inhalte abgelegter Dateien bleiben lokal. Fehlercodes sind feste Schlüssel aus der Texttabelle. Für freie Meldungen steht `unclassified`. Wiederholt sich eine noch sichtbare Meldung, zählt die App sie einmal.
 
