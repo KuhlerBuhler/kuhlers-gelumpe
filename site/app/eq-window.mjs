@@ -19,13 +19,13 @@ const WIDTHS = { min: 0.3, max: 6 };
 /** [low cut, [frequency, gain, q] of the three bells, high cut]; null leaves a cut at the rim. */
 const FLAT = [null, [100, 0, 1], [1000, 0, 1], [6000, 0, 1], null];
 const PRESETS = [
-  ["none", FLAT],
-  ["nobass", [120, [250, 0, 1], [1000, 0, 1], [6000, 0, 1], null]],
-  ["kick", [35, [80, 4, 1.2], [400, -3, 1.2], [6000, 0, 1], null]],
-  ["snare", [null, [200, -3, 1.2], [1000, 0, 1], [5000, 4, 1], null]],
-  ["hat", [500, [800, 0, 1], [3000, 0, 1], [9000, 4, 0.7], null]],
-  ["voice", [100, [350, -3, 1.2], [3500, 3, 1], [7000, -2, 2], null]],
-  ["phone", [300, [500, 0, 1], [1500, 3, 1], [2500, 0, 1], 3400]],
+  ["none", "editor.eq.preset.none", FLAT],
+  ["nobass", "editor.eq.preset.nobass", [120, [250, 0, 1], [1000, 0, 1], [6000, 0, 1], null]],
+  ["kick", "editor.eq.preset.kick", [35, [80, 4, 1.2], [400, -3, 1.2], [6000, 0, 1], null]],
+  ["snare", "editor.eq.preset.snare", [null, [200, -3, 1.2], [1000, 0, 1], [5000, 4, 1], null]],
+  ["hat", "editor.eq.preset.hat", [500, [800, 0, 1], [3000, 0, 1], [9000, 4, 0.7], null]],
+  ["voice", "editor.eq.preset.voice", [100, [350, -3, 1.2], [3500, 3, 1], [7000, -2, 2], null]],
+  ["phone", "editor.eq.preset.phone", [300, [500, 0, 1], [1500, 3, 1], [2500, 0, 1], 3400]],
 ];
 const frequency = hz => (hz >= 1000 ? `${number(Math.round(hz / 100) / 10)} kHz` : `${Math.round(hz)} Hz`);
 
@@ -70,7 +70,7 @@ export async function equalizer({ channels, rate }) {
   const says = el("output", { className: "cee-edit-times", id: "cee-eq-says" });
   const width = el("input", { type: "range", className: "ui-range", id: "cee-eq-width", min: "0", max: "100", step: "1" });
   const widthField = dialogField(t("editor.eq.width"), width, width.id);
-  const presets = el("select", { className: "select", id: "cee-eq-preset" }, PRESETS.map(([name]) => el("option", { value: name, textContent: t(`editor.eq.preset.${name}`) })));
+  const presets = el("select", { className: "select", id: "cee-eq-preset" }, PRESETS.map(([name, label]) => el("option", { value: name, textContent: t(label) })));
   const play = el("button", { type: "button", className: "btn cee-edit-play", id: "cee-eq-play" });
   const go = el("button", { type: "button", className: "btn cee-primary", id: "cee-eq-go", textContent: t("editor.eq.go") });
 
@@ -104,7 +104,9 @@ export async function equalizer({ channels, rate }) {
       const x = Math.round(share(hz) * w) + 0.5;
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
-      ctx.fillText(frequency(hz), x + 4, 14);
+      const label = frequency(hz);
+      const wide = ctx.measureText(label).width;
+      ctx.fillText(label, x + 4 + wide > w ? x - 4 - wide : x + 4, 14);
     }
     ctx.stroke();
     ctx.strokeStyle = color("--color-accent-primary");
@@ -172,7 +174,7 @@ export async function equalizer({ channels, rate }) {
     });
   });
   width.addEventListener("input", () => { bands[chosen].q = WIDTHS.max * (WIDTHS.min / WIDTHS.max) ** (Number(width.value) / 100); show(); });
-  presets.addEventListener("change", () => { bands = preset(PRESETS.find(([name]) => name === presets.value)[1]); show(); });
+  presets.addEventListener("change", () => { bands = preset(PRESETS.find(([name]) => name === presets.value)[2]); show(); });
 
   // ---- Hearing it ---------------------------------------------------------------------------
   let player = null;

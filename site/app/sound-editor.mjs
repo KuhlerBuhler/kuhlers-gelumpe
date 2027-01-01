@@ -145,13 +145,13 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   const board = el("div", { className: "cee-edit-board" }, [wave.node, transport, tools]);
   const named = list => el("div", { className: "cee-edit-tools" }, list.map(entry => (Array.isArray(entry) ? button("", ...entry) : entry)));
   const pages = brief ? [
-    ["cut", [times, named([cut, keep, copy, paste, silence, trim]), loopSwitch.node]],
-    ["tempo", [el("div", { className: "cee-loop-row" }, tempoFields)]],
-    ["sound", [named([...shaping, eq])]],
-    ["values", [values]],
-  ].map(([name, children]) => {
+    ["cut", "editor.tab.cut", [times, named([cut, keep, copy, paste, silence, trim]), loopSwitch.node]],
+    ["tempo", "editor.tab.tempo", [el("div", { className: "cee-loop-row" }, tempoFields)]],
+    ["sound", "editor.tab.sound", [named([...shaping, eq])]],
+    ["values", "editor.tab.values", [values]],
+  ].map(([name, label, children]) => {
     const panel = el("div", { className: "ui-tabpanel", role: "tabpanel", id: `${id}-page-${name}`, tabIndex: 0 }, children);
-    const tab = el("button", { type: "button", className: "ui-tab", role: "tab", id: `${id}-tab-${name}`, textContent: t(`editor.tab.${name}`) });
+    const tab = el("button", { type: "button", className: "ui-tab", role: "tab", id: `${id}-tab-${name}`, textContent: t(label) });
     tab.dataset.tab = name;
     tab.setAttribute("aria-controls", panel.id);
     panel.setAttribute("aria-labelledby", tab.id);
