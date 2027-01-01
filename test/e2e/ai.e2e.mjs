@@ -144,14 +144,17 @@ test("a song is split, opens on the mixer, and its tracks and the mix are saved"
   assert.deepEqual(await page.locator(".cee-stems-name").allTextContents(), ["Gesang", "Schlagzeug", "Bass", "Rest"]);
   await page.locator("#cee-stems-play:enabled").waitFor();
   assert.deepEqual(await severeViolations(page), []);
-  const one = await h.download(page, () => page.getByRole("button", { name: "Bass als WAV speichern" }).click());
+  await page.getByRole("button", { name: "Bass speichern" }).click();
+  assert.equal(await page.locator("#cee-save-name").inputValue(), "Bass Mein Track");
+  const one = await h.download(page, () => page.click('#cee-save [data-way="wav"]'));
   assert.deepEqual(wavShape(one), { channels: 2, seconds: 1 });
   // The toast about the saved track stands beside the button for the mix, not over it, in the smallest window too.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 900, height: 600 });
   await page.click("#cee-stems-save", { trial: true, timeout: 2000 });
   await page.setViewportSize(wide);
-  const mix = await h.download(page, () => page.click("#cee-stems-save"));
+  await page.click("#cee-stems-save");
+  const mix = await h.download(page, () => page.click('#cee-save [data-way="wav"]'));
   assert.equal(wavShape(mix).channels, 2);
   await page.click("#cee-stems-play");
   await page.locator("#cee-stems-play[title=Pause]").waitFor();
@@ -419,9 +422,10 @@ test("a track and a made sound go into a catalogue, the last one used is offered
   const page = await open("stems", { installed: ["stems-2", "sound-sfx"] }, { stems: [song] });
   await page.locator(".cee-stems-open", { hasText: "Alter Song" }).click();
   await page.locator("#cee-stems-play:enabled").waitFor();
-  await page.getByRole("button", { name: "Begleitung in den Katalog" }).click();
+  await page.getByRole("button", { name: "Begleitung speichern" }).click();
+  await page.click('#cee-save [data-way="catalog"]');
   await page.fill("#cee-to-name", "Tracks");
-  await page.click("#cee-keep-go");
+  await page.click("#cee-save-go");
   await toast(page, "Begleitung Alte ist in Tracks.");
   await page.click("#cee-tab-sample-ai");
   await describe(page, "tiny click");

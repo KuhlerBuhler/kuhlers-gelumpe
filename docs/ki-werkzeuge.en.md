@@ -37,7 +37,8 @@ brings another 50 to 80 MB on a computer for Python and the programs that run it
 ## Stem Extractor
 
 Drop a song on the page or choose one, up to 10 minutes long, and press "Extract". The tracks then lie below each other with level, mute and waveform. "Save mix" saves
-what you hear, the arrow next to a track saves that track, both as stereo WAV. The scissors open a track in the [editor](sample-editor.en.md),
+what you hear, the arrow next to a track saves that track. Both open the same [window as in the editor](sample-editor.en.md#save): onto the Electribe,
+into the emulator, into a catalogue or as a WAV. The scissors open a track in the [editor](sample-editor.en.md),
 where you cut it and put it on the Electribe.
 
 Measured on a Mac with M5 and 32 GB, a song of 4 minutes:

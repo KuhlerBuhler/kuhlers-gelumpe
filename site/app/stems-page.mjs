@@ -8,7 +8,6 @@ import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
-import { saveFile } from "./save-file.mjs";
 import { aiError, aiResults } from "./ai-client.mjs";
 import { progressSlot, toolModel } from "./ai-models.mjs";
 import { clock, decodeSound, dragPosition, playback, showPlaying } from "./playback.mjs";
@@ -16,7 +15,6 @@ import { keyName } from "./key-name.mjs";
 import { beginOperation } from "./analytics-transfer.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
 import { detectKeySteps } from "../../src/key-detect.mjs";
-import { toWav16 } from "../../src/loop-cut.mjs";
 
 const toast = toastFor("h:wavs");
 /** What the models work with. */
@@ -71,9 +69,9 @@ function notesOf(tracks) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, toCatalog: (sound: { name: string, wav: Uint8Array, bpm?: number }) => Promise<void> }} options toEditor: opens a track in the editor; toCatalog: asks for a catalog and puts it in
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void, save: ReturnType<import("./sound-save.mjs").soundSaver> }} options toEditor: opens a track in the editor; save: the window that saves a sound
  */
-export function stemsPage(root, { client, toEditor, toCatalog }) {
+export function stemsPage(root, { client, toEditor, save }) {
   let shown = false;
   /** The song that is being read; a stop makes its run end. */
   let reading = null;
@@ -229,19 +227,18 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
     const head = el("span", { className: "cee-stems-playhead" });
     const loading = el("span", { className: "ui-skeleton" });
     const wave = el("div", { className: "cee-stems-wave", ariaHidden: "true" }, [canvas, head, loading]);
-    const save = iconButton("", "download", t("stems.save", { name: label }));
-    save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
     cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
-    const keep = iconButton("", "archive", t("catalog.put", { name: label }));
-    keep.addEventListener("click", () => void attempt(async () => toCatalog({ name: stemTitle(name, open.song), wav: new Uint8Array(await bytesOf(name)), bpm: open.song.bpm })));
+    const keep = iconButton("", "download", t("stems.save", { name: label }));
+    keep.disabled = true;
+    keep.addEventListener("click", () => saveTrack(name, track.buffer));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,
-      el("div", { className: "cee-stems-acts" }, [save, cut, keep]),
+      el("div", { className: "cee-stems-acts" }, [cut, keep]),
     ]);
     node.dataset.stem = name;
-    const track = { node, canvas, head, loading, range, gain: 1, muted: false, buffer: null, raw: null, peaks: null };
+    const track = { node, canvas, head, loading, range, keep, gain: 1, muted: false, buffer: null, raw: null, peaks: null };
     // The fader is a level slider turned upright: its width follows the height it stands in.
     new ResizeObserver(() => { range.style.width = `${fader.clientHeight}px`; draw(); }).observe(wave);
     const apply = () => {
@@ -275,6 +272,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
         track.buffer = buffer;
         track.raw = window.ui?.peaksFromBuffer(buffer);
         track.loading.remove();
+        track.keep.disabled = false;
         // One scale for all, so a quiet track looks quiet.
         const loudest = Math.max(...mine.tracks.flatMap(each => (each.raw ? [...each.raw] : [])), 1e-6);
         for (const each of mine.tracks) if (each.raw) each.peaks = each.raw.map(value => value / loudest);
@@ -302,7 +300,10 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
     home.hidden = false;
   }
 
-  /** The tracks as loud as the faders have them, as one WAV. */
+  const saveSound = (name, channels, rate) => void save({ rate, bpm: open.song.bpm, parts: [{ id: "all", label: "", name, frames: channels[0].length, channels: channels.length, sound: () => channels }] });
+  const saveTrack = (stem, buffer) => saveSound(stemTitle(stem, open.song), Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)), buffer.sampleRate);
+
+  /** The tracks as loud as the faders have them, as one sound. */
   function mixdown() {
     const heard = open.tracks.map(({ buffer, gain, muted }) => ({ buffer, gain: muted ? 0 : gain })).filter(({ gain }) => gain > 0);
     if (!heard.length) { toast(messageText("stems.silent"), "error"); return; }
@@ -315,7 +316,7 @@ export function stemsPage(root, { client, toEditor, toCatalog }) {
       }
       return sum;
     });
-    saveFile(toWav16(mix, sampleRate), `${open.song.title} ${t("stems.mix")}.wav`, { type: "audio/wav", analytics: { feature: "samples" } });
+    saveSound(`${t("stems.mix")} ${open.song.title}`, mix, sampleRate);
   }
 
   // Space plays, the arrows jump, as long as no control has the focus.

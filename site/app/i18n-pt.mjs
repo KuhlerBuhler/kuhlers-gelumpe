@@ -3818,7 +3818,7 @@ export default {
   "stems.mix": "Mistura",
   "stems.volume": "Volume de {name}",
   "stems.mute": "Silenciar {name}",
-  "stems.save": "Guardar {name} como WAV",
+  "stems.save": "Guardar {name}",
   "stems.cut": "Cortar um loop de {name}",
   "stems.silent": "Todas as pistas estão em silêncio.",
   "soundai.prompt": "Descrição, de preferência em inglês",

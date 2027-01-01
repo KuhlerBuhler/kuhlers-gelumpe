@@ -3818,7 +3818,7 @@ export default {
   "stems.mix": "Mix",
   "stems.volume": "Hlasitost: {name}",
   "stems.mute": "Ztlumit: {name}",
-  "stems.save": "Uložit jako WAV: {name}",
+  "stems.save": "Uložit: {name}",
   "stems.cut": "Vystřihnout smyčku: {name}",
   "stems.silent": "Všechny stopy jsou ztlumené.",
   "soundai.prompt": "Popis, nejlépe anglicky",
