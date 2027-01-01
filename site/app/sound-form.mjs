@@ -51,7 +51,7 @@ export function soundForm({ note, tools, onPage }) {
   const name = el("h2", { className: "ui-section-title", id: "cee-sample-ai-name" });
   const bpm = el("input", { className: "input", type: "number", id: "cee-sample-ai-bpm", min: String(BPM.min), max: String(BPM.max), step: "1", value: String(BPM.usual), onchange: () => { bpm.value = String(tempo()); usual(); draw(); } });
   const bpmField = el("div", { className: "cee-loop-row" }, field(t("soundai.bpm"), bpm));
-  const length = el("input", { type: "range", className: "ui-range", id: "cee-sample-ai-seconds", min: "1", max: String(LONGEST), step: "1", value: "1" });
+  const length = el("input", { type: "range", className: "ui-range", id: "cee-sample-ai-seconds", min: "1", max: String(LONGEST), step: "1", value: "5" });
   const lengthOut = el("output", { className: "ui-range-value", ariaHidden: "true" });
   lengthOut.htmlFor = length.id;
   lengthOut.dataset.unit = " s";
@@ -121,6 +121,7 @@ export function soundForm({ note, tools, onPage }) {
   function go(to) {
     step = to;
     draw();
+    if (atLast()) window.ui?.syncRange(length);
     onPage();
     const page = Object.values(pages).find(p => !p.hidden);
     page.scrollIntoView({ block: "nearest" });
