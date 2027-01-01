@@ -1,5 +1,5 @@
 /**
- * The desktop app's side of the Stem Extractor and Sample AI (src-tauri/src/ai.rs) without a model: a load and a job
+ * The desktop app's side of the Stem Extractor and Sample Generator (src-tauri/src/ai.rs) without a model: a load and a job
  * move on a step with every ai_status, and what comes out are short tones. `window.__ai` holds the state for a test to
  * read or to change; `fail` is the code the next load or job ends with.
  */

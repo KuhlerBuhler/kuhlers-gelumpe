@@ -635,7 +635,7 @@ Damit das auch bei verdecktem Fenster läuft, ist die Drosselung des WebViews ab
 Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`,
 `test/e2e/steer.e2e.mjs` und `test/steer.test.mjs`.
 
-### Stem Extractor und Sample AI
+### Stem Extractor und Sample Generator
 
 Beide Seiten gibt es nur in der App (`inApp()` in `site/app/open-file.mjs`), am Computer und auf Android. Der Installer enthält weder ein Modell noch
 Python. `src-tauri/src/ai.rs` lädt, was in `data/ai-models.json` steht, prüft Größe und SHA-256, entpackt Python und die Pakete in

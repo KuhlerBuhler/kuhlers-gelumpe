@@ -1,8 +1,8 @@
-# Stem Extractor und Sample AI
+# Stem Extractor und Sample Generator
 
 Deutsche Version | [English version](ki-werkzeuge.en.md)
 
-Zwei Seiten der App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren. Sample AI macht
+Zwei Seiten der App im Bereich Sample Manager. Der Stem Extractor zerlegt einen Song in einzelne Spuren. Der Sample Generator macht
 aus einer Beschreibung einen Sound. Beide laufen am Computer und auf dem Android-Handy und rechnen auf deinem Gerät: Songs,
 Beschreibungen und Ergebnisse verlassen es nicht.
 
@@ -10,7 +10,7 @@ Beschreibungen und Ergebnisse verlassen es nicht.
 
 Die App nimmt das Modell, das am besten zu deinem Gerät passt. Ist es noch nicht da, fragt sie beim ersten "Extrahieren" oder
 "Generieren", ob sie es herunterladen soll, und macht danach gleich weiter. Ab dann geht alles ohne Verbindung. Ein abgebrochener
-Download geht dort weiter, wo er aufgehört hat. Mit "Modell wechseln" nimmst du ein anderes oder löschst eines. Bei Sample AI auf dem
+Download geht dort weiter, wo er aufgehört hat. Mit "Modell wechseln" nimmst du ein anderes oder löschst eines. Beim Sample Generator auf dem
 Handy gibt es nur ein Modell, dort steht "Modell löschen" unten auf der Seite.
 
 | Modell | Wofür | Download | Arbeitsspeicher |
@@ -22,11 +22,11 @@ Handy gibt es nur ein Modell, dort steht "Modell löschen" unten auf der Seite.
 | Musik | Melodien, Akkorde, Loops | 1,6 GB, sonst 2,3 GB | ab 8 GB |
 | Groß | Sounds und Musik | 4,8 GB, sonst 6,4 GB | ab 16 GB |
 
-Bei Sample AI gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen Computer.
-Auf dem Handy gibt es "Effekte". Beim ersten Sound legt Sample AI dort noch 1 GB Zwischendateien an. Zum ersten Modell jeder Seite
+Beim Sample Generator gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen Computer.
+Auf dem Handy gibt es "Effekte". Beim ersten Sound legt der Sample Generator dort noch 1 GB Zwischendateien an. Zum ersten Modell jeder Seite
 kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rechnet, auf dem Handy 3 bis 14 MB.
 
-| System | Stem Extractor | Sample AI |
+| System | Stem Extractor | Sample Generator |
 |---|---|---|
 | Mac mit Apple-Chip | ab macOS 14 | ab macOS 12 |
 | Mac mit Intel | ab macOS 13 | nein |
@@ -48,12 +48,22 @@ Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 | 4 Spuren | 9,6 s | 1,6 GB |
 | 5 Spuren | 10,8 s | 1,9 GB |
 
-## Sample AI
+## Sample Generator
 
-Beschreib den Sound, am besten auf Englisch, und wähl die Dauer. Stille am Anfang und am Ende wird
-abgeschnitten, ein Sound kann deshalb kürzer sein als die gewählte Dauer. Der neueste Sound steht direkt
-darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite "Generierte Samples", mit Suche. Dort hörst du sie an, speicherst
-sie als WAV, übernimmst ihre Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
+Wähl "One-Shot" oder "Loop". Danach fragt die App Seite für Seite, was es sein soll, in welchem Stil und wie es klingt: antippen,
+"Weiter". Auf jeder Seite steht am Ende ein Feld für eigene Wörter, am besten auf Englisch. Beim Loop kommt das Tempo dazu, die Dauer passt die App an: beim Loop auf vier Takte. Aus
+der Auswahl macht sie die englische Beschreibung für das Modell. Mit "Selbst schreiben" siehst und änderst du diese Beschreibung.
+
+"Generieren" macht vier Sounds, jeder klingt anders. Stille am Anfang und am Ende wird abgeschnitten, ein Sound kann deshalb kürzer
+sein als die gewählte Dauer. Die neuesten stehen auf der letzten Seite darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite
+"Generierte Samples", mit Suche. Dort hörst du sie an, speicherst sie als WAV, machst mit "Mehr davon" vier weitere, übernimmst ihre
+Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
+
+One-Shots macht das Modell "Effekte", Loops das Modell "Musik", "Groß" macht beides. Auf dem Handy läuft nur "Effekte", Loops gibt es
+dort deshalb nicht.
+
+Die Wörter stehen in `src/sound-words.mjs`, ihr Aufbau folgt der
+[Anleitung von Stability AI](https://github.com/Stability-AI/stable-audio-3/blob/main/docs/guides/prompting.md).
 
 Gemessen auf einem Mac mit M5 und 32 GB:
 
@@ -70,7 +80,7 @@ Im Datenordner der App unter `ai`: die Modelle in `files`, Python in `runtime`, 
 
 ## Lizenzen
 
-Der Stem Extractor nutzt Spleeter von Deezer (MIT-Lizenz). Sample AI nutzt Stable Audio 3 von Stability AI: Die Stability AI Community
+Der Stem Extractor nutzt Spleeter von Deezer (MIT-Lizenz). Der Sample Generator nutzt Stable Audio 3 von Stability AI: Die Stability AI Community
 License erlaubt die Nutzung bis zu einem Jahresumsatz von 1 Million US-Dollar kostenlos. Wer mit den Sounds Geld verdient, meldet sich
 vorher bei [Stability AI](https://stability.ai/community-license) an. Die App zeigt die Lizenz vor dem ersten Download. Alle Quellen
 stehen in [NOTICE](../NOTICE).

@@ -24,7 +24,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [test-modus.md](test-modus.md) | Test mode (the device looks switched off) and operating the device over USB |
 | [plugins.en.md](plugins.en.md) | Plugins: your first own plugin, recipes and the list of all pages in [plugins/](plugins/): every call with an example, the BLECH menu, card, editor, test status ([German](plugins.md), [French, only the start](plugins.fr.md)) |
 | [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Studio catalog and what an effect cannot do |
-| [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample AI: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
+| [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample Generator: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
 | [geraetetests/](geraetetests/README.md) | Step-by-step guides to test BLECHTRIBE and the card functions on your own device |
