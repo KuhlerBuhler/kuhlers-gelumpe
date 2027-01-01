@@ -31,11 +31,32 @@ In der App stehen dort auch die Sounds aus dem Sample Generator und die Spuren a
 (in Stereo rund 2,5 Minuten), hat sie statt des Hakens eine Schere: damit schneidest du dir im Editor ein Stück heraus.
 
 Name, Platz, Kategorie, Tune, +12 dB und One Shot änderst du direkt in der Liste. Die Suche findet Namen, Platz, Tempo und Tonart, zum
-Beispiel "kick" oder "125 bpm". Hinter den drei Punkten eines Samples ersetzt du es, öffnest es im [Editor](sample-editor.md) oder
-speicherst es als WAV. Für mehrere Samples zugleich setzt du die Haken, auf dem Handy mit langem Druck. "Speichern" übernimmt die
-Änderungen in den Katalog.
+Beispiel "kick" oder "125 bpm". Hinter den drei Punkten eines Samples ersetzt du es oder speicherst es als WAV. Für mehrere Samples
+zugleich setzt du die Haken, auf dem Handy mit langem Druck. "Speichern" übernimmt die Änderungen in den Katalog.
 
 Der Editor, der Stem Extractor und der Sample Generator speichern in einen Katalog deiner Wahl.
+
+## Ein Sample bearbeiten
+
+Ein Klick auf die Wellenform öffnet das Sample in einem Fenster, auf dem Handy ein Tipp auf den Namen. Das geht mit deinen eigenen
+Samples ab Platz 501. Die Wellenform bleibt oben stehen, darunter sind vier Reiter:
+
+| Reiter | Was du dort machst |
+|---|---|
+| Schneiden | ein Stück herausschneiden, nur das Stück behalten, kopieren, einfügen, stumm schalten, Stille vorn und hinten abschneiden, den Loop-Punkt setzen |
+| Tempo | das Tempo prüfen und ein neues eingeben, von 60 bis 300 BPM; die Tonhöhe bleibt gleich oder geht mit |
+| Klang | lauter, leiser, ein- und ausblenden, Lautheit angleichen, umdrehen, EQ |
+| Details | Name, Platz, Kategorie, Tune und +12 dB |
+
+Für ein Stück ziehst du über die Wellenform. Ohne Auswahl wirkt alles auf das ganze Sample. Der Magnet oben rechts setzt die Auswahl auf
+den nächsten Schlag.
+
+Mit "Loop-Punkt" wiederholt die Electribe das Sample, solange die Note klingt. Zieh die Fahne in der Wellenform dahin, wo die Wiederholung
+beginnt. Sie läuft von dort bis zum Ende des Samples. Ohne Loop-Punkt ist One Shot an, das Sample spielt
+einmal durch.
+
+"Speichern" legt das Sample auf denselben Platz zurück. Waren in der Liste schon Änderungen offen, speicherst du die danach zusammen.
+Hast du den Sound geändert und noch nicht gespeichert, fragt die App beim Schließen.
 
 ## Patterns dazu
 
@@ -43,10 +64,10 @@ Mit einer Pattern-Datei zeigt der Katalog bei jedem Sample, wie viele Patterns e
 Bevor ein benutztes Sample seinen Platz verliert, fragt die App. Spielen Patterns leere Plätze, stehen die Nummern über der Liste.
 "Fehlende holen" füllt sie aus einer Sample-Datei oder einem anderen Katalog.
 
-## Tempo ändern
+## Mehrere Loops auf ein Tempo bringen
 
-Gib das neue Tempo ein und hör es dir vorher an. Die Tonhöhe bleibt gleich oder geht mit dem Tempo mit. Es entstehen neue Samples mit
-dem Tempo im Namen, die alten bleiben. Im Editor gibst du für einen einzelnen Sound ein neues Tempo ein.
+Setz die Haken bei den Loops und wähl "Tempo ändern". Gib das neue Tempo ein und hör es dir vorher an. Die Tonhöhe bleibt gleich oder
+geht mit dem Tempo mit. Es entstehen neue Samples mit dem Tempo im Namen, die alten bleiben.
 
 ## Auf die Electribe schreiben
 

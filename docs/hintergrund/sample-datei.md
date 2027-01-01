@@ -23,8 +23,10 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
   Tune, +12 dB, One Shot, Format, Länge und Größe. Freie Plätze ab 501 sind eigene Zeilen, lange Lücken zusammengefasst. Ein Eintrag, den sie nicht
   lesen kann, steht mit dem Grund da und lässt sich entfernen. Suche, Kategorie und Sortierung gelten nur für die Anzeige.
 - Der Balken zeigt, was die Samples als 16 Bit im Speicher brauchen, für die rote gegen 25 MB (`SAMPLE_MAX`), mit einer blauen gegen ihren eigenen Platz.
-- **Werte ändern** geht in der Zeile oder in einem Fenster, das ein Klick auf die Zeile öffnet; auf dem Handy nur im Fenster. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
+- **Werte ändern** geht in der Zeile oder in einem Fenster, das ein Klick auf die Wellenform öffnet; auf dem Handy nur im Fenster, dort öffnet es ein Tipp auf die Zeile. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
   wird nur dieses Stück geschrieben (`planChange`, `edit`). One Shot stellt den Loop-Anfang auf das Ende, aus stellt ihn auf den Anfang, wie SAMPLE EDIT auf der roten.
+- **Der Loop-Anfang** lässt sich im Fenster in der Wellenform setzen. Er steht in Byte 44 des Satzes, das Ende in Byte 48, beide zählen ab dem Start in Byte 40 (`editRecord`,
+  `playedPart`). Ein Loop-Anfang hinter dem Ende landet auf dem Ende.
 - **Anhören** spielt das Sample mit seinem Tune. Über USB lädt die Seite den Ton eines Samples erst dann, die Wellenform erscheint danach.
 - **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den freien Platz, dessen Plus man drückt oder auf den man sie zieht. Mehrere
   Dateien füllen die freien Plätze dahinter.

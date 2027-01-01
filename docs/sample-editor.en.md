@@ -7,7 +7,6 @@ The page Editor in the Sample Manager cuts and edits sounds and puts them on the
 ## Open a sound
 
 - Drop a file on the page or pick one: WAV, MP3 and other audio files, up to 10 minutes long.
-- In the [catalogue](sample-catalog.en.md) every sample has the entry "Open in the editor".
 - In the Stem Extractor and on every generated sample the scissors lead here.
 
 ## Cut
@@ -20,9 +19,11 @@ Drag across the waveform with the mouse or a finger. The two handles move the en
 | Keep only this | everything but the selection goes |
 | Copy, Paste | the stretch goes to the place you tap |
 | Hear it without the selection | plays the place as it sounds after cutting out |
-| Three dots | silence, louder, quieter, even out the volume, fade in and out, reverse |
+| EQ | raises or lowers highs, mids and lows, with ready-made presets |
+| Three dots | cut off silence at the start and the end, silence, louder, quieter, fade in and out, even out the loudness, reverse, as loud as possible |
 
-Without a selection the tools behind the three dots change the whole sound. Every step can be undone and redone.
+Without a selection the EQ and the tools behind the three dots change the whole sound. "Even out the loudness" brings different sounds to a
+level that sounds equally loud. Every step can be undone and redone.
 
 | Key | Effect |
 |---|---|
@@ -38,8 +39,8 @@ Without a selection the tools behind the three dots change the whole sound. Ever
 The page finds tempo, key and root note, for example A minor · A3. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
 the handles on the nearest beat. The metronome lets you hear whether the tempo is right.
 
-"New tempo" makes the whole sound faster or slower, from 60 to 300 BPM. The pitch stays the same and the bars you picked stay
-picked.
+"New tempo" makes the whole sound faster or slower, from 60 to 300 BPM. The pitch stays the same or
+follows, and the bars you picked stay picked.
 
 ## Save
 
@@ -61,5 +62,5 @@ most. When one no longer fits, the window says so before it writes.
 
 ## Catalogue
 
-A [catalogue](sample-catalog.en.md) collects samples for your Electribe. When you opened a sample from there, "Save" can put it in the place
-of the old one.
+A [catalogue](sample-catalog.en.md) collects samples for your Electribe. You edit a sample of it right there, a click on its waveform
+opens the same tools.

@@ -31,10 +31,32 @@ In the app the sounds of the Sample Generator and the tracks of the Stem Extract
 (about 2.5 minutes in stereo) has scissors instead of the checkbox: with them you cut a piece out of it in the editor.
 
 You change name, slot, category, tune, +12 dB and one shot right in the list. The search finds names, slot, tempo and key, for example
-"kick" or "125 bpm". Behind the three dots of a sample you replace it, open it in the [editor](sample-editor.en.md) or save it as a WAV.
-For several samples at once set the checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue.
+"kick" or "125 bpm". Behind the three dots of a sample you replace it or save it as a WAV. For several samples at once set the
+checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue.
 
 The editor, the Stem Extractor and the Sample Generator save into a catalogue of your choice.
+
+## Edit a sample
+
+A click on the waveform opens the sample in a window, on a phone a tap on its name. This works with your own samples from slot 501 on. The
+waveform stays at the top, with four tabs below it:
+
+| Tab | What you do there |
+|---|---|
+| Cut | cut a stretch out, keep only the stretch, copy, paste, silence it, cut off silence at the start and the end, set the loop point |
+| Tempo | check the tempo and enter a new one, from 60 to 300 BPM; the pitch stays the same or follows |
+| Sound | louder, quieter, fade in and out, even out the loudness, reverse, EQ |
+| Details | name, slot, category, tune and +12 dB |
+
+For a stretch, drag across the waveform. Without a selection everything changes the whole sample. The magnet at the top right puts the
+selection on the nearest beat.
+
+With "Loop point" the Electribe repeats the sample as long as the note sounds. Drag the flag in the waveform to where the repeat starts. It
+runs from there to the end of the sample. Without a loop point one shot is on and the sample
+plays once.
+
+"Save" puts the sample back on the same slot. When the list already had open changes, you save them all together afterwards. When you
+changed the sound and did not save it yet, the app asks before the window closes.
 
 ## Patterns with it
 
@@ -42,10 +64,10 @@ With a pattern file the catalogue shows for every sample how many patterns play 
 a used sample loses its slot. When patterns play empty slots, their numbers are above the list. "Get the missing ones" fills them from a
 sample file or another catalogue.
 
-## Change the tempo
+## Bring several loops to one tempo
 
-Enter the new tempo and listen to it first. The pitch stays the same or follows the tempo. This makes new samples with the tempo in their
-name, the old ones stay. In the editor you enter a new tempo for a single sound.
+Set the checkboxes of the loops and choose "Change tempo". Enter the new tempo and listen to it first. The pitch stays the same or follows
+the tempo. This makes new samples with the tempo in their name, the old ones stay.
 
 ## Write to the Electribe
 
