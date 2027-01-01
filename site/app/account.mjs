@@ -1,4 +1,5 @@
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { t } from "./i18n.mjs";
 import { toast } from "./toast.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
@@ -10,7 +11,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   function errorToast(error) {
     if (error.message === "cancelled") return;
     const key = ({ denied: "account.denied", expired: "account.expired", unavailable: "account.unavailable", storage_unavailable: "account.storageUnavailable", persistence_unavailable: "account.persistenceUnavailable" })[error.message] ?? "account.error";
-    toast(t(key), "error");
+    toast(messageText(key), "error");
   }
   async function act(action, focus) {
     const current = ++revision;
@@ -59,7 +60,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   }
   function render() {
     const session = client.session();
-    const head = el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("nav.account") })]);
+    const head = el("h2", { className: "ui-sr-only", textContent: t("nav.account") });
     const intro = el("p", { textContent: t("account.intro") });
     const body = el("div", { className: "ui-section" });
     if (session) {

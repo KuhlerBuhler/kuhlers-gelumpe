@@ -5,6 +5,8 @@
  * Infos, warnings and errors never stand in the page itself, they all come here; a screen-reader line may keep them too.
  * Every error carries "Frag Blechy": it opens the Blechy page, where Blechy quotes the error and walks through it.
  */
+import { isText } from "../../src/text.mjs";
+import { track } from "./analytics.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
@@ -51,15 +53,19 @@ function raise() {
 }
 
 /**
- * @param {string} message
+ * @param {string|{key: string, vars?: object}} message
  * @param {"ok"|"info"|"warn"|"error"} [kind]
- * @param {{stay?: boolean, long?: boolean, action?: {label: string, run: () => void}, help?: string, helpLabel?: string}} [options] stay: for a
+ * @param {{stay?: boolean, long?: boolean, action?: {label: string, run: () => void}, help?: string, helpLabel?: string, errorCode?: string}} [options] stay: for a
  *   running step, the caller closes the toast; long: an ok or info toast with steps to read, shown as long as an error; action: a button in the toast that runs and closes it; help: the node of the
  *   Blechy page (FLOW in data/rescue.mjs) an error's "Frag Blechy" opens after the quote, default the app question;
  *   helpLabel: another label for that button, where the way to the Blechy page is the point (the patcher)
  * @returns {() => void} closes the toast
  */
-export function toast(message, kind = "info", { stay = false, long = false, action = null, help = HELP_DEFAULT, helpLabel = null } = {}) {
+export function toast(message, kind = "info", { stay = false, long = false, action = null, help = HELP_DEFAULT, helpLabel = null, errorCode } = {}) {
+  if (isText(message)) {
+    errorCode = message.key;
+    message = t(message);
+  }
   if (!message) return () => {};
   mount();
   // The same words again (a background check that fails every few seconds): the open toast stays, its time starts anew.
@@ -91,6 +97,7 @@ export function toast(message, kind = "info", { stay = false, long = false, acti
     location.hash = "rescue";
   });
   host.append(node);
+  if (kind === "error") track("toast_error", { error_code: errorCode, topic: help });
   raise();
   const open = [...host.children];
   for (const old of open.slice(0, Math.max(0, open.length - MAX))) old.remove();

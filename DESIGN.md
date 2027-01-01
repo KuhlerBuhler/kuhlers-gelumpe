@@ -210,6 +210,7 @@ Seitenrand: `--page-gutter` (32, mobil 16).
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
    Zurück links, Weiter rechts. Mehrere Knöpfe stehen in einer gemeinsamen `.actions`, nie einzeln
    untereinander: auf dem Handy teilen sich zwei eine Zeile, ein langer Text bricht im Knopf um.
+   `hidden` wirkt nicht auf die Reihe selbst (`.actions` setzt `display`), nur auf die Knöpfe darin.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein
    absolut gesetztes Icon in einer Karte bekommt seinen Platz als `padding` reserviert.
 
@@ -235,6 +236,8 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
   einzige Karte der App, im Raster `.ui-card-grid` oder allein als `--static`. Aufbau und Varianten stehen in
   `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
+- **Seitentitel**: steht in der Leiste oben. Auf der Seite bleibt er als `h1.ui-sr-only` für Screenreader, sichtbar
+  ist ein Titel dort nur, wenn er etwas anderes sagt (`.cee-home-title`).
 - **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
   `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.

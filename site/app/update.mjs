@@ -102,7 +102,8 @@ export async function installRelease(release, { core = globalThis.__TAURI__?.cor
     return true;
   } catch (reason) {
     label(idle);
-    toast(t("update.failed", { reason: reason?.message ?? reason }), "error");
+    const errorCode = "update.failed";
+    toast(t(errorCode, { reason: reason?.message ?? reason }), "error", { errorCode });
     openPage(release.html_url);
     return false;
   }

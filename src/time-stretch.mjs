@@ -3,6 +3,7 @@
  * frame may move a little to where its wave fits the one before (WSOLA). Frames around an attack are laid exactly and together, so a
  * drum hit stays one hit. The end runs on into the start, so a loop stays a loop. No DOM.
  */
+import { runSync } from "./bpm-detect.mjs";
 
 const FRAME_MS = 60;
 /** A frame moves this far either way: one whole wave of 40 Hz, or a few of a chord until its notes meet again. */
@@ -40,9 +41,9 @@ export function attacks(channels, rate) {
  * @param {Float32Array[]} channels one or two of equal length
  * @param {number} rate
  * @param {number} ratio new length by old length
- * @returns {Float32Array[]} the same pitch, `Math.round(length * ratio)` samples
+ * @returns {Generator<number, Float32Array[]>} the same pitch, `Math.round(length * ratio)` samples; yields how much is done
  */
-export function stretch(channels, rate, ratio) {
+export function* stretchSteps(channels, rate, ratio) {
   const n = channels[0].length;
   const length = Math.round(n * ratio);
   const hop = Math.min(Math.round((FRAME_MS * rate) / 2000), length >> 1, n >> 1);
@@ -94,6 +95,7 @@ export function stretch(channels, rate, ratio) {
     // The last frame has to fit the first one as well, which follows it in a loop.
     if (f && free) at = clamp(at + fit(at, [reads[f - 1] + step, ...(f === frames - 1 ? [reads[0] - step] : [])].map(pos => clamp(Math.round(pos)))));
     reads.push(at);
+    if ((f & 7) === 7) yield f / frames;
   }
   return lines.map(from => {
     const out = new Float32Array(length);
@@ -109,3 +111,6 @@ export function stretch(channels, rate, ratio) {
     return out;
   });
 }
+
+/** Same as stretchSteps, in one go. */
+export const stretch = (channels, rate, ratio) => runSync(stretchSteps(channels, rate, ratio));

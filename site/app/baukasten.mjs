@@ -6,6 +6,7 @@
  * Needs no firmware until the export.
  */
 import { el, fileAccept } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
@@ -126,7 +127,7 @@ const HOME = [
   ] },
   { id: "workflow", title: "studio.workflow", cards: [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
-    { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings", area: "loop" },
+    { id: "editor", title: "plugins.page.editor", text: "studio.editor.text", icon: "scissors", area: "sample-editor" },
     { id: "stems", title: "nav.stems", text: "studio.stems.text", icon: "layers", area: "stems", app: true },
     { id: "sample-ai", title: "nav.sampleAi", text: "studio.sampleAi.text", icon: "sparkles", area: "sample-ai", app: true },
     { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
@@ -240,7 +241,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     mfx: browse("cee-bk-mfx-catalog", FX_CATALOG.filter(item => item.kind === "mfx"), GROUPS, fxWords),
     mod: browse("cee-bk-mod-catalog", MOD_CATALOG, TARGETS.map(([, key]) => key), { searchLabel: t("bk.catalog.searchLabel.mod"), all: t("bk.catalog.all.mod"), none: t("bk.catalog.none.mod") }),
   };
-  const presetsTitle = el("h1", { className: "cee-home-title" });
+  const presetsTitle = el("h1", { className: "ui-sr-only" });
   const presetsPage = el("div", { className: "cee-home", id: "cee-bk-page-presets" }, [el("div", { className: "cee-sec" }, [presetsTitle, ...Object.values(catalogs)])]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -607,8 +608,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   async function pickSlot(piece = fx) {
     const list = presets?.presets()?.list(piece.kind);
-    if (!list?.length) { toast(t("bk.needFirmware"), "error"); return; }
-    if (!presets.canSend) { toast(t("presets.noSessionDevice"), "error"); return; }
+    if (!list?.length) { toast(messageText("bk.needFirmware"), "error"); return; }
+    if (!presets.canSend) { toast(messageText("presets.noSessionDevice"), "error"); return; }
     slotTitle.textContent = t("bk.slot.title", { kind: t(KIND_WORD[piece.kind]) });
     // The places past the menu the Electribe makes room for when asked, up to 100 (FX SLOT).
     const free = (await presets.freeSlots?.(piece.kind)) ?? [];
@@ -809,7 +810,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const at = list.findIndex(o => o.id === id);
     const entry = { id: at >= 0 ? id : newId(), kind: ready.preset.kind, text: fxText(ready.preset) };
     if (at >= 0) list[at] = entry; else list.push(entry);
-    if (!writeOwn(list)) { toast(t("bk.noStorage"), "error"); return null; }
+    if (!writeOwn(list)) { toast(messageText("bk.noStorage"), "error"); return null; }
     renderMine();
     renderExport();
     toast(t(ready.preset.kind === "mod" ? "bk.saved.mod" : "bk.saved.fx", { name: ready.preset.name, page: t("bk.page.export") }), "ok");
@@ -858,7 +859,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (!file) return;
     if (/\.vsb$/i.test(file.name)) { await takeFirmware(file); return; }
     const read = readFx(await file.text(), await loadUnits());
-    if (!read.ok) { toast(t("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
+    if (!read.ok) { toast(messageText("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
     await openPiece(read.preset);
   });
 
@@ -879,7 +880,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       list.push({ id: newId(), kind: p.kind, text: p.text });
       added++;
     }
-    if (added && !writeOwn(list)) { toast(t("splash.noStorage"), "error"); return 0; }
+    if (added && !writeOwn(list)) { toast(messageText("splash.noStorage"), "error"); return 0; }
     renderMine();
     renderExport();
     return added;
@@ -906,14 +907,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   });
   async function takeFirmware(file) {
     const got = firmwarePresets(new Uint8Array(await file.arrayBuffer()), await loadUnits());
-    if (!got.ok) { toast(t("bk.fileError", { file: file.name, reason: got.reason }), "error"); return; }
+    if (!got.ok) { toast(messageText("bk.fileError", { file: file.name, reason: got.reason }), "error"); return; }
     fromFirmware = { file: file.name, pieces: got.pieces };
     renderMine();
     fwSection.scrollIntoView?.({ block: "nearest" });
   }
 
   // ---- Creator: how to begin, and the own pieces --------------------------------------
-  const creatorTitle = el("h1", { className: "cee-home-title", id: "cee-bk-creator-title" });
+  const creatorTitle = el("h1", { className: "ui-sr-only", id: "cee-bk-creator-title" });
   const creatorText = el("p", { id: "cee-bk-creator-text" });
   const creatorPage = el("div", { className: "cee-home", id: "cee-bk-page-creator" }, [
     el("div", { className: "cee-sec" }, [
@@ -979,18 +980,18 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   async function firmwareFor(target) {
     if (firmwareCache.has(target)) return firmwareCache.get(target);
     const device = t(DEVICE_NAME[target]);
-    if (!firmwareFile && !native()) { toast(t("bk.device.needFile", { device }), "error"); return null; }
+    if (!firmwareFile && !native()) { toast(messageText("bk.device.needFile", { device }), "error"); return null; }
     const close = firmwareFile ? () => {} : toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
       const bytes = firmwareFile?.bytes ?? new Uint8Array(await native()("korg_firmware", { device: targetHardware(target) }));
       const got = await targetFirmware(target, bytes, { hacktribePatch });
       close();
-      if (!got.ok) { toast(t("bk.device.failed", { device, reason: got.code ? t(DEVICE_ERROR[got.code], { device }) : got.reason }), "error"); return null; }
+      if (!got.ok) { toast(messageText("bk.device.failed", { device, reason: got.code ? t(DEVICE_ERROR[got.code], { device }) : got.reason }), "error"); return null; }
       firmwareCache.set(target, got.bytes);
       return got.bytes;
     } catch (e) {
       close();
-      toast(t("bk.device.failed", { device, reason: e?.message ?? e }), "error");
+      toast(messageText("bk.device.failed", { device, reason: e?.message ?? e }), "error");
       return null;
     }
   }
@@ -1015,7 +1016,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     liveRead.disabled = true;
     try {
       const got = await readDeviceEffects(session);
-      if (!got.ok) { if (!auto) toast(t("bk.live.failed", { reason: t(LIVE_ERROR[got.reason]) }), "error"); return; }
+      if (!got.ok) { if (!auto) toast(messageText("bk.live.failed", { reason: t(LIVE_ERROR[got.reason]) }), "error"); return; }
       live = { ...got, session };
       deviceFirmware = got.build;
       writeDeviceFirmware(got.build);
@@ -1034,7 +1035,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       renderExport();
       if (!auto) toast(lines[0], "ok");
     } catch (e) {
-      if (!auto) toast(t("bk.live.failed", { reason: e?.message ?? String(e) }), "error");
+      if (!auto) toast(messageText("bk.live.failed", { reason: e?.message ?? String(e) }), "error");
     } finally {
       reading = false;
       liveRead.disabled = !canRead();
@@ -1055,7 +1056,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     allInput.value = "";
     if (!file) return;
     const read = parseCollection(new Uint8Array(await file.arrayBuffer()));
-    if (!read.ok) { toast(t("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
+    if (!read.ok) { toast(messageText("bk.fileError", { file: file.name, reason: read.reason }), "error"); return; }
     const added = await takeCollection(read);
     allFiles.textContent = t("bk.all.entries", { file: file.name, count: read.entries.length });
     toast(t("bk.all.loaded", { file: file.name, count: read.entries.length, added }), "ok");
@@ -1297,9 +1298,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   async function buildExport() {
     const slots = readSlots();
     const wanted = Object.entries(slots).flatMap(([kind, map]) => Object.entries(map).map(([slot, id]) => ({ kind, slot: Number(slot), id })));
-    if (!wanted.length) { toast(t("bk.export.none"), "error"); return null; }
+    if (!wanted.length) { toast(messageText("bk.export.none"), "error"); return null; }
     const target = deviceFirmware;
-    if (!target) { toast(t("bk.device.none"), "error"); return null; }
+    if (!target) { toast(messageText("bk.device.none"), "error"); return null; }
     await loadUnits();
     const items = [];
     for (const w of wanted) {
@@ -1308,7 +1309,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       const text = textOf(w.id);
       if (!text) continue;
       const read = readFx(text, units);
-      if (!read.ok) { toast(t("bk.export.entry", { name: t("bk.export.anEntry"), reason: read.reason }), "error"); return null; }
+      if (!read.ok) { toast(messageText("bk.export.entry", { name: t("bk.export.anEntry"), reason: read.reason }), "error"); return null; }
       items.push({ kind: w.kind, slot: w.slot, preset: read.preset });
     }
     const now = liveFor(target);
@@ -1317,7 +1318,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const made = collectionFor(target, vsb, items, units, { risky: readRisky(), modTable: now?.modTable });
     if (!made.ok) {
       const reason = made.code ? t(DEVICE_ERROR[made.code], { device: t(DEVICE_NAME[target]) }) : made.reason;
-      toast(made.from ? t("bk.export.factory", { slot: made.from, reason }) : t("bk.export.entry", { name: made.name ?? t("bk.export.anEntry"), reason }), "error");
+      toast(made.from ? messageText("bk.export.factory", { slot: made.from, reason }) : messageText("bk.export.entry", { name: made.name ?? t("bk.export.anEntry"), reason }), "error");
       return null;
     }
     return made.bytes;
@@ -1346,12 +1347,12 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       const done = await writeCollectionFile(session, bytes);
       close();
       finish(done.ok ? "success" : "error");
-      if (!done.ok) { toast(t("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
+      if (!done.ok) { toast(messageText("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
       toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok", { long: true });
     } catch (e) {
       finish("error", { error_code: "failed" });
       close();
-      toast(t("bk.export.write.failed", { reason: e?.message ?? String(e) }), "error");
+      toast(messageText("bk.export.write.failed", { reason: e?.message ?? String(e) }), "error");
     } finally {
       writing = false;
       writeButton.disabled = !canWrite();

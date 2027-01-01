@@ -3,6 +3,7 @@
  * or to cut a loop from. A model on this computer splits it (src-tauri/src/ai.rs), so nothing is sent anywhere.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton } from "./controls.mjs";
 import { icon } from "./icons.mjs";
@@ -67,9 +68,9 @@ function notesOf(tracks) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toLoop: (file: File, bpm?: number) => void }} options toLoop: opens a track on the page BPM & Loops
+ * @param {{ client: ReturnType<import("./ai-client.mjs").aiClient>, toEditor: (file: File, bpm?: number) => void }} options toEditor: opens a track in the editor
  */
-export function stemsPage(root, { client, toLoop }) {
+export function stemsPage(root, { client, toEditor }) {
   let shown = false;
   /** The song that is being read; a stop makes its run end. */
   let reading = null;
@@ -94,7 +95,7 @@ export function stemsPage(root, { client, toLoop }) {
   const more = growing(list, () => showSongs(results.list));
   const past = el("div", { className: "cee-sec", id: "cee-stems-past", hidden: true }, [el("h2", { className: "cee-subtitle", textContent: t("stems.past") }), list]);
   const home = el("div", { className: "cee-home cee-ai" }, [
-    el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
+    el("div", { className: "cee-sec" }, [el("h1", { className: "ui-sr-only", textContent: t("nav.stems") }), el("p", { textContent: t("stems.intro") }), song, actions, job]),
     past,
   ]);
 
@@ -220,7 +221,7 @@ export function stemsPage(root, { client, toLoop }) {
     const save = iconButton("", "download", t("stems.save", { name: label }));
     save.addEventListener("click", () => void attempt(async () => saveFile(new Uint8Array(await bytesOf(name)), fileOf(name), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("stems.cut", { name: label }));
-    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toLoop(file, open.song.bpm); }));
+    cut.addEventListener("click", () => void attempt(async () => { const file = new File([await bytesOf(name)], fileOf(name), { type: "audio/wav" }); player.stop(); toEditor(file, open.song.bpm); }));
     const node = el("div", { className: "cee-stems-track", role: "group", ariaLabel: label }, [
       el("span", { className: "cee-stems-name", textContent: label }),
       el("div", { className: "cee-stems-channel" }, [fader, mute]), wave,
@@ -291,7 +292,7 @@ export function stemsPage(root, { client, toLoop }) {
   /** The tracks as loud as the faders have them, as one WAV. */
   function mixdown() {
     const heard = open.tracks.map(({ buffer, gain, muted }) => ({ buffer, gain: muted ? 0 : gain })).filter(({ gain }) => gain > 0);
-    if (!heard.length) { toast(t("stems.silent"), "error"); return; }
+    if (!heard.length) { toast(messageText("stems.silent"), "error"); return; }
     const { length, sampleRate } = heard[0].buffer;
     const mix = [0, 1].map(channel => {
       const sum = new Float32Array(length);

@@ -1,4 +1,5 @@
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { t } from "./i18n.mjs";
 import { toast } from "./toast.mjs";
 
@@ -121,7 +122,7 @@ export function openProfileDraft(user, saved, account) {
       renderProfile(view, profile);
       visitor.prepend(view);
     } catch (error) {
-      if (revision === visitorRevision && dialog.open) toast(t(error.message === "not_found" ? "profile.notFound" : "profile.loadError"), "error");
+      if (revision === visitorRevision && dialog.open) toast(messageText(error.message === "not_found" ? "profile.notFound" : "profile.loadError"), "error");
     } finally { if (revision === visitorRevision) visitor.removeAttribute("aria-busy"); }
   }
   initial.links.forEach(addRow);
@@ -148,7 +149,7 @@ export function openProfileDraft(user, saved, account) {
       if (dialog.open) toast(t("profile.saved"), "ok");
       if (dialog.open && currentTab === visitor.id) void renderVisitor();
     } catch {
-      if (dialog.open) toast(t("profile.saveError"), "error");
+      if (dialog.open) toast(messageText("profile.saveError"), "error");
     } finally { saveState(false); }
   });
   dialog.append(el("div", { className: "ui-dialog-box" }, [

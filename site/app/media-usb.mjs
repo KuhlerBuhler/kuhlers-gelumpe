@@ -3,6 +3,7 @@
  * Electribe (src/usb-update.mjs storeMediaFile). It is there only while the connected BLECHTRIBE takes the file.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 import { mediaOverUsb, storeMediaFile } from "../../src/usb-update.mjs";
@@ -34,7 +35,7 @@ export function mediaUsbButton({ id, file, bytes, session, enabled = () => true,
       await storeMediaFile(s, target, data);
       toast(done(target), "ok");
     } catch (e) {
-      toast(t("media.usb.failed", { error: e?.message ?? String(e) }), "error");
+      toast(messageText("media.usb.failed", { error: e?.message ?? String(e) }), "error");
     } finally {
       release();
       busy = false;

@@ -719,6 +719,9 @@ Den `versionCode` rechnet die Tauri-CLI aus der Version: Major x 1.000.000 + Min
 (`generate_tauri_properties` in der CLI 2.12.4, gelesen). Jede 1.5.0-beta.N und die 1.5.0 haben also 1005000. Android lehnt nur einen
 kleineren Code ab, damit gehen Beta auf neuere Beta und Beta auf fertige Version (hergeleitet, nicht gemessen).
 
+Die Zurück-Geste fragt zuerst die Seite (`MainActivity.kt` ruft `back()` aus `site/app/back.mjs`): Sie schließt ein offenes Fenster
+oder Menü, geht einen Schritt oder eine Seite zurück, und erst von der Startseite aus verlässt man die App.
+
 ## Release
 
 **Der normale Weg läuft in GitHub** (Workflow "Release", `.github/workflows/release.yml`):
