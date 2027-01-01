@@ -33,7 +33,11 @@ const names = page => page.locator(".cee-sf-row .cee-sf-name input").evaluateAll
 const bars = (page, count) => page.locator(`#cee-edit-bars input[value="${count}"]`).check({ force: true });
 const way = async (page, to) => { await page.click("#cee-edit-save"); await page.click(`#cee-save [data-way="${to}"]`); };
 /** The picked stretch in samples, from its two handles. */
-const picked = page => page.locator(".cee-wave-handle").evaluateAll(list => list.map(n => Number(n.getAttribute("aria-valuenow")) * 48));
+const picked = async page => {
+  // The waveform draws itself with the next frame.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return page.locator(".cee-wave-handle").evaluateAll(list => list.map(n => Number(n.getAttribute("aria-valuenow")) * 48));
+};
 async function drag(page, from, to) {
   const wave = page.locator("#cee-edit-wave");
   await wave.scrollIntoViewIfNeeded();
@@ -60,6 +64,51 @@ test("a track shows its tempo; the saved loop has the picked number of bars", as
   await page.click("#cee-tab-sampleset");
   assert.equal(await page.locator("#cee-edit-play").textContent(), "Abspielen", "leaving the page ends the playback");
   assert.deepEqual(page.errors, []);
+});
+
+test("a new tempo makes the sound shorter or longer at the same pitch; the track's own tempo takes it back", async () => {
+  const page = await open();
+  const shown = async () => [Number(await page.inputValue("#cee-edit-bpm")), Number(await page.inputValue("#cee-edit-new-bpm"))];
+  const enter = async (id, value) => { await page.fill(id, String(value)); await page.press(id, "Enter"); };
+  const becomes = (id, value) => page.waitForFunction(([at, want]) => document.querySelector(at).value === want && !document.querySelector("#cee-edit-result").inert, [id, value]);
+  const loop = () => h.download(page, () => way(page, "wav"));
+  const [track, same] = await shown();
+  assert.equal(same, track, "as the track until it is changed");
+  await bars(page, 4);
+  const own = await loop();
+  const places = await picked(page);
+  await enter("#cee-edit-new-bpm", 160);
+  await becomes("#cee-edit-new-bpm", "160.0");
+  assert.deepEqual(await shown(), [track, 160], "the track keeps its tempo");
+  const fast = await loop();
+  assert.ok(Math.abs((fast.length - 44) / (own.length - 44) - track / 160) < 0.003, `${fast.length} of ${own.length}`);
+  assert.ok((await picked(page)).every((at, i) => Math.abs(at - (places[i] * track) / 160) < 100), "the same bars stay picked");
+  assert.equal(await page.locator('#cee-edit-bars input[value="4"]').isChecked(), true);
+  await enter("#cee-edit-new-bpm", 20);
+  assert.deepEqual(await shown(), [track, 160], "out of range");
+  await page.click("#cee-edit-undo");
+  assert.deepEqual(await shown(), [track, track]);
+  assert.deepEqual(await picked(page), places);
+  await page.click("#cee-edit-redo");
+  assert.deepEqual(await shown(), [track, 160]);
+  await enter("#cee-edit-new-bpm", 100);
+  await becomes("#cee-edit-new-bpm", "100.0");
+  await page.click("#cee-edit-undo");
+  assert.deepEqual(await shown(), [track, track], "the second tempo took the place of the first");
+  await page.click("#cee-edit-redo");
+  await enter("#cee-edit-new-bpm", track);
+  await becomes("#cee-edit-new-bpm", track.toFixed(1));
+  await bars(page, 4);
+  assert.deepEqual(await loop(), own);
+  assert.deepEqual(page.errors, []);
+});
+
+test("the key of a track is shown with its root note", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#sample-editor`);
+  const notes = [57, 60, 64, 69].map(note => 440 * 2 ** ((note - 69) / 12));
+  await pick(page, "Akkord.wav", toWav16(Float32Array.from({ length: 4 * RATE }, (_, i) => notes.reduce((sum, hz) => sum + 0.2 * Math.sin((2 * Math.PI * hz * i) / RATE), 0)), RATE));
+  assert.match(await page.locator("#cee-edit-key").textContent(), /^a-Moll\s·\sA3$/);
 });
 
 test("a stretch is cut out of the middle, brought back and cut again; the rest is saved as it was", async () => {

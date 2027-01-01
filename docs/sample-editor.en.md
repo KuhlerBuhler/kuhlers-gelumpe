@@ -35,8 +35,11 @@ Without a selection the tools behind the three dots change the whole sound. Ever
 
 ## BPM & loops
 
-The page finds tempo and key. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
+The page finds tempo, key and root note, for example A minor · A3. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
 the handles on the nearest beat. The metronome lets you hear whether the tempo is right.
+
+"New tempo" makes the whole sound faster or slower, from 60 to 300 BPM. The pitch stays the same and the bars you picked stay
+picked.
 
 ## Save
 

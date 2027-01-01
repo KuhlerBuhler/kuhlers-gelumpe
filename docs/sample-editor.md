@@ -37,8 +37,11 @@ wiederholen.
 
 ## BPM & Loops
 
-Die Seite findet Tempo und Tonart. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
+Die Seite findet Tempo, Tonart und Grundton, zum Beispiel a-Moll · A3. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
 einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
+
+Unter "Neues Tempo" machst du den ganzen Sound schneller oder langsamer, von 60 bis 300 BPM. Die Tonhöhe bleibt gleich, die
+ausgewählten Takte bleiben ausgewählt.
 
 ## Speichern
 
