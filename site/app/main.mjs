@@ -23,6 +23,7 @@ import { samplePlaces } from "./sample-places.mjs";
 import { mySounds } from "./my-sounds.mjs";
 import { aiClient } from "./ai-client.mjs";
 import { stemsPage } from "./stems-page.mjs";
+import { backWay } from "./back.mjs";
 import { sampleAiPage } from "./sample-ai-page.mjs";
 import { inApp } from "./open-file.mjs";
 import { createMidiTransport } from "./midi.mjs";
@@ -488,6 +489,8 @@ function navbar({ onMode }) {
       page = id;
       render();
     },
+    /** Closes the settings menu and says whether it was open. */
+    closeMenu: () => menu.close(),
     /** The rows of the page `id` in the settings menu, between the account and the link to the settings page. */
     settings(id, nodes) { settings[id] = nodes; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
@@ -520,10 +523,11 @@ function navbar({ onMode }) {
  */
 function disclosureMenu(button, panel) {
   const close = (refocus = false) => {
-    if (panel.hidden) return;
+    if (panel.hidden) return false;
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
     if (refocus) button.focus({ preventScroll: true });
+    return true;
   };
   button.addEventListener("click", () => {
     if (!panel.hidden) { close(); return; }
@@ -562,7 +566,7 @@ function sidebarDrawer() {
   document.addEventListener("pointerdown", e => {
     if (side.hasAttribute("data-open") && !side.contains(e.target) && !button.contains(e.target)) set(false);
   });
-  return { close: () => set(false) };
+  return { close() { const open = side.hasAttribute("data-open"); set(false); return open; } };
 }
 
 /** The sidebar folds away on wide screens; the choice is kept in this browser. */
@@ -655,6 +659,8 @@ function boot() {
   };
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
+  const way = backWay({ areas: () => areas, close: [() => { const menu = document.querySelector(".cee-sf-menu"); menu?.dispatchEvent(new Event("close")); return !!menu; }, nav.closeMenu, drawer.close] });
+  window.__GELUMPE_BACK = way.back;
   const menuAccount = $("#cee-menu-account");
   const menuSettings = $("#cee-menu-settings");
   menuAccount.append(icon("arrowUpRight"));
@@ -814,6 +820,7 @@ function boot() {
     persist: "cee.area",
     onChange: id => {
       recordPage(id);
+      way.opened(id);
       device.wake();
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
