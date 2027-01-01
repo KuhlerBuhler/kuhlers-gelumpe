@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp, sdMenu, connectReal, go } from "./harness.mjs";
+import { aiApp } from "./support/ai-app.mjs";
+import { aiStatus } from "../support/ai-status.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -281,6 +283,29 @@ test("going back on a phone closes what is open, takes one step, then the page b
   assert.equal(await back(), true);
   assert.equal(await selectedTab(page), "start");
   assert.equal(await back(), false);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a page does not repeat the name that stands in the navbar", async () => {
+  const page = await h.page();
+  await aiApp(page, aiStatus());
+  await page.goto(h.url);
+  const repeated = () => page.evaluate(() => {
+    const names = [...document.querySelector("#cee-nav-title").childNodes].map(n => n.textContent);
+    return [...document.querySelectorAll("main :is(h1, h2)")].filter(n => n.getClientRects().length && !n.closest(".ui-sr-only") && names.includes(n.textContent)).map(n => n.textContent);
+  });
+  const open = async id => {
+    await page.evaluate(to => { location.hash = to; }, id);
+    await page.waitForFunction(to => !document.querySelector(`#cee-area-${to}`).hidden, id);
+  };
+  for (const id of ["scripts", "splash", "anim", "sample-editor", "stems", "sample-ai", "account", "settings"]) {
+    await open(id);
+    assert.deepEqual(await repeated(), [], id);
+    assert.ok(await page.locator(`#cee-area-${id} :is(h1, h2)`).count(), `${id} still has a heading for screen readers`);
+  }
+  await open("anim");
+  await page.click("#cee-anim-from-presets");
+  assert.deepEqual(await repeated(), [], "the presets under Animationen");
   assert.deepEqual(page.errors, []);
 });
 

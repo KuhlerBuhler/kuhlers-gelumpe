@@ -241,7 +241,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     mfx: browse("cee-bk-mfx-catalog", FX_CATALOG.filter(item => item.kind === "mfx"), GROUPS, fxWords),
     mod: browse("cee-bk-mod-catalog", MOD_CATALOG, TARGETS.map(([, key]) => key), { searchLabel: t("bk.catalog.searchLabel.mod"), all: t("bk.catalog.all.mod"), none: t("bk.catalog.none.mod") }),
   };
-  const presetsTitle = el("h1", { className: "cee-home-title" });
+  const presetsTitle = el("h1", { className: "ui-sr-only" });
   const presetsPage = el("div", { className: "cee-home", id: "cee-bk-page-presets" }, [el("div", { className: "cee-sec" }, [presetsTitle, ...Object.values(catalogs)])]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -914,7 +914,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Creator: how to begin, and the own pieces --------------------------------------
-  const creatorTitle = el("h1", { className: "cee-home-title", id: "cee-bk-creator-title" });
+  const creatorTitle = el("h1", { className: "ui-sr-only", id: "cee-bk-creator-title" });
   const creatorText = el("p", { id: "cee-bk-creator-text" });
   const creatorPage = el("div", { className: "cee-home", id: "cee-bk-page-creator" }, [
     el("div", { className: "cee-sec" }, [

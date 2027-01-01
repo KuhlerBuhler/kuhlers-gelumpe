@@ -103,7 +103,9 @@ export function sampleEditorPage(root, { save }) {
 
   const title = el("h1", { className: "cee-home-title cee-loop-name", id: "cee-edit-name" });
   const other = small("cee-edit-other", "swap", "backup.other", () => pick.click());
-  const showName = name => { title.textContent = name || t("plugins.page.editor"); other.hidden = !name; };
+  const head = el("div", {}, [title, other]);
+  // Without a sound the title would repeat the page name of the navbar.
+  const showName = name => { title.textContent = name || t("plugins.page.editor"); head.className = name ? "cee-loop-head" : "ui-sr-only"; other.hidden = !name; };
 
   const wave = waveView({ rate: RATE, snap, onSelect: picked });
   const times = el("output", { className: "cee-edit-times", id: "cee-edit-times" });
@@ -161,7 +163,7 @@ export function sampleEditorPage(root, { save }) {
     el("div", { className: "actions" }, saveButton),
   ]);
   showName("");
-  root.replaceChildren(el("div", { className: "cee-sec" }, [el("div", { className: "cee-loop-head" }, [title, other]), pickZone, job, result]));
+  root.replaceChildren(el("div", { className: "cee-sec" }, [head, pickZone, job, result]));
 
   // ---- What is picked ----------------------------------------------------------------------
   const bpm = () => (60 * RATE) / period;

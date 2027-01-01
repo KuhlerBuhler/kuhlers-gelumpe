@@ -175,7 +175,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
   const mineEmpty = el("p", { className: "muted", id: "cee-splash-mine-empty", textContent: t("splash.mine.empty") });
   const startPage = el("div", { className: "cee-home", id: "cee-splash-page-start" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("nav.splash") }),
+      el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }),
       el("p", { textContent: t("studio.splash.text") }),
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-splash-start" }, [
         startCard("cee-splash-new", "plus", t("bk.create.new"), t("splash.create.new.text"), async () => { if (await mayReplace()) openEditor({}); }),
@@ -205,7 +205,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
   // ---- Presets --------------------------------------------------------------------------
   const presetsPage = el("div", { className: "cee-home", id: "cee-splash-page-presets" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("splash.presets") }),
+      el("h1", { className: "ui-sr-only", textContent: t("splash.presets") }),
       el("ul", { className: "ui-card-grid cee-grid-screens", id: "cee-splash-gallery" }, GALLERY.map(item => card(item, () => openDetail(item)))),
     ]),
   ]);

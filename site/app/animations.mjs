@@ -225,7 +225,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   const mineEmpty = el("p", { className: "muted", id: "cee-anim-mine-empty", textContent: t("anim.mine.empty") });
   const startPage = el("div", { className: "cee-home", id: "cee-anim-page-start" }, [
     el("div", { className: "cee-sec" }, [
-      el("h1", { className: "cee-home-title", textContent: t("nav.anim") }),
+      el("h1", { className: "ui-sr-only", textContent: t("nav.anim") }),
       el("p", { textContent: t("studio.anim.text") }),
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-anim-start" }, [
         startCard("cee-anim-new", "plus", t("bk.create.new"), t("anim.create.new.text"), async () => { if (await mayReplace()) openEditor({}); }),
@@ -254,7 +254,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
 
   // ---- Presets ------------------------------------------------------------------------------------------------------
   const presetsPage = el("div", { className: "cee-home", id: "cee-anim-page-presets" }, [
-    el("h1", { className: "cee-home-title", textContent: t("anim.presets") }),
+    el("h1", { className: "ui-sr-only", textContent: t("anim.presets") }),
     ...Object.entries(MOMENTS).map(([when, moment]) => el("section", { className: "cee-catalog-group" }, [
       el("h2", { className: "cee-catalog-group-title", textContent: t(moment.title) }),
       el("ul", { className: "ui-card-grid cee-grid-screens", id: `cee-anim-presets-${when}` }, PRESETS.filter(p => p.when === when).map(p => card(p, () => openDetail(p)))),
