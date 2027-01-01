@@ -3,6 +3,7 @@
  * plain words, save it. The file never leaves the browser.
  */
 import { PatternFile, Pattern, parseSinglePattern, toSinglePattern, FileError } from "../../src/pattern.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { getConsent, setAnalyticsContext, subscribeConsent, track } from "./analytics.mjs";
 import { offerAnalyticsConsent } from "./analytics-settings.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
@@ -401,7 +402,7 @@ async function startAfterDisconnect(device, emulator) {
   const yes = await window.ui?.confirm({ title: t("app.disconnect.title"), text: t("app.disconnect.text"), confirmLabel: t("app.disconnect.confirm") });
   if (!yes || !device.session) return;
   await device.disconnect();
-  try { toast(await emulator().powerOn(), "info"); } catch (e) { toast(e.message, "error", { help: "h:emulator:fix" }); }
+  try { toast(await emulator().powerOn(), "info"); } catch (e) { toast(e.text ?? e.message, "error", { help: "h:emulator:fix" }); }
 }
 
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
@@ -702,7 +703,7 @@ function boot() {
         if (!profileDialog?.open) { profileDialog = null; profileUser = null; }
       }, { once: true });
     } catch {
-      if (account.user()?.id === user.id) toast(t("profile.loadError"), "error");
+      if (account.user()?.id === user.id) toast(messageText("profile.loadError"), "error");
     } finally {
       loadingProfile = false;
     }

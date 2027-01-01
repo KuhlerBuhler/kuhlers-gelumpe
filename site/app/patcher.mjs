@@ -19,7 +19,7 @@ import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { t, tNodes } from "./i18n.mjs";
-import { number } from "../../src/text.mjs";
+import { number, text as messageText } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
 import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
@@ -537,7 +537,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     let bytes = input;
     if (hwOf() === "blue" && hasHt()) {
       const res = await korgBlueForSampler(input);
-      if (!res.ok) { toast(t("patcher.goal.wrong.original", { device: t(`patcher.device.${hwOf()}`) }), "error"); return; }
+      if (!res.ok) { toast(messageText("patcher.goal.wrong.original", { device: t(`patcher.device.${hwOf()}`) }), "error"); return; }
       bytes = res.bytes;
     }
     passed = bytes;
@@ -867,7 +867,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       ownPatch = await readAnyPatch(new Uint8Array(await file.arrayBuffer()));
     } catch (e) {
       ownPatch = null;
-      toast(t("patcher.blech.wrong", { file: file.name, error: e.message }), "error");
+      toast(messageText("patcher.blech.wrong", { file: file.name, error: e.message }), "error");
     }
     render();
   });
@@ -883,8 +883,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   async function takeFile(name, bytes) {
     if (isZip(bytes)) {
       let entry;
-      try { entry = await unzipEntry(bytes); } catch (e) { toast(t("patcher.zip.error", { file: name, error: e.message }), "error"); return; }
-      if (!entry) { toast(t("patcher.zip.none", { file: name }), "error"); return; }
+      try { entry = await unzipEntry(bytes); } catch (e) { toast(messageText("patcher.zip.error", { file: name, error: e.message }), "error"); return; }
+      if (!entry) { toast(messageText("patcher.zip.none", { file: name }), "error"); return; }
       fileName = `${name} › SYSTEM.VSB`;
       await take(entry.bytes);
       return;
@@ -902,7 +902,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       await takeFile(device === "red" ? "electribe_sampler_system_v202.zip" : "electribe_system_v202.zip", zip);
     } catch (e) {
       close();
-      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
+      toast(messageText("patcher.korg.failed", { error: e?.message ?? e }), "error");
     }
   }
 
@@ -932,10 +932,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       close();
       const kind = entry ? await classifyFile(entry.bytes) : null;
       if (kind?.kind === changed) return { bytes: entry.bytes, kind };
-      toast(t("patcher.korg.failed", { error: t("patcher.korg.notOriginal") }), "error");
+      toast(messageText("patcher.korg.failed", { error: t("patcher.korg.notOriginal") }), "error");
     } catch (e) {
       close();
-      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
+      toast(messageText("patcher.korg.failed", { error: e?.message ?? e }), "error");
     }
     return null;
   }
@@ -966,7 +966,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     dispatch({ type: "input", input: kind });
     // a file the goal ruled out stays in the field; Weiter waits, or fetches Korg's file, and the toast says which file the goal needs
     const wrong = mismatch();
-    if (wrong) toast(t(wrong, { device: t(`patcher.device.${korgDevice()}`) }), "error");
+    if (wrong) toast(messageText(wrong, { device: t(`patcher.device.${korgDevice()}`) }), "error");
     fitFlow();
     await askCable();
   }
@@ -1018,7 +1018,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       if (flow.route === "hacktribe" && !allowed(flow).busy) await convertWith("hacktribe-2.patch", bytes);
     } catch (e) {
       close();
-      toast(t("patcher.hacktribe.failed", { error: e?.message ?? e }), "error");
+      toast(messageText("patcher.hacktribe.failed", { error: e?.message ?? e }), "error");
     } finally {
       fetchingHt = false;
     }
@@ -1255,7 +1255,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       bootBusy = false;
       bootLoad.disabled = false;
       bootPut.disabled = !passed || !allowed(flow).download || !htReady();
-      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      toast(messageText(notConnectedKey(usbState())), "error", { help: "notfound" });
       return;
     }
     const release = s.reserve({ wait: true });
@@ -1265,7 +1265,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       bootNote.hidden = false;
       drawBootFiles(await listBootFiles(s));
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       release();
       bootNote.hidden = true;
@@ -1280,7 +1280,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   bootPut.addEventListener("click", async () => {
     if (!passed || !allowed(flow).download || !htReady()) return;
     const name = bootFileName(bootName.value);
-    if (!name) { toast(t("usbboot.badName"), "error"); bootName.focus(); return; }
+    if (!name) { toast(messageText("usbboot.badName"), "error"); bootName.focus(); return; }
     bootName.value = name;
     await bootRun(async s => {
       const finish = beginTransfer({ feature: "firmware", route: "usb" });
@@ -1301,7 +1301,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     const s = await cableSession();
     if (!s) {
       usbPut.disabled = !allowed(flow).download || !htReady();
-      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      toast(messageText(notConnectedKey(usbState())), "error", { help: "notfound" });
       return;
     }
     usbNote.hidden = false;
@@ -1311,7 +1311,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       await storeToDevice(s);
     } catch (e) {
       usbNote.hidden = true;
-      toast(e.message, "error", toRescue("start"));
+      toast(e.text ?? e.message, "error", toRescue("start"));
     } finally {
       release();
       usbPut.disabled = !allowed(flow).download || !htReady();
@@ -1363,7 +1363,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     try {
       if (!await addPhoneCard()) return;
       if ((await findCards(folder)).length) await scanCards();
-      else toast(t("patcher.card.noFolder", { folder }), "error");
+      else toast(messageText("patcher.card.noFolder", { folder }), "error");
     } catch (e) {
       toast(e?.message ?? String(e), "error");
     }
@@ -1417,7 +1417,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       dispatch({ type: "downloaded" });
       buildDone("sd", where);
     } catch (e) {
-      toast(t("patcher.card.failed", { error: e?.message ?? String(e) }), "error");
+      toast(messageText("patcher.card.failed", { error: e?.message ?? String(e) }), "error");
     } finally {
       saving = false;
       render();
@@ -1440,7 +1440,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       showHint(await emulator.rehearseUpdate(original, passed));
       show("emu");
     } catch (e) {
-      toast(e.message, "error");
+      toast(e.text ?? e.message, "error");
     } finally {
       afraid.disabled = !allowed(flow).test;
     }

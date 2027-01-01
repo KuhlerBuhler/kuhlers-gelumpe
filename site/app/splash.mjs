@@ -3,6 +3,7 @@
  * Media folder, where SPLASH IMPORT on the device takes it. Logic: src/splash-bmp.mjs, the board: pixel-editor.mjs.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
 import { writeMedia } from "./card-access.mjs";
@@ -297,7 +298,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
     const at = list.findIndex(o => o.id === ownId);
     const entry = { id: at >= 0 ? ownId : `own-${Date.now()}`, title: title(), bits: packBits(board.pixels()) };
     if (at >= 0) list[at] = entry; else list.push(entry);
-    if (!writeOwn(list)) { toast(t("splash.noStorage"), "error"); return; }
+    if (!writeOwn(list)) { toast(messageText("splash.noStorage"), "error"); return; }
     ownId = entry.id;
     kept = snapshot();
     renderMine();
@@ -319,7 +320,7 @@ export function splashPage(root, { trail: setTrail = () => {}, device = null } =
       else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(board.pixels(), target); }
     } catch (e) {
       finish("error", { error_code: "failed" });
-      toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
+      toast(messageText("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   }
   async function importPictures(files) {
