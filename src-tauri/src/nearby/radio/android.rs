@@ -1,5 +1,7 @@
-//! Android, through NearbyPlugin.kt. The plugin hands over one end of a socket pair for every channel.
+//! Android, through NearbyPlugin.kt. The plugin hands over one end of a socket pair for every channel; for a line of GATT values
+//! each packet of the pair is one value.
 
+use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::FromRawFd;
 use std::os::unix::net::UnixStream;
@@ -7,11 +9,13 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread;
+use std::time::Duration;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
 use tauri::Wry;
 
+use super::gatt::{self, Inlet, Post};
 use super::{Found, OnLink, Trouble};
 use crate::nearby::inbox::clean_label;
 use crate::nearby::secure::Link;
@@ -46,15 +50,87 @@ fn call<T: DeserializeOwned>(command: &str, args: impl Serialize) -> Result<T, T
 
 type Nothing = serde_json::Value;
 
+const ANSWER: Duration = Duration::from_secs(10);
+const LARGEST_VALUE: usize = 512;
+
 #[derive(Deserialize)]
 struct Channel {
     fd: i32,
+    /// This side has opened a line of values that hold so many bytes.
+    room: Option<usize>,
+    /// The other side has opened a line of values.
+    #[serde(default)]
+    values: bool,
+}
+
+/// This side's end of the pair. The plugin hangs up when it is shut.
+struct Values(UnixStream);
+
+impl Drop for Values {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(Shutdown::Both);
+    }
+}
+
+impl Values {
+    fn post(self) -> Post {
+        Box::new(move |packet| match (&self.0).write(packet)? {
+            n if n == packet.len() => Ok(()),
+            _ => Err(io::ErrorKind::WriteZero.into()),
+        })
+    }
+}
+
+fn next_value(stream: &mut UnixStream) -> Option<Vec<u8>> {
+    let mut value = vec![0; LARGEST_VALUE];
+    let n = stream.read(&mut value).ok().filter(|n| *n > 0)?;
+    value.truncate(n);
+    Some(value)
+}
+
+fn feed(inlet: &Inlet, mut stream: UnixStream) {
+    while let Some(value) = next_value(&mut stream) {
+        inlet.feed(&value);
+    }
+    inlet.end();
 }
 
 impl Channel {
-    fn link(self) -> std::io::Result<Link> {
-        // SAFETY: the plugin has detached this descriptor and hands it over exactly once.
-        let stream = unsafe { UnixStream::from_raw_fd(self.fd) };
+    fn stream(&self) -> UnixStream {
+        // SAFETY: the plugin has detached this descriptor and hands it over exactly once; every channel calls this once.
+        unsafe { UnixStream::from_raw_fd(self.fd) }
+    }
+
+    /// Hands the link of a channel somebody has opened to `on_link`.
+    fn arrive(self, on_link: &Arc<OnLink>) -> io::Result<()> {
+        if !self.values {
+            on_link(self.link()?);
+            return Ok(());
+        }
+        let mut stream = self.stream();
+        let values = Values(stream.try_clone()?);
+        let on_link = on_link.clone();
+        thread::spawn(move || {
+            let inlet = Inlet::default();
+            let Some(first) = next_value(&mut stream) else {
+                return;
+            };
+            if let Ok(link) = gatt::answer(&inlet, &first, values.post()) {
+                on_link(link);
+                feed(&inlet, stream);
+            }
+        });
+        Ok(())
+    }
+
+    fn link(self) -> io::Result<Link> {
+        let stream = self.stream();
+        if let Some(room) = self.room {
+            let (inlet, values) = (Inlet::default(), Values(stream.try_clone()?));
+            let into = inlet.clone();
+            thread::spawn(move || feed(&into, stream));
+            return gatt::call(&inlet, room, values.post(), ANSWER);
+        }
         let handle = stream.try_clone()?;
         Ok(Link {
             reader: Box::new(stream.try_clone()?),
@@ -114,12 +190,10 @@ impl Door {
         call::<Nothing>("ready", ())?;
         call::<Nothing>("open", ())?;
         let open = Arc::new(AtomicBool::new(true));
-        let flag = open.clone();
+        let (flag, on_link) = (open.clone(), Arc::new(on_link));
         thread::spawn(move || {
             while let Ok(channel) = call::<Channel>("accept", ()) {
-                if let Ok(link) = channel.link() {
-                    on_link(link);
-                }
+                let _ = channel.arrive(&on_link);
             }
             flag.store(false, Ordering::SeqCst);
         });

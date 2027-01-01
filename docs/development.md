@@ -593,7 +593,8 @@ steht dazu das Steuern vom Handy: am Computer der Schalter, am Handy der Knopf. 
 
 | Datei | Aufgabe |
 |---|---|
-| `radio.rs`, `radio/` | Finden und Verbinden über Bluetooth Low Energy (L2CAP). macOS und Linux über `blew`, Android über `NearbyPlugin.kt` |
+| `radio.rs`, `radio/` | Finden und Verbinden über Bluetooth Low Energy. macOS und Linux über `blew`, Android über `NearbyPlugin.kt`, Windows über WinRT |
+| `radio/gatt.rs` | Die Leitung über GATT-Werte, von und zu Windows |
 | `secure.rs` | Verschlüsselung (Noise XX, `snow`) und die sechs Ziffern |
 | `session.rs` | Ablauf: Vorstellen, Ziffern, Angebot, Übertragung, SHA-256 |
 | `lan.rs` | Zweiter Weg für die Bytes im gemeinsamen WLAN, an die Bluetooth-Verbindung gebunden |
@@ -615,7 +616,9 @@ Der Name des Geräts darf ein Teil davon sein und fehlt, wenn nur eines in Reich
 Ziffern bestätigt haben, und die Frage dort bleibt. Der Befehl endet mit 0, wenn die Datei angekommen ist. Das Senden übernimmt die
 App, denn das Recht für Bluetooth hat sie und nicht das Terminal; läuft sie nicht, startet der Befehl sie.
 
-Windows gibt Programmen kein L2CAP; dort meldet `nearby_state` `supported: false`, und die Seite fehlt.
+Windows gibt Programmen kein L2CAP. Eine Leitung von oder zu Windows läuft deshalb über zwei GATT-Merkmale: `UP` (Schreiben ohne
+Antwort, vom Anrufer) und `DOWN` (Mitteilungen, zum Anrufer). Die Kanalnummer 0 in der Karte heißt "nur so", und jeder Empfänger bietet
+beide Merkmale an. Jeder Wert trägt eine laufende Nummer, nach der der Empfänger sie ordnet; fehlt einer länger als 5 s, endet die Leitung. Verschlüsselung und Ablauf sind dieselben.
 
 Gemessen am 25.12.2026, MacBook und Galaxy S26 Ultra (Android 17). Mit der App, 2 MB, ein Lauf je Weg, der Sender öffnet die
 Verbindung: Mac zum Handy etwa 50 KB/s, Handy zum Mac 54 KB/s. Im gemeinsamen WLAN 20 MB vom Mac zum Handy in 6 s,
@@ -626,11 +629,22 @@ etwa 3 MB/s. Mit einem Versuchsprogramm, etwa -50 dBm, ein bis zwei Läufe je We
 | Mac | 29 KB/s | 25 KB/s |
 | Handy (hohe Priorität, 2M PHY) | 56 KB/s | 45 KB/s |
 
+Gemessen am 1.1.2027 mit einem Versuchsprogramm, MacBook und Windows 10 (19045) mit TP-Link-USB-Adapter, etwa -56 dBm, 60 bis 300 KB je Lauf:
+
+| Verbindung öffnet | Verbindungsaufbau | Datei zum anderen | Hin und zurück, ohne Inhalt (Mitte, 95 %) |
+|---|---|---|---|
+| Mac | 1,2 bis 1,6 s | 16 bis 27 KB/s | 48 ms, 78 ms |
+| Windows | 1,4 bis 7 s | 1,6 bis 2,3 KB/s | 82 ms, 143 ms |
+
+Öffnet der Mac und antwortet Windows mit 250, 500 oder 1000 Byte, dauert es hin und zurück 111, 170 oder 347 ms. Mehrere Mitteilungen
+zugleich ändern daran nichts. Ein gepacktes Bild des Displays hat 300 bis 650 Byte.
+
 Beim Steuern folgt der Computer seiner eigenen Zeichnung (`follow` und `input` in `site/app/emulator.mjs`), egal ob sie den Emulator oder die
 Electribe am Kabel zeigt; `site/app/steer.mjs` packt Display, LEDs und Regler ein und spielt die Eingaben ab. Der Rust-Teil reicht die Texte
 nur durch. Das nächste Bild geht erst, wenn das Handy das letzte gezeichnet hat. Von den Eingaben kommen nur Tasten, Pads, Regler und
 Touchpad an, die Ein-Taste nicht. Reißt die Verbindung ab, lässt der Computer los, was am Handy noch gedrückt war.
-Damit das auch bei verdecktem Fenster läuft, ist die Drosselung des WebViews abgeschaltet (macOS ab 14), und `caffeinate` hält den Mac wach.
+Damit das auch bei verdecktem Fenster läuft, ist die Drosselung des WebViews abgeschaltet (macOS ab 14, Windows). Den Mac hält `caffeinate`
+wach, Windows `SetThreadExecutionState`.
 
 Alles außer dem Funk läuft ohne Geräte in den Rust-Tests (`src-tauri/src/nearby/tests.rs`), die Seite in `test/e2e/nearby.e2e.mjs`,
 `test/e2e/steer.e2e.mjs` und `test/steer.test.mjs`.

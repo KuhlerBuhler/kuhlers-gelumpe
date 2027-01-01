@@ -8,10 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use blew::central::{CentralEvent, ScanFilter};
+use blew::central::{CentralEvent, ScanFilter, WriteType};
 use blew::gatt::props::{AttributePermissions, CharacteristicProperties};
 use blew::gatt::service::{GattCharacteristic, GattService};
-use blew::peripheral::{AdvertisingConfig, LocalName, PeripheralStateEvent};
+use blew::peripheral::{
+    AdvertisingConfig, Delivery, LocalName, PeripheralRequest, PeripheralStateEvent,
+};
 use blew::{BlewError, Central, DeviceId, Peripheral, Psm};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::runtime::{Builder, Runtime};
@@ -20,6 +22,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::StreamExt;
 use uuid::Uuid;
 
+use super::gatt::{self, Inlet, Lines, Post, DOWN, NO_CHANNEL, UP};
 use super::{card, read_card, Found, OnLink, Trouble, CARD, SERVICE};
 use crate::nearby::inbox::clean_label;
 use crate::nearby::secure::Link;
@@ -30,6 +33,8 @@ const READY: Duration = Duration::from_secs(20);
 const ANSWER: Duration = Duration::from_secs(180);
 const ASK_AGAIN: Duration = Duration::from_secs(1);
 const DIAL: Duration = Duration::from_secs(20);
+/// What GATT needs of each value.
+const VALUE_HEAD: u16 = 3;
 /// An advertisement has no room for more.
 const NAME_BYTES: usize = 26;
 
@@ -163,7 +168,7 @@ impl Look {
             central: central.clone(),
             device: device.clone(),
         };
-        let open = async {
+        let card = async {
             // A running scan takes air time from the connection.
             let _ = central.stop_scan().await;
             central.connect(&device).await?;
@@ -171,13 +176,62 @@ impl Look {
             let card = central
                 .read_characteristic(&device, Uuid::from_u128(CARD))
                 .await?;
-            let psm = read_card(&card).map_err(|e| Trouble::Other(e.to_string()))?;
-            Ok(central.open_l2cap_channel(&device, Psm(psm)).await?)
+            read_card(&card).map_err(|e| Trouble::Other(e.to_string()))
         };
-        let channel = runtime()
-            .block_on(async { tokio::time::timeout(DIAL, open).await })
-            .unwrap_or(Err(Trouble::Gone))?;
+        let psm = in_time(card)?;
+        if psm == NO_CHANNEL {
+            return over_gatt(connected);
+        }
+        let channel = in_time(async { Ok(central.open_l2cap_channel(&device, Psm(psm)).await?) })?;
         Ok(blocking(channel, Arc::new(connected)))
+    }
+}
+
+fn in_time<T>(work: impl Future<Output = Result<T, Trouble>>) -> Result<T, Trouble> {
+    runtime()
+        .block_on(async { tokio::time::timeout(DIAL, work).await })
+        .unwrap_or(Err(Trouble::Gone))
+}
+
+/// A line to a side without L2CAP channels.
+fn over_gatt(connected: Connected) -> Result<Link, Trouble> {
+    let (central, device) = (connected.central.clone(), connected.device.clone());
+    let down = Uuid::from_u128(DOWN);
+    let inlet = Inlet::default();
+    let (into, from, mut events) = (inlet.clone(), device.clone(), central.events());
+    let hearing = Hearing(runtime().spawn(async move {
+        while let Some(event) = events.next().await {
+            match event {
+                CentralEvent::CharacteristicNotification {
+                    device_id,
+                    char_uuid,
+                    value,
+                } if device_id == from && char_uuid == down => into.feed(&value),
+                CentralEvent::DeviceDisconnected { device_id, .. } if device_id == from => break,
+                _ => {}
+            }
+        }
+        into.end();
+    }));
+    let room = in_time(async {
+        central.subscribe_characteristic(&device, down).await?;
+        Ok(central.mtu(&device).await.saturating_sub(VALUE_HEAD))
+    })?;
+    let post: Post = Box::new(move |packet| {
+        let _hold = (&connected, &hearing);
+        let (up, how) = (Uuid::from_u128(UP), WriteType::WithoutResponse);
+        runtime()
+            .block_on(central.write_characteristic(&device, up, packet.to_vec(), how))
+            .map_err(io::Error::other)
+    });
+    gatt::call(&inlet, room as usize, post, DIAL).map_err(|_| Trouble::Gone)
+}
+
+struct Hearing(JoinHandle<()>);
+
+impl Drop for Hearing {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -207,6 +261,7 @@ pub struct Door {
     peripheral: Arc<Peripheral>,
     /// False once Bluetooth was switched off: the system has then forgotten the service.
     open: Arc<AtomicBool>,
+    lines: Lines,
     task: JoinHandle<()>,
 }
 
@@ -221,13 +276,26 @@ impl Door {
                 .add_service(&GattService {
                     uuid: Uuid::from_u128(SERVICE),
                     primary: true,
-                    characteristics: vec![GattCharacteristic {
-                        uuid: Uuid::from_u128(CARD),
-                        properties: CharacteristicProperties::READ,
-                        permissions: AttributePermissions::READ,
-                        value: card(psm.value()),
-                        descriptors: vec![],
-                    }],
+                    characteristics: vec![
+                        part(
+                            CARD,
+                            CharacteristicProperties::READ,
+                            AttributePermissions::READ,
+                            card(psm.value()),
+                        ),
+                        part(
+                            UP,
+                            CharacteristicProperties::WRITE_WITHOUT_RESPONSE,
+                            AttributePermissions::WRITE,
+                            vec![],
+                        ),
+                        part(
+                            DOWN,
+                            CharacteristicProperties::NOTIFY,
+                            AttributePermissions::READ,
+                            vec![],
+                        ),
+                    ],
                 })
                 .await?;
             peripheral
@@ -238,6 +306,9 @@ impl Door {
                 .await?;
             let open = Arc::new(AtomicBool::new(true));
             let (flag, mut events) = (open.clone(), peripheral.state_events());
+            let mut requests = peripheral.take_requests().ok_or(Trouble::Off)?;
+            let (lines, on_link) = (Lines::default(), Arc::new(on_link));
+            let (from, all) = (peripheral.clone(), lines.clone());
             let task = tokio::spawn(async move {
                 loop {
                     tokio::select! {
@@ -246,17 +317,33 @@ impl Door {
                             Some(Err(_)) => {}
                             None => break,
                         },
+                        request = requests.next() => match request {
+                            Some(PeripheralRequest::Write { client_id, value, responder, .. }) => {
+                                if let Some(responder) = responder {
+                                    responder.success();
+                                }
+                                let (from, to) = (from.clone(), client_id.clone());
+                                all.heard(client_id.as_str(), &value, &on_link, || Some(notifier(from, to)));
+                            }
+                            Some(_) => {}
+                            None => break,
+                        },
                         event = events.next() => match event {
                             Some(PeripheralStateEvent::AdapterStateChanged { powered: false }) | None => break,
+                            Some(PeripheralStateEvent::SubscriptionChanged { client_id, subscribed: false, .. }) => {
+                                all.keep(|id| id != client_id.as_str());
+                            }
                             Some(_) => {}
                         },
                     }
                 }
+                all.keep(|_| false);
                 flag.store(false, Ordering::SeqCst);
             });
             Ok(Self {
                 peripheral,
                 open,
+                lines,
                 task,
             })
         })
@@ -270,9 +357,36 @@ impl Door {
 impl Drop for Door {
     fn drop(&mut self) {
         self.task.abort();
+        self.lines.keep(|_| false);
         let peripheral = self.peripheral.clone();
         runtime().spawn(async move { peripheral.stop_advertising().await });
     }
+}
+
+fn part(
+    id: u128,
+    properties: CharacteristicProperties,
+    permissions: AttributePermissions,
+    value: Vec<u8>,
+) -> GattCharacteristic {
+    GattCharacteristic {
+        uuid: Uuid::from_u128(id),
+        properties,
+        permissions,
+        value,
+        descriptors: vec![],
+    }
+}
+
+fn notifier(peripheral: Arc<Peripheral>, to: DeviceId) -> Post {
+    Box::new(move |packet| {
+        let down = Uuid::from_u128(DOWN);
+        let sent = peripheral.notify_characteristic(&to, down, packet.to_vec());
+        match runtime().block_on(sent).map_err(io::Error::other)? {
+            Delivery::NoSubscriber => Err(io::ErrorKind::BrokenPipe.into()),
+            _ => Ok(()),
+        }
+    })
 }
 
 pub(crate) fn shorten(name: &str, bytes: usize) -> &str {

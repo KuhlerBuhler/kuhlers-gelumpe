@@ -490,9 +490,11 @@ fn incoming_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Keeps the Mac from falling asleep by itself while a phone steers it; the display may go dark.
+/// Keeps the computer from falling asleep by itself while a phone steers it; the display may go dark.
+#[cfg(not(windows))]
 struct Awake(std::process::Child);
 
+#[cfg(not(windows))]
 impl Awake {
     fn hold() -> Option<Self> {
         if !cfg!(target_os = "macos") {
@@ -504,10 +506,36 @@ impl Awake {
     }
 }
 
+#[cfg(not(windows))]
 impl Drop for Awake {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+/// Windows ties the state to the thread, so the pointer keeps this on the one that set it.
+#[cfg(windows)]
+struct Awake(std::marker::PhantomData<*const ()>);
+
+#[cfg(windows)]
+impl Awake {
+    fn hold() -> Option<Self> {
+        use windows::Win32::System::Power::{
+            SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED,
+        };
+        // SAFETY: the call takes flags only.
+        let before = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        (before.0 != 0).then_some(Self(std::marker::PhantomData))
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Awake {
+    fn drop(&mut self) {
+        use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS};
+        // SAFETY: the call takes flags only.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
     }
 }
 
