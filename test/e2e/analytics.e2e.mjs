@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp, go } from "./harness.mjs";
+import { drumTrack, RATE } from "../loop-audio.mjs";
+import { toWav16 } from "../../src/loop-cut.mjs";
 import { analyticsBuildConfig } from "../../tools/analytics-config.mjs";
 
 let h;
@@ -380,4 +382,27 @@ test("tool attempts emit one result and stop at a withdrawal even after re-conse
   assert.equal(result.outcome, "unavailable");
   assert.equal(requests.filter(e => e.event === "operation_result").length, 1);
   assert.equal(started.attempt_id, result.attempt_id);
+});
+
+test("a new catalogue and the sound in the window of its sample are counted without a name", async () => {
+  const { page, requests } = await configuredPage();
+  await page.goto(`${h.url}#sample-catalog`);
+  await page.locator("#cee-analytics-consent").waitFor();
+  await page.click("#cee-analytics-choice-accept-all");
+  const counted = feature => page.waitForResponse(response => {
+    const request = response.request();
+    if (!request.url().startsWith("https://eu.i.posthog.com/") || request.method() !== "POST") return false;
+    const payload = request.postDataJSON();
+    return payload.event === "operation_result" && payload.properties.feature === feature;
+  }).then(response => response.request().postDataJSON().properties);
+  const made = counted("sample_set");
+  await page.click("#cee-cat-new");
+  await page.setInputFiles("#cee-add-files", [h.file("Private.wav", toWav16([drumTrack(125, 1, 1)], RATE))]);
+  const { step, outcome, count } = await made;
+  assert.deepEqual({ step, outcome, count }, { step: "create", outcome: "success", count: 1 });
+  const opened = counted("sample_editor");
+  await page.locator("#cee-sampleset .cee-sf-row .cee-sf-wave canvas").first().click();
+  assert.equal((await opened).outcome, "success");
+  assert.doesNotMatch(JSON.stringify(requests), /Private/);
+  assert.deepEqual(page.errors, []);
 });

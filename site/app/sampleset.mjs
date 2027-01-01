@@ -2,7 +2,7 @@
  * The samples of one sample file as a table, one row per slot: of a catalog, of the connected Electribe over USB (src/usb-sample-file.mjs) or
  * of a copy on the card. Changes are staged (src/sample-edits.mjs) and written in one go.
  */
-import { beginTransfer } from "./analytics-transfer.mjs";
+import { beginOperation, beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { stateText } from "./state.mjs";
@@ -627,7 +627,10 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       sound.replaceChildren(editor.node, job.node);
       menuButton.before(editor.snapButton);
       editor.show(tab);
-      if (await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)), loop }) && heard) editor.play();
+      const finish = beginOperation("sample_editor", "open");
+      const ready = await editor.load(channels, { rate: shownRate, bpm: bpmOf(edits.get(id)), loop });
+      finish(ready ? "success" : "cancelled");
+      if (ready && heard) editor.play();
     }
     const wav = () => toWav16(editor.channels, fileRate);
     /** Puts the changed sound in place of the old one, with the values of the sample. Returns its item. */

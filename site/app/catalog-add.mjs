@@ -1,6 +1,7 @@
 /** The windows that fill catalogs: a new one, more sounds for the open list, and the catalog a single sound goes to. */
 import { FIRST_USER, LAST_USER, emptySampleFile } from "../../src/sample-file.mjs";
 import { soundFacts } from "../../src/sample-catalog.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
 import { PLACE_SYMBOL, dialogField, jobDialog, wayButtons } from "./job-dialog.mjs";
@@ -46,7 +47,9 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
    */
   async function create(files = null) {
     const job = jobDialog({ id: "cee-add", title: t("catalogs.new"), toast });
+    const finish = beginOperation("sample_set", "create");
     let made = null;
+    let stored = 0;
     let there = [];
     async function fromFiles(list) {
       const stop = new AbortController();
@@ -62,6 +65,7 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
         }
         return { ids, broken, left };
       }, stop);
+      stored += got?.ids.length ?? 0;
       if (got?.ids.length === 1) [made] = got.ids;
       if (got?.broken.length || got?.left) { report(job, leftText(got.left), got.broken); return; }
       if (got?.ids.length) { job.dialog.close(); return; }
@@ -78,6 +82,7 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
         }, stop);
         if (id === undefined) { show(); return; }
         made = id;
+        stored++;
         job.dialog.close();
       } finally { release(); }
     }
@@ -101,7 +106,12 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
     if (files) void fromFiles(files);
     else void places().then(found => { there = found; if (job.dialog.querySelector("[data-way]")) show(); });
     await closed;
-    return blank ?? made;
+    if (blank) {
+      made = await blank;
+      if (made !== null) stored++;
+    }
+    finish(stored ? "success" : "cancelled", stored);
+    return made;
   }
 
   /**

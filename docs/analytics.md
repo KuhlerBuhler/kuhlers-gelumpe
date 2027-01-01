@@ -199,7 +199,8 @@ Die Werkzeugereignisse verwenden folgende Schritte:
 | --- | --- | --- |
 | Sample Generator | `generate`, `download` | Bei einem Auftrag feste Soundart oder `custom`, Anzahl erzeugter Varianten, beim Modell-Download feste Modellkennung |
 | Stem Extractor | `split`, `download` | Feste Modellkennung |
-| Sample Editor | `open` | Ergebnis nach Einlesen und Analyse |
+| Sample Editor | `open` | Ergebnis nach Einlesen und Analyse, auf der Seite Editor und im Fenster eines Samples |
+| Kataloge (`sample_set`) | `create` | Zahl angelegter Kataloge im Feld `count`, `cancelled`, wenn keiner entstand |
 | USB-Ton | `listen`, `record` | Bei Aufnahme Zahl der Audioaussetzer im Feld `count`, Verbindungsverlust als Fehler |
 | Backups | `create` | Erstellung des Archivs, eigener Transferversuch der Sicherung beim Speichern |
 | Emulator | `start` | `e2` oder `esx`, Erfolg nach bestätigtem Boot |
