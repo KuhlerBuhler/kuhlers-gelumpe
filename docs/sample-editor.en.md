@@ -8,7 +8,7 @@ The page Editor in the Sample Manager cuts and edits sounds and puts them on the
 
 - Drop a file on the page or pick one: WAV, MP3 and other audio files, up to 10 minutes long.
 - On the Files page every sample has the entry "Open in the editor".
-- In the Stem Extractor, in Sample AI and on the generated samples the scissors lead here, in the catalogue the button "Edit".
+- In the Stem Extractor, in the Sample Generator and on the generated samples the scissors lead here, in the catalogue the button "Edit".
 
 ## Cut
 
