@@ -120,6 +120,8 @@ Die Aktivierung verwendet folgende Umgebungsvariablen:
 | `GELUMPE_ANALYTICS_POLICY_VERSION` | Eindeutige Fassung der zugehörigen Einwilligungsinformation |
 | `GELUMPE_ANALYTICS_GEOIP_READY` | Nach der oben beschriebenen Betreiberprüfung `true` |
 
+Der Pages-Workflow verwendet die eigene Repository-Variable `GELUMPE_ANALYTICS_WEB_ENABLED`. Nur bei `true` und vollständiger Konfiguration ist die Erfassung auf der Website verfügbar. Der Build prüft die erzeugte Konfiguration und die mitgelieferte Datenschutzerklärung. Die Website verwendet diese Erklärung, wenn keine externe URL gesetzt ist.
+
 Für Desktop- und Android-Beta-Builds gibt es zusätzlich die Repository-Variable
 `GELUMPE_ANALYTICS_BETA_ENABLED`. Ist sie `true`, wird die Analysekonfiguration nur für
 eine Version im Format `X.Y.Z-beta.N` übernommen. Reguläre Builds bleiben deaktiviert.
@@ -127,8 +129,7 @@ Die Workflows übergeben den öffentlichen Projektschlüssel, die Einwilligungsf
 die bestätigte Länderbegrenzung und gegebenenfalls eine externe Privacy-URL. Fehlt
 die externe URL, öffnet der Consent-Dialog die mitgelieferte Datenschutzerklärung
 (DE/EN). Der Build prüft nach dem Erstellen der App die erzeugte Konfiguration und
-das Vorhandensein der mitgelieferten Hinweise. Die Fassung `2026-12-23` bezeichnet
-diese Hinweise. Ein leerer oder deaktivierter Beta-Schalter schaltet die Analyse aus.
+das Vorhandensein der mitgelieferten Hinweise. Die App prüft neben der Informationsfassung den Umfang der Einwilligung. Die Erweiterung auf Zubehör, Blechy, Fehlercodes und Web-Statistiken verlangt eine neue Zustimmung. Eine gespeicherte Ablehnung gilt weiter. Ein leerer oder deaktivierter Beta-Schalter schaltet die Analyse aus.
 
 Der öffentliche Projektschlüssel ist in GitHub als Actions-Variable hinterlegt. Die
 Länderbegrenzung wurde am 19. Dezember 2026 mit gespeicherten Testereignissen geprüft.
@@ -146,7 +147,7 @@ Die App-Einstellungen müssen die aktuelle Wahl, den erklärten Umfang und den L
 
 Die zufällige Gastkennung erlaubt Wiedererkennung einer Installation, nicht automatisch einer natürlichen Person. Mehrere Installationen können zur selben Person gehören. Der vorhandene [Discord-Login](konto.md) schaltet keine Analyse ein und führt getrennte Verläufe nicht mit dem Konto zusammen.
 
-Die lokale Speicherung verwendet `cee.analytics.consent` für Auswahl, Informationsfassung, Zeitpunkt und gegebenenfalls freiwillige Länderangabe; `cee.analytics.id` enthält die nach Zustimmung erzeugte zufällige Kennung. Bei Widerruf werden die Kennung und die Länderangabe entfernt und laufende Anfragen nach Möglichkeit abgebrochen. Es gibt keine dauerhafte Ereigniswarteschlange und keine automatischen Wiederholungen: Ausfälle oder Offline-Nutzung können daher Messlücken erzeugen. Eine geänderte Informationsfassung verlangt eine erneute Wahl. Die lokale Auswahl und die mit Ereignissen übermittelte Einwilligungsfassung ersetzen keinen vollständig eingerichteten Nachweis- und Rechteprozess.
+Die lokale Speicherung verwendet `cee.analytics.consent` für Auswahl, Informationsfassung, Umfang, Zeitpunkt und gegebenenfalls freiwillige Länderangabe; `cee.analytics.id` enthält die nach Zustimmung erzeugte zufällige Kennung. Bei Widerruf werden die Kennung und die Länderangabe entfernt und laufende Anfragen nach Möglichkeit abgebrochen. Es gibt keine dauerhafte Ereigniswarteschlange und keine automatischen Wiederholungen: Ausfälle oder Offline-Nutzung können daher Messlücken erzeugen. Eine geänderte Informationsfassung verlangt eine erneute Wahl. Die lokale Auswahl und die mit Ereignissen übermittelte Einwilligungsfassung ersetzen keinen vollständig eingerichteten Nachweis- und Rechteprozess.
 
 Eine freiwillige Länderangabe schaltet GeoIP für die betreffenden Ereignisse ab und setzt den angegebenen Ländercode. Die automatisch abgeleitete Netzherkunft und eine manuelle Angabe bleiben über ihre Herkunft unterscheidbar. Eine solche Korrekturmöglichkeit ist keine Erlaubnis, die serverseitige Länderbegrenzung für die automatische Variante zu überspringen.
 
@@ -172,17 +173,42 @@ Ein Verzeichnis der Verarbeitungstätigkeiten, dokumentierte technische und orga
 
 | Ereignis | Aussage | Fachliche Eigenschaften |
 | --- | --- | --- |
-| `page_viewed` | Ein bekannter App-Bereich wurde geöffnet | `page` |
+| `page_viewed` | Ein bekannter App-Bereich wurde geöffnet | `page`, `account_state` |
+| `account_state_observed` | Der Anmeldestatus wurde nach dem Seitenaufruf festgestellt oder hat sich geändert | `account_state` |
+| `account_sign_in` | Eine aktive Anmeldung wurde erfolgreich abgeschlossen | keine zusätzlichen Eigenschaften |
+| `$pageview` | Ein Seitenaufruf auf der öffentlichen Website für PostHog Web Analytics | `page`, `$current_url`, `$pathname`, `$host`, `$session_id`, `$lib` |
+| `accessory_viewed` | Mindestens die Hälfte einer Produktkarte mit Shop-Link ist sichtbar | `item_id` |
+| `accessory_clicked` | Der Shop-Link wurde angeklickt | `item_id` |
+| `rescue_choice` | Bei Blechy wurde eine vorgegebene Antwort gewählt | `topic`, `answer` |
+| `toast_error` | Eine neue Fehlermeldung wurde eingeblendet | `page`, `topic`, `error_code` |
 | `catalog_item_viewed` | Eine öffentliche Katalog-Detailansicht wurde geöffnet | `feature`, `item_id` |
 | `transfer_started` | Ein beobachteter Übertragungsversuch beginnt | `feature`, `route`, `attempt_id`, gegebenenfalls `item_id`, `effect_kind`, `slot` |
 | `transfer_result` | Ein Ergebnis desselben beobachteten Versuchs liegt vor | dieselbe `attempt_id`, tatsächliche `route`, `outcome`, gegebenenfalls kontrollierter `error_code` |
-| `operation_result` | Ein fachlicher Prüf-/Verarbeitungsschritt meldet ein Ergebnis | `feature`, `step`, `outcome`, gegebenenfalls kontrollierter `error_code` |
+| `operation_started` | Ein beobachteter Werkzeugvorgang beginnt | `feature`, `step`, `attempt_id`, gegebenenfalls feste `item_id` |
+| `operation_result` | Ein fachlicher Prüf-/Verarbeitungsschritt meldet ein Ergebnis | `feature`, `step`, `outcome`, gegebenenfalls `attempt_id`, kontrollierter `error_code` und `count` |
 
-`route` unterscheidet `usb`, `sd`, `file_picker` und `download`. `outcome` unterscheidet `initiated`, `success`, `cancelled`, `error` und `unavailable`. Eine fehlende Ergebnisnachricht ist unbekannt, keine bestätigte Ablehnung oder Störung. Nach einem Zustimmungswechsel wird ein alter Versuch nicht unter einer neuen Analysekennung fortgesetzt.
+Web Analytics zählt nur die zusätzlichen `$pageview`-Ereignisse auf `https://gelumpe.morgenschiss.de`. Die App setzt den Pfad aus dem bekannten Bereich zusammen. Suchparameter, Fragmente und Verweise bleiben außen vor. Eine zufällige Sitzungskennung gilt im Tab bis zum Neuladen, Widerruf, 30 Minuten ohne Seitenwechsel oder spätestens 24 Stunden. Für die Zahl aktiver Installationen zählt nur `page_viewed`. Eine automatische Wiederherstellung zählt nicht als neue Anmeldung. Eine Installation erscheint pro Kalendertag in der höchsten beobachteten Gruppe: angemeldet, abgemeldet, unbekannt. Frühere Ereignisse ohne Status und nicht auflösbare Sitzungen bleiben unbekannt. Die Erweiterung auf den Anmeldestatus erfordert eine neue Zustimmung.
+
+Zubehöransichten zählen beim Erreichen der Sichtbarkeitsschwelle. Ein erneutes Einblenden kann eine weitere Ansicht ergeben. Klicks belegen keinen Kauf. Blechys Suchtext und die Inhalte abgelegter Dateien bleiben lokal. Fehlercodes sind feste Schlüssel aus der Texttabelle. Für freie Meldungen steht `unclassified`. Wiederholt sich eine noch sichtbare Meldung, zählt die App sie einmal.
+
+`route` unterscheidet `usb`, `sd`, `emulator`, `file_picker` und `download`. Ein Sample auf der virtuellen Karte zählt als `emulator`. `outcome` unterscheidet `initiated`, `success`, `cancelled`, `error` und `unavailable`. Eine fehlende Ergebnisnachricht ist unbekannt, keine bestätigte Ablehnung oder Störung. Nach einem Zustimmungswechsel wird ein alter Versuch nicht unter einer neuen Analysekennung fortgesetzt.
+
+Die Werkzeugereignisse verwenden folgende Schritte:
+
+| Werkzeug | Schritt | Zusätzliche Merkmale |
+| --- | --- | --- |
+| Sample Generator | `generate`, `download` | Bei einem Auftrag feste Soundart oder `custom`, Anzahl erzeugter Varianten, beim Modell-Download feste Modellkennung |
+| Stem Extractor | `split`, `download` | Feste Modellkennung |
+| Sample Editor | `open` | Ergebnis nach Einlesen und Analyse |
+| USB-Ton | `listen`, `record` | Bei Aufnahme Zahl der Audioaussetzer im Feld `count`, Verbindungsverlust als Fehler |
+| Backups | `create` | Erstellung des Archivs, eigener Transferversuch der Sicherung beim Speichern |
+| Emulator | `start` | `e2` oder `esx`, Erfolg nach bestätigtem Boot |
 
 Technische Vergleichsmerkmale sind `app_version`, `platform`, `client`, `language`, `connection`, `schema_version` und `consent_version`, gegebenenfalls `model` und `firmware_version`. `country_source` unterscheidet freiwillige Angabe und IP-Zuordnung; der verbleibende PostHog-Ländercode ist `$geoip_country_code`. Die zufällige `distinct_id` bezeichnet eine teilnehmende Installation, keine verifiziert einzelne Person. Personenprofile werden mit dieser Integration nicht angelegt.
 
-Als erste private Dashboards eignen sich:
+Das private Dashboard wertet die letzten 30 Tage aus. Die vier Balkendiagramme zeigen Aufrufe je Bereich, sichtbare Zubehörprodukte und Shop-Klicks, die erste Themenwahl bei Blechy sowie Fehler nach Bereich und Code. Der Platzhalter `{filters}` in den SQL-Abfragen übernimmt die Dashboard-Filter. Die Zahl der Kennungen gibt an, wie viele Installationen beteiligt waren.
+
+Weitere Auswertungen:
 
 - **Plugin-Ablauf:** Detailansicht → Übertragungsversuch → beobachtetes Ergebnis, nach öffentlicher `item_id` und tatsächlichem Weg. Dateidownloads und bestätigte Schreibwege getrennt darstellen.
 - **Übertragungsqualität:** verschiedene Versuche anhand `attempt_id` zählen; Erfolg, Abbruch, Fehler, nicht verfügbare und fehlende Ergebnisse je Weg unterscheiden. Für echtes USB zusätzlich `connection=real_device` filtern.

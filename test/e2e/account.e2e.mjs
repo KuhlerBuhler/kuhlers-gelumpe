@@ -471,3 +471,48 @@ for (const width of [1280, 860, 390]) test(`account opens from the settings menu
   assert.equal(await rightmost(), true);
   assert.deepEqual(page.errors, []);
 });
+
+test("consented account analytics distinguish login from restore and omit Discord data", async () => {
+  const { page } = await configuredPage();
+  const events = [];
+  await page.route("**/app/analytics-config.mjs", route => route.fulfill({
+    contentType: "text/javascript",
+    body: 'export const ANALYTICS_CONFIG = { enabled: true, projectKey: "phc_test", privacyUrl: "./analytics-privacy.html", policyVersion: "account-analytics-test", geoipReady: true };',
+  }));
+  await page.route("https://eu.i.posthog.com/**", route => {
+    if (route.request().method() === "POST") events.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 1 }, headers: { "access-control-allow-origin": website } });
+  });
+  const emitted = (event, state) => page.waitForRequest(request => {
+    if (!request.url().startsWith("https://eu.i.posthog.com/") || request.method() !== "POST") return false;
+    const body = request.postDataJSON();
+    return body.event === event && body.properties.account_state === state;
+  });
+  await page.goto(`${website}/#account`);
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  assert.deepEqual(events, []);
+  const guest = emitted("page_viewed", "signed_out");
+  await page.click("#cee-analytics-choice-accept-all");
+  await guest;
+  await page.click("#cee-account-login");
+  const signIn = emitted("account_sign_in");
+  const signedIn = emitted("account_state_observed", "signed_in");
+  const popup = page.waitForEvent("popup");
+  await page.click("#cee-account-continue");
+  await (await popup).close();
+  await Promise.all([signIn, signedIn]);
+  const restored = page.waitForRequest(request => {
+    if (!request.url().startsWith("https://eu.i.posthog.com/") || request.method() !== "POST") return false;
+    const { event, properties } = request.postDataJSON();
+    return (event === "page_viewed" || event === "account_state_observed") && properties.account_state === "signed_in";
+  });
+  await page.reload();
+  await restored;
+  const signedOut = emitted("account_state_observed", "signed_out");
+  await page.click("#cee-account-logout");
+  await signedOut;
+  await page.waitForTimeout(100);
+  assert.equal(events.filter(e => e.event === "account_sign_in").length, 1);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE-CREATOR|1563936335411019856/);
+  assert.equal(JSON.stringify(events).includes(cookieValue), false);
+});

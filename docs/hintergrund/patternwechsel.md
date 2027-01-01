@@ -162,8 +162,8 @@ Pattern 7 (1 Takt) nach Pattern 8, Zeit relativ zur Entscheidung T0 der Engine. 
 
 Die Schrittzählung (`0xC031668C`) zeigt beim Wechsel kurz einen Zeiger (`0xC0...`) statt 0 bis 63: die Stelle
 ist dann kein Zähler, sondern wird anders benutzt. Sie ist als Messpunkt für den Wechsel unbrauchbar; der
-MIDI-Takt (Clock-Zählung ab dem Start) und der Engine-Haken `0xC005F1B8` sind die verlässlichen Anker.
-(**gemessen**.)
+MIDI-Takt (Clock-Zählung ab dem Start) und der Engine-Haken `0xC005F1B8` sind die verlässlichen Anker. Im Stand
+liest sie `0xAAAAAAAA`. Den Schritt eines Parts zeigt `0xC06904B0 + 0x48 * Part`. (**gemessen**.)
 
 ### 2.3 Flash: es gibt keinen Lesezugriff beim Wechsel
 

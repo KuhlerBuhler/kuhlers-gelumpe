@@ -8,6 +8,7 @@ import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { secondsText } from "./sound-save.mjs";
 import { soundEditor, soundJob } from "./sound-editor.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
 
 const toast = toastFor("h:wavs");
@@ -51,14 +52,16 @@ export function sampleEditorPage(root, { save }) {
   const title = el("h1", { className: "cee-home-title cee-loop-name", id: "cee-edit-name" });
   const other = iconButton("cee-edit-other", "swap", t("backup.other"));
   other.addEventListener("click", () => pick.click());
-  const showName = name => { title.textContent = name || t("plugins.page.editor"); other.hidden = !name; };
+  const head = el("div", {}, [title, other]);
+  // Without a sound the title would repeat the page name of the navbar.
+  const showName = name => { title.textContent = name || t("plugins.page.editor"); head.className = name ? "cee-loop-head" : "ui-sr-only"; other.hidden = !name; };
 
   const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-edit-save", textContent: t("common.save"), onclick: () => void saveSound() });
   const result = el("div", { className: "cee-sec" }, [editor.node, el("div", { className: "actions" }, saveButton)]);
   const showResult = on => { result.hidden = editor.node.hidden = !on; };
   showResult(false);
   showName("");
-  root.replaceChildren(el("div", { className: "cee-sec" }, [el("div", { className: "cee-loop-head" }, [title, other]), pickZone, job.node, result]));
+  root.replaceChildren(el("div", { className: "cee-sec" }, [head, pickZone, job.node, result]));
 
   // ---- Files -------------------------------------------------------------------------------
   async function mayDrop() {
@@ -69,9 +72,10 @@ export function sampleEditorPage(root, { save }) {
   async function open(file, { bpm = null } = {}) {
     if (!await mayDrop()) return;
     editor.halt();
+    const finish = beginOperation("sample_editor", "open");
     const mine = token = {};
     const say = (text, percent) => job.show(t("loop.analysing"), text, percent);
-    const fail = text => { job.node.hidden = true; pickZone.hidden = !!fileName; showResult(!!fileName); showName(fileName); toast(text, "error"); };
+    const fail = text => { job.node.hidden = true; pickZone.hidden = !!fileName; showResult(!!fileName); showName(fileName); finish("error"); toast(text, "error"); };
     pickZone.hidden = true;
     showResult(false);
     job.node.hidden = false;
@@ -79,10 +83,11 @@ export function sampleEditorPage(root, { save }) {
     say(t("loop.step.read"));
     let sound;
     try { sound = await decodeFile(file); } catch { sound = undefined; }
-    if (token !== mine) return;
+    if (token !== mine) { finish("cancelled"); return; }
     if (!sound?.[0]?.length && sound !== null) { fail(t("loop.unreadable", { name: file.name })); return; }
     if (sound === null) { fail(t("loop.tooLong")); return; }
-    if (!await editor.load(sound, { rate: RATE, bpm, say })) return;
+    if (!await editor.load(sound, { rate: RATE, bpm, say })) { finish("cancelled"); return; }
+    finish("success");
     fileName = file.name;
     job.node.hidden = true;
     showResult(true);

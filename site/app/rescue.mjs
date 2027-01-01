@@ -3,7 +3,9 @@
  * at a time, with the answers as buttons; the first answer is typed, and the cases that fit come up above the field. What is only to read follows by itself after a second; Blechy waits only where
  * the person has to do or answer something. Content: data/rescue.mjs.
  */
+import { track } from "./analytics.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { el } from "./fields.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { FLOW, LINKS, BUTTONS, FOLDERS, CASES, FIRST_CASES, MAX_SHOWN, destOf, passSteps } from "../../data/rescue.mjs";
@@ -133,7 +135,7 @@ const KNOWN = {
 const FILES = {
   korgBlueHead: async bytes => {
     const res = await korgBlueForSampler(bytes);
-    if (!res.ok) { toast(t(res.why === "size" ? "rescue.file.size" : "rescue.file.notKorgBlue"), "error"); return false; }
+    if (!res.ok) { toast(messageText(res.why === "size" ? "rescue.file.size" : "rescue.file.notKorgBlue"), "error"); return false; }
     saveFile(res.bytes, "SYSTEM.VSB", { analytics: { feature: "rescue" }, note: t("rescue.file.saved") });
     return true;
   },
@@ -529,6 +531,7 @@ export function rescuePage(root, context = {}) {
   }
 
   function choose(c) {
+    track("rescue_choice", { topic: path.at(-1), answer: c.id ?? c.label });
     if (c.run) return c.run();
     if (c.pick) return look(c, nodes[path.at(-1)].card);
     const at = path.length - 1;

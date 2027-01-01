@@ -17,7 +17,7 @@ import { deviceSampleCrc, readDeviceEntry, downloadDeviceSamples, needsCompactio
 import { CATEGORIES } from "../../src/samples.mjs";
 import { zipFiles } from "../../src/zip.mjs";
 import { t } from "./i18n.mjs";
-import { number } from "../../src/text.mjs";
+import { number, text as messageText } from "../../src/text.mjs";
 import { pcmOf, peaksOf, samplePlayer } from "./sample-audio.mjs";
 import { openMenu } from "./menu.mjs";
 import { pressable } from "./row-press.mjs";
@@ -212,16 +212,16 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       try {
         const item = itemFromWav(wav, to, cleanSampleName(name) || `Sample${to + 1}`);
         items.push({ ...item, ...values, ...(bpm ? { bpm } : {}) });
-      } catch (e) { toast(t("sampleset.rejected", { name, error: e.message }), "error"); }
+      } catch (e) { toast(messageText("sampleset.rejected", { name, error: e.message }), "error"); }
     }
-    if (left.length) toast(t("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error");
+    if (left.length) toast(messageText("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error");
     if (items.length) edits.put(items);
     return items.length > 0;
   }
 
   async function addFiles(files, target) {
     const { groups, broken } = await readFiles(files);
-    for (const { name, problem } of broken) toast(t("sampleset.rejected", { name, error: problem }), "error");
+    for (const { name, problem } of broken) toast(messageText("sampleset.rejected", { name, error: problem }), "error");
     const sounds = groups.flatMap(group => group.sounds);
     if (sounds.length && addSounds(sounds, target ?? {})) render();
   }
@@ -293,8 +293,8 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     const from = edits.get(id).slot;
     if (slot !== from && slot >= FIRST_USER && slot <= LAST_USER && !await sureOf([from, slot], t("sampleset.move"))) { showDetail(); render(); return; }
     const result = Number.isInteger(slot) ? edits.move(id, slot) : "range";
-    if (result === "range") toast(t("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
-    if (result === "taken") toast(t("samplefile.slotTaken", { slot: slot + 1 }), "error");
+    if (result === "range") toast(messageText("sampleset.move.slot", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
+    if (result === "taken") toast(messageText("samplefile.slotTaken", { slot: slot + 1 }), "error");
     if (result === "moved") toast(t("sampleset.moved.patterns", { from: from + 1, to: slot + 1 }), "info");
     if (result === "swapped") toast(t("sampleset.swapped.patterns", { a: from + 1, b: slot + 1 }), "info");
     showDetail();
@@ -305,7 +305,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   function moveUp(ids) {
     const from = edits.get(ids[0]).slot;
     const moved = edits.moveToFree(ids);
-    if (moved < ids.length) toast(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
+    if (moved < ids.length) toast(messageText("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error");
     else if (moved === 1) toast(t("sampleset.moved.patterns", { from: from + 1, to: edits.get(ids[0]).slot + 1 }), "info");
     else toast(t("sampleset.moved.many"), "info");
     render();
@@ -317,7 +317,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     const missing = source === "device" ? items.filter(i => i.entry && !loaded.has(i.entry)) : [];
     if (missing.length) {
       const s = session();
-      if (!s) { toast(t("sampleset.device.gone"), "error"); return null; }
+      if (!s) { toast(messageText("sampleset.device.gone"), "error"); return null; }
       const total = missing.reduce((sum, i) => sum + i.entry.length, 0);
       const stop = new AbortController();
       const ok = await busyWith(t("sampleset.device.loading"), async p => {
@@ -349,7 +349,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       });
       playing = id;
       showPlaying(id);
-    } catch (e) { toast(t("sampleset.playFailed", { error: e.message }), "error"); }
+    } catch (e) { toast(messageText("sampleset.playFailed", { error: e.message }), "error"); }
   }
 
   async function saveWavs(ids) {
@@ -397,7 +397,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         const item = itemFromWav(edits.entryBytes(i, raw.get(i.id)), i.slot, i.name, options);
         if (item.skip) toast(t(item.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: title(i) }), "info");
         else made.push(item);
-      } catch (e) { toast(t("sampleset.rejected", { name: title(i), error: e.message }), "error"); }
+      } catch (e) { toast(messageText("sampleset.rejected", { name: title(i), error: e.message }), "error"); }
     }
     selected.clear();
     if (made.length) edits.put(made);
@@ -1004,7 +1004,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
 
   async function saveToDevice() {
     const s = session();
-    if (!s) { toast(t("sampleset.device.gone"), "error"); return; }
+    if (!s) { toast(messageText("sampleset.device.gone"), "error"); return; }
     const plan = edits.plan();
     const rebuild = needsCompaction(parsed, plan);
     const finish = beginTransfer({ feature: "sample_set", route: "usb" });
@@ -1030,7 +1030,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   /** Writes the changed copy back to its place on the card. */
   async function saveToCard() {
     const to = copy;
-    if (!to.mounted && !session()) { toast(t("sampleset.device.gone"), "error"); return; }
+    if (!to.mounted && !session()) { toast(messageText("sampleset.device.gone"), "error"); return; }
     const out = applyPlan(base, edits.plan());
     if (!(await window.ui?.confirm({ title: t("card.changed.title", { name: to.path }), text: t("card.replace.text"), confirmLabel: t("sampleset.device.confirm.label") }))) return;
     const stop = new AbortController();
@@ -1063,7 +1063,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     const bytes = await from.read();
     if (!bytes) return false;
     try { showCopy(bytes, from); }
-    catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return false; }
+    catch (e) { toast(e instanceof SampleFileError ? e.message : messageText("sampleset.unreadable", { error: e.message }), "error"); return false; }
     return true;
   }
 

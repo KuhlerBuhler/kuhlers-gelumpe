@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
@@ -16,6 +17,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   private var page: WebView? = null
+
+  // wry would leave the app: the page changes its address without adding to the history.
+  override val handleBackNavigation = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // The page is dark in either system theme: light signs on the bars, and --color-bg-page of the design behind them.
@@ -78,5 +82,16 @@ class MainActivity : TauriActivity() {
     // Android draws no text below 8 px by default; on the small drawn Electribe the labels would then run into each other.
     webView.settings.minimumFontSize = 1
     webView.settings.minimumLogicalFontSize = 1
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() = goBack(webView)
+    })
+  }
+
+  /** The page takes the step back itself (site/app/back.mjs) and answers false when none is left. A page that is not ours has no answer. */
+  private fun goBack(webView: WebView) {
+    webView.evaluateJavascript("window.__GELUMPE_BACK ? window.__GELUMPE_BACK() : null") { done ->
+      if (done == "true") return@evaluateJavascript
+      if (done != "false" && webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+    }
   }
 }

@@ -66,7 +66,7 @@ export function soundsPage(root, options) {
   const search = el("input", { type: "search", className: "input", id: "cee-sounds-search", placeholder: t("soundai.search"), ariaLabel: t("soundai.search"), spellcheck: false, autocomplete: "off", oninput: () => { more.reset(); draw(); } });
   const list = el("ul", { className: "ui-card-grid cee-sounds", id: "cee-sounds-list" });
   const none = el("p", { className: "muted", id: "cee-sounds-none", role: "status" });
-  const title = el("h1", { className: "cee-home-title", tabIndex: -1, textContent: t("nav.generated") });
+  const title = el("h1", { className: "ui-sr-only", tabIndex: -1, textContent: t("nav.generated") });
   const page = el("div", { className: "cee-sec" }, [title, search, list, none]);
   root.replaceChildren(page);
   /** Keeps the page's height and place, so the next trash can comes to lie under the mouse. */

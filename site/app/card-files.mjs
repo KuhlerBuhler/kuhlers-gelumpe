@@ -4,6 +4,7 @@
  * way to the app instead.
  */
 import { el } from "./fields.mjs";
+import { text as messageText } from "../../src/text.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { choose } from "./choose.mjs";
@@ -134,7 +135,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     render();
     try { return await work(s, step, stop.signal); }
     catch (e) {
-      if (!stop.signal.aborted) toast(t("card.failed", { error: e.message }), "error");
+      if (!stop.signal.aborted) toast(messageText("card.failed", { error: e.message }), "error");
       return undefined;
     } finally {
       release();
@@ -195,7 +196,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
   async function makeText() {
     const name = await askName({ title: t("card.newText"), value: t("card.newTextName"), confirmLabel: t("card.create") });
     if (name === null) return;
-    if (found(name)) { toast(t("card.nameTaken", { name }), "error"); return; }
+    if (found(name)) { toast(messageText("card.nameTaken", { name }), "error"); return; }
     const target = path.named(name);
     if (canOpen()) { await openCopy(session(), target, new Uint8Array()); return; }
     editText(name, "", text => store(target, new TextEncoder().encode(text), new Date(), false));
@@ -227,15 +228,15 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     const target = path.named(name);
     const role = cardRole(target.text);
     // The device swaps its sample file through its own commands, which the Samples page sends. In a card of the computer or the emulator it is a file.
-    if (role === "samples" && !(session() instanceof MountedCard)) { toast(t("card.role.samples", { page: t("nav.groupSamples") }), "error"); return true; }
-    if (file.size > MAX_FILE) { toast(t("card.tooLarge"), "error"); return true; }
-    if (space?.free != null && file.size > space.free) { toast(t("card.noRoom", { name, size: size(file.size), free: size(space.free) }), "error"); return false; }
+    if (role === "samples" && !(session() instanceof MountedCard)) { toast(messageText("card.role.samples", { page: t("nav.groupSamples") }), "error"); return true; }
+    if (file.size > MAX_FILE) { toast(messageText("card.tooLarge"), "error"); return true; }
+    if (space?.free != null && file.size > space.free) { toast(messageText("card.noRoom", { name, size: size(file.size), free: size(space.free) }), "error"); return false; }
     if (role === "samples") {
       try { parseSampleFile(new Uint8Array(await file.arrayBuffer())); }
-      catch (e) { toast(e instanceof SampleFileError ? e.message : t("sampleset.unreadable", { error: e.message }), "error"); return true; }
+      catch (e) { toast(e instanceof SampleFileError ? e.message : messageText("sampleset.unreadable", { error: e.message }), "error"); return true; }
     }
     const there = found(name);
-    if (there?.folder) { toast(t("card.nameTaken", { name }), "error"); return true; }
+    if (there?.folder) { toast(messageText("card.nameTaken", { name }), "error"); return true; }
     if ((there || role === "firmware") && !(await ask({
       title: there ? t("card.replace.title", { name }) : t("card.upload"),
       text: [there ? t("card.replace.text") : null, roleText(target)].filter(Boolean).join(" "),
@@ -287,7 +288,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
       const id = await openFile(target.name, bytes);
       const state = await openedState(id);
       opened.push({ id, from, target, bytes, last: state, done: state });
-    } catch (e) { toast(t("card.openFailed", { name: target.name, error: e?.message ?? String(e) }), "error"); return; }
+    } catch (e) { toast(messageText("card.openFailed", { name: target.name, error: e?.message ?? String(e) }), "error"); return; }
     toast(t("card.opened", { name: target.name }), "info");
     if (opened.length === 1) setInterval(look, LOOK_MS);
   }
@@ -324,7 +325,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     if (!bytes) return;
     let text;
     try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
-    catch { toast(t("card.notText", { name: row.name }), "error"); return; }
+    catch { toast(messageText("card.notText", { name: row.name }), "error"); return; }
     const windows = text.includes("\r\n");       // a textarea keeps "\n" only
     editText(row.name, text, next => store(target, new TextEncoder().encode(windows ? next.replaceAll("\n", "\r\n") : next), new Date(), true), roleText(target));
   }
@@ -365,7 +366,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     if (name === null || name === row.name) return;
     await run(async s => {
       try { await renameCard(s, target, name); }
-      catch (e) { if (e instanceof SendError && e.code === EXISTS) { toast(t("card.nameTaken", { name }), "error"); return; } throw e; }
+      catch (e) { if (e instanceof SendError && e.code === EXISTS) { toast(messageText("card.nameTaken", { name }), "error"); return; } throw e; }
       await readHere(s);
     });
   }
@@ -380,7 +381,7 @@ export function cardFilesPage(root, { device, web, go, openSamples, emulatorCard
     }))) return;
     await run(async s => {
       try { await deleteCard(s, target, row.folder); }
-      catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(t("card.folderFull", { name: row.name }), "error"); return; } throw e; }
+      catch (e) { if (row.folder && e instanceof SendError && e.code === NOT_EMPTY) { toast(messageText("card.folderFull", { name: row.name }), "error"); return; } throw e; }
       await readHere(s);
     });
   }

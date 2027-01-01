@@ -101,8 +101,8 @@ test("the preset catalogs filter by category and search, by keyboard too, and fi
   await chip("Alle").click();
   assert.ok(await chip("Alle").evaluate(onScreen));
   const size = async s => page.locator(s).first().evaluate(n => parseFloat(getComputedStyle(n).fontSize));
-  const [title, group, card] = [await size("#cee-bk-page-presets h1"), await size("#cee-bk-ifx-catalog .cee-catalog-group-title"), await size("#cee-bk-ifx-catalog h3")];
-  assert.ok(title > group && group > card, `page title, category and card go down in size: ${title}, ${group}, ${card}`);
+  const [group, card] = [await size("#cee-bk-ifx-catalog .cee-catalog-group-title"), await size("#cee-bk-ifx-catalog h3")];
+  assert.ok(group > card, `category and card go down in size: ${group}, ${card}`);
   assert.equal(await page.locator("#cee-bk-page-presets h1").textContent(), "Insert-Effekte");
 
   // Mehr anzeigen by keyboard: the rest of the group, the focus on the first new card.

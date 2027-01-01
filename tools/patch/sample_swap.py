@@ -27,8 +27,9 @@ is tried again. Native DSP transaction
 guards initialize at library entry unless cold-start EXIT selects the native path. Resource acquisition yields with a one-second deadline. Native sample transfers and transactions in the swap's own
 task-bound step have protocol deadlines; unrelated native commands retain their original protocol waits.
 A DSP row the user changed since the start (sampling, resampling, a sample edit) is never evicted: the loader's and the
-swap's rows keep a signature (SIG), and only a row that still matches it may leave the DSP. EXPORT ALL SAMPLE is refused
-while the swap is on or failed ("Warning / Samples Auto-Saved"), since the DSP may hold only part of the file.
+swap's rows keep a signature (SIG), and only a row that still matches it may leave the DSP. EXPORT ALL SAMPLE copies an .all
+loaded with IMPORT SAMPLE over e2sSample.all (export_list). With e2sSample.all itself as the library, or the swap failed, it is
+refused ("Warning / Samples Auto-Saved"): the changes are in the file already, and the DSP may hold only part of it.
 The blue Synth is refused: its RAM places are not mapped.
 
 Hooks (the same addresses in both builds, checked byte for byte):
@@ -47,7 +48,7 @@ Hooks (the same addresses in both builds, checked byte for byte):
               it works for 15 ms while the sequencer runs and for a frame (40 ms) while it is stopped
   0xC005F1D4  the sequence end's switch: a pattern whose samples are not ready is not switched to
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
-  0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
+  0xC0039FB0  EXPORT ALL SAMPLE's f_open: copies an imported list, else refused while the swap is on or failed
   0xC0039FBC  EXPORT ALL SAMPLE's FatFs code mapper: the refusal shows "Warning / Samples Auto-Saved"
   PICK_SITES  SAMPLE EDIT's sample choice: a slot the file holds counts as holding a sample, loaded or not, and the
               swap loads the one SAMPLE EDIT shows
@@ -175,6 +176,8 @@ assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
 CARD_RETRIES = 3
 KILL = 0x2000                   # EXIT held at power-on
 EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
+EXPORT_RESULT = 0x80            # export_list's result: this plus the firmware's own error code, 0 for a finished export
+CARD_FULL = 6                   # the firmware's error code for a card without room
 
 # State words (STATE + offset). FF at power-on; the loader's f_open hook sets them when the swap goes on.
 FIELDS = """MODE GEN SESSION WASPLAY POSTED REQ FILE FILEGEN PREP P_LEN P_BITS P_FBYTES J_STATE J_SLOT J_SRC J_DST
@@ -197,6 +200,7 @@ SAMPLE_COUNT_AT = 0xC004E3C4
 
 FIRMWARE = dict(
     F_OPEN=0xC009DB60, F_READ=0xC009DD74, F_LSEEK=0xC009E404, F_CLOSE=0xC009E3DC,
+    F_WRITE=0xC009DFB8, F_UNLINK=0xC009E9B8, CARD_FREE=0xC003536C, EXPORT_PROGRESS=0xC0039A80,
     PARSER=0xC0035B10, RESERVE=0xC004EDF0, DELETE=0xC004E558, POST=0xC002D5D8, STORED=0xC004CC50,
     PLAYER=0xC002FAFC, PSEL=0xC00431F0, TRANSPORT=0xC0030D28, REPEATS=0xC004A3D8,
     PART=0xC009AF20, PART_UPDATE=0xC0099FFC, VOICE_USED=0xC009115C, VOICES=0xC06916A0,
@@ -273,9 +277,9 @@ SITES = [
     (0xC0086DB4, None, 0xC003F7D0, "ss_next_text", True, True,
      "the main screen's lower line shows how many samples of the next pattern are loaded while they load"),
     (0xC0039FB0, None, 0xC009DB60, "ss_export_open", True, False,
-     "EXPORT ALL SAMPLE does not rewrite e2sSample.all while the DSP holds only part of it"),
+     "EXPORT ALL SAMPLE copies an imported list as a whole; the DSP holds only part of it"),
     (0xC0039FBC, None, 0xC0035428, "ss_export_code", True, False,
-     "a refused EXPORT ALL SAMPLE shows that the samples are saved already"),
+     "EXPORT ALL SAMPLE shows the result of the copy, or that the samples are saved already"),
 ]
 SITES += [(site, None, FIRMWARE['F_READ'], 'names_parser_read', True, True,
            'metadata parser reads require the full requested length') for site in sample_names.READS]
@@ -315,6 +319,8 @@ CALLED = (
     (0xC00818D8, 0x08, "pattern selector's number"),
     (0xC0086D30, 0x90, "main screen's lower line: dirty flag at +0x14, its text at +0x50"),
     (0xC0039FA0, 0x2C, "full sample export: default path, f_open and its error return"),
+    (0xC0039A80, 0xA8, "full sample export: percent from the progress object's done and total bytes"),
+    (0xC003536C, 0x7C, "free bytes of the card, with the firmware's own error code"),
     (0xC0048460, 0x40, "part edit the SAMPLE knob calls (editor, part | 0x10, 0, field, value, refresh)"),
     (0xC0083DB0, 0x40, "window opener (window, value)"),
     (0xC007DF24, 0x100, "the sample choice's next-used and previous-used slot searches"),
@@ -356,7 +362,8 @@ def equs(screens):
              "AUX": AUX, "CORNER_X": CORNER_X, "CORNER_Y": CORNER_Y, "CORNER_W": CORNER_W, "CORNER_H": CORNER_H, "BLECH_MENU": BLECH_MENU, "PAGES_SCREEN": PAGES_SCREEN, "SE_MODEL_PTR": SE_MODEL_PTR, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
              "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
              "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
-             "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
+             "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_RESULT": EXPORT_RESULT,
+             "CARD_FULL": CARD_FULL, "EXPORT_MAP": 0xC0035428,
              "FILE_READ": sample_owner.READ, "FILE_RECOVER": sample_owner.RECOVER, **OFF}
     return "".join(f".equ {k}, {v:#x}\n" for k, v in names.items())
 
@@ -1956,13 +1963,14 @@ slot_clean:
     pop {r4, pc}
 
 ; Replaces the bl f_open of EXPORT ALL SAMPLE (mode create and write). While the swap is on or failed, the DSP holds only
-; part of the file: the export would cut the collection down to it. The firmware leaves before the file is touched, and its
-; error window says that the samples are saved already (export_refuse).
+; part of the collection: the firmware's own loop would cut it down to that. With the swap on, export_list copies the
+; collection's file instead; failed, the export is refused before the file is touched (export_refuse).
 ss_export_open:
     ldr r12, =ST
     ldr r12, [r12, #MODE]
     cmp r12, #1
-    cmpne r12, #2
+    beq export_list
+    cmp r12, #2
     bne F_OPEN
     b export_refuse
 .pool
@@ -3043,13 +3051,168 @@ ex_text:
     .asciz "Samples Auto-Saved"
     .align 2
 
-; Replaces EXPORT ALL SAMPLE's bl of the FatFs code mapper: export_refuse's result goes to the window as it is.
+; Replaces EXPORT ALL SAMPLE's bl of the FatFs code mapper: export_refuse's result goes to the window as it is, and
+; export_list's EXPORT_RESULT + n is the firmware's own code n, 0 for a finished export.
 ss_export_code:
     cmp r0, #EXPORT_REFUSED
     moveq r0, #ERR_OURS
-    bxeq lr
+    subhi r0, r0, #EXPORT_RESULT
+    bxhs lr
     b EXPORT_MAP
 
+"""
+
+EXPORT_LIST = r"""
+; EXPORT ALL SAMPLE with the swap on: r0 the firmware's closed file object, r1 the path of e2sSample.all, r8 the export's
+; progress (+0x19 canceled, +0x1C bytes in all, +0x20 bytes done). The swap's library is the file IMPORT SAMPLE loaded last:
+; another file than e2sSample.all is copied over it, byte for byte, and is the swap's library from then on. The two are
+; compared by their first cluster, since the browser spells the same path another way. The library's own file needs no
+; export: every change is in it already (export_refuse), also while the card holds no library yet. A copy that fails or is canceled leaves no e2sSample.all.
+export_list:
+    push {r4-r11, lr}
+    sub sp, sp, #12
+    mov r4, r0
+    mov r5, r1
+    ldr r11, =ST
+    mov r6, #0
+    mov r2, #1
+    bl F_OPEN
+    cmp r0, #4
+    cmpne r0, #5
+    beq xl_library
+    cmp r0, #0
+    bne xl_out
+    ldr r6, [r4, #0x10]
+    mov r0, r4
+    bl F_CLOSE
+    cmp r0, #0
+    bne xl_out
+xl_library:
+    mov r0, r4
+    add r1, r11, #PATH
+    mov r2, #1
+    bl F_OPEN
+    cmp r0, #0
+    beq xl_opened
+    cmp r0, #4
+    cmpne r0, #5
+    cmpeq r6, #0
+    beq xl_refuse
+    b xl_out
+xl_opened:
+    ldr r7, [r4, #12]
+    ldr r9, [r4, #0x10]
+    mov r0, r4
+    bl F_CLOSE
+    cmp r0, #0
+    bne xl_out
+    cmp r6, r9
+    bne xl_room
+xl_refuse:
+    add sp, sp, #12
+    pop {r4-r11, lr}
+    b export_refuse
+xl_room:
+    mov r0, sp
+    bl CARD_FREE
+    cmp r0, #0
+    bne xl_mapped
+    ldr r0, [sp, #4]
+    ldr r1, [sp]
+    cmp r0, #0
+    cmpeq r1, r7
+    movlo r0, #CARD_FULL
+    blo xl_mapped
+    bl catalogue_begin
+    cmp r0, #0
+    movne r0, #1
+    bne xl_out
+    mov r6, r1
+    mov r9, r3
+    mov r0, r5
+    bl store_recover
+    movs r10, r0
+    movne r10, #1
+    bne xl_end
+    ldr r0, =FIL
+    add r1, r11, #PATH
+    mov r2, #1
+    bl F_OPEN
+    movs r10, r0
+    bne xl_end
+    mov r0, r4
+    mov r1, r5
+    mov r2, #10
+    bl F_OPEN
+    movs r10, r0
+    bne xl_close
+    str r7, [r8, #0x1C]
+    str r10, [r8, #0x20]
+xl_next:
+    ldrb r0, [r8, #0x19]
+    cmp r0, #0
+    movne r10, #EXPORT_RESULT + 1
+    bne xl_written
+    ldr r0, =FIL
+    ldr r1, =STAGE
+    mov r2, #CHUNK
+    mov r3, sp
+    bl F_READ
+    movs r10, r0
+    bne xl_written
+    ldr r2, [sp]
+    cmp r2, #0
+    beq xl_written
+    mov r0, r4
+    ldr r1, =STAGE
+    add r3, sp, #4
+    bl F_WRITE
+    movs r10, r0
+    bne xl_written
+    ldr r0, [sp]
+    ldr r1, [sp, #4]
+    cmp r0, r1
+    movne r10, #EXPORT_RESULT + CARD_FULL
+    bne xl_written
+    ldr r1, [r8, #0x20]
+    add r1, r1, r0
+    str r1, [r8, #0x20]
+    mov r0, r8
+    bl EXPORT_PROGRESS
+    b xl_next
+xl_written:
+    mov r0, r4
+    bl F_CLOSE
+    cmp r10, #0
+    moveq r10, r0
+    cmp r10, #0
+    movne r0, r5
+    blne F_UNLINK
+xl_close:
+    ldr r0, =FIL
+    bl F_CLOSE
+    cmp r10, #0
+    bne xl_end
+    add r1, r11, #PATH
+xl_path:
+    ldrb r0, [r5], #1
+    strb r0, [r1], #1
+    cmp r0, #0
+    bne xl_path
+xl_end:
+    mov r0, r6
+    mov r1, r10
+    mov r2, r7
+    mov r3, r9
+    bl catalogue_end_update
+    cmp r0, #0
+    bne xl_out
+xl_mapped:
+    add r0, r0, #EXPORT_RESULT
+xl_out:
+    add sp, sp, #12
+    pop {r4-r11, pc}
+.pool
 """
 
 NO_SAVE_ENTRY = r"""
@@ -4140,7 +4303,7 @@ def source(screens):
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
     body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
     body += PLACEMENT + FIRST_FIT
-    body += SAMPLE_PICK + CORNER
+    body += SAMPLE_PICK + CORNER + EXPORT_LIST
     body += "\n.org ORDERS_CODE\n" + build_orders.source()
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
@@ -4270,6 +4433,8 @@ def build_patch(vsb, build=None):
 
 
 CALLED_SHA = {
+    0xC0039A80: "eac2f79f812419e97f465a26c5585015d554b8757f5ca4e7554ec47e73590ff9",
+    0xC003536C: "3d5627f530efad44b2a1178fe5ffe4363c7dfbcae1e5b1ffbc33b38cf5a2a540",
     0xC00818D8: "f49ed56a5db7270f58dbf77f874d11e5f5b0d86bf3f3b86f0b7f4e18e2b64fd4",
     0xC0086D30: "93882c283c517082e7c51941a0de3d3b62b7040a6c38c6581baa387018b28c6c",
     0xC0040D50: "2d9a97a5b5b36c713d880df09fe4d93524d9c5b80ceec907ba993356c62c52f6",

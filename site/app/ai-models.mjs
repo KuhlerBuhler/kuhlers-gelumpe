@@ -8,6 +8,7 @@ import { twoClickDelete } from "./controls.mjs";
 import { icon } from "./icons.mjs";
 import { showJob, size } from "./job.mjs";
 import { aiError } from "./ai-client.mjs";
+import { beginOperation } from "./analytics-transfer.mjs";
 import { fitOf, memoryGb, modelFor, recommended } from "../../src/ai-fit.mjs";
 
 const AGREED = "cee.ai.stability";
@@ -174,10 +175,10 @@ export function toolModel(client, { tool, words, toast, stability = false, suits
   client.listen(status => {
     if (!status) return;
     if (waiting) {
-      const { id, run } = waiting;
+      const { id, run, finish } = waiting;
       const error = status.install?.model === id ? status.install.error : null;
-      if (all().find(m => m.id === id)?.installed) { waiting = null; run(id); }
-      else if (error) { waiting = null; if (error !== "cancelled") toast(aiError(error), "error"); }
+      if (all().find(m => m.id === id)?.installed) { waiting = null; finish("success"); run(id); }
+      else if (error) { waiting = null; finish(error === "cancelled" ? "cancelled" : "error"); if (error !== "cancelled") toast(aiError(error), "error"); }
     }
     update();
   });
@@ -201,11 +202,12 @@ export function toolModel(client, { tool, words, toast, stability = false, suits
       if (!model) return;
       if (model.installed) { run(model.id); return; }
       if (!await askLoad(model, stability)) return;
+      const finish = beginOperation(tool === "stems" ? "stems" : "sample_generator", "download", model.id);
       try {
         await client.read("ai_install", { model: model.id });
         // Only now: before this the status still tells how the load before ended.
-        waiting = { id: model.id, run };
-      } catch (code) { toast(aiError(code), "error"); }
+        waiting = { id: model.id, run, finish };
+      } catch (code) { finish(code === "cancelled" ? "cancelled" : "error"); toast(aiError(code), "error"); }
       await client.refresh();
     },
   };

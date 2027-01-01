@@ -4330,6 +4330,11 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   position: relative;
 }
 
+/* On a touch screen the label starts with "auswählen", the part about dragging is hidden. */
+@media (pointer: coarse) {
+  .cee-main .ui-dropzone-title::first-letter { text-transform: uppercase; }
+}
+
 .cee-dropzone-wrap:has(> .ui-dropzone[hidden]) {
   display: none;
 }
@@ -5497,7 +5502,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-ai { max-width: 48rem; }
 /* A choice carries its own hint line, so the blocks of these pages stand further apart than usual on a phone. */
 .cee-ai .cee-sec { gap: var(--space-5); }
-.cee-ai .ui-dropzone-title::first-letter { text-transform: uppercase; }
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-hint { display: none; }
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-files { font: inherit; font-size: var(--text-lg); color: var(--color-accent-primary); }
 .cee-ai h2.cee-subtitle { font-size: var(--text-xl); line-height: var(--leading-snug); }

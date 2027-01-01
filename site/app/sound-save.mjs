@@ -24,7 +24,7 @@ const nameField = (id, name) => el("input", { className: "input", id, maxLength:
 
 /** Writes a plan to a place with the progress in the window of `run`, and tells the Samples page. False when it failed. */
 export async function writePlan({ place, state, plan, run, samples }) {
-  const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : "sd" });
+  const end = beginTransfer({ feature: "sample_set", route: place.kind === "device" ? "usb" : place.kind === "emulator" ? "emulator" : "sd" });
   const now = await run(t("editor.writing", { place: place.name }), step => place.write(state, plan, step));
   end(now ? "success" : "error");
   if (now) samples.written(place.root, now);

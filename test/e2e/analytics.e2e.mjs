@@ -304,3 +304,80 @@ test("all consent actions stay side by side and accepting all enables only avail
   assert.equal(requests.length, count);
   assert.deepEqual(page.errors, []);
 });
+
+test("accessory views, shop clicks, help choices and deduplicated errors respect consent", async () => {
+  const { page, requests } = await configuredPage();
+  await page.goto(h.url);
+  await page.locator("#cee-analytics-consent").waitFor();
+  assert.deepEqual(requests, []);
+  await page.click("#cee-analytics-choice-accept-all");
+  await page.locator("#cee-analytics-consent").waitFor({ state: "detached" });
+  const captured = event => page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/")
+    && request.method() === "POST" && request.postDataJSON().event === event);
+  const impression = captured("accessory_viewed");
+  await page.click("#cee-tab-accessories");
+  await impression;
+  const click = captured("accessory_clicked");
+  await page.locator("#cee-accessory-usb a").evaluate(link => {
+    link.addEventListener("click", event => event.preventDefault(), { once: true });
+    link.click();
+  });
+  assert.equal((await click).postDataJSON().properties.item_id, "usb");
+  await page.click("#cee-tab-rescue");
+  const answer = captured("rescue_choice");
+  await page.click("#cee-rescue-case-nofile");
+  assert.equal((await answer).postDataJSON().properties.answer, "nofile");
+  const error = captured("toast_error");
+  await page.evaluate(async () => {
+    const { toast } = await import("/app/toast.mjs");
+    const { text } = await import("/src/text.mjs");
+    const message = text("patcher.zip.error", { file: "private.vsb", error: "secret detail" });
+    toast(message, "error");
+    toast(message, "error");
+  });
+  const { properties } = (await error).postDataJSON();
+  assert.equal(properties.error_code, "patcher.zip.error");
+  assert.equal(properties.page, "rescue");
+  await go(page, "settings");
+  await page.click("#cee-analytics-settings-reject");
+  const before = requests.length;
+  await page.click("#cee-tab-accessories");
+  await page.locator("#cee-accessory-usb a").evaluate(link => {
+    link.addEventListener("click", event => event.preventDefault(), { once: true });
+    link.click();
+  });
+  await page.evaluate(async () => (await import("/app/toast.mjs")).toast("private.vsb", "error"));
+  assert.equal(requests.length, before);
+  assert.equal(requests.filter(r => r.event === "toast_error").length, 1);
+  assert.doesNotMatch(JSON.stringify(requests), /private\.vsb|secret detail|thomann\.de/);
+  assert.deepEqual(page.errors, []);
+});
+
+test("tool attempts emit one result and stop at a withdrawal even after re-consent", async () => {
+  const { page, requests } = await configuredPage();
+  await page.goto(h.url);
+  await page.locator("#cee-analytics-consent").waitFor();
+  await page.click("#cee-analytics-choice-accept-all");
+  const captures = ["operation_started", "operation_result"].map(event => page.waitForResponse(response => {
+    const request = response.request();
+    if (!request.url().startsWith("https://eu.i.posthog.com/") || request.method() !== "POST") return false;
+    const payload = request.postDataJSON();
+    return payload.event === event && payload.properties.feature === "emulator";
+  }));
+  await page.evaluate(async () => {
+    const { beginOperation } = await import("/app/analytics-transfer.mjs");
+    const { setConsent } = await import("/app/analytics.mjs");
+    const beforeWithdrawal = beginOperation("backup", "create");
+    setConsent({ app: false });
+    setConsent({ app: true });
+    beforeWithdrawal("success");
+    const finish = beginOperation("emulator", "start", "e2");
+    finish("unavailable");
+    finish("success");
+  });
+  const [started, result] = (await Promise.all(captures)).map(response => response.request().postDataJSON().properties);
+  assert.equal(result.feature, "emulator");
+  assert.equal(result.outcome, "unavailable");
+  assert.equal(requests.filter(e => e.event === "operation_result").length, 1);
+  assert.equal(started.attempt_id, result.attempt_id);
+});

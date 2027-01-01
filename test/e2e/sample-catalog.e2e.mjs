@@ -128,6 +128,7 @@ test("a broken sample is named, the others are in the catalogue", async () => {
   await page.locator("#cee-add-broken li", { hasText: "502" }).waitFor();
   assert.match(await page.locator("#cee-add .ui-dialog-text").first().textContent(), /Schon im Katalog: 1/);
   await page.getByRole("dialog").locator("footer").getByRole("button", { name: "Schließen" }).click();
+  await page.locator("#cee-sampleset .cee-sf-row").nth(2).waitFor();
   assert.deepEqual(await names(page), ["Good", "Cut", "Kick"]);
   assert.deepEqual(page.errors, []);
 });
