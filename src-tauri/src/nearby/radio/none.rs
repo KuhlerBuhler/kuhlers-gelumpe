@@ -1,4 +1,4 @@
-//! Systems without a radio layer. Windows offers apps no L2CAP channels.
+//! Systems without a radio layer.
 
 use super::{Found, OnLink, Trouble};
 use crate::nearby::secure::Link;
