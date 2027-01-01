@@ -60,7 +60,8 @@ sie an `0xC005E914`. Bei 160 BPM sind das 12 oder 13 je 2 ms, nach einer Verzög
 
 **Engine.** `0xC005E914` sammelt die Ticks und teilt sie durch einen Wert aus einer Tabelle je Beat: 6 (16tel),
 3 (32tel), 8 (8tel-Triole), 4 (16tel-Triole). Jedes Ergebnis ist ein Sequencer-Tick; 96 davon sind ein Step
-(Zähler `0xC068FC80`, Ereignisse bei 48 und 24) (**offline**). Ein Step sind also 576, 288, 768 oder 384 Ticks,
+(Zähler `0xC068FC80`, läuft in jedem Step von 96 bis 1 herunter, Ereignisse bei 48 und 24) (**offline**, die
+Richtung im Emulator **gemessen**). Ein Step sind also 576, 288, 768 oder 384 Ticks,
 der Sequencer rechnet bei 16tel mit **384 Schritten je Viertel**. Alle Sequencer-Ticks, die in einem
 2-ms-Durchlauf fällig sind, laufen in diesem Durchlauf. Die Note geht deshalb **auf dem 2-ms-Raster der
 SeqTask** raus (**gemessen**: Streuung 0 bis 2 ms bei 133,3 BPM).
