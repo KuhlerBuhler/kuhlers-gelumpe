@@ -1,5 +1,6 @@
 //! Bluetooth Low Energy: finds other apps and opens a line to them. An app that receives advertises a service; whoever sends
-//! reads its channel number (PSM) there and opens an L2CAP channel. Nothing is paired in the system, secure.rs does that part.
+//! reads its channel number (PSM) there and opens an L2CAP channel. Windows has none: a line from or to it goes through GATT
+//! values (gatt.rs). Nothing is paired in the system, secure.rs does that part.
 
 use std::io;
 
@@ -13,22 +14,38 @@ pub use desktop::{Door, Look};
 pub mod android;
 #[cfg(target_os = "android")]
 pub use android::{Door, Look};
+pub mod gatt;
 
 pub const SERVICE: u128 = 0x6e8b5a10_2c1d_4f6e_9a57_0d6b1c7e1225;
 /// Holds what `Card` says.
 pub const CARD: u128 = 0x6e8b5a11_2c1d_4f6e_9a57_0d6b1c7e1225;
 const VERSION: u8 = 1;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{Door, Look};
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    windows
+)))]
 mod none;
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    windows
+)))]
 pub use none::{Door, Look};
 
 /// The page shows nothing of all this where it is false.
 pub const SUPPORTED: bool = cfg!(any(
     target_os = "macos",
     target_os = "linux",
-    target_os = "android"
+    target_os = "android",
+    windows
 ));
 
 /// Another app in reach that is ready to receive.
