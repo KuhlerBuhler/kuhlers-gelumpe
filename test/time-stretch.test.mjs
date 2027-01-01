@@ -48,6 +48,14 @@ test("a deep bass and a chord keep their pitch at another tempo", () => {
   }
 });
 
+test("a full sound whose notes never meet again stays clean at another tempo", () => {
+  const notes = Array.from({ length: 12 }, (_, i) => 180 * 1.31 ** i * (1 + (i % 3) * 0.017));
+  for (const to of [160, 220]) {
+    const off = beside(stretch([chord(notes, 4).map(x => x / 2)], RATE, 190 / to)[0], notes);
+    assert.ok(off < -40, `190 to ${to} BPM: ${off.toFixed(1)} dB`);
+  }
+});
+
 test("a loop stays a loop: its end runs on into its start, in both channels", () => {
   const left = Float32Array.from({ length: 2 * RATE }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 96 * i) / RATE));
   const out = stretch([left, left.map(x => -x)], RATE, 0.8);

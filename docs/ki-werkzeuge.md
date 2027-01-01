@@ -37,8 +37,8 @@ kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rech
 ## Stem Extractor
 
 Zieh einen Song auf die Seite oder wähl ihn aus, bis zu 10 Minuten lang, und drück "Extrahieren". Danach liegen die Spuren untereinander, mit Lautstärke, Stummschalter und
-Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur, beides als WAV in Stereo. Die
-Schere öffnet eine Spur im [Editor](sample-editor.md), dort schneidest du sie und bringst sie auf die Electribe.
+Wellenform. "Mix speichern" speichert, was du gerade hörst, der Pfeil neben einer Spur nur diese Spur. Beide öffnen dasselbe [Fenster wie im Editor](sample-editor.md#speichern): auf die
+Electribe, in den Emulator, in einen Katalog oder als WAV. Die Schere öffnet eine Spur im [Editor](sample-editor.md), dort schneidest du sie und bringst sie auf die Electribe.
 
 Gemessen auf einem Mac mit M5 und 32 GB, ein Song von 4 Minuten:
 

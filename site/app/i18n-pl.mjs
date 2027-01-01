@@ -3818,7 +3818,7 @@ export default {
   "stems.mix": "Miks",
   "stems.volume": "Głośność: {name}",
   "stems.mute": "Wycisz: {name}",
-  "stems.save": "Zapisz jako WAV: {name}",
+  "stems.save": "Zapisz: {name}",
   "stems.cut": "Wytnij pętlę: {name}",
   "stems.silent": "Wszystkie ścieżki są wyciszone.",
   "soundai.prompt": "Opis, najlepiej po angielsku",

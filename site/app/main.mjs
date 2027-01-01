@@ -946,7 +946,7 @@ function boot() {
   editor.select(areas?.current === "sample-editor");
   catalog.select(areas?.current === "sample-catalog");
   if (ai) {
-    stems = stemsPage($("#cee-stems"), { client: ai, toEditor, toCatalog: keeper.ask });
+    stems = stemsPage($("#cee-stems"), { client: ai, toEditor, save });
     sampleAi = sampleAiPage($("#cee-sample-ai"), { client: ai, all: $("#cee-generated"), open: id => areas?.select(id), toEditor, toCatalog: keeper.ask });
     stems.select(areas?.current === "stems");
     sampleAi.select(["sample-ai", "generated"].includes(areas?.current) ? areas.current : null);

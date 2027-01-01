@@ -3818,7 +3818,7 @@ export default {
   "stems.mix": "Мікс",
   "stems.volume": "Гучність: {name}",
   "stems.mute": "Вимкнути звук: {name}",
-  "stems.save": "Зберегти як WAV: {name}",
+  "stems.save": "Зберегти: {name}",
   "stems.cut": "Вирізати луп: {name}",
   "stems.silent": "Усі доріжки вимкнено.",
   "soundai.prompt": "Опис, найкраще англійською",

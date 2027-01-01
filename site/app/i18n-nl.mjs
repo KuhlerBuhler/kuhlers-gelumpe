@@ -3818,7 +3818,7 @@ export default {
   "stems.mix": "Mix",
   "stems.volume": "Volume {name}",
   "stems.mute": "{name} dempen",
-  "stems.save": "{name} als WAV opslaan",
+  "stems.save": "{name} opslaan",
   "stems.cut": "Loop uit {name} knippen",
   "stems.silent": "Alle sporen zijn gedempt.",
   "soundai.prompt": "Beschrijving, het liefst in het Engels",
