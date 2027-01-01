@@ -27,7 +27,7 @@ export function catalogPage(root, { list, samples, catalogs, add, write, connect
   const { table, body } = soundTable("cee-catalogs", [["name", t("sampleset.col.name")], ["facts", t("catalogs.col.content")], ["origin", t("catalogs.col.changed")]]);
   const empty = el("div", { id: "cee-cat-empty", hidden: true });
   root.replaceChildren(el("div", { className: "cee-sec" }, [
-    el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }),
+    el("h1", { className: "ui-sr-only", textContent: t("plugins.page.catalog") }),
     el("div", { className: "actions" }, [create, fromDevice]), empty, table,
   ]));
 
