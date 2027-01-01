@@ -127,7 +127,7 @@ test("a broken sample is named, the others are in the catalogue", async () => {
   assert.deepEqual(page.errors, []);
 });
 
-test("the sounds of Sample AI and the tracks of the Stem Extractor are offered beside the other catalogues, one too long for a sample goes to the editor", async () => {
+test("generated sounds and the tracks of the Stem Extractor are offered beside the other catalogues, one too long for a sample goes to the editor", async () => {
   const page = await h.page();
   const song = { created: 1700000000000, took: 1, model: "stems-4", bytes: 1 };
   await aiApp(page, aiStatus({ installed: ["stems-4"] }), {
@@ -141,13 +141,13 @@ test("the sounds of Sample AI and the tracks of the Stem Extractor are offered b
   const offered = page.locator("#cee-pick-list .cee-cat-name");
   await offered.first().waitFor();
   assert.deepEqual((await offered.allTextContents()).sort(), ["Bass Lang", "Gesang Kurz", "Schlagzeug Kurz", "Warmer Bass mit Hall"]);
-  assert.deepEqual(await page.locator("#cee-pick-origin option").allTextContents(), ["Alle Kataloge", "Sample AI", "Stem Extractor"]);
+  assert.deepEqual(await page.locator("#cee-pick-origin option").evaluateAll(list => list.map(option => option.value)), ["", "sample-ai", "stems"]);
   assert.deepEqual(await severeViolations(page), []);
-  await page.selectOption("#cee-pick-origin", { label: "Stem Extractor" });
+  await page.selectOption("#cee-pick-origin", "stems");
   assert.equal(await offered.count(), 3);
   await page.check("#cee-pick-all");
   await page.getByRole("button", { name: "2 hinzufügen" }).waitFor();
-  await page.selectOption("#cee-pick-origin", { label: "Sample AI" });
+  await page.selectOption("#cee-pick-origin", "sample-ai");
   await page.check("#cee-pick-all");
   await page.getByRole("button", { name: "3 hinzufügen" }).click();
   await rows(page).nth(3).waitFor();
