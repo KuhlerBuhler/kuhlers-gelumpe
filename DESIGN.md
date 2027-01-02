@@ -1,6 +1,6 @@
 ---
 name: Kuhler's GELUMPE
-description: Die App für BLECHTRIBE auf der Electribe 2. Tokens und Abstände kommen aus dem Interface (site/design/), die cee-Bausteine sind eigene.
+description: Die App für BLECHTRIBE auf der Electribe 2. Tokens und ui-Bausteine liegen in site/design/, die cee-Bausteine im CSS der App.
 source:
   codebase: site/design/root.min.css, site/design/colors.min.css, site/app.css, site/app/*.css
 colors:
@@ -136,10 +136,9 @@ components:
 ## Overview
 
 Ein Werkzeug für ein Gerät, kein Shop und kein Dashboard. Die Seiten sind ruhig und dunkel, Text
-und Bedienelemente tragen die Seite, Flächen gibt es nur für wiederholte Objekte. Quelle ist das
-Interface: die Tokens in `site/design/root.min.css` und `colors.min.css`, die Regeln aus
-`Interface/docs/design-system/migration-recipe.md`. Farben, Schrift und Radien beschreibt
-`site/design/DESIGN.md`, die Bausteine `site/design/COMPONENTS.md`. Diese Datei legt fest, was
+und Bedienelemente tragen die Seite, Flächen gibt es nur für wiederholte Objekte. Das Design-System
+gehört zur App: die Tokens stehen in `site/design/root.min.css` und `colors.min.css`. Farben, Schrift und
+Radien beschreibt `site/design/DESIGN.md`, die Bausteine `site/design/COMPONENTS.md`. Diese Datei legt fest, was
 der Editor darüber hinaus festlegt: die Abstände und die `cee-*`-Bausteine.
 
 Alle Tokens und Bausteine zum Ansehen zeigt die Design-System-Seite: `npm start`, dann
@@ -148,7 +147,7 @@ App selbst und zeigt unter jedem Beispiel sein Markup oder seinen Code.
 
 ## Colors
 
-Ein Farbschema, aus dem Interface übernommen. Hintergrund fast schwarz (`{colors.background}`),
+Ein Farbschema. Hintergrund fast schwarz (`{colors.background}`),
 Text `{colors.on-background}`, Eisblau `{colors.primary}` als einziger Akzent. Flächen sind weiß
 mit wenig Deckkraft (`{colors.surface-panel}`), Rahmen ebenso. Karten sind fast deckend
 (`{colors.surface-card}`, im Code `--cee-card`), damit das Pixelmuster der Seite ihren Text nicht stört;
@@ -258,4 +257,4 @@ Baustein bekommt ein Beispiel auf der Design-System-Seite; `test/design.test.mjs
 - Do einen Wert, der kein Design ist (ein Pixel des Geräte-Displays), mit `raw-ok: <warum>` markieren.
 - Don't rohe Farben, px-Radien, Schriftgrößen oder Abstände schreiben; `node tools/raw-values.mjs` findet sie.
 - Don't Abschnitte in Kästen setzen oder Inhalt mit negativem Margin verschieben.
-- Don't `site/design/` hier ändern; das ist die Kopie des Interface.
+- Don't einen `ui-*`-Baustein in `site/app.css` umbauen; er wird in `site/design/` geändert.
