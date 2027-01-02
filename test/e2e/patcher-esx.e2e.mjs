@@ -309,7 +309,7 @@ test("patcher-esx: a failed check leaves no download and names the ESX-1's check
   assert.equal(await page.locator("#cee-patch-esx-bar").isVisible(), false);
   assert.equal(await page.locator("#cee-patch-esx-next").isVisible(), false, "no step 4");
   assert.equal(await page.locator("#cee-patch-esx-run").textContent(), "Noch einmal patchen und prüfen");
-  assert.deepEqual(await page.locator("#cee-patch-esx-way li").evaluateAll(l => l.map(li => li.dataset.state)), ["done", "done", "error", "todo"]);
+  assert.deepEqual(await page.locator("#cee-patch-esx-way .cee-patch-way-step").evaluateAll(l => l.map(step => step.dataset.state)), ["done", "done", "error", "todo"]);
   assert.deepEqual(errors(page), []);
 });
 
