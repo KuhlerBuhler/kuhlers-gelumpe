@@ -78,7 +78,7 @@ test("a phone shows the emulator of a computer and plays it", async () => {
   await step(mac, { sends: false, steers: true, step: "steering", peer: "Handy" });
   await step(phone, { step: "steering", peer: "Pascals Mac" });
   await toasts(mac, "Handy steuert jetzt");
-  await phone.locator("#cee-steer", { hasText: "Du steuerst Pascals Mac" }).waitFor();
+  await toasts(phone, "Du steuerst Pascals Mac");
   await phone.locator("#cee-nearby-dialog").waitFor({ state: "hidden" });
   await phone.waitForFunction(() => document.querySelector("#cee-e2").dataset.power === "on");
   await phone.waitForFunction(() => { const at = x => document.querySelector("#cee-emu-lcd").getContext("2d").getImageData(x, 0, 1, 1).data.join(); return at(0) !== at(1); });
@@ -96,18 +96,19 @@ test("a phone shows the emulator of a computer and plays it", async () => {
   await toasts(mac, "Handy steuert nicht mehr");
   assert.equal(await mac.locator("#cee-nearby-dialog").isVisible(), false);
   await says(phone, "Die Verbindung ist abgerissen");
-  assert.equal(await phone.locator("#cee-steer").isVisible(), false);
+  assert.equal(await phone.locator("#cee-nearby-steer").textContent(), "Electribe am Computer steuern");
   await phone.click("#cee-nearby-again");
   await says(phone, "Suche Computer in der Nähe");
   assert.deepEqual([...mac.errors, ...phone.errors], []);
 });
 
-test("the phone ends it with one tap, and a computer that says no is told apart", async () => {
+test("the phone ends it in the settings of the page, and a computer that says no is told apart", async () => {
   const phone = await open({ mobile: true });
   await chosen(phone);
   await step(phone, { step: "steering", peer: "Pascals Mac" });
-  await phone.click("#cee-steer-end");
-  await phone.locator("#cee-steer").waitFor({ state: "hidden" });
+  await phone.locator("#cee-nearby-dialog").waitFor({ state: "hidden" });
+  await settings(phone);
+  await phone.locator("#cee-nearby-steer", { hasText: "Steuern beenden" }).click();
   await phone.waitForFunction(() => !window.__app.state.transfer);
   assert.equal(await phone.locator("#cee-nearby-dialog").isVisible(), false);
   await chosen(phone);

@@ -132,6 +132,7 @@ Emulator.
 1. Am Computer "Vom Handy steuern lassen" einschalten.
 2. Am Handy "Electribe am Computer steuern" antippen und den Computer auswählen.
 3. Beim ersten Mal die sechs Ziffern vergleichen und am Computer annehmen. Danach verbindet sich dieses Handy ohne Frage.
+4. Zum Aufhören am Handy an derselben Stelle "Steuern beenden" antippen.
 
 Der Ton kommt weiter aus der Electribe oder dem Computer. Der Mac bleibt wach, solange das Handy steuert, der Deckel muss offen sein.
 
