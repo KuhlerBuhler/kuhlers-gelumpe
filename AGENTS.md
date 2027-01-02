@@ -128,8 +128,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 - Own CSS classes carry the prefix `cee-`. Standard `ui-*` classes are not redefined. Use
   tokens instead of raw colours or pixel values. Read [DESIGN.md](DESIGN.md) before UI work: it lists
   the tokens, the spacing levels and the components of the page.
-- `site/design/` is a copy of the Interface design system. Do not edit it here, change it in the
-  Interface. The one exception is `site/design/bg.js`, the page background.
+- `site/design/` is the app's own design system, with its own rules and components. Change tokens and
+  `ui-*` components there, and keep `site/design/COMPONENTS.md` in line.
 - Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A toast says only what
   the page does not show by itself: none for a connection, a rename, a deletion or a cancel. A
   progress line of a running step may stay in the page.
