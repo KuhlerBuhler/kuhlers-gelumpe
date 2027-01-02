@@ -32,7 +32,7 @@ PRESETS = node_json.run(
     "const at = n => PATTERN_FIELDS.find(f => f.name === n).offset;"
     "console.log(JSON.stringify({gatehold: s('gatehold'), momentmute: s('momentmute'), stepcopy: s('stepcopy'),"
     " gateArp: at('gateArp')}))")
-GATE_ARP, TOUCH_SCALE, SHIFT, PART_MUTE, TRIGGER, SEQUENCER = 4, 5, 10, 16, 19, 21
+GATE_ARP, SHIFT, PART_MUTE, TRIGGER, SEQUENCER = 4, 10, 16, 19, 21
 LEDMGR = 0xC0345A1C             # the LED manager; +0xB58 the pad mode: 0 PART MUTE, 3 TRIGGER, 4 SEQUENCER
 PLUGINS = ["gatehold", "momentmute"]
 RAW_Y = 500
@@ -86,11 +86,7 @@ def gate_hold_cases(dev, build):
     out.append(entry("gate_hold_x_picks_the_rhythm", seen == want and after == 7 and not dev.m.asserts,
                      f"rhythm while sliding {seen} (want {want}), after release {after} (want 7)"))
 
-    dev.m.send([0, SHIFT, 1, 0, 0])
-    dev.run(0.2)
-    edit.tap_key(dev, TOUCH_SCALE, 0.4)
-    dev.m.send([0, SHIFT, 0, 0, 0])
-    dev.run(0.2)
+    edit.tap_key(dev, GATE_ARP, 0.4)      # pressed again: Touch Scale alone
     firmware, seen, after = slide()
     out.append(entry("gate_hold_leaves_touch_scale_alone", len(firmware) > 1 and seen == [7, 7, 7] and after == 7
                      and not dev.m.asserts, f"firmware X {firmware} (the finger's), rhythm {seen}, after {after}"))

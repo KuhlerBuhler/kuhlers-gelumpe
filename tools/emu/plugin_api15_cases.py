@@ -33,7 +33,7 @@ TOUCH_KEY = 34
 # Touch Scale mode the scale handler hands it to the mode function in r1. The addresses of hacktribe and red are the same.
 MFX_TOUCH = {"hacktribe": 0xC00454F8, "stock": 0xC00454F8, "synth": 0xC003F818}
 SCALE_MODE = {"hacktribe": 0xC0060830, "stock": 0xC0060830, "synth": 0xC00572E8}
-SHIFT, TOUCH_SCALE = 10, 5
+GATE_ARP = 4
 RAW_X, RAW_Y = 400, 500
 
 # korg.seq.setPatternValue: one value per field, each away from a pattern's usual one; mfxType past every build's top, syncGroup past 999
@@ -111,11 +111,8 @@ def touch_cases(dev, build, program, at):
     command(dev, 3)         # the command byte is the stored pattern's: whatever it held at boot, start with no lock
     for name in ("master_fx", "touch_scale"):
         if name == "touch_scale":
-            dev.m.send([0, SHIFT, 1, 0, 0])
-            dev.run(0.2)
-            edit.tap_key(dev, TOUCH_SCALE, 0.4)
-            dev.m.send([0, SHIFT, 0, 0, 0])
-            dev.run(0.2)
+            edit.tap_key(dev, GATE_ARP, 0.4)      # twice: Touch Scale alone
+            edit.tap_key(dev, GATE_ARP, 0.4)
         free, locked, top, back = locks()
         command(dev, 0)
         out.append(entry(f"touch_lock_x_{name}", free[0] == [RAW_X >> 4 << 1] and locked[0] == [64] and top[0] == [126]
