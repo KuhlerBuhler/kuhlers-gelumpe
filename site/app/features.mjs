@@ -107,7 +107,7 @@ export const FEATURES = [
   { group: "features.group.plugins", id: "plugins", title: "features.plugins.title", where: BOTH, image: "img/features/menu.svg",
     text: "features.plugins.text",
     how: "features.plugins.how" },
-  { group: "features.group.plugins", id: "presets", title: "features.presets.title", where: RED, image: "img/features/presets.svg",
+  { group: "features.group.plugins", id: "presets", title: "features.presets.title", where: BOTH, image: "img/features/presets.svg",
     text: "features.presets.text",
     how: "features.presets.how" },
   { group: "features.group.plugins", id: "play-plugins", title: "features.playPlugins.title", where: BOTH, image: "img/features/play-plugins.svg",
