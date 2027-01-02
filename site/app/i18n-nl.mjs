@@ -3590,7 +3590,7 @@ export default {
   "rescue.help.updates.2": "Draait er al een nieuwere BLECHTRIBE, dan kan het ook via USB: verbind de Electribe en neem in de patcher de USB-weg. Staat er dat je BLECHTRIBE te oud is, doe deze ene update dan nog met de SD-kaart.",
   "rescue.help.updates.3": "De app zelf toont „Nieuwe versie beschikbaar” in de zijbalk. Wat er veranderd is staat onder Changelogs.",
   "rescue.help.write.1": "Wat je op het apparaat in het menu BLECH wijzigt, geldt meteen, maar staat alleen in het geheugen. Om het na uitzetten te houden druk je op de pagina op WRITE.",
-  "rescue.help.write.2": "BLECHTRIBE schrijft de instellingen naar de SD-kaart, die moet dus in de Electribe zitten.",
+  "rescue.help.write.2": "WRITE bewaart de instellingen in de Electribe. Zit er een SD-kaart in, dan staan ze daar ook op.",
   "rescue.help.splash.1": "Onder {splash} teken je een startscherm of maak je er een van een afbeelding: 128 bij 64 pixels, zwart-wit. Schrijf hem daar direct naar de kaart, of download het bestand en zet het in deze map:",
   "rescue.help.splash.2": "Om er het startscherm van te maken, ga je op het apparaat naar Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; je ziet hem vanaf de volgende start. De laadanimatie hoort in dezelfde map als loading.blla.",
   "rescue.help.done.1": "Mooi. Kom gewoon terug als er iets hapert.",

@@ -3590,7 +3590,7 @@ export default {
   "rescue.help.updates.2": "Pokud už běží novější BLECHTRIBE, jde to i přes USB: připoj Electribe a v patcheru zvol cestu USB. Pokud tam stojí, že tvoje BLECHTRIBE je příliš staré, udělej tuhle jednu aktualizaci přes SD kartu.",
   "rescue.help.updates.3": "Aplikace sama v postranním panelu hlásí „Je dostupná nová verze“. Co se změnilo, najdeš v Changelogs.",
   "rescue.help.write.1": "Co v přístroji v menu BLECH změníš, platí hned, ale je jen v paměti. Aby to zůstalo i po vypnutí, stiskni na stránce WRITE.",
-  "rescue.help.write.2": "BLECHTRIBE zapisuje nastavení na SD kartu, takže v Electribe musí být.",
+  "rescue.help.write.2": "WRITE uloží nastavení do Electribe. Když je vložená SD karta, jsou potom i na ní.",
   "rescue.help.splash.1": "V {splash} si nakreslíš úvodní obrazovku, nebo ji uděláš z obrázku: 128 na 64 pixelů, černobílá. Zapiš ho tam rovnou na kartu, nebo soubor stáhni a dej ho do této složky:",
   "rescue.help.splash.2": "Úvodní obrazovkou ho uděláš na přístroji v Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT, uvidíš ho od příštího startu. Animace načítání patří do stejné složky jako loading.blla.",
   "rescue.help.done.1": "Super. Ozvi se, kdyby se něco zadrhlo.",
