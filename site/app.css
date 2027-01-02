@@ -2460,9 +2460,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   padding-top: var(--space-6);
 }
 
-/* The page title and every section title share one size, in a white that does not glare. */
+/* The page title and the plain headings of these pages share one size, in a white that does not glare. */
 .cee-home-title,
-.cee-home .cee-sec h2 {
+.cee-home .cee-sec h2:where(:not(.ui-section-title)) {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-3xl);
@@ -5500,8 +5500,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 
 /* Stem Extractor and Sample Generator: the model, the song on its mixer, the sounds made. */
 .cee-ai { max-width: 48rem; }
-/* A choice carries its own hint line, so the blocks of these pages stand further apart than usual on a phone. */
-.cee-ai .cee-sec { gap: var(--space-5); }
+/* This page is narrower than the others: its three cards still share a row. */
+.cee-ai .cee-grid-three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-hint { display: none; }
 .cee-ai .ui-dropzone[data-filled] .ui-dropzone-files { font: inherit; font-size: var(--text-lg); color: var(--color-accent-primary); }
 .cee-ai h2.cee-subtitle { font-size: var(--text-xl); line-height: var(--leading-snug); }
