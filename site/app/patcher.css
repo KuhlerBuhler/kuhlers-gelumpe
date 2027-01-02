@@ -333,27 +333,3 @@ button.cee-patch-way-step:hover { border-color: var(--color-border-strong); colo
     grid-template-columns: 1fr;
   }
 }
-
-/* Hacktribe takes the samples away: the warning before it goes on the card, and its acknowledgement. */
-.cee-patch-warn {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 2px solid var(--color-border-danger);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-  line-height: 1.6;
-}
-
-.cee-patch-warn > * {
-  margin: 0;
-}
-
-.cee-patch-warn[hidden] {
-  display: none;
-}
-
-.cee-patch-warn-title {
-  color: var(--color-text-danger);
-}

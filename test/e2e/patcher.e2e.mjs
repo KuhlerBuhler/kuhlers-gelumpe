@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setUp, connectReal, disconnectReal } from "./harness.mjs";
+import { severeViolations } from "./support/axe.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
@@ -94,11 +95,15 @@ async function wizard(page, device, goal, firmware = "korg") {
   await page.click(`#cee-patch-wiz-${device}`);
   await page.click(`#cee-patch-wiz-fw-${firmware}`);
   await page.click(`#cee-patch-wiz-${goal}`);
+  if (goal === "blechHt" && !["ht", "blechHt"].includes(firmware)) await acceptHt(page);
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
 }
 
-/** Step 2 of a copy with Hacktribe on an Electribe that does not run it yet waits for the box about the samples. */
-const ackHt = async page => { const box = page.locator("#cee-patch-ht-ack"); if (await box.isVisible()) await box.check(); };
+/** The question before Hacktribe goes onto an Electribe that does not run it yet. */
+const htQuestion = page => page.getByRole("dialog", { name: "Achtung: Hacktribe kann deine Samples wegnehmen" });
+const acceptHt = page => htQuestion(page).getByRole("button", { name: "Gesichert, weiter" }).click();
+/** Without the wizard the question comes on Weiter of step 2: taken whenever it stands in the way. */
+const ackHt = page => page.addLocatorHandler(htQuestion(page), () => acceptHt(page));
 
 /** Toasts that stay lie over the buttons: closed, as the user would. */
 async function closeToasts(page) {
@@ -448,9 +453,9 @@ test("patcher: Korg's original asks for the user's own hacktribe-2.patch, conver
   await page.locator("#cee-patch-hacktribe-info", { hasText: "hacktribe-2.patch: umgewandelt" }).waitFor();
   assert.equal(await page.locator("#cee-patch-needs").getAttribute("data-disabled"), null, "the field stays open and names the file it took, it does not dim");
   assert.equal(await page.isDisabled("#cee-patch-hacktribe-file"), false, "and takes another patch file");
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "Weiter waits for the box about the samples");
-  await page.check("#cee-patch-ht-ack");
   await page.click("#cee-patch-next");
+  await acceptHt(page);
+  await page.locator("#cee-patch-step-3:not([hidden])").waitFor();
   assert.equal(await needs.isVisible(), false);
   assert.equal(await page.locator("#app-toasts .cee-toast[data-kind=error]").count(), 2, "the two wrong files told their error, the conversion adds none");
   const open = page.locator("#app-toasts .cee-toast:not([data-closing]) .cee-toast-close");
@@ -1110,7 +1115,9 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until an own file is chosen");
 
   await page.click("#cee-patch-back");
-  await page.click("#cee-patch-wiz-blechHt");
+  await acceptHt(page);
+  await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
+  await acceptHt(page);
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "Hacktribe is made from Korg's red file, also for the blue");
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "the target needs Hacktribe: its patch is loaded too");
   await page.click("#cee-patch-back");
@@ -1182,33 +1189,27 @@ test("patcher: without network the Hacktribe download says so and the field for 
   assert.deepEqual(page.errors.filter(e => !e.includes("ERR_INTERNET_DISCONNECTED")), [], "only the blocked request itself");
 });
 
-test("patcher: Hacktribe onto an Electribe that does not run it needs the box about the samples, one that runs it does not", async () => {
+test("patcher: Hacktribe onto an Electribe that does not run it asks about the samples when its card is clicked, onto one that runs it does not", async () => {
   const page = await patcherPage();
   const vsb = withHacktribeRun(await makeFirmware());
-  const warn = page.locator("#cee-patch-ht-warn");
   await page.click("#cee-patch-wiz-e2");
   await page.click("#cee-patch-wiz-red");
   await page.click("#cee-patch-wiz-fw-korg");
   await page.locator("#cee-patch-wiz-blechHt").waitFor();
   assert.doesNotMatch(await page.locator("#cee-patch-wiz-3").textContent(), /Plätze 1 bis 500|wegnehmen/, "no warning while Hacktribe is not chosen");
   await page.click("#cee-patch-wiz-blechHt");
+  assert.match(await htQuestion(page).textContent(), /Plätzen 1 bis 500.*e2sSample\.all/);
+  assert.deepEqual(await severeViolations(page), []);
+  await htQuestion(page).getByRole("button", { name: "Abbrechen" }).click();
+  await htQuestion(page).waitFor({ state: "detached" });
+  assert.equal(await page.isVisible("#cee-patch-wiz-3"), true, "without a yes the goal stays open");
+  assert.equal(await page.isVisible("#cee-patch-next"), false, "and nothing is chosen");
+  await page.click("#cee-patch-wiz-blechHt");
+  await acceptHt(page);
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   await drop(page, vsb);
   await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
   await page.click("#cee-patch-next");
-  await warn.waitFor();
-  const text = await warn.textContent();
-  assert.match(text, /Plätzen 1 bis 500/);
-  assert.match(text, /e2sSample\.all in KORG\/electribe sampler\/Sample\//);
-  assert.match(text, /KORG\/hacktribe\/Sample\//);
-  assert.equal(await page.locator("#cee-patch-ht-ack").isChecked(), false, "not ticked for the user");
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "Weiter waits for the box");
-  assert.equal(await page.locator("#cee-patch-ht-rescue").getAttribute("href"), "#rescue");
-  await page.check("#cee-patch-ht-ack");
-  assert.equal(await page.isDisabled("#cee-patch-next"), false);
-  await page.uncheck("#cee-patch-ht-ack");
-  assert.equal(await page.isDisabled("#cee-patch-next"), true, "taking the tick back closes the way again");
-  await page.check("#cee-patch-ht-ack");
   await page.click("#cee-patch-next");
   await page.click("#cee-patch-run");
   await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
@@ -1216,13 +1217,12 @@ test("patcher: Hacktribe onto an Electribe that does not run it needs the box ab
   assert.equal(await page.isDisabled("#cee-patch-download"), false);
   assert.deepEqual(page.errors, []);
 
-  // Hacktribe already runs: nothing is added, nothing to tick
+  // Hacktribe already runs: nothing is added, so nothing is asked
   const again = await patcherPage();
   await wizard(again, "red", "blechHt", "ht");
   await drop(again, vsb);
   await again.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
   await again.click("#cee-patch-next");
-  assert.equal(await again.locator("#cee-patch-ht-warn").isVisible(), false);
   assert.equal(await again.isDisabled("#cee-patch-next"), false);
   assert.deepEqual(again.errors, []);
 });
@@ -1306,7 +1306,6 @@ test("patcher: from Hacktribe to BLECH alone the red's Korg file is patched with
   assert.equal(await page.isVisible("#cee-patch-step-2:not([hidden])"), false, "the Hacktribe file does not fit BLECH alone");
   assert.match(await page.locator("#cee-patch-goal-hint").textContent(), /Weiter lädt stattdessen die richtige Datei von Korg/, "Weiter can fetch Korg's file instead");
   await patched(page, original);
-  assert.equal(await page.isVisible("#cee-patch-ht-warn"), false);
   assert.equal(await page.locator("#cee-patch-path").textContent(), "KORG/hacktribe/System/SYSTEM.VSB", "the folder Hacktribe runs from");
   await h.download(page, () => page.click("#cee-patch-download"));
   assert.doesNotMatch(await page.locator("#cee-patch-done").textContent(), /Zurück zu Korgs Original/);
@@ -1339,7 +1338,6 @@ test("patcher: BLECH that runs is built anew from Korg's red file and goes over 
   await wizard(page, "red", "blech", "blech");
   assert.equal(await page.isVisible("#cee-patch-source-box"), true, "Korg's firmware is offered, as from the original");
   await patched(page, original);
-  assert.equal(await page.isVisible("#cee-patch-ht-warn"), false);
   assert.equal(await page.locator("#cee-patch-path").textContent(), "KORG/blechtribe/System/SYSTEM.VSB", "the folder BLECH runs from");
   assert.equal(await page.isVisible("#cee-patch-target-not"), false, "no warning against the folder it goes to");
   // the ways out side by side: over USB to the Electribe on the cable, and the download
