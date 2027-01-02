@@ -138,15 +138,11 @@ export const FEATURES = [
   ...[
     // from docs/ideen.md: what is planned or still being worked out, so people know what comes
     ["sample-editor", "features.sampleEditor.title", "features.sampleEditor.text"],
-    ["waveform", "features.waveform.title", "features.waveform.text"],
     ["ratchet", "features.ratchet.title", "features.ratchet.text"],
     ["param-locks", "features.paramLocks.title", "features.paramLocks.text"],
     ["blechy-chat", "features.blechyChat.title", "features.blechyChat.text"],
-    ["usb-samples", "features.usbSamples.title", "features.usbSamples.text"],
     ["preset-edit", "features.presetEdit.title", "features.presetEdit.text"],
     ["mod-live", "features.modLive.title", "features.modLive.text"],
-    ["more-samples", "features.moreSamples.title", "features.moreSamples.text"],
-    ["factory-samples", "features.factorySamples.title", "features.factorySamples.text"],
     ["modular-rack", "features.modularRack.title", "features.modularRack.text"],
     ["osc-drawer", "features.oscDrawer.title", "features.oscDrawer.text"],
     ["filters", "features.filters.title", "features.filters.text"],
