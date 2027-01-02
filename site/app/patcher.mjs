@@ -2,7 +2,7 @@
 import { e2Outline } from "./e2-art.mjs";
 import { esxOutline } from "./esx-art.mjs";
 import { esxPatcher } from "./patcher-esx.mjs";
-import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText } from "./patcher-cards.mjs";
+import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText, drawWay } from "./patcher-cards.mjs";
 import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
@@ -267,22 +267,18 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     el("span", { textContent: t("patcher.consent") })]);
   const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-test-box" }, [el("h2", { className: "cee-subtitle", textContent: t("patcher.test.title") }), testGroup, consentBox]);
   // Hacktribe takes the samples away (docs/messungen/2026-11-06-hacktribe-samples.md): the way on waits for the box.
-  const htAck = el("input", { type: "checkbox", id: "cee-patch-ht-ack" });
-  htAck.addEventListener("change", () => render());
-  const htWarn = el("section", { className: "cee-patch-warn", id: "cee-patch-ht-warn", hidden: true }, [
-    el("h2", { className: "cee-subtitle cee-patch-warn-title", textContent: t("patcher.htWarn.title") }),
-    el("p", { textContent: t("patcher.htWarn.slots") }),
-    el("p", { textContent: t("patcher.htWarn.backup") }),
-    el("p", {}, tNodes("patcher.htWarn.done", { rescue: el("a", { className: "cee-text-link", id: "cee-patch-ht-rescue", href: "#rescue", textContent: t("nav.rescue") }) })),
-    el("label", { className: "cee-check", id: "cee-patch-ht-ack-box" }, [htAck, el("span", { textContent: t("patcher.htWarn.ack") })]),
-  ]);
-  const htWizWarn = el("p", { className: "cee-patch-warn-line", id: "cee-patch-wiz-ht-warn", textContent: t("patcher.htWarn.wiz"), hidden: true });
+  /** The user knows that Hacktribe can take the samples away. */
+  let htKnown = false;
+  async function askHt() {
+    htKnown = !!await window.ui?.confirm({ title: t("patcher.htWarn.title"), text: t("patcher.htWarn.text"), confirmLabel: t("patcher.htWarn.go"), danger: true });
+    return htKnown;
+  }
   /** A copy with Hacktribe goes onto an Electribe that does not run it yet: Korg's original or BLECH, or a dropped Hacktribe file the wizard did not name. */
   const installsHt = () => {
     if (flow.origin === "stock") return flow.route === "hacktribe" && !hasHt();
     return flow.origin === "hacktribe" && !hasHt();
   };
-  const htReady = () => !installsHt() || htAck.checked;
+  const htReady = () => !installsHt() || htKnown;
   const planList = el("ul", { className: "cee-patch-plan", id: "cee-patch-plan" });
   const plan = el("div", { className: "cee-patch-plan-box" }, [
     el("p", { className: "cee-patch-lead", textContent: t("patcher.plan") }),
@@ -422,7 +418,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     wizGoals.replaceChildren(...goalsFor(wiz.firmware, hwOf()).map(({ id, locked }) => {
       const [name, sub] = GOALS[id];
       const line = locked ?? (id === wiz.firmware ? FRESH[id] : sub());
-      return wizCard(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
+      return choiceCard(`cee-patch-wiz-${id}`, id, cardText(name, line), async value => {
+        if (value === "blechHt" && !hasHt() && !await askHt()) return;
+        wiz.goal = value;
+        wizNext();
+      }, { locked });
     }));
   }
   /** What the page of the wizard asks has an answer that can be taken. */
@@ -431,7 +431,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizModels],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.color") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
-    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") })],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
@@ -452,7 +452,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // One panel per step of the way; Zurück and Weiter move between them, the flow decides how far Weiter may go.
   const panels = [
     [sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
-    [htWarn, blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
+    [blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
     [testBox, bar, note, cancel, groupList, failHelp, checksBox],
     [target, cardBox, result, usbNote, saveNote, bootBox, done],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-step-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
@@ -514,7 +514,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** The goal is chosen: step 1 offers what it needs, the Hacktribe download is ticked when it needs that, a file taken fits it. */
   function pickGoal() {
-    htAck.checked = false;
     fetchHt.checked = wantsHt();
     // a file that went back to Korg's original under another goal is taken anew
     if (flow.original && !isOriginal() && taken) { passed = null; dispatch({ type: "input", input: taken }); }
@@ -594,6 +593,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       goOn();
       return;
     }
+    // A Hacktribe file that came in without the wizard: nobody has asked yet.
+    if (view === 1 && !htReady() && !await askHt()) return;
     goOn();
   });
 
@@ -705,14 +706,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     view = Math.min(view, reach());
     // the way shows the steps this goal goes, numbered as they come
     const shown = views();
-    way.replaceChildren(...wayOf(flow).flatMap((s, i) => {
-      if (!shown.includes(i)) return [];
-      const state = s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo";
-      const li = el("li", { className: "cee-patch-way-step" }, [el("span", { className: "cee-patch-way-n", textContent: state === "done" ? "✓" : String(shown.indexOf(i) + 1) }), el("span", { textContent: t(s.label) })]);
-      li.dataset.state = state;
-      if (state === "current") li.setAttribute("aria-current", "step");
-      return [li];
-    }));
+    drawWay(way, wayOf(flow).flatMap((s, i) => (shown.includes(i) ? [{
+      label: s.label,
+      state: s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo",
+      open: i < view && !can.busy ? () => go(i) : null,
+    }] : [])));
     const inWiz = wiz.step < WAY;
     wizPanels.forEach((p, i) => { p.hidden = wiz.step !== i; });
     markChoices(wizModels, wiz.model);
@@ -752,7 +750,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     next.hidden = inWiz ? !wizChosen() : view === 3 || (view === 2 && reach() < 3);
     navRow.hidden = inWiz && back.hidden && next.hidden;
     // on the way Weiter waits for what the flow needs
-    next.disabled = !inWiz && (can.busy || taking > 0 || (view >= reach() && !loadsKorg()) || (view === 1 && !htReady()));
+    next.disabled = !inWiz && (can.busy || taking > 0 || (view >= reach() && !loadsKorg()));
     korgHint.hidden = inWiz || view !== 0 || reach() > 0 || !!flow.input || !!pending || korg.hidden || licence.checked || ask;
     ownHint.hidden = inWiz || view !== 0 || !ownSource || reach() > 0 || !!flow.input || !!pending;
     goalHint.hidden = inWiz || view !== 0 || !mismatch();
@@ -781,9 +779,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     routeBox.hidden = flow.origin !== "stock" || (!!goal && flow.route !== "hacktribe");
     routePick.hidden = !!goal;
     routeNote.hidden = !!goal;
-    htWarn.hidden = !installsHt();
-    // the goal page warns while it offers to put Hacktribe on an Electribe that does not run it
-    htWizWarn.hidden = hasHt() || !wizGoals.querySelector("#cee-patch-wiz-blechHt:not([aria-disabled=true])");
     synthSet.hidden = flow.origin !== "synth";
     blueHacktribe.hidden = flow.origin !== "synth" || !!goal;
     // The wizard's first page already names the Electribe: asked again only when the file came in without it,
@@ -1000,7 +995,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     input = stockFile.bytes;
     passed = null;
     dispatch({ type: "route", route, input: stockFile.kind });
-    htAck.checked = false;
     if (route === "hacktribe" && fetchHt.checked) fetchHacktribe();
   }
 
@@ -1059,13 +1053,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (allowed(flow).busy) { render(); return; }
     pending = null; input = null; original = null; stockFile = null; passed = null; taken = null;
     fileName = ""; patchName = "";
-    htAck.checked = false;
     dispatch({ type: "reset" });
   });
   dropzoneClear(blechInput, () => { ownPatch = null; render(); });
   dropzoneClear(patchInput, () => {
     if (!stockFile || allowed(flow).busy) { render(); return; }
-    input = stockFile.bytes; passed = null; patchName = ""; htAck.checked = false;
+    input = stockFile.bytes; passed = null; patchName = "";
     dispatch({ type: "route", route: "hacktribe", input: stockFile.kind });
   });
 

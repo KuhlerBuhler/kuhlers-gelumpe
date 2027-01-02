@@ -15,11 +15,11 @@ const MODES = [
   ["loop", "soundai.mode.loop", "soundai.mode.loop.note"],
   ["text", "soundai.mode.text", "soundai.mode.text.note"],
 ];
-/** The pages of each way after the first question, with their names on the way. */
+/** The pages of each way after the first question. */
 const WAYS = {
-  shot: [["shot", "soundai.what"], ["style", "soundai.style"], ["sound", "soundai.sounds"], ["make", "soundai.go"]],
-  loop: [["loop", "soundai.what"], ["style", "soundai.style"], ["sound", "soundai.sounds"], ["make", "soundai.go"]],
-  text: [["text", "soundai.text"], ["make", "soundai.go"]],
+  shot: ["shot", "style", "sound", "make"],
+  loop: ["loop", "style", "sound", "make"],
+  text: ["text", "make"],
 };
 const label = entry => entry.name ?? t(entry.label);
 const chips = table => table.map(entry => ({ value: entry.id, text: label(entry), not: entry.not }));
@@ -63,14 +63,13 @@ export function soundForm({ note, tools, onPage }) {
     style: panel("style", [styles.title, styles.group]), sound: panel("sound", [words.title, words.group]),
     make: panel("make", [name, bpmField, field(t("soundai.length"), length, lengthOut), note]),
   };
-  const way = el("ol", { className: "cee-patch-way", id: "cee-sample-ai-way", ariaLabel: t("nav.sampleAi") });
   const back = el("button", { type: "button", className: "btn", id: "cee-sample-ai-back", textContent: t("patcher.back"), onclick: () => go(step - 1) });
   const next = el("button", { type: "button", className: "btn cee-primary", id: "cee-sample-ai-next", textContent: t("patcher.next"), onclick: forward });
   const last = el("div", { className: "actions" }, tools);
   const nav = el("div", { className: "cee-patch-nav" }, [back, next, last]);
   // What runs takes the place of the buttons (progressSlot), whether they show or not.
   const buttons = el("div", {}, nav);
-  const node = el("form", { className: "cee-sec", noValidate: true, autocomplete: "off" }, [way, ...Object.values(pages), buttons]);
+  const node = el("form", { className: "cee-sec", noValidate: true, autocomplete: "off" }, [...Object.values(pages), buttons]);
 
   const kind = () => (mode === "loop" ? loop : shot);
   const tempo = () => Math.min(BPM.max, Math.max(BPM.min, Math.round(Number(bpm.value)) || BPM.usual));
@@ -99,18 +98,9 @@ export function soundForm({ note, tools, onPage }) {
   }
 
   function draw() {
-    const now = step ? WAYS[mode][step - 1][0] : "mode";
+    const now = step ? WAYS[mode][step - 1] : "mode";
     for (const [id, page] of Object.entries(pages)) page.hidden = id !== now;
     markChoices(modes, mode);
-    way.hidden = !step;
-    way.replaceChildren(...(WAYS[mode] ?? []).map(([, key], i) => {
-      const at = i + 1;
-      const state = at === step ? "current" : at < step ? "done" : "todo";
-      const li = el("li", { className: "cee-patch-way-step" }, [el("span", { className: "cee-patch-way-n", textContent: state === "done" ? "✓" : String(at) }), el("span", { textContent: t(key) })]);
-      li.dataset.state = state;
-      if (state === "current") li.setAttribute("aria-current", "step");
-      return li;
-    }));
     name.textContent = mode && mode !== "text" ? nameSound(choice(), t) : prompt.value.trim();
     bpmField.hidden = mode !== "loop";
     back.hidden = !step;
@@ -128,7 +118,7 @@ export function soundForm({ note, tools, onPage }) {
     page.focus({ preventScroll: true });
   }
   function forward() {
-    const now = WAYS[mode][step - 1][0];
+    const now = WAYS[mode][step - 1];
     if (now === "text") {
       const text = prompt.value.trim();
       window.ui?.setFieldError(prompt, text ? null : t("soundai.prompt.missing"));

@@ -41,7 +41,7 @@ export function sampleAiPage(root, { client, all, open, toEditor, toCatalog }) {
   const list = el("ul", { className: "ui-card-grid cee-sounds", id: "cee-sample-ai-new" });
   const newest = el("div", { className: "cee-sec", id: "cee-sample-ai-newest", hidden: true }, [
     el("div", { className: "ui-section-head" }, [
-      el("h2", { className: "cee-subtitle", textContent: t("soundai.new") }),
+      el("h2", { className: "ui-section-title", textContent: t("soundai.new") }),
       el("div", { className: "ui-section-actions" }, el("button", { type: "button", className: "btn sm", id: "cee-sample-ai-all", textContent: t("soundai.all"), onclick: () => open("generated") })),
     ]),
     list,

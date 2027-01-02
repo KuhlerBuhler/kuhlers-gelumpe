@@ -68,3 +68,18 @@ export function markChoices(ul, chosen) {
 export function cardText(name, sub) {
   return [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) })];
 }
+
+/**
+ * Draws the steps of a way into the list `way`; a click on one with `open` runs it.
+ * @param {{ label: string, state: "current"|"done"|"error"|"todo", open: (() => void)|null }[]} steps
+ */
+export function drawWay(way, steps) {
+  way.replaceChildren(...steps.map(({ label, state, open }, i) => {
+    const step = el(open ? "button" : "div", { className: "cee-patch-way-step", ...(open ? { type: "button", onclick: open } : {}) }, [
+      el("span", { className: "cee-patch-way-n", textContent: state === "done" ? "✓" : String(i + 1) }), el("span", { textContent: t(label) }),
+    ]);
+    step.dataset.state = state;
+    if (state === "current") step.setAttribute("aria-current", "step");
+    return el("li", {}, step);
+  }));
+}

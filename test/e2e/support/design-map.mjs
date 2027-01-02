@@ -76,6 +76,9 @@ export const STRUCTURES = [
     // Zurück first, then the rest (DESIGN.md, rule 5).
     id: "flow-nav",
     root: ".cee-patch-nav",
-    tree: { tag: "div", classes: ["cee-patch-nav"], children: [{ tag: "button", id: "cee-patch-back", classes: [] }, { tag: "button", classes: [], repeatable: true }] },
+    tree: [
+      { tag: "div", classes: ["cee-patch-nav"], children: [{ tag: "button", id: "cee-patch-back", classes: [] }, { tag: "button", classes: [], repeatable: true }] },
+      { tag: "div", classes: ["cee-patch-nav"], children: [{ tag: "button", id: "cee-sample-ai-back", classes: [] }, { tag: "button", classes: [] }, { tag: "div", classes: ["actions"] }] },
+    ],
   },
 ];

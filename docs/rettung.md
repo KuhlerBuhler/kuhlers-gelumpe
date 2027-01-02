@@ -213,8 +213,8 @@ dahinter belegt ist und was offen bleibt, steht in der [Messung](messungen/2026-
 
 Am Gerät ist keine Zeile dieser Tabelle geprüft.
 
-Vor dem Patchen mit Hacktribe zeigt der Patcher die Warnung samt Haken (`cee-patch-ht-ack`); ohne den Haken geht Weiter,
-Patchen und Speichern nicht.
+Beim Klick auf BLECHTRIBE + Hacktribe warnt der Patcher in einem Fenster, dass Samples fehlen können (`askHt` in
+`site/app/patcher.mjs`); ohne die Bestätigung geht es nicht weiter.
 
 ## Meldungen beim Update und Ärger mit der App
 

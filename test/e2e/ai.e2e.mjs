@@ -28,6 +28,11 @@ async function describe(page, text) {
   await page.fill("#cee-sample-ai-prompt", text);
   await page.click("#cee-sample-ai-next");
 }
+/** Picks an entry of the menu on the card of a sound. */
+const fromMenu = async (card, entry) => {
+  await card.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await card.page().getByRole("menuitem", { name: entry }).click();
+};
 const made = (page, count) => page.waitForFunction(want => document.querySelectorAll("#cee-sample-ai-new .cee-sound").length === want && !document.querySelector("#cee-sample-ai-go").disabled, count);
 async function split(page) {
   await page.setInputFiles("#cee-stems-file", song());
@@ -221,7 +226,7 @@ test("a description becomes a sound to hear and save", async () => {
   await sound.locator(".ui-player-toggle").click();
   await sound.locator(".ui-player-toggle[title=Pause]").waitFor();
   assert.deepEqual(await severeViolations(page), []);
-  const wav = await h.download(page, () => sound.getByRole("button", { name: "Als WAV speichern" }).click());
+  const wav = await h.download(page, () => fromMenu(sound, "Als WAV speichern"));
   assert.equal(wavShape(wav).seconds, 2);
   assert.deepEqual(page.errors, []);
 });
@@ -268,13 +273,13 @@ test("picked and typed words make four sounds, more of them, and come back from 
 
   await page.click("#cee-sample-ai-all");
   const kick = page.locator("#cee-sounds-list .cee-sound", { hasText: "Kick · Hardtek · hart, rubbery, tape" }).first();
-  await kick.getByRole("button", { name: "Mehr davon" }).click();
+  await fromMenu(kick, "Mehr davon");
   await page.waitForFunction(() => window.__ai.results.samples.length === 12);
   await made(page, 4);
   const more = (await orders())[8];
   assert.deepEqual([more.title, more.seconds, more.model], [first[0].title, 1, "sound-sfx"]);
   await kick.waitFor({ state: "attached" });
-  await page.locator("#cee-sample-ai-new .cee-sound").first().getByRole("button", { name: "Beschreibung übernehmen" }).click();
+  await fromMenu(page.locator("#cee-sample-ai-new .cee-sound").first(), "Beschreibung übernehmen");
   assert.equal(await chip("shot", "kick").getAttribute("aria-pressed"), "true");
   await page.click("#cee-sample-ai-next");
   await page.click("#cee-sample-ai-next");
@@ -320,7 +325,7 @@ test("all sounds have a page with a search, and more come while it is scrolled",
   await page.fill("#cee-sounds-search", "snare");
   await page.locator("#cee-sounds-none", { hasText: "Dazu gibt es kein Sample." }).waitFor();
   await page.fill("#cee-sounds-search", "hit 1");
-  await cards.first().getByRole("button", { name: "Beschreibung übernehmen" }).click();
+  await fromMenu(cards.first(), "Beschreibung übernehmen");
   assert.equal(await page.locator("#cee-sample-ai-prompt").inputValue(), "hit 1");
   assert.deepEqual(page.errors, []);
 });
@@ -430,7 +435,7 @@ test("a track and a made sound go into a catalogue, the last one used is offered
   await page.click("#cee-tab-sample-ai");
   await describe(page, "tiny click");
   await page.click("#cee-sample-ai-go");
-  await page.locator("#cee-sample-ai-new .cee-sound", { hasText: "tiny click" }).first().getByRole("button", { name: "Sound in den Katalog" }).click();
+  await fromMenu(page.locator("#cee-sample-ai-new .cee-sound", { hasText: "tiny click" }).first(), "Sound in den Katalog");
   assert.equal(await page.locator("#cee-to-catalog option:checked").textContent(), "Tracks");
   await page.click("#cee-keep-go");
   await toast(page, "tiny click ist in Tracks.");
