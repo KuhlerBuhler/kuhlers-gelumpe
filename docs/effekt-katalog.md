@@ -1,14 +1,15 @@
 # Effekt-Katalog
 
-Der Katalog im Studio (`Gerät -> Studio`, Daten in `data/fx/catalog.mjs`) hat 49 Insert- und Master-Effekte und 6 Modulationen: Delays, Effekte für Bässe, Kicks, Verzerrung und Mix. Die Insert- und Master-Effekte stehen nach dem Patchen fest in den Menüs (hinter den Presets der Firmware, Patch `fx-catalog`, siehe [Patcher](patcher.md#der-patch-satz)),
+Der Katalog im Studio (`Gerät -> Studio`, Daten in `data/fx/catalog.mjs`) hat 50 Insert- und Master-Effekte und 6 Modulationen: Delays, Effekte für Bässe, Kicks, Verzerrung und Mix. Die Insert- und Master-Effekte stehen nach dem Patchen fest in den Menüs (hinter den Presets der Firmware, Patch `fx-catalog`, siehe [Patcher](patcher.md#der-patch-satz)),
 die Modulationen gehen über den Export auf die Karte. Alle Werte sind die Parameter der 66 [DSP](glossary.md#dsp)-Bausteine, die schon in der
 Firmware stecken: es gibt keine neuen Bausteine, ein Effekt ist eine Einstellung davon.
 
 Im Studio stehen sie nach Kategorie, mit Suche und Filter wie bei den Plugins (`site/app/catalog-browse.mjs`). Die Kategorie
 eines Effekts ist die Gruppe seines ersten Bausteins (`data/fx/labels.mjs`: Hall, Echo, Filter, Bewegung, Distortion, Dynamik,
-Klang), die einer Modulation das, was sie zuerst bewegt.
+Klang, Spezial), die einer Modulation das, was sie zuerst bewegt.
 
-**Am Gerät ist keiner dieser Effekte gehört.** Der Emulator rechnet kein Audio, er zeigt nur, dass die Presets sauber in die
+**So wie sie hier stehen, sind die Effekte am Gerät nicht gehört.** Ein Hörtest am Gerät hat nur die Pegel der lauten geprüft, die
+Werte sind danach noch einmal geändert ([Pegel](messungen/2026-10-29-fx-katalog-pegel.md)). Der Emulator zeigt, dass die Presets sauber in die
 Menüs kommen und dem DSP ihre Werte schicken ([Messung](messungen/2026-11-11-neue-effekte.md)). Die Werte sind aus den
 Werkspresets derselben Bausteine hergeleitet. Wenn dir einer zu laut, zu leise oder anders vorkommt, ist das der Hörtest, der noch fehlt.
 
@@ -97,7 +98,7 @@ die Zeit der Hüllkurve (MOD. SPEED) kommt vom Platz, den du überschreibst.
 | Tilt EQ | Insert | Kippt den Klang: links heller, rechts dunkler, Mitte unverändert. |
 | Mix Clean Up | Insert | Rumpeln unten und Dröhnen in den Tiefmitten raus, oben etwas Luft. |
 | Master Glue | Master | Kompressor auf der Summe. X dreht die Schwelle runter. |
-| Reverse | Master | Solange du das Pad berührst, läuft jeder Kick-Schlag rückwärts, immer im Takt. X und Y haben keine Funktion. Braucht BLECHTRIBE mit dem Patch `touch-sync`. |
+| Reverse | Master | Solange du das Pad berührst, läuft jeder Schlag rückwärts, immer im Takt. X und Y haben keine Funktion. Braucht BLECHTRIBE mit dem Patch `touch-sync`. |
 
 ## Delays, Hall und weitere Effekte
 
@@ -110,7 +111,7 @@ die Zeit der Hüllkurve (MOD. SPEED) kommt vom Platz, den du überschreibst.
 | Master Pumper, Tremolo 1/8, Wah 1/8, Small Plate, Master Limiter | Master | Pumpen auf der Summe, Tremolo und Wah im Achteltakt, kurzer Plattenhall, Limiter auf der Summe |
 | Filter Wobble, Soft Vibrato | Modulation | Sinuswelle auf dem Filter (Wobble-Bass), leichtes Vibrato der Tonhöhe |
 
-Die Delays rechnen mit Notenwert mal Faktor (hergeleitet aus der DSP-Tabelle ab DSP `0x9470`, Records zu 6 Byte): Notenwert 0 bis 13 ist 1/64, 1/32, 1/24, 1/16, 1/12, 1/8, 1/6, 3/16, 1/4, 1/3, 3/8, 1/2, 3/4, 1; der Zeitfaktor 0 bis 13 ist 1/8, 1/6, 1/4, 1/3, 1/2, 2/3, 3/4, 1, 5/4, 4/3, 3/2, 2, 5/2, 3. Alle Delay-Presets beider Firmwares passen auf diese Tabellen. Offen: ob "1" ein Takt oder eine Viertel ist. Am Gerät gemessen (21.09.): Der Insert-Distortion-Baustein ist mit `output_level` 124 unspielbar laut, spielbar waren 38 bis 60, darum stehen die Verzerrer hier auf Ausgangspegel 30 bis 40.
+Die Delays rechnen mit Notenwert mal Faktor (hergeleitet aus der DSP-Tabelle ab DSP `0x9470`, Records zu 6 Byte): Notenwert 0 bis 13 ist 1/64, 1/32, 1/24, 1/16, 1/12, 1/8, 1/6, 3/16, 1/4, 1/3, 3/8, 1/2, 3/4, 1; der Zeitfaktor 0 bis 13 ist 1/8, 1/6, 1/4, 1/3, 1/2, 2/3, 3/4, 1, 5/4, 4/3, 3/2, 2, 5/2, 3. Alle Delay-Presets beider Firmwares passen auf diese Tabellen. Offen: ob "1" ein Takt oder eine Viertel ist. Am Gerät gemessen (21.09.): Der Insert-Distortion-Baustein ist mit `output_level` 124 unspielbar laut, spielbar waren 38 bis 60. Im Vergleich mit den übrigen Presets ist auch das deutlich lauter, darum stehen die Verzerrer mit diesem Baustein hier auf Ausgangspegel 14 bis 20 (Werkspreset 11), die mit Acid Drive auf 11 bis 46 ([Pegel](messungen/2026-10-29-fx-katalog-pegel.md)).
 
 ## Wie der Katalog gebaut wird
 
@@ -176,8 +177,8 @@ Eine eigene Typkennung für "Long" gibt es im Insert nicht, beide sind Presets d
 
 | Name | Sync | Zeit | Feedback | Dämpfung hoch, tief | Wet |
 |---|---|---|---|---|---|
-| Slap Delay | an | 1/32 mal 1 | 35 | 60, 15 | 100 |
-| Long Delay | an | 3/8 mal 1 | 70 | 50, 25 | 90 |
+| Slap Delay | an | 1/32 mal 1 | 20 | 60, 15 | 100 |
+| Long Delay | an | 3/8 mal 1 | 40 | 50, 25 | 90 |
 
 Regler 1 mischt das Echo dazu, beide Regler stellen das Feedback, das Feedback bleibt unter 90. **Offen:** Klang am Gerät, besonders ob 3/8 beim
 Long Delay in den Puffer passt (die Insert-Werkspresets gehen nur bis 9/32 = 0,28, 3/8 ist 0,375, Obergrenze nicht gemessen; reicht der Puffer

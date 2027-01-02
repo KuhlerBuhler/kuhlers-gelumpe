@@ -2,7 +2,7 @@
 
 Was über die blaue Electribe 2 (Synth) bekannt ist und wie BLECH auf ihr läuft. BLECHTRIBE läuft auf blauen Electribes von
 Nutzern und Beta-Testern. Die Messungen auf dieser Seite sind im [Emulator](../glossary.md#emulator) gemacht oder offline
-gelesen, weil es im Projekt selbst keine blaue gibt; neue Funktionen probieren Tester mit einer blauen am Gerät aus. Die Messnotizen, aus denen Abschnitte stammen, sind in der Git-Geschichte lesbar
+gelesen. Am Gerät probieren das Projekt und Beta-Tester mit einer blauen die Funktionen aus. Die Messnotizen, aus denen Abschnitte stammen, sind in der Git-Geschichte lesbar
 (`git show 03c7827adc7b:docs/<pfad>`).
 
 Weiter: [Emulator, blaue Electribe 2](../emulator.md#die-blaue-electribe-2-synth),
@@ -64,7 +64,7 @@ Quelle: Idee 65
 | Eigener Flash `flash-synth.bin` für die blaue | die Nutzerdaten beider Geräte sind verschieden, ein gemeinsamer Flash würde bei jedem Wechsel der Firmware die Daten des anderen überschreiben |
 | Kartenordner `electribe` | der Pfad steht im Abbild; für das Update ist der Ordner gemessen (oben), für andere Kartenzugriffe hergeleitet |
 | Die Seite erkennt den Synth am Kopf der Datei, nicht am Code | die Seite braucht dann keinen Python-Dienst, um eine Datei zu beschriften; der Dienst prüft zusätzlich den Code, und nur er entscheidet, ob die Firmware startet |
-| Bereich "Gerät" und Seitenleiste "Am Gerät" bleiben für den Synth leer | beide brauchen die SysEx-Befehle von Hacktribe |
+| Im Emulator mit der blauen sind Presets und Modulationen ausgegraut, mit BLECH geht Presets auf | dem Synth fehlen Hacktribes Tabellen; die Records der Presets schreibt BLECH auch auf der blauen |
 
 Quelle: Messung 2026-10-15/blaue-electribe
 

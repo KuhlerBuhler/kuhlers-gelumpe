@@ -10,4 +10,4 @@ Die Bedienung ist ARM-Code: die Taste abfangen, den LED-Setter `0xC0028600` aufr
 
 Der Ton ist die harte Seite: die Firmware schickt von einem Master-Preset nur die Master-Stufe an den DSP ([MFX und DSP](../messungen/2026-10-09-mfx-dsp.md)). Ein zweiter Master braucht also eine ARM- und eine DSP-Änderung.
 
-Ein Teilschritt ohne DSP-Änderung ist MFX 2 auf TOUCH SCALE (ein schneller Typwechsel statt zweier gleichzeitiger Effekte, [Patcher](../patcher.md)).
+Gebaut ist ein Teilschritt ohne DSP-Änderung, MFX 2 auf TOUCH SCALE (ein schneller Typwechsel statt zweier gleichzeitiger Effekte, [Patcher](../patcher.md)).

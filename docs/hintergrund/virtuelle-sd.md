@@ -43,7 +43,7 @@ Markierungen: **gemessen** = im Emulator ausgeführt und beobachtet, **offline g
 
 Quelldateien laut Assertion-Texten: `AM180xMMSDCardController.cpp`,
 `SDCommand.cpp`, `SDCardDriver.cpp`, `SDCardDriverTask.cpp`.
-Registerbelegung wie TI AM1808 MMCSD (Basis `0x01C40000`).
+Registerbelegung wie TI AM1802 MMCSD (Basis `0x01C40000`).
 
 | Funktion | Adresse | Verhalten |
 |---|---|---|
@@ -114,8 +114,8 @@ genügt, sie liest dann je Interrupt 64 Byte.
   keine Sperre, f_close schreibt nur zurück und löscht das Objekt. Offene
   Dateien können also nicht ausgehen. Es ist auch nicht wiedereintrittsfest
   (find_volume sperrt nicht), Korgs Hüllen (`0xC0035440`) rufen es direkt.
-  BLECH ruft es aus der SysEx-Task und aus der UI-Task; zwei Dateizugriffe
-  gleichzeitig sind ungeschützt (im Emulator nie überlappend gesehen).
+  BLECH hält seine eigenen Aufrufe mit `card_call` auseinander und sperrt den Kartentreiber
+  ([Karte zwischen Swap und Runtime](sample-swap.md#karte-zwischen-swap-und-runtime)).
 - **offline gelesen + gemessen:** Aufbau der Objekte, in Hacktribe, Korgs Rot und Korgs Blau 2.02 gleich (f_open, f_read,
   f_readdir, dir_next). Volume: Sektoren je Cluster `+0x02` (Byte), Kennung `+0x06`, Sektorgröße `+0x0A`, Sektor im Fenster
   `+0x30`, Fenster `+0x34`. Ordner (DIR): Volume `+0x00`, Index des nächsten Eintrags `+0x06`, Cluster `+0x0C`, Sektor `+0x10`
@@ -129,15 +129,10 @@ genügt, sie liest dann je Interrupt 64 Byte.
   `tools/patch/blech_sysex.py`) steht für jedes Ergebnis ungleich 0 von
   f_open, f_lseek, f_read oder f_close. Den FatFs-Code selbst verwirft
   `frb_error`; 6 sagt also nur, dass die Karte nein gesagt hat, nicht warum.
-- **Byte-Vergleich + gemessen (14.11.):** Kein BLECH-Patch ändert ein Byte an
-  Korgs SD-Treiber und Kartentask (`0xC00175B0` bis `0xC001DC00`), diskio
-  (`0xC003F000` bis `0xC0041000`) oder FatFs (`0xC009B000` bis `0xC009F200`),
-  geprüft auf develop und release/1.4.6 gegen Hacktribe 2.02. Im Emulator ist
-  der Verkehr am Kartencontroller beim Start ohne Karte und bei der ersten
-  Initialisierung nach spätem Stecken gleich mit BLECH, mit EXIT beim
-  Einschalten und mit Hacktribe pur. Grenze: die Emulator-Karte ist ideal
-  (kein ACMD41-Busy); ob Hacktribe pur nach einem Start ohne Karte am Gerät
-  genauso hängt (#518), ist ungeprüft.
+- **Aus den Patches gelesen:** BLECH hakt in den Kartenweg an wenigen Stellen ein: Treibersperre an Lesen/Schreiben
+  und Karteninit (`0xC003FC64`, `0xC003FD38`), die Warteschleifen des Treibers bei beschäftigter Karte und die
+  ACMD41-Schleife (`tools/patch/script_hooks.py`), dazu Haken der Ausschalt-Animation im Treiber. FatFs selbst
+  (`0xC009B000` bis `0xC009F200`) bleibt unverändert.
 
 ## 2. Wann die Firmware die Karte anfasst
 
@@ -476,8 +471,9 @@ Datei in einen neuen Ordner schreiben und zurücklesen, dann importieren, dann e
   Nachher mountet sie 64, 128, 192, 256, 512 und 1024 MiB (CMD18 kommt, MBR und
   Verzeichnisse werden gelesen). IMPORT SAMPLE, EXPORT SAMPLE und ein
   anschließendes `fsck` liefen bei 64, 128 und 512 MiB; 192, 256 und 1024 MiB nur
-  bis zum Mount. Der Dienst bietet 128, 256 und 512 an. FAT-Cluster wachsen mit
+  bis zum Mount. FAT-Cluster wachsen mit
   (512 Byte bei 64 MiB, 1 KiB bei 128, 4 KiB bei 512).
+  Der Dienst baut Karten mit 1024 MiB (`CARD_MB` in `tools/emu/cardstore.py`), der Größe, die CARD FORMAT annimmt.
 - **offen:** SDSC-Adressierung, Karten über 1 GiB, Schreibschutz.
 
 ## 8. Dateien, die die Firmware schreibt
@@ -507,14 +503,13 @@ Datei in einen neuen Ordner schreiben und zurücklesen, dann importieren, dann e
   Size" (bei 128 MiB im Display gesehen), kein einziger Schreibzugriff. Auf einer
   Karte mit 1 GiB formatiert sie (908 Sektoren geschrieben) und legt **FAT16** an
   (MBR-Typ `0x06`, 65508 Cluster); `fsck_msdos` ist damit zufrieden. Der Dienst
-  liest nur FAT32 und sagt das dann in der Seite, das Abbild lässt sich weiter
-  laden. **offen:** ob eine echte Karte ab 4 GiB (SDHC) FAT32 bekommt, hier nicht
+  kann FAT16 nur lesen und sagt das in der Seite. **offen:** ob eine echte Karte ab 4 GiB (SDHC) FAT32 bekommt, hier nicht
   nachgebildet.
 
 ## 9. `KORG/hacktribe` in `blechtribe` umbenennen
 
-Fragen: alle Pfadstrings, Längen, Platz dahinter, passt ein Datenpatch am selben
-Ort, was muss sonst ändern, was wird aus einer echten Karte.
+Der Patch `blechtribe` (`data/patches/blechtribe.json`, im BLECHTRIBE-Satz) benennt den Ordner um. Dahinter stehen alle
+Pfadstrings, ihre Längen, der Platz dahinter und die Folge für eine echte Karte.
 
 ### Die Zeichenketten (offline gelesen, Adressen aus dem Abbild)
 

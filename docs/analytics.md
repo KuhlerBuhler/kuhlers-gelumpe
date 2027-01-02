@@ -1,6 +1,6 @@
 # App-Analyse: Betrieb und Freigabe
 
-Stand: 23. Dezember 2026. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzerklärung](datenschutz.md) beschreibt die tatsächlichen Datenwege der Website und App. Die [Anbieterkennzeichnung](impressum-entwurf.md) ist gesondert zu vervollständigen.
+Stand: 2. Januar 2027 für Ereignisse, Einwilligung und Build-Konfiguration, der Betriebsstand trägt seine eigenen Prüfdaten. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzerklärung](datenschutz.md) beschreibt die tatsächlichen Datenwege der Website und App. Die [Anbieterkennzeichnung](impressum-entwurf.md) ist gesondert zu vervollständigen.
 
 ## Umfang
 
@@ -131,6 +131,9 @@ die externe URL, öffnet der Consent-Dialog die mitgelieferte Datenschutzerklär
 (DE/EN). Der Build prüft nach dem Erstellen der App die erzeugte Konfiguration und
 das Vorhandensein der mitgelieferten Hinweise. Die App prüft neben der Informationsfassung den Umfang der Einwilligung. Die Erweiterung auf Zubehör, Blechy, Fehlercodes und Web-Statistiken verlangt eine neue Zustimmung. Eine gespeicherte Ablehnung gilt weiter. Ein leerer oder deaktivierter Beta-Schalter schaltet die Analyse aus.
 
+`GELUMPE_ANALYTICS_BETA_ENABLED` und `GELUMPE_ANALYTICS_WEB_ENABLED` stehen auf `true`
+(in GitHub abgelesen am 2. Januar 2027). Sie gelten ab dem nächsten Build der Beta und der Website.
+
 Der öffentliche Projektschlüssel ist in GitHub als Actions-Variable hinterlegt. Die
 Länderbegrenzung wurde am 19. Dezember 2026 mit gespeicherten Testereignissen geprüft.
 Bei einer Änderung der PostHog-Transformationen muss diese Prüfung wiederholt werden.
@@ -204,6 +207,8 @@ Die Werkzeugereignisse verwenden folgende Schritte:
 | USB-Ton | `listen`, `record` | Bei Aufnahme Zahl der Audioaussetzer im Feld `count`, Verbindungsverlust als Fehler |
 | Backups | `create` | Erstellung des Archivs, eigener Transferversuch der Sicherung beim Speichern |
 | Emulator | `start` | `e2` oder `esx`, Erfolg nach bestätigtem Boot |
+| Firmware Patcher (`firmware`) | `patch`, `check` | Nur `operation_result`, ohne `attempt_id` |
+| Plugins | `probe`, `compile`, `export`, `transfer` | Nur `operation_result`, ohne `attempt_id`. `probe` meldet Erfolg und Fehler, `compile` und `export` nur Fehler, `transfer` nur `unavailable`, wenn kein Ziel da ist |
 
 Technische Vergleichsmerkmale sind `app_version`, `platform`, `client`, `language`, `connection`, `schema_version` und `consent_version`, gegebenenfalls `model` und `firmware_version`. `country_source` unterscheidet freiwillige Angabe und IP-Zuordnung; der verbleibende PostHog-Ländercode ist `$geoip_country_code`. Die zufällige `distinct_id` bezeichnet eine teilnehmende Installation, keine verifiziert einzelne Person. Personenprofile werden mit dieser Integration nicht angelegt.
 

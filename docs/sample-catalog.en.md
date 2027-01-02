@@ -32,7 +32,10 @@ In the app the sounds of the Sample Generator and the tracks of the Stem Extract
 
 You change name, slot, category, tune, +12 dB and one shot right in the list. The search finds names, slot, tempo and key, for example
 "kick" or "125 bpm". Behind the three dots of a sample you replace it or save it as a WAV. For several samples at once set the
-checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue.
+checkboxes, on a phone with a long press. "Save" takes the changes into the catalogue. The filter "Only new ones" shows what came in last.
+
+"Order by category" gives the samples new slots, one category after the other. The patterns in the catalogue follow and still play their
+samples. Without a pattern file in the catalogue the app asks first, since your patterns then play other samples.
 
 The editor, the Stem Extractor and the Sample Generator save into a catalogue of your choice.
 
@@ -49,7 +52,8 @@ waveform stays at the top, with four tabs below it:
 | Details | name, slot, category, tune and +12 dB |
 
 For a stretch, drag across the waveform. Without a selection everything changes the whole sample. The magnet at the top right puts the
-selection on the nearest beat.
+selection on the nearest beat. Behind the three dots you split the sample in the [Stem Extractor](ki-werkzeuge.en.md#stem-extractor), in the
+app.
 
 With "Loop point" the Electribe repeats the sample as long as the note sounds. Drag the flag in the waveform to where the repeat starts. It
 runs from there to the end of the sample. Without a loop point one shot is on and the sample

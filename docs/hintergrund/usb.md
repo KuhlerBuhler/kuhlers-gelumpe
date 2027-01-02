@@ -40,7 +40,7 @@ dann aus dem Cache des Kernels, die Jack-Namen fehlen dort.
 | Deskriptortabelle bei `0xC00A40B4`: FS-Gerät `0xC00A3FD0` (`bcdUSB` 1.10), FS-Konfiguration `0xC00A3FF8` (Bulk 64 Byte), HS-Gerät `0xC00A3FE4` (2.00), HS-Konfiguration `0xC00A404C` (Bulk 512 Byte), dahinter die Zeiger auf die Strings. 11 Verweise aus dem Treiber | offline gelesen |
 | Strings in UTF-16 ab `0xC00A410E`: Hersteller, Produkt, Jack 3 "electribe2 sampler _ SOUND", Jack 4 "electribe2 sampler _ PAD/KNOB". Linux zeigt nur den zweiten | offline gelesen |
 | Endpunkt-Einrichtung `0xC0019990` setzt nur Index 1 (`INDEX` `0x40E`): RX-FIFO bei FIFO-Adresse 64 Byte, TX-FIFO direkt dahinter, Größe gleich Paketgröße (64 oder 512, sonst Assert). EP2 bis EP4 werden nicht eingerichtet | offline gelesen (Schreibzugriffe auf `0x40E`, `0x462`, `0x463` und weitere Register des Index-Fensters) |
-| FIFO-RAM belegt: 64 (EP0) + 512 + 512 Byte bei High Speed | hergeleitet; die Größe des FIFO-RAM im AM1808 ist nicht nachgelesen |
+| FIFO-RAM belegt: 64 (EP0) + 512 + 512 Byte bei High Speed | hergeleitet; die Größe des FIFO-RAM im AM1802 ist nicht nachgelesen |
 | Interrupt: AINTC-Kanal 58. Der Einstieg `0xC0025CCC` quittiert den Kanal und springt in den Handler `0xC00200D0`; der liest `INTMASKEDR` (`+0x38`) des TI-Rahmens (PDR-Modus, `CTRLR` Bit 3 aus), löscht alle Quellen (`INTCLRR`), schreibt `EOIR` und verteilt: Bus-Reset (Bit 18) `0xC0020248`, EP0 (Bit 0) `0xC0020384`, EP1 empfangen (Bit 9) `0xC0020960`, EP1 gesendet (Bit 1) `0xC0020BC4` | offline gelesen |
 | FIFO lesen `0xC0019F54` nur mit 32-Bit-Zugriffen, schreiben `0xC0019C2C` in Worten und den Rest byteweise. `RXCSR` mit AUTOCLEAR, `TXCSR` mit AUTOSET; ein volles Paket setzt TXPKTRDY von selbst | offline gelesen |
 | Asserts: ein Empfangs-Interrupt ohne wartendes Paket (`0xC001A82C`) und ein Sende-Interrupt, solange TXPKTRDY noch steht (`0xC001A958`) | offline gelesen |
@@ -310,7 +310,7 @@ Worte (Vorgang, a, b, c) und ein Pfad ab der Wurzel der Karte in Codepage 932.
   ganz zurück und vergleicht sie, und `SYSTEM.VSB` nimmt sie nur mit der Größe einer Firmware.
 - **Gesperrt:** `KORG/blechtribe/Sample/e2sSample.all` und die Ordner auf dem Weg dorthin (Status 2), weil der Sample-Swap die Datei
   offen hält. Verglichen wird der Eintrag auf der Karte, auch ein kurzer Name (`E2SSAM~1.ALL`) kommt nicht vorbei. Samples ändert die
-  Seite `Sample Manager -> Dateien`.
+  Seite `Sample Manager -> Katalog`.
 - **Aufnahme:** solange eine Aufnahme auf die Karte läuft, antworten alle ändernden Vorgänge mit Status 7.
 - **Stromausfall:** COMMIT nimmt zuerst den Eintrag der Hilfsdatei weg und schreibt dann den am Ziel, so zeigen nie zwei Einträge auf
   dieselben Cluster. Fällt der Strom dazwischen aus, fehlt die neue Datei, die alte ist ganz. RENAME legt den neuen Eintrag zuerst an.

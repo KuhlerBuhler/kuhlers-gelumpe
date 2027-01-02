@@ -22,15 +22,15 @@ Was entschieden ist und warum. Gilt, bis hier etwas anderes steht.
 | Frage | Entscheidung |
 |---|---|
 | Pattern-Werkzeuge und Samples | Beide Seiten stehen nicht in der Navigation und sind auch über `#ptools` und `#samples` nicht zu erreichen. Code und Tests bleiben. Nur mit `?labs` an der Adresse erscheinen die Tabs wieder, so laufen die Browser-Tests. Warum: das Würfeln soll in die Firmware. Samples umbenennen und stimmen taugt erst etwas, wenn gemessen ist, ob es dauerhaft bleibt. |
-| Sichtbare Seiten | Start, Emulator, Patcher, Presets, Modulationen, Plugins, Blechy. |
+| Sichtbare Seiten | Startseite, Features, Blechy; unter Gerät Firmware Patcher, Emulator, Plugins, Studio, SD-Karte, Recordings, Backups, Zubehör; im Sample Manager Katalog, Sample-Editor, Stem Extractor, Sample Generator; Discord, Support me. |
 
 ## Release und App
 
 | Frage | Entscheidung |
 |---|---|
 | Erste Version | 1.0.0 |
-| Release-Ablauf | `npm run release` zählt die Version hoch, legt Tag und Release an, lädt die Dateien hoch und löscht ältere Releases ([Entwicklung](development.md#release)). |
-| Update | Der Knopf "Neue Version verfügbar" lädt die passende Datei in den Downloads-Ordner und startet die Installation (`src-tauri/src/update.rs`). Die App ersetzt sich nicht selbst im Hintergrund, das bräuchte einen eigenen Signaturschlüssel. |
+| Release-Ablauf | Ein Release-Pull-Request nach `main`; der Workflow Release legt Tag und Release an, lädt die Dateien hoch und löscht ältere Releases ([Entwicklung](development.md#release)). |
+| Update | Der Knopf "Neue Version verfügbar" lädt das signierte Update, ersetzt die App und startet sie neu. Wo das nicht geht, lädt er den Installer in den Downloads-Ordner und startet ihn (`src-tauri/src/update.rs`). |
 | App-Icon | Das Startbild BLECH mit einem G und den Augen. |
 | Signierung | Die Apps sind nicht signiert, das steht in der README. |
 | Patches | `data/patches/` und `tools/patch/` sind öffentlich und bleiben im Repo. |
@@ -41,7 +41,7 @@ Was entschieden ist und warum. Gilt, bis hier etwas anderes steht.
 |---|---|
 | MFX 2 über die Modus-Tabelle | Nicht über das Datenbyte für Modus 3 in der Tabelle `0xC00E5030` (`01 00 00`) lösen. Warum: das Byte gilt auch mit EXIT beim Einschalten, dann würde etwas vom Patch wirken, obwohl der Notschalter verspricht, dass nichts wirkt. Quelle: Messung 2026-10-10/mfx-umschalter. |
 | Umbenennung `hacktribe` zu `blechtribe` | Als Patch gebaut. Die Karte zieht mit um, der Emulator hat dafür einen Knopf. |
-| Gate Arp allein | Mit dem Patch nur noch mit EXIT beim Start erreichbar. GATE ARP allein soll sich wie GATE ARP plus TOUCH SCALE verhalten. |
+| Gate Arp allein | Mit MFX 2 ON nur noch mit EXIT beim Start erreichbar. GATE ARP gibt Gate Arp plus Touch Scale, noch einmal gedrückt Touch Scale allein, TOUCH SCALE ist MFX 2. |
 | Regler beim Einschalten | Sie bleiben in der Aus-Stellung, bis einer gedreht wird. Der Regler bestimmt den Wert, nicht umgekehrt. |
 | Rand der Pads | Bei leuchtendem Pad nimmt der Rand die LED-Farbe an. |
 | Patterns laden | Die `.e2sallpat` liegt auf der Karte, im Emulator geht IMPORT ALL PATTERN. Die Seite legt die Datei nicht auf die Karte. |

@@ -53,13 +53,14 @@ Die Liste der Plugins dauert mit der Zahl der Dateien im Ordner `Plugin` gleichm
 
 ## Die Einstellungsdatei
 
-WRITE und AUTO SAVE speichern in `KORG/blechtribe/settings.a.bin` und `settings.b.bin`, die sich mit einer Generationsnummer abwechseln. In den Flash wird
-nichts geschrieben. Aufbau, 24 bis 280 Byte:
+WRITE und AUTO SAVE speichern im Flash des Geräts (zwei Sektoren `0x7FD000` und `0x7FE000` im Wechsel, nur wenn sich die Werte
+unterscheiden) und, wenn eine Karte steckt, in `KORG/blechtribe/settings.a.bin` und `settings.b.bin`, die sich mit einer
+Generationsnummer abwechseln ([Messung](../messungen/2026-11-13-einstellungen-flash.md)). Beide Stellen tragen denselben Satz. Aufbau, 24 bis 280 Byte:
 
 - Kennung `GSET`, Version, Anzahl der erlaubten Prüfsummen, Generation, Schalter, das Wort für die Anpassung, die Prüfsummen der
   erlaubten fremden Blöcke, CRC-32. Ein Byte trägt METER LOUD RAINBOW in Bit 0 (ein BLECHTRIBE vor 1.3 verwirft eine Datei, in der
   es gesetzt ist).
-- Version 3 ist die Grundform. Version 4 wird geschrieben, wenn LOAD METER ON, IDLE SAVE OFF oder BATTERY % OFF gesetzt ist
+- Version 3 ist die Grundform. Version 4 wird geschrieben, wenn LOAD METER, GLIDE CHAIN, GLIDE SWITCH oder TUBE ON ist oder IDLE SAVE oder BATTERY % OFF
   (Byte 7 ist dann ein zweites Byte mit Schaltern, die Anzahl steht allein in Byte 6), Version 5, wenn TUBE ASYM von seiner Vorgabe
   abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE vor 1.5 liest sie nicht, 1.4.10 liest bis Version 5). Die Versionen 7 bis 19 haben die Form von Version 6, die Nummer selbst trägt TOUCH BPM SYNC und USB AUDIO (Tabelle unten). Eine Version über 19 (bis 31) liest BLECHTRIBE wie Version 6 und übergeht, was sie mehr enthält; Länge und CRC müssen stimmen. Ein BLECHTRIBE, das die Version nicht liest, nimmt die andere Kopie oder die Standardwerte.
 - Die Liste der Prüfsummen hat höchstens 64 Einträge. Für jedes ausgeschaltete Plugin steht seine Prüfsumme invertiert darin, ein
@@ -70,7 +71,8 @@ nichts geschrieben. Aufbau, 24 bis 280 Byte:
 - Dateien der Version 2 (höchstens 16 Einträge) und der Version 1 ohne das Wort werden weiter gelesen und beim nächsten WRITE in
   der neuen Form geschrieben.
 
-Ohne Datei oder Karte und bei beschädigter Datei gelten die Vorgaben. Gemeldet wird "saved", "no card", "card protected", "folder missing" oder
+Ohne Karte, ohne Datei und bei beschädigter Datei gilt beim Start die Kopie im Flash, ohne sie gelten die Vorgaben. Eine gültige Datei auf der Karte
+gewinnt gegen den Flash, außer sie ist nur veraltet. Gemeldet wird "saved", "no card", "card protected", "folder missing" oder
 "write error".
 
 ### Bits der Einstellungen
@@ -80,6 +82,7 @@ Ohne Datei oder Karte und bei beschädigter Datei gelten die Vorgaben. Gemeldet 
 | PATTERN CONFIRM OFF | Flags, Bit 2 | [Ansicht](../messungen/2026-10-25-pattern-ansicht.md), [Pads](../messungen/2026-10-29-vorschau-pads.md), [Part holen](../messungen/2026-10-30-vorschau-part-reinholen.md) |
 | TAP MOTION OFF, ONCE | Flags, Bit 3 und Bit 5, Bit 3 gewinnt | [Effekte](effekte.md#tap-motion-einmal-abspielen-once) |
 | NOTE ASSIST OFF | Flags, Bit 4 | [Noten](../messungen/2026-10-15-note-assistant.md), [Helligkeit](../messungen/2026-10-19-notenassistent-helligkeit.md) |
+| METER STILL OFF | Byte 5, Bit 1 | `tools/patch/script_menu.s` |
 | STEREO 1 PAD OFF | Byte 5, Bit 2 | [Messung](../messungen/2026-10-29-stereo-ein-pad.md) |
 | LAST PATTERN OFF | Byte 5, Bit 3 | [Messung](../messungen/2026-10-29-letztes-pattern-schalter.md) |
 | KEY PADS OFF | Byte 5, Bit 4 | [Einbau](../messungen/2026-11-07-key-pads-eingebaut.md), [Belegung](../messungen/2026-11-08-key-pads-chromatisch.md) |
@@ -87,12 +90,14 @@ Ohne Datei oder Karte und bei beschädigter Datei gelten die Vorgaben. Gemeldet 
 | KNOB LEDS OFF | Byte 5, Bit 6 | [Messung](../messungen/2026-11-12-knopf-leds.md) |
 | AUTO SAVE OFF | Byte 5, Bit 7, ein BLECHTRIBE vor 1.5 verwirft die Datei | [Messung](../messungen/2026-11-09-auto-save.md) |
 | LOAD METER ON | Byte 7, ab Version 4 | [Messung](../messungen/2026-11-14-energie-befunde.md) |
+| GLIDE CHAIN ON, GLIDE SWITCH ON | Byte 7, Bit 2 und Bit 3, ab Version 4 | [Messung](../messungen/2026-11-15-bpm-glide.md) |
 | BATTERY % OFF | Byte 7, ab Version 4 | [Messung](../messungen/2026-11-16-batterie-prozent.md) |
 | IDLE SAVE OFF, BATTERY ONLY | Byte 7 ab Version 4, Byte 6 Bit 7 ab Version 6 | [Messung](../messungen/2026-11-14-energie-befunde.md) |
 | TUBE, TUBE DRIVE | Byte 7, Bits 5 bis 7: 0 OFF, 1 bis 7 ON mit dieser TUBE DRIVE | [Messung](../messungen/2026-11-20-roehrenkurve.md) |
 | TUBE ASYM | Byte 4, Bits 5 bis 7: TUBE ASYM xor 4, ab Version 5 | [Messung](../messungen/2026-11-20-roehrenkurve.md) |
 | TOUCH BPM SYNC, USB AUDIO ON | die Version: 7 nur USB AUDIO, 8 bis 13 TOUCH BPM SYNC 1/1 bis 1/16, 14 bis 19 beides | [Effekte](effekte.md#touch-im-takt) |
 | SET INIT PATTERN | Global-Byte 247, nicht in dieser Datei | [Messung](../messungen/2026-10-28-init-pattern.md) |
+| LOADING ANIM, ANIM LOOP | Byte 14 von `Media/loading.blla`, nicht in dieser Datei | [Ladeanimation](ladeanimation.md) |
 
 `e2sCustom.all` ist derselbe Satz ohne die Liste der Prüfsummen.
 

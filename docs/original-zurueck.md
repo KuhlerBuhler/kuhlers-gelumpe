@@ -13,10 +13,10 @@ SD-Karte. Der Rückweg ist dasselbe noch einmal mit Korgs unveränderter Datei. 
 | Behauptung | Marker | Beleg |
 |---|---|---|
 | Hin (Korgs blaue zu BLECHTRIBE-Synth-Satz) und zurück (Korgs Datei im selben Ordner) schreiben beide nur `[0x020000, 0x220000)`, 512 Löschbefehle und 8192 Programmierungen; Bootloader, Nutzerbereich und PCM-Bank bleiben gleich | gemessen (Emulator) | [Messung 15.10.](messungen/2026-10-15-blaue-electribe.md), Abschnitt SOFTWARE UPDATE der blauen |
-| Nach Hin und Zurück ist der ganze 16-MiB-Flash byteweise gleich dem Stand davor | gemessen (Emulator) | dieselbe Messung |
+| Nach Hin und Zurück ist der ganze 16-MiB-Flash byteweise gleich dem Stand davor, solange BLECHTRIBE dazwischen keine Einstellungen speichert | gemessen (Emulator) | dieselbe Messung |
 | BLECHTRIBE-Synth-Satz liest nach der ersten Installation `KORG/blechtribe/System/SYSTEM.VSB`; Korgs unveränderte blaue Datei von dort schreibt Korgs Firmware zurück, Neustart bis zum Hauptbild | gemessen (Emulator) | [Messung 26.10.](messungen/2026-10-26-blech-hacktribe-blau.md), Abschnitt Kartenordner |
 | Läuft Hacktribe (auch mit BLECHTRIBE) auf der blauen, nimmt das Update Korgs blaue Datei nur mit dem Kopf des Samplers (Byte `0x12` auf `0x53`, Byte `0x2E` auf `0x24`); unverändert sagt es "Invalid File" und schreibt nichts | gemessen (Emulator) | Messung 26.10., Tabelle Update-Wege |
-| Die Einstellungen von BLECHTRIBE liegen auf der Karte (`KORG/blechtribe/`), nicht im Flash; der Patcher fasst den Bootloader nie an | offline (Code) | [Rettung](rettung.md), [Patcher](patcher.md) |
+| Die Einstellungen von BLECHTRIBE liegen in zwei Sektoren des Flashs (`0x7FD000`, `0x7FE000`), die Korgs Firmware nicht beschreibt und kein Update berührt, dazu auf der Karte (`KORG/blechtribe/`); der Patcher fasst den Bootloader nie an | offline (Code) | [Einstellungen im Flash](messungen/2026-11-13-einstellungen-flash.md), [Rettung](rettung.md), [Patcher](patcher.md) |
 | Der Weg am echten Gerät: Hin und Zurück über Korgs Update ist am 10.10. auf einem Gerät geübt, mit der roten | gemessen (Gerät, rot) | [Rückweg geübt](messungen/2026-10-10-rueckweg-geuebt.md) |
 | Derselbe Weg auf einem echten blauen Gerät, ein Stromausfall mitten im Schreiben, Korgs Update ohne Netzteil | offen | braucht einen Test am Gerät |
 
@@ -27,12 +27,14 @@ mehr (anderer Code, Sampler-Firmware auf blauer Hardware), aber auch dort schrei
 
 ## Welche Firmware läuft gerade?
 
-Die Seite [Blechy](glossary.md#blechy) im Editor fragt das für dich: `Blechy -> Ich will zurück zu Korgs Original`. Von Hand:
+Die Seite [Blechy](glossary.md#blechy) im Editor fragt das für dich: `Blechy -> Ich will zurück zu Korgs Original`. Auch der
+Firmware Patcher kennt das Ziel `Zurück zum Original`: du sagst ihm, welche Firmware läuft, er nimmt Korgs Datei für deine Farbe, auf der
+blauen mit Hacktribe mit dem Kopf des Samplers, und nennt den Ordner. Von Hand:
 
 - **Rot, BLECHTRIBE:** Korgs rote Datei (Sampler) in `KORG/blechtribe/System/`.
 - **Blau, BLECHTRIBE ohne Hacktribe** (im Patcher mit Korgs blauer Datei gebaut): Korgs blaue Datei, **unverändert**, in `KORG/blechtribe/System/`.
 - **Blau, Hacktribe oder BLECHTRIBE mit Hacktribe:** Korgs blaue Datei **mit Sampler-Kopf**, in `KORG/hacktribe/System/` (läuft Hacktribe) oder
-  `KORG/blechtribe/System/` (läuft BLECHTRIBE). Die Seite Blechy macht die Datei aus deiner eigenen von Korg.
+  `KORG/blechtribe/System/` (läuft BLECHTRIBE). Die Seite Blechy und der Patcher machen die Datei aus deiner eigenen von Korg.
 
 Weißt du nicht, welche läuft: BLECHTRIBE zeigt sich im Menü (`Menü -> BLECH -> VERSION`); ohne dieses Menü läuft kein BLECHTRIBE.
 
@@ -40,7 +42,7 @@ Weißt du nicht, welche läuft: BLECHTRIBE zeigt sich im Menü (`Menü -> BLECH 
 
 1. **Karte sichern.** Den ganzen Inhalt der SD-Karte auf den Rechner kopieren.
 2. **Korgs Firmware holen.** Bei Korg das System Update 2.02 für die Electribe (blau, nicht Sampler) laden, die Lizenz akzeptieren, die ZIP auspacken.
-   Du brauchst daraus die `SYSTEM.VSB`. Die App führt dich dorthin (Blechy), der Patcher zeigt denselben Link.
+   Du brauchst daraus die `SYSTEM.VSB`. Blechy zeigt dir den Link, im Patcher lädt die App die Datei mit dem Ziel `Zurück zum Original` selbst von Korg.
 3. **Auf die Karte.** Die Datei muss genau `SYSTEM.VSB` heißen (nicht `SYSTEM (1).VSB`) und in `KORG/blechtribe/System/` liegen, fehlende Ordner anlegen.
    Leg sie dort **allein** hin: Korgs Update fragt in diesem Ordner auch nach `BOOT.VSB`, `USER.VSB` und `PCM.VSB`; was dann passiert, ist nicht gemessen.
    In `KORG/electribe/System/` sucht eine laufende BLECHTRIBE nicht, dort bekommst du "Error, No File".
@@ -50,7 +52,8 @@ Weißt du nicht, welche läuft: BLECHTRIBE zeigt sich im Menü (`Menü -> BLECH 
    Mit einer älteren BLECHTRIBE, Korgs Original oder EXIT beim Einschalten gibt es keine Gruppen: nach MENU auf
    DATA UTILITY direkt durch die flache Liste zu SOFTWARE UPDATE blättern.
 6. **Danach.** Die Electribe läuft mit Korgs Original. Korgs Firmware liest `KORG/electribe/`, nicht `KORG/blechtribe/`. Wer seine Patterns, Samples
-   und Exporte von BLECHTRIBE behalten will, kopiert sie von `KORG/blechtribe/` nach `KORG/electribe/` (auf der roten `KORG/electribe sampler/`).
+   und Exporte von BLECHTRIBE behalten will, kopiert sie von `KORG/blechtribe/` nach `KORG/electribe/` (auf der roten `KORG/electribe sampler/`;
+   exportierte Patterns liegen dort in `KORG/blechtribe/Patterns/`).
    Die Patterns im Gerät bleiben (Emulator, am Gerät offen); die Sicherung aus Schritt 1 deckt den Rest ab.
 
 ## Blaue mit Hacktribe

@@ -234,9 +234,7 @@ Kopieren nach einer Pufferübergabe: Gibt eine andere Task den unteren Cache-Ber
 
 Quelle: Messung 2026-10-29/sample-swap-puffer
 
-Codebereich: Der Splash-Editor belegt `0xC01A2500` bis `0xC01A2FD4`. Ein Swap-Code ab `0xC01A2FD0` überlappt ihn um 4 Byte, der Patcher verweigert den Satz. Der Swap-Code beginnt deshalb ausgerichtet bei `0xC01A2FE0`, die Reservierung endet weiter bei `0xC01A3C00`, der Code ist 2.896 Byte groß, 208 Byte bleiben frei. Gemessen im Emulator.
-
-Quelle: Messung 2026-11-09/sample-swap-develop
+Codebereich: Der Code des Swaps liegt in mehreren Bereichen zwischen `0xC0186800` und `0xC01F7000`; die belegten Bereiche stehen in `data/patch-layout.json` und der Patcher verweigert einen Satz, dessen Bereiche sich überlappen.
 
 ## Kein Platz: Not Enough Space
 
@@ -556,7 +554,7 @@ Quelle: Messung 2026-11-09/native-dsp-besitz
 
 ### BUSY unter Wiedergabe
 
-Gemessen am Gerät: Beim ersten Wiedergabeversuch kam Status 2 mit 0 übertragenen Wörtern (BUSY auf dem DSP-Port). Der Host wiederholt nur bestätigtes BUSY mit 0 Wörtern, höchstens 8 Aufrufe im Abstand von 10 ms. TIMEOUT, FAULT, Teilübertragung oder unbestätigte EXEC-Rückgabe werden nie wiederholt. Zwei 32-KiB-Läufe bei 25 MHz brachen nach acht belegten Portzugriffen ab, ein vollständiger 25-MHz-Zeitvergleich unter Wiedergabe liegt daher nicht vor. Ein späterer Ladeweg muss den Portzugriff einplanen und den Patternwechsel auslassen, wenn er nicht bereit ist. BUSY rechtfertigt keine lockereren Zeitgrenzen.
+Gemessen am Gerät: Beim ersten Wiedergabeversuch kam Status 2 mit 0 übertragenen Wörtern (BUSY auf dem DSP-Port). Der Host wiederholt nur bestätigtes BUSY mit 0 Wörtern, höchstens 8 Aufrufe im Abstand von 10 ms. TIMEOUT, FAULT, Teilübertragung oder unbestätigte EXEC-Rückgabe werden nie wiederholt. Zwei 32-KiB-Läufe bei 25 MHz brachen nach acht belegten Portzugriffen ab, ein vollständiger 25-MHz-Zeitvergleich unter Wiedergabe liegt daher nicht vor. Ein Ladeweg muss den Portzugriff einplanen und den Patternwechsel auslassen, wenn er nicht bereit ist. BUSY rechtfertigt keine lockereren Zeitgrenzen.
 
 Quelle: Messung 2026-10-27/sample-swap-transfer
 
@@ -595,7 +593,7 @@ Gemessen im Emulator und hergeleitet, mit erzeugten Samples, ohne Klang oder Auf
 - Verschobene Belegung nach Neustart: Liegt logisch 500 im RAM über Import 651 in Zeile 601, zeigt der Slot nach dem Neustart bei unverändertem Dateiwert 651 auf die ungeladene Zeile. Nur das Dateifeld `+20` auf 550 geändert stellt Name und PCM wieder her. Der Adapter normalisiert dieses Feld. Die nativen Fälle prüfen die identische Zuordnung und logisch 500 über Import 651 in Zeile 601, jeweils Mono und Stereo. Nach Speichern und Neustart stimmen Name und PCM, der andere Slot bleibt unverändert, die alte PCM-Belegung bleibt.
 - Das gleiche Speichern direkt danach lässt die Datei bytegleich und ruft `f_write` keinmal auf.
 
-Offen: Der Adapter ist nicht an die Sample-Menüs angeschlossen. Ein Adapterversuch belegt kein Sample-WRITE über die normale Bedienung. Reale Aufnahme, Resampling, Stimmenausklang und DMA fehlen.
+Der Rückleser ist Teil des Swaps und läuft beim Speichern eines Slots (`tools/patch/sample_swap.py`, Auslöser unter [Festgelegt für das Speichern auf der Karte](#festgelegt-für-das-speichern-auf-der-karte)). Offen: reale Aufnahme, Resampling, Stimmenausklang und DMA am Gerät.
 
 Quelle: Messung 2026-10-30/sample-snapshot
 
@@ -620,7 +618,7 @@ Test am Gerät, noch nicht gelaufen:
 
 Entschieden vor dem Bau (Plan, der Stand der Umsetzung steht in [Sample-Sammlung](../messungen/2026-10-27-sample-store.md)):
 
-- Die Karte ist der dauerhafte Sample-Speicher, der DSP hält nur den gerade nötigen Satz. Ein voller DSP verhindert keinen Kartenimport. Es gibt keine zusätzliche Grenze aus DSP-Größe oder Dateigröße. Die Nutzerplätze bleiben 501 bis 999. Die einzelne Datei bleibt durch 32-Bit-Offsets auf 4294967295 Byte begrenzt. Für eine spätere gemeinsame Projektdatei gibt es kein vorweggenommenes Containerformat.
+- Die Karte ist der dauerhafte Sample-Speicher, der DSP hält nur den gerade nötigen Satz. Ein voller DSP verhindert keinen Kartenimport. Es gibt keine zusätzliche Grenze aus DSP-Größe oder Dateigröße. Die Nutzerplätze bleiben 501 bis 999. Die einzelne Datei bleibt durch 32-Bit-Offsets auf 4294967295 Byte begrenzt.
 - Auslöser: Sample-WRITE speichert den geänderten Slot (Name, Loop, Slice und destruktive Bearbeitung zusammen). Import, bestätigtes Löschen und fertige Aufnahme oder fertiges Resampling sind direkte Speicheraufträge ([Import](#import-auf-die-karte-geladen-bei-bedarf)). Abspielen, Sample-Auswahl, Patternwechsel und Swap schreiben nie. WRITE ohne Änderung hängt nichts an. Ein einzelner Drehgeberschritt oder das bloße Verlassen der Bearbeitung speichert nicht. Das normale Pattern-WRITE schreibt keine Sample-Bibliothek.
 - Erfolg melden Sample-WRITE, Import und Löschen erst, wenn der gemeinsame Schreibweg den neuen Kartenstand geprüft hat. Bei Fehler bleibt der Zustand als ungesichert erkennbar, ein nur im DSP geänderter Slot gilt nicht als gespeichert.
 - `EXPORT ALL SAMPLE` und die Liste aus IMPORT SAMPLE: wählt man im Import eine ganze `.all` ("Import All Samples"), ist diese Datei bis zum Ausschalten die Bibliothek des Swaps (ihr Pfad steht bei `STATE + PATH`), Änderungen an Samples gehen in sie. `e2sSample.all` bleibt unberührt, der nächste Start lädt wieder sie, wie bei Korg. `EXPORT ALL SAMPLE` kopiert die importierte Datei Byte für Byte über `e2sSample.all` (`export_list`, am Aufruf `F_OPEN` des Exports, Haken `0xC0039FB0`), also auch die Samples, die der DSP gerade nicht hält; danach ist `e2sSample.all` die Bibliothek. Korgs Ablauf bleibt: ein ENTER, Prozentanzeige, OK. Vorher prüft er den freien Platz der Karte, die Datei muss zusätzlich zur alten passen. Ein Abbruch oder Fehler löscht die halbe Datei, wie Korgs Abbruch; die importierte Liste bleibt geladen.
@@ -628,7 +626,6 @@ Entschieden vor dem Bau (Plan, der Stand der Umsetzung steht in [Sample-Sammlung
 - Automatisches Speichern: WRITE auf den BLECH-Seiten von SAMPLE EDIT (CATEGORY, ONE SHOT, REVERSE, DECLICK) und das bestätigte TURN MONO setzen ein Bit in der Bitmap bei `SAVE_REQUESTS` (`0xC2767E20`, 1024 Bit). EXIT ohne WRITE setzt keins, dann bleibt die Karte wie sie war. Sobald Korgs Sicherung von SAMPLE EDIT zu ist, im Stand (Transport 0 oder 12), speichert der Befehlstask den niedrigsten Platz mit dem gemeinsamen Schreibweg und löscht erst danach das Bit. Ein Fehlschlag (Karte gezogen) lässt das Bit stehen, der Swap geht auf Modus 2 und versucht es weiter, bis es klappt. WRITE, Aufnahme, Resampling, Import und Löschen speichern wie bisher sofort. Gespeichert wird die ganze PCM mit den Punkten, nicht ab START POINT wie Korgs Export. Gemessen im Emulator, rot und Hacktribe: `samplecat:category_saved_by_write_and_kept_at_start`, `samplecat:exit_without_write_gives_the_old_category_back`, `samplecat:category_save_retried_after_the_card_was_pulled` (Karte beim zweiten Schreibzugriff gezogen, nach dem Stecken gespeichert, nach Neustart da), `samplecat:turn_mono_saved_mono`, `samplecat:reverse_saved_pcm_and_bit`, `samplecat:declick_saved_byte_53`.
 - Sperre gegen automatisches Speichern: die Bitmap bei `NO_SAVE` (`0xC2767EC0`, 1024 Bit, Bit n = Platz n) ist für Funktionen, die Plätze nur vorübergehend belegen und nie auf der Karte haben wollen (z. B. Arbeitsaufnahme, Take, Vorschau). Die Bitmap gilt nur mit `0x4E534156` im Wort `0xC2767EA4`; ein FF-Abbild gilt damit nie als gesperrt. Beim Start löscht `aux_init_all` alle Bits und setzt dieses Kennwort. Jede Funktion setzt und löscht ihre Bits im Befehlstask selbst; der Swap kennt keine Build-Zustände. Ist das Bit eines angeforderten Platzes gesetzt, verwirft das automatische Speichern die Anforderung, ohne zu schreiben. Nach erfolgreichem nativen Entladen entfernt der Swap die Sperren aller Plätze, die auf die geleerte physische Zeile zeigen, auch über indirekte Zuordnungen. Nach bestätigtem Löschen entfernt er die Sperre auch für einen schon ausgelagerten Platz. Eine nach einem Abbruch stehengebliebene Sperre hält bis zum Leeren des Platzes oder zum Neustart. Der explizite Einzelplatzaufruf `persist_save(slot)` ignoriert die Sperre, ebenso WRITE, Aufnahme, Resampling und Import. Automatisches Speichern läuft im Befehlstask über denselben Schreibweg. Gemessen im Emulator, rot und Hacktribe: `samplecat:no_save_mark_keeps_the_slot_off_the_card`.
 - Werks-Plätze unter 500 speichert der gemeinsame Schreibweg auch, wenn ihr Sample bearbeitet wurde; Platz 499 (am Gerät 500, das Ei-Sample) nie.
-- Beim künftigen Projektladen wird Cache-RAM dynamisch und exklusiv ausgeliehen. Übergabe und Rückgabe müssen vor der Projektanbindung gebaut sein, der Cache wird nicht dauerhaft verkleinert.
 - Anbindung geladener Zeilen an den Dateioffset: Nur Status 0 bei `0xC0036700` (nach dem Parseraufruf) darf eine Bindung veröffentlichen. Nach einem Parserfehler kann der Deskriptor noch den vorherigen Slot enthalten. Deskriptor-Slot und Header-Slot dürfen nicht ungeprüft gleichgesetzt werden.
 - Der Boot-Aufruf `0xC002AE58` erzeugt den nativen Standardpfad unabhängig von der Datei. Die frühe EXIT-Entscheidung muss erhalten bleiben.
 - Alte Clients müssen über klar erkennbare Fähigkeiten begrenzt sein, damit kein alter Volllese- oder Vollschreibweg eine aktive Bibliothek kürzt.
@@ -674,7 +671,6 @@ Quelle: Messung 2026-11-09/sample-swap-pruefung
 
 Stand der Messung 9.11., Emulator, nur dort belegt:
 
-- Reine PCM-Änderungen ohne Metadatenänderung müssen vor der Signaturprüfung markiert werden, sonst bleibt die physische Zeile verdrängbar (`tools/emu/sample_protection_cases.py --pcm-write`, Stock und Hacktribe, am Gerät kein Datenverlust gesehen). Der gemeinsame native Schreiber beginnt bei `0xC00146B4`, ein Haken dort markiert überlappende aktive Nutzerzeilen vor dem Schreiben, die Probe besteht damit (Commit `207c3df5`).
 - Gemessen im Emulator: `native_dsp_scope.py` allein prüft den Modus vor dem Erwerb der Ressource 1, nicht Bibliothek, Generation und Aufrufzuordnung nach der möglichen Wartephase (isolierter Lauf: Generation 7 auf 8, Modus 1 auf 2, Schrittsperre 1 auf 0, der native Aufruf läuft weiter). Frist und Nachprüfung liefert der [Erwerb mit Frist](#der-erwerb-von-ressource-1-mit-frist).
 - Die Veröffentlichung einer neuen Aufnahme bei `0xC004F128` macht die inaktive physische Zeile 600 aktiv, ohne die Schutzrevision zu ändern: Eine vorher vorbereitete Verdrängungsprüfung lässt die Zeile zu, eine neu aufgebaute sperrt sie. Ersatzfunktionen der Probe: DSP-Endzeiger `0xC004E23C`, native Initialisierung `0xC004DF90`. Ob das später geschlossen wurde, ist hier nicht geprüft.
 - Hergeleitet, nicht nachgestellt: `place` ruft nur `protection_scan`, nie `protection_refresh` (`tools/patch/sample_protection.py`).
@@ -691,7 +687,7 @@ Stand der Messung 9.11., Emulator, nur dort belegt:
   - Gemessen im Emulator (wie oben, Pattern läuft): Beim Neuaufbau löscht die App die Datei und kopiert die neue an ihre Stelle. Wählt
     der OSC-Regler in dieser Zeit ein ungeladenes Sample, geht der Swap in Modus 2 und lädt bis zum Neustart nichts mehr nach. Die neue
     Datei ist trotzdem vollständig.
-- Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler), das dauerhafte Speichern nativer Sample-Änderungen und der Ersatz des Gesamtexports, der eine große Bibliothek nicht auf den DSP-Ausschnitt kürzen darf.
+- Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler).
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung, Messung (Emulator) 2026-12-25 für das Schreiben über USB
 
@@ -723,7 +719,7 @@ Quelle: Idee 82
 
 ## Vorhören im IMPORT SAMPLE: Messung vor dem Bau
 
-Für das Vorhören einer WAV im Dateibrowser von IMPORT SAMPLE (Plan für 1.5). Gemessen im Emulator auf Hacktribe und Korgs rotem 2.02, beide mit dem BLECH-Satz, Swap aus und an. Am Gerät nichts.
+Für das Vorhören einer WAV im Dateibrowser von IMPORT SAMPLE (vor dem Bau). Gemessen im Emulator auf Hacktribe und Korgs rotem 2.02, beide mit dem BLECH-Satz, Swap aus und an. Am Gerät nichts.
 
 - **Wo der Cursor steht.** Bildschirm 39 ist Browser und Platzwahl zugleich. Das Objekt des Bildschirms hält bei `+0x3C` den Schritt: 0 Browser, 1 Platzwahl (MENU auf einer WAV, geschrieben bei `0xC006A3C4`), 2 nach dem Import. Die Dateiliste liegt bei `0xC0345ECC`: `+0x308` bis `+0x30C` die Einträge, `+8` die Ansicht (0 außerhalb des Browsers), der Cursor ist `[Ansicht + 0x364]`. Ein Eintrag hat bei `+4` den Typ (0 Ordner, 1 Datei, 2 eine Ebene hoch), bei `+8` den Namen. `0xC003CA08(Liste, Index)` gibt den Pfad als `SD:/name.wav`.
 - **Was ein Pad dort heute tut.** In TRIGGER spielt es den Part des Pads und wählt ihn aus (Pad 4: Part 4 klingt, Auswahl wechselt, die Pad-LEDs folgen).

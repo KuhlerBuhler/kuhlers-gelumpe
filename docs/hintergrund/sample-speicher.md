@@ -32,8 +32,9 @@ bleibt `0x0005107D`, TCM roh `0x1C`.
 
 - Der Besitz des ganzen RAM und alle Betriebsarten sind nicht bewiesen. Ein unverändertes Muster beweist nicht, dass kein Besitzer,
   Leser oder DMA dort arbeitet.
-- Der Bereich ist **nicht** als Swap-Cache freigegeben. Geprüft ist nur der Import eines Platzes, nicht Mehrfachimport, `.all`,
-  volle Bibliothek, Sample Edit, Löschen oder Export. Das DSP-Audio wurde nicht zurückgelesen.
+- Der Sample-Swap nutzt den Bereich als Cache (Belegung in [speicherbereiche.md](../speicherbereiche.md)). Mit dem Muster geprüft
+  ist am Gerät nur der Import eines Platzes, nicht Mehrfachimport, `.all`, volle Bibliothek, Löschen oder Export. Das DSP-Audio wurde
+  nicht zurückgelesen.
 - Das Muster bleibt im Testbereich stehen: eine Messsitzung endet mit einem Neustart, bevor normal gearbeitet wird.
 - Ein 4-Minuten-Fenster am 08.11., in dem ein Import von `import.wav` (Platz 541) von Hand ausgelöst werden sollte, sah keinen
   Import. Das ist offen und kein Fehler des Importers.
@@ -232,8 +233,8 @@ zunächst nur den DSP (6 Einträge, 491.488 Byte, Platz 500). Quelle: Messung 20
   zur L/R-Verschmelzung `0xC004F490`, deren drei Aufrufer dem Werkslader `0xC004D860` folgen (Start, Werkszustand, Rückfall nach
   fehlgeschlagenem Volllade); ein normaler WAV-Import nutzt sie nicht. Die Schleifengrenze aus dem MSVS-Kopf wird nur gegen 999
   geprüft, nicht gegen 421 oder 274.
-- Eine reine PCM-Änderung ohne Änderung von Metadaten, Playback- oder Namenszeile hinterlässt keine Marke (reproduzierter Fehler,
-  `sample_protection_cases.py --patched ... --pcm-write`).
+- Eine reine PCM-Änderung ohne Änderung von Metadaten, Playback- oder Namenszeile hinterlässt in den Tabellen keine Marke
+  (`sample_protection_cases.py --patched ... --pcm-write`), darum der Bereichsschutz der PCM-Schreiber unten.
 
 Quelle: Messung 2026-11-05/sample-schutz und Messung 2026-11-05/sample-pcm-schreibpfade.
 
@@ -336,10 +337,10 @@ unberührt. Zwei Gegenfälle sind abgedeckt: ein Abschluss mit gültigem Token b
 (die alten Sperrfunktionen lehnten erst danach ab); die Generation wird nach der Änderungssperre neu geprüft, weil ein UI-Frame sie zwischen
 Vorprüfung und Sperre auf `0xFFFFFFFF` heben könnte und die nächste Erhöhung auf 0 überliefe (ein solcher Auftrag endet ohne Dateizugriff).
 
-**offen:** normale Import-, WRITE-, Lösch- und Aufnahme-Bestätigungen sind noch nicht an diese Grenze angeschlossen; ein erster Import
-ohne vorhandene Bibliothek hat keine frühe Initialisierung von Standardpfad und Laufzeitzustand; ein fehlgeschlagenes Schließen der
-Import-Quelle muss ein unklarer Dateizustand bleiben; physische Versionsmarken und neue DSP-Zeile sind nicht veröffentlicht; voller Export,
-echtes Aufnahme-DMA, Stimmenschwanz und ein 25-MHz-Test auf einer Ersatzkarte fehlen.
+Import, WRITE, Löschen und bestätigte Aufnahme schreiben über diese Grenze (`catalogue_begin_import`, Abschnitt 9 und
+[Sample-Swap](sample-swap.md)).
+
+**offen:** echtes Aufnahme-DMA, Stimmenschwanz und ein 25-MHz-Test auf einer Ersatzkarte fehlen.
 
 ## 8. Journal, Erstanlage und Fehlerfälle
 

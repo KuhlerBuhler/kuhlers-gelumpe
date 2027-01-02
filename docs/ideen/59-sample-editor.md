@@ -1,6 +1,6 @@
 # 59. Sample-Editor am Gerät
 
-Status: Wellenform beim Schneiden gebaut (rot), der Rest ist offen. Zurück zu den [Ideen](../ideen.md).
+Status: teilweise gebaut. Am Gerät: die Wellenform beim Schneiden (rot), REVERSE und DECLICK in SAMPLE EDIT. Am Rechner: der [Sample-Editor](../sample-editor.md) der App. Der Rest ist offen. Zurück zu den [Ideen](../ideen.md).
 
 Wunsch: Ein Sample am Gerät bearbeiten, ohne Rechner. Das Sample kommt ins RAM, dort wird es geschnitten,
 normalisiert, umgedreht, ein- und ausgeblendet, danach geht es zurück auf seinen Platz.
@@ -13,7 +13,7 @@ normalisiert, umgedreht, ein- und ausgeblendet, danach geht es zurück auf seine
 | Import und Export nutzen einen Arbeitspuffer von 26 MiB, `0xC0D3A940` bis `0xC273AA40`. Er liegt zum großen Teil im gemessenen Bereich, Import und Export liefen bei der Messung nicht | gemessen im Emulator ([Systemspeicher](../messungen/2026-10-08-systemspeicher-offline.md)) |
 | Darüber, von `0xC273AA40` bis `0xC4000000`, bleiben rund 24,8 MiB, die auch Import und Export nicht als Puffer nutzen (bis auf den Stack bei `0xC274E000`) | hergeleitet |
 | Die Samples spielt der [DSP](../glossary.md#dsp) aus seinem eigenen Speicher; wie sie beim Start dorthin kommen, ist nicht gemessen | hergeleitet ([DSP, erster Blick](../hintergrund/dsp-erster-blick.md)) |
-| Name und Tune eines Samples lassen sich im RAM ändern | gebaut (Seite Samples im Editor, [Gerätekarte](../geraetekarte.md)) |
+| Name und Tune eines Samples lassen sich im RAM ändern | gebaut (Seite Samples, nicht in der Navigation, [Gerätekarte](../geraetekarte.md)) |
 
 ## Wege
 

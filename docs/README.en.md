@@ -7,7 +7,7 @@ links the terms it uses on first use. Users start with the [README](../README.en
 
 Language: most pages are written in German and are linked as they are, German is the reference. English
 editions exist for [plugins](plugins.en.md), [patcher](patcher.en.md), [original-zurueck](original-zurueck.en.md), [ki-werkzeuge](ki-werkzeuge.en.md),
-[sample-editor](sample-editor.en.md), [sample-catalog](sample-catalog.en.md), this index and the [glossary](glossary.en.md); the plugins also have a start page in [French](plugins.fr.md). The
+[sample-editor](sample-editor.en.md), [sample-catalog](sample-catalog.en.md), [jtag-debrick](jtag-debrick.en.md), some background pages, this index and the [glossary](glossary.en.md); the plugins also have a start page in [French](plugins.fr.md). The
 page names in the links are German, the descriptions here are English.
 
 Everything measured holds for the Korg Electribe 2 Sampler with firmware 2.02, with and without Hacktribe, unless a page says otherwise. Facts carry a marker: **gemessen** (measured), **offline** (code or a dump
@@ -29,6 +29,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [ki-werkzeuge.en.md](ki-werkzeuge.en.md) | Stem Extractor and Sample Generator: models, what the computer needs, where the files are, licences ([German](ki-werkzeuge.md)) |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
+| [jtag-debrick.en.md](jtag-debrick.en.md) | Bringing an Electribe back over JTAG when it no longer starts ([German](jtag-debrick.md)) |
 | [geraetetests/](geraetetests/README.md) | Step-by-step guides to test BLECHTRIBE and the card functions on your own device |
 
 ## How it is built
@@ -76,6 +77,7 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Confirming a pattern change and the gap that a change has |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: voices, DSP requests, eviction, waits, checks |
 | [hintergrund/build-mode.en.md](hintergrund/build-mode.en.md) | Build Mode: building a sound in layers, use, structure, the end of a recording |
+| [hintergrund/boot-menue.md](hintergrund/boot-menue.md) | Boot menu: start a firmware from the card in RAM only |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample memory: upper RAM, import, PCM write paths and protection, file ownership, journal |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: descriptor, endpoints, drivers, SysEx bottleneck |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korg's own SysEx commands, where their data lands, no path to the card |

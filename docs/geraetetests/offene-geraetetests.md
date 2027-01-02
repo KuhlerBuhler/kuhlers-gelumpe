@@ -195,7 +195,7 @@ Dieselbe Reise wie oben, aber mit BLECHTRIBE der blauen statt Korgs blauer, um I
 ohne blaues Gerät zu prüfen. Am Gerät nicht gelaufen. Jeder Schritt, der schreibt (Datei auf die Karte, SOFTWARE UPDATE),
 nur mit OK des Gerätebesitzers.
 
-**Was im Emulator gemessen ist** (BLECHTRIBE blau mit dem Wort, Pascals Flash-Dump vom 9.10., `user_samples_cases.py`
+**Was im Emulator gemessen ist** (BLECHTRIBE blau mit dem Wort, eigener Flash-Dump vom 9.10., `user_samples_cases.py`
 Gruppen 0, 6, 7, 8 mit 14 s Start):
 
 - Die blaue startet mit der Werksbank der roten länger: der Lader der `[User]`-Samples läuft erst nach etwa 10 s
@@ -239,7 +239,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
-10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Dateien`, oder Kartenleser).
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Katalog`, oder Kartenleser).
     SAMPLE EDIT, SELECT SAMPLE auf `502`, Seite DELETE SAMPLE (10/10): zeigt `502:` und den Namen. ENTER: "Are You Sure ?".
     EXIT: die Frage ist weg, nichts gelöscht.
 11. Vorher ein Pattern mit Part 1 auf `503` speichern. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite
@@ -262,7 +262,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
 lädt die eigene Datei beim nächsten Start wie vorher.
 
-Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit Pascals Flash-Dump)
+Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit eigenem Flash-Dump)
 
 ### 3.2 ONE SHOT in SAMPLE EDIT der roten
 
@@ -468,7 +468,7 @@ Vorher auf die Karte: eine blaue Firmware als `KORG/blechtribe/System/BLUE.VSB` 
 
 Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`). Rot und blau, jeweils:
 
-1. In der App unter Design -> Ausschaltanimation Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
+1. In der App unter `Design your Device -> Animationen`, "Beim Ausschalten", Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
    einschalten, warten, bis der Hauptbildschirm da ist, ausschalten: die eigene Animation läuft einmal, dann ist das Display dunkel
    und die Electribe aus.
 2. Vorher einen Wert in GLOBAL PARAMETERS ändern (ohne WRITE), ausschalten, einschalten: der Wert ist noch da.
@@ -595,7 +595,7 @@ liest dabei nur. Rot und blau, jeweils mit der App am USB-Kabel, Seite `Gerät -
 5. Mitten im Backup abbrechen, dann mitten im Backup das USB-Kabel ziehen: Es wird nichts gespeichert, das Gerät spielt normal weiter,
    nach dem Einstecken klappt ein neues Backup.
 6. Karte aus dem Gerät nehmen und ein Backup machen: Die Patterns sind da, bei den Samples steht, warum sie fehlen.
-7. Rot: ein Sample am Gerät ändern und mit WRITE speichern, dann ein Backup: `e2sSample.all` daraus in der App unter `Dateien` öffnen, die
+7. Rot: ein Sample am Gerät ändern und mit WRITE speichern, dann ein Backup: `e2sSample.all` daraus in der App unter `Sample Manager -> Katalog` öffnen, die
    Änderung ist drin. Blau dasselbe mit einem `[User]`-Sample.
 8. Backup zurückspielen: Zip auspacken, Pattern-Datei auf die Karte, am Gerät IMPORT ALL PATTERN. **Vorher** die Patterns sichern, der Import
    ersetzt alle 250. Die Patterns sind wie vorher.

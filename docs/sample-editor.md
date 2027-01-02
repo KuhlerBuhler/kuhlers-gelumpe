@@ -21,7 +21,7 @@ Zieh mit der Maus oder dem Finger über die Wellenform. Was du auswählst, läss
 | Kopieren, Einfügen | das Stück kommt an die Stelle, auf die du tippst |
 | Ohne Auswahl anhören | spielt die Stelle so, wie sie nach dem Herausschneiden klingt |
 | EQ | hebt Höhen, Mitten und Bässe an oder senkt sie ab, mit fertigen Vorlagen |
-| Drei Punkte | Stille vorn und hinten abschneiden, stumm schalten, lauter, leiser, ein- und ausblenden, Lautheit angleichen, umdrehen, so laut wie möglich |
+| Drei Punkte | Stille vorn und hinten abschneiden, stumm schalten, lauter, leiser, ein- und ausblenden, Lautheit angleichen, umdrehen, so laut wie möglich, in der App auch im [Stem Extractor](ki-werkzeuge.md#stem-extractor) zerlegen |
 
 Ohne Auswahl wirken der EQ und die Werkzeuge hinter den drei Punkten auf den ganzen Sound. "Lautheit angleichen" bringt verschiedene
 Sounds auf eine Lautstärke, die gleich laut klingt. Jeder Schritt lässt sich zurücknehmen und
@@ -39,7 +39,8 @@ wiederholen.
 ## BPM & Loops
 
 Die Seite findet Tempo, Tonart und Grundton, zum Beispiel a-Moll · A3. Wähl 1, 2, 4 oder 8 Takte, dann schlägt sie passende Loops vor, die auf der Eins beginnen. "Am Takt
-einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt.
+einrasten" setzt die Griffe auf den nächsten Schlag. Mit dem Metronom hörst du, ob das Tempo stimmt. Das gefundene Tempo kannst du
+ändern, von 60 bis 200 BPM.
 
 Unter "Neues Tempo" machst du den ganzen Sound schneller oder langsamer, von 60 bis 300 BPM. Die Tonhöhe bleibt gleich
 oder geht mit, die ausgewählten Takte bleiben ausgewählt.

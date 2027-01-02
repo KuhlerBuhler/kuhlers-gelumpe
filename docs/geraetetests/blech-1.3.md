@@ -31,9 +31,8 @@ werden. Vorher den [dokumentierten Rückweg](../messungen/2026-10-10-rueckweg-ge
 | 9 | Einen gut lesbaren Wert wählen, WRITE drücken, eine angezeigte Speicherabfrage bestätigen, EXIT drücken und erneut öffnen | Original-Speicherweg, gewählter Kontrast bleibt; Rückweg funktioniert | offen |
 | 10 | Mit EXIT gehalten neu starten und dieselbe Kontrastseite öffnen | Originaldarstellung ohne Kalibrierungsanimation, Kontrast weiter einstellbar | offen |
 
-Die blaue Electribe lädt keine Samples und hat keinen Startbild-Editor am Gerät. Dort
-entfallen Schritt 2, 6 und 11; ihre Original-Synth-Filter werden bei Schritt 5 als Gegenprobe
-benutzt. Die Kalibrierung wird auch auf der blauen geprüft.
+Auf der blauen Electribe gilt Schritt 2 für eigene Samples der Gruppe `[User]`; ihre
+Original-Synth-Filter werden bei Schritt 5 als Gegenprobe benutzt. Die Kalibrierung wird auch auf der blauen geprüft.
 
 ## Ergebnis festhalten
 

@@ -14,11 +14,11 @@ korg.onEvent("frame", () => {
 
 ## Spektrum und Wellenform
 
-1. In `open` die Quelle anfordern: `korg.audio.capture(1)` nimmt Part 1.
-2. In `frame` lesen: `korg.audio.spectrum` oder `korg.audio.wave` füllt ein Feld.
+1. In `open` die Quelle anfordern: `korg.audio.capture(1)` nimmt Part 1, 17 bis 24 ein Paar von Parts, 25 den ganzen Mix.
+2. In `frame` lesen: `korg.audio.spectrum`, `korg.audio.frequency` oder `korg.audio.wave` füllt ein Feld.
 3. In `close` aufhören: `korg.audio.capture(0)`.
 
-- **Alle drei Aufrufe geben einen Status zurück.** Nur bei 0 sind neue Werte im Feld:
+- **Alle vier Aufrufe geben einen Status zurück.** Nur bei 0 sind neue Werte im Feld:
 
 | Status | Bedeutung |
 |---|---|

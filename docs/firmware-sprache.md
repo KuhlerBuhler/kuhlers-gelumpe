@@ -101,8 +101,9 @@ die deutsche Tabelle, sonst auf die englische der Laufzeit. Ein `lang-de` aus ei
 Menü also Englisch, statt falsche Texte zu zeigen. Darum baut `tools/patch/ensure-runtime.mjs` `lang-de` zusammen mit
 der Laufzeit (`tools/lang/lang_patch.mjs`); beide sind gebaut, nicht committet.
 
-Ein Label ohne Eintrag in `blech.json` bricht den Build ab. Noch direkt geladen und darum Englisch sind die Texte, die
-nicht in `script_menu.s` stehen (Startbild-Titel, Fehlertexte der Samples, Pad-Farben, Pattern-Wechsel, `[User]`).
+Ein Label ohne Eintrag in `blech.json` bricht den Build ab. Das gilt für alle Texte der Laufzeit (`tools/patch/script_*.s`), auch für Boot-Menü
+und Build Mode. Direkt geladen und darum Englisch sind die Texte, die eigene Patches mitbringen (Startbild-Titel, Fehlertexte der
+Samples, Pad-Farben, Pattern-Wechsel, `[User]`).
 
 ## Korgs Menüs
 

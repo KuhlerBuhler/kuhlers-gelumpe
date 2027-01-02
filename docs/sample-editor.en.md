@@ -20,7 +20,7 @@ Drag across the waveform with the mouse or a finger. The two handles move the en
 | Copy, Paste | the stretch goes to the place you tap |
 | Hear it without the selection | plays the place as it sounds after cutting out |
 | EQ | raises or lowers highs, mids and lows, with ready-made presets |
-| Three dots | cut off silence at the start and the end, silence, louder, quieter, fade in and out, even out the loudness, reverse, as loud as possible |
+| Three dots | cut off silence at the start and the end, silence, louder, quieter, fade in and out, even out the loudness, reverse, as loud as possible, in the app also split in the [Stem Extractor](ki-werkzeuge.en.md#stem-extractor) |
 
 Without a selection the EQ and the tools behind the three dots change the whole sound. "Even out the loudness" brings different sounds to a
 level that sounds equally loud. Every step can be undone and redone.
@@ -37,7 +37,8 @@ level that sounds equally loud. Every step can be undone and redone.
 ## BPM & loops
 
 The page finds tempo, key and root note, for example A minor · A3. Pick 1, 2, 4 or 8 bars and it suggests fitting loops that start on the first beat. "Snap to the beat" puts
-the handles on the nearest beat. The metronome lets you hear whether the tempo is right.
+the handles on the nearest beat. The metronome lets you hear whether the tempo is right. You can change the tempo it found, from 60 to
+200 BPM.
 
 "New tempo" makes the whole sound faster or slower, from 60 to 300 BPM. The pitch stays the same or
 follows, and the bars you picked stay picked.

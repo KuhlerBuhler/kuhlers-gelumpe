@@ -27,6 +27,10 @@ with the firmware's settings.
 When something takes longer, the display shows "Working...". Messages such as "saved" or "no card" stand in place of the value until you turn or
 page.
 
+The Electribe keeps the settings in itself and, with a card in, on the card as well. Without a card it then says "saved in flash". At power-on the
+card counts. Swap it afterwards for one with other settings and these count at once, and the display asks "SAVE TO FLASH?": MENU keeps them, EXIT
+takes them only for now ([measurement](../messungen/2026-11-13-einstellungen-flash.md) in the emulator, German).
+
 ## PLUGINS
 
 PLUGINS opens the list of all plugins. A sheet with two lines means on, an empty sheet off. Dial and EDIT page through it, MENU opens the plugin with
@@ -66,9 +70,17 @@ its pages:
 | KEY PADS | ON, OFF | Holding KEYBOARD and pressing a pad sets the key, see below |
 | FILTER TOGGLE | ON, OFF | SHIFT + LPF, HPF or BPF switches the filter of the part off and on again |
 | AUTO SAVE | ON, OFF | Changed settings are saved when you leave the menu |
+| USB AUDIO | ON, OFF | Sends the sound to the app over USB, from the next start, see [USB AUDIO](../hintergrund/usb.md#usb-audio) (German) |
+| BUILD MODE | MENU opens it | Builds a sound layer by layer by recording (red only), see [Build Mode](../hintergrund/build-mode.en.md) |
 
 A page is missing when your firmware does not contain the function. TUBE, KEY PADS and FILTER TOGGLE are checked in the emulator, not on the
 device.
+
+### MFX 2
+
+With MFX 2, TOUCH SCALE plays the second master effect. SHIFT + TOUCH SCALE switches to it and opens MFX TYPE, where the big dial picks the
+effect. GATE ARP gives Gate Arp with Touch Scale, pressed again Touch Scale alone. Measured in the emulator
+([measurement](../messungen/2026-10-10-mfx-umschalter.md), German).
 
 ### PATTERN CONFIRM
 
@@ -165,6 +177,11 @@ knob works at once. MIDI notes, controllers, PLAY and recording keep the Electri
 - **SPLASH DRAW** opens a small drawing screen. The dial moves the cursor sideways, with SHIFT up and down. MENU flips the dot, held down it paints. WRITE
   saves, EXIT leaves.
 - **SPLASH RESET** brings back the firmware's start image.
+- **LOADING ANIM** picks what you see while loading: CARD the animation on the card, BLECHY or OFF.
+- **ANIM LOOP** with ON repeats the loop at the end of the animation until everything is loaded.
+
+LOADING ANIM and ANIM LOOP are kept in `KORG/blechtribe/Media/loading.blla` and count without WRITE. Without the file it says "no file". More under
+[loading animation](../hintergrund/ladeanimation.md) (German).
 
 ## Pages in other menus
 
@@ -192,11 +209,13 @@ list. BLECHTRIBE brings these pages:
 
 | Page | Effect |
 |---|---|
-| PATTERN, SET INIT PATTERN | Which pattern INITIALIZE PATTERN takes as its template, stays without WRITE (red only) |
+| PATTERN, SET INIT PATTERN | Which pattern INITIALIZE PATTERN takes as its template, stays without WRITE |
 | BLECH, EXPORT ALL CUSTOM | Writes the customization to `KORG/blechtribe/e2sCustom.all` |
 | BLECH, EXPORT ALL PLUGINS | Writes all loaded plugins to `e2sPlugin.all` and saves the settings |
 | BLECH, EXPORT ALL EFFECTS | Writes the effects in the device to `KORG/blechtribe/Presets/e2sFx.all` |
 | SAMPLE, EXPORT PCM | Writes the sounds of the blue Electribe to `KORG/blechtribe/PCM/PCM.VSB` (blue only) |
+| SAMPLE, IMPORT SAMPLE | Loads a `.wav` as a sample of your own (the red one has Korg's page for it) |
+| SAMPLE, SAMPLE EDIT | Cuts a sample of your own (the red one has Korg's page for it) |
 
 The Electribe does not read `e2sCustom.all` at the start. Copy it over `KORG/blechtribe/settings.a.bin` and the customization is back. The
 [boot menu](../glossary.en.md#boot-menu) of the red one needs `PCM.VSB` to start blue firmware.

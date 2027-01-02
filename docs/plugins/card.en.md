@@ -24,8 +24,8 @@ start.
 | `Plugin/store.a.bin`, `store.b.bin` | The `korg.store` values of all plugins |
 | `Plugin/Data/<name>/00.bin` to `15.bin` | The files a plugin writes with `korg.file.write` |
 | `Gif/GIF00.E2G` to `GIF99.E2G` | Pictures for `korg.file.frame` |
-| `Media/` | Start images (`.bmp`) and loading animations (`.blla`) |
-| `settings.a.bin`, `settings.b.bin` | The settings of the BLECH menu |
+| `Media/` | Start images (`.bmp`) and animations (`.blla`): `loading.blla` plays while loading, `poweroff.blla` when switching off |
+| `settings.a.bin`, `settings.b.bin` | The settings of the BLECH menu, the device keeps them without a card too |
 
 ## The `.blech` file
 

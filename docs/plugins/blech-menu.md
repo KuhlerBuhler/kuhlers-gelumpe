@@ -27,6 +27,10 @@ ohne das Menü, ohne Plugins und mit den Einstellungen der Firmware.
 Dauert etwas länger, zeigt das Display „Working...“. Meldungen wie „saved“ oder „no card“ stehen an der Stelle des Werts, bis du drehst
 oder blätterst.
 
+Die Einstellungen speichert die Electribe in sich selbst und, wenn eine Karte steckt, auch auf der Karte. Ohne Karte steht dann „saved in flash“ da.
+Beim Einschalten gilt die Karte. Tauschst du sie danach gegen eine mit anderen Einstellungen, gelten diese sofort und das Display fragt
+„SAVE TO FLASH?“: MENU behält sie, EXIT nimmt sie nur für jetzt ([Messung](../messungen/2026-11-13-einstellungen-flash.md) im Emulator).
+
 ## PLUGINS
 
 PLUGINS öffnet die Liste aller Plugins. Ein Blatt mit zwei Linien heißt an, ein leeres Blatt aus. Rad und EDIT blättern, MENU öffnet das
@@ -66,9 +70,17 @@ Plugin mit seinen Seiten:
 | KEY PADS | ON, OFF | KEYBOARD halten und ein Pad drücken setzt die Tonart, siehe unten |
 | FILTER TOGGLE | ON, OFF | SHIFT + LPF, HPF oder BPF schaltet das Filter des Parts aus und wieder an |
 | AUTO SAVE | ON, OFF | Geänderte Einstellungen werden beim Verlassen des Menüs gespeichert |
+| USB AUDIO | ON, OFF | Schickt den Ton über USB an die App, ab dem nächsten Start, siehe [USB AUDIO](../hintergrund/usb.md#usb-audio) |
+| BUILD MODE | MENU öffnet ihn | Baut einen Klang Schicht für Schicht durch Aufnehmen (nur rot), siehe [Build Mode](../hintergrund/build-mode.md) |
 
 Eine Seite fehlt, wenn die Funktion in deiner Firmware nicht enthalten ist. TUBE, KEY PADS und FILTER TOGGLE sind im Emulator geprüft, am
 Gerät nicht.
+
+### MFX 2
+
+Mit MFX 2 spielt TOUCH SCALE den zweiten Master-Effekt. SHIFT + TOUCH SCALE schaltet auf ihn und öffnet MFX TYPE, dort wählt das große Rad den
+Effekt. GATE ARP gibt Gate Arp mit Touch Scale, noch einmal gedrückt Touch Scale allein. Im Emulator gemessen
+([Messung](../messungen/2026-10-10-mfx-umschalter.md)).
 
 ### PATTERN CONFIRM
 
@@ -165,6 +177,11 @@ Touchpad nur, sonst passiert nichts. Ein Regler wirkt sofort. MIDI-Noten, Contro
 - **SPLASH DRAW** öffnet einen kleinen Zeichner. Das Rad bewegt den Cursor waagerecht, mit SHIFT senkrecht. MENU schaltet den Punkt um, gehalten malt
   es. WRITE speichert, EXIT verlässt ihn.
 - **SPLASH RESET** holt das Startbild der Firmware zurück.
+- **LOADING ANIM** wählt, was beim Laden zu sehen ist: CARD die Animation auf der Karte, BLECHY oder OFF.
+- **ANIM LOOP** mit ON wiederholt die Schleife am Ende der Animation, bis alles geladen ist.
+
+LOADING ANIM und ANIM LOOP stehen in `KORG/blechtribe/Media/loading.blla` und gelten ohne WRITE. Fehlt die Datei, steht dort „no file“. Mehr unter
+[Ladeanimation](../hintergrund/ladeanimation.md).
 
 ## Seiten in anderen Menüs
 
@@ -193,11 +210,13 @@ Firmware ihre kurze Liste. BLECHTRIBE bringt diese Seiten mit:
 
 | Seite | Wirkung |
 |---|---|
-| PATTERN, SET INIT PATTERN | Welches Pattern INITIALIZE PATTERN als Vorlage nimmt, bleibt ohne WRITE (nur rot) |
+| PATTERN, SET INIT PATTERN | Welches Pattern INITIALIZE PATTERN als Vorlage nimmt, bleibt ohne WRITE |
 | BLECH, EXPORT ALL CUSTOM | Schreibt die Anpassung nach `KORG/blechtribe/e2sCustom.all` |
 | BLECH, EXPORT ALL PLUGINS | Schreibt alle geladenen Plugins in `e2sPlugin.all` und speichert die Einstellungen |
 | BLECH, EXPORT ALL EFFECTS | Schreibt die Effekte im Gerät nach `KORG/blechtribe/Presets/e2sFx.all` |
 | SAMPLE, EXPORT PCM | Schreibt die Klänge der blauen Electribe nach `KORG/blechtribe/PCM/PCM.VSB` (nur blau) |
+| SAMPLE, IMPORT SAMPLE | Lädt eine `.wav` als eigenes Sample (auf der roten hat Korg die Seite schon) |
+| SAMPLE, SAMPLE EDIT | Schneidet ein eigenes Sample (auf der roten hat Korg die Seite schon) |
 
 `e2sCustom.all` liest die Electribe beim Start nicht. Kopierst du sie über `KORG/blechtribe/settings.a.bin`, ist die Anpassung zurück. Die Datei
 `PCM.VSB` braucht das [Boot-Menü](../glossary.md#boot-menü) der roten, um eine blaue Firmware zu starten.

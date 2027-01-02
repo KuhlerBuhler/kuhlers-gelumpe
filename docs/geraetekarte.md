@@ -17,10 +17,10 @@ Am Beispiel Cutoff (gekürzt, die echten Einträge stehen in `data/map/pattern.m
   "id": "part.cutoff",
   "label": { "de": "Cutoff", "en": "Cutoff" },
   "area": "parts",
-  "where": { "offset": 13 },
+  "where": { "offset": 2061 },
   "repeat": [{ "count": 16, "stride": 816, "label": "Part" }],
   "type": "u8",
-  "transport": ["pattern-sysex", "e2sallpat"],
+  "transport": ["pattern-sysex", "e2sallpat", "e2spat"],
   "convert": "cutoffHz",
   "unit": "Hz",
   "range": [0, 127],
@@ -161,7 +161,7 @@ Formeln in der Karte. Die Tabelle zeigt die wichtigsten, alle stehen in der Date
 | `plain` | 0 bis 127 ohne Einheit, wo keine bekannt ist | |
 
 Manche Umrechnungen bilden mehrere Bytes auf denselben Klartext ab: die
-Modulationsgeschwindigkeit hat 15 Notenwerte für 128 Bytes. Darum wird nicht
+Modulationsgeschwindigkeit hat 12 gemessene Notenwerte für 128 Bytes. Darum wird nicht
 `zuByte(vonByte(b)) === b` geprüft, sondern dass Hin und Zurück stabil ist.
 Ein Feld, das nicht angefasst wurde, behält sein Byte: es wird nie durch eine
 Umrechnung neu geschrieben.
@@ -174,8 +174,8 @@ Umrechnung neu geschrieben.
 | 16 Parts: Sample, Osc Pitch, Filter, Cutoff, Resonanz, Hüllkurve, Glide, Modulation, IFX, Amp | wie oben | großteils gemessen, Byte 38 offen |
 | Steps: An, Trigger, Gate, Velocity, vier Noten | wie oben | belegt. Trigger 0 zählt nur hinter einem TIE (Gate über 96): dann kein neuer Anschlag ([Messung](messungen/2026-11-06-step-trigger.md)). |
 | Motion Sequences | wie oben | Korg-Spec, am Gerät nicht geprüft |
-| IFX- und MFX-Presets | live ins RAM (Hacktribe), Firmware (beide Builds, über die Zeigerfelder) | weitgehend, 23 von 28 Map-Bytes unbekannt; bei Korgs Build nur aus der Datei, mit dem Patch `preset-tables` bis 128 Plätze je Art |
-| 72 Modulationsarten | Firmware | Name, Ziel, Vorgabe-Tiefe, Vorgabe-Speed und Kurve editierbar (Seite Modulationen), Wellenform, Sync, Polarität bekannt, Felder ab `+0x29` offen |
+| IFX- und MFX-Presets | live ins RAM (Hacktribe), Firmware (beide Builds, über die Zeigerfelder) | weitgehend, 23 von 28 Map-Bytes haben keine eigene Bedeutung in der Karte, darin stehen fünf weitere Kopien des Paars aus Von und Bis; bei Korgs Build nur aus der Datei, mit dem Patch `preset-tables` bis 128 Plätze je Art |
+| 72 Modulationsarten | Firmware | jedes Byte ab `+0x14` hat ein Feld, gemessen im Emulator. Name, Vorgabe-Tiefe, Vorgabe-Speed, Wellenform und die Slots 0 bis 4 editierbar (Seite Modulationen) |
 | 32 Tonleitern | Firmware | dekodiert. Touch-Skalen und Akkordtabellen je Skala, rot gegen Hacktribe: [Hacktribe-Extras](hintergrund/firmware-extras.md#touch-skalen) |
 | Groove-Templates | live ins RAM, Firmware | Format aus hacktribe-editor, am Gerät nicht geprüft |
 | Global-Einstellungen | Global-SysEx | Korg-Spec, Menüseiten gemessen (siehe `data/map/global.mjs`). Die Bytes 44 bis 251 ändert kein Menü der Firmware; BLECH legt dort eigene Werte ab, etwa die Freischaltung des Ostereis in Byte 251 ([Hacktribe-Extras](hintergrund/firmware-extras.md)). Die Seite LCD CONTRAST zeigt mit BLECH eine Kalibrierhilfe ([Display](hintergrund/display.md)) |

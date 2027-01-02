@@ -28,8 +28,8 @@ Die Peripherie-Modelle selbst stehen in den Messungen
 | `PLL_DIV` | 5 | 4 |
 | `PLL_LOCKCNT` | `0x0200` | `0x0200` |
 
-`PLL_CTL = 0x2A00` heißt MSEL 21. Bei 25 MHz Quarz sind das 525 MHz Kern und 131 MHz Bus, bei 24,576 MHz rund 516 MHz
-(hergeleitet, die Quarzfrequenz ist offen). Quelle: Messung 2026-11-14/blackfin-syscontrol.
+`PLL_CTL = 0x2A00` heißt MSEL 21. Mit dem Quarz von 24,576 MHz (am geöffneten Gerät abgelesen) sind das rund 516 MHz Kern und
+129 MHz Bus (hergeleitet). Quelle: Messung 2026-11-14/blackfin-syscontrol.
 
 **ROM-Aufruf `0xEF000038` (hergeleitet).** Der von Analog Devices veröffentlichte ROM-API-Header (Linux-Kern 4.16,
 `arch/blackfin/include/asm/bfrom.h`) ordnet `0xEF000038` der Funktion `bfrom_SysControl` zu. `R0 = 0x711` fordert einen
@@ -112,7 +112,7 @@ Ergebnisse. Sechs erzeugte Gegenproben (Add und Sub, mit und ohne Sättigung, an
 alten Kern fehl, alle sechs bestehen mit dem korrigierten. Der native Start erreicht danach den ROM-Aufruf `0xEF000038`.
 Quelle: Messung 2026-11-14/blackfin-rtos-rom.
 
-**ROM-Fenster (gemessen).** Die mitgelieferten ROM-Tabellen für den BF527 sind leer. Der Builder bildet leere Tabellen nicht
+**ROM-Fenster (gemessen).** Die mitgelieferten ROM-Tabellen für den BF527, das Modell des Simulators (im Gerät sitzt ein BF523), sind leer. Der Builder bildet leere Tabellen nicht
 ab. Vor jeder Instruktion im Fenster `0xEF000000` bis `0xEFFFFFFF` hält der Prozess an und meldet PC, letzte Instruktion,
 `RETS` und alle 54 lesbaren Register. Ein unbekanntes Ziel beendet die Sitzung mit Fehler, auch wenn dort ein Haltepunkt gesetzt
 ist. Quelle: Messung 2026-11-14/blackfin-rtos-rom.
@@ -173,7 +173,7 @@ rund 2 Zyklen je Befehl etwa 200 Mio. Befehle je Sekunde, also das 25-fache des 
 RTOS-Kern (Queues, Sperren mit `CLI`/`STI`, Taskwechsel um `0xFFA0AAA8`, `0xFFA0B6F8`, `0xFFA0B94C`). Korg lässt den Leerlauf als
 Dauerschleife laufen, nicht mit `IDLE`. Quelle: Messung 2026-11-16/dsp-sim-tempo. Welche Schleife das ist und wie viel Zeit sie
 nimmt, steht unter [Last des DSP und Leerlauf-Sprung](#last-des-dsp-und-leerlauf-sprung). Die Schleife `0xFFA05104` bis
-`0xFFA0516E`, die hier früher als Leerlauf stand, gehört zum Warten beim Start (`0xFFA050FC`,
+`0xFFA0516E` gehört zum Warten beim Start (`0xFFA050FC`,
 [Emulator](../emulator.md#tempo-des-emulators)) und läuft im Betrieb nicht: in 15542 Befehlen Leerlauf kam sie nicht vor.
 Quelle: Messung 2026-12-03/dsp-worker-last.
 

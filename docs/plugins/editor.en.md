@@ -45,7 +45,7 @@ Before a plugin goes to the device it has to pass a test run. "Test run" starts 
 
 ## The console
 
-The console is under Device. `run("name")` starts one of your plugins or one from the catalog. A line with `korg.` runs once right away, for example
+The console is under Emulator on the left. `run("name")` starts one of your plugins or one from the catalog. A line with `korg.` runs once right away, for example
 `korg.display.text("Hi", 0, 0)`.
 
 Everything else is JavaScript for the emulator, for example `start`. With "Forward to real device" a script goes to the connected Electribe after passing its test run.
