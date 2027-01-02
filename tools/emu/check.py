@@ -106,8 +106,9 @@ SYNTH_DSP_STREAM = slice(0xDFC80, 0x1218F4)
 
 
 # DSP patches whose stream change is checked in the QEMU DSP core (tools/dsp/tube_qemu.py, docs/messungen/2026-11-20-roehrenkurve.md;
-# blue_resampling_cases.py for the blue resampling tap).
-DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "blue-resampling-dsp-synth.json", "ifx-quiet.json", "ifx-quiet-synth.json")
+# blue_resampling_cases.py for the blue resampling tap and the long samples).
+DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "blue-resampling-dsp-synth.json", "blue-long-samples-synth.json",
+               "ifx-quiet.json", "ifx-quiet-synth.json")
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 
 

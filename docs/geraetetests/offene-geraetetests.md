@@ -200,8 +200,8 @@ Gruppen 0, 6, 7, 8 mit 14 s Start):
 
 - Die blaue startet mit der Werksbank der roten länger: der Lader der `[User]`-Samples läuft erst nach etwa 10 s
   (Emulator), auf der blauen nach etwa 4 s. gemessen
-- Die eigenen Samples kommen hinter die Werksbank der roten ab DSP-Adresse `0x133F5C0`, Fensterende `0x1365AE0`: zusammen
-  nur **etwa 157 KB**, rund 1,6 Sekunden mono bei 48 kHz. Für den Test also nur kurze WAV nehmen. gemessen
+- Die eigenen Samples haben im DSP einen eigenen Bereich (`0x1382000` bis `0x1D00000`): zusammen 103,7 Sekunden mono bei
+  48 kHz. Mit der Werksbank der blauen gemessen, mit der der roten hergeleitet (die Grenzen sind fest)
 - Laden beim Start, IMPORT SAMPLE (neu, ersetzen, neue Datei mit Ordner, abgelehnte Nummer und fehlende Datei),
   SAMPLE EDIT (Punkte und TUNE live und gespeichert, REVERSE und PLAY LEVEL über einen Neustart) verhalten sich wie auf
   dem blauen Flash. gemessen
@@ -209,7 +209,7 @@ Gruppen 0, 6, 7, 8 mit 14 s Start):
   der roten trifft er einen anderen Oszillator. Am Gerät einen `[User]`-Oszillator im Part von Hand wählen. hergeleitet
 
 **Die Sample-Datei auf der Karte:** die blaue liest und schreibt dieselbe `KORG/blechtribe/Sample/e2sSample.all` wie
-BLECH auf der roten. Mit der eigenen großen Datei lädt sie nur, was in die 157 KB passt, und ein Import hängt an diese
+BLECH auf der roten. Mit der eigenen großen Datei lädt sie höchstens 64 Samples und 103,7 Sekunden, und ein Import hängt an diese
 Datei an (hergeleitet, mit der eigenen Datei nicht gemessen). Deshalb die eigene Datei für den Test wegnehmen:
 
 1. Sicherungen 1 bis 5 aus Abschnitt 3, dazu `KORG/blechtribe/Sample/e2sSample.all` ein zweites Mal extra.
@@ -253,10 +253,19 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
     erste freie Nummer vor.
 14. IMPORT SAMPLE, ENTER, in den Ordner mit den WAVs, Cursor auf eine kurze WAV. Einen Pad drücken: noch kein Ton. Nochmal und
     andere Pads: die WAV spielt. Cursor eine Zeile weiter: die Pads spielen wieder ihre eigenen Klänge. EXIT: ebenso.
-15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
+15. Eine WAV länger als 11 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
     bleibt wie sie war.
-16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB. PLAY:
-    PLAY und REC leuchten, die Aufnahme hört bei 5,4 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
+16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB, ganz ist
+    `9.4`. PLAY: PLAY und REC leuchten, die Aufnahme hört bei 10,8 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
+17. Langes Sample: eine WAV von 10 s mit zehn steigenden Tönen von je 1 s (mono, 48 kHz, 16 Bit) auf einen freien Platz importieren,
+    Oszillator darauf stellen, ONE SHOT ON, Pad kurz antippen und mitzählen. Richtig: zehn Töne, ohne Knacken, jeder höher als der
+    davor. Endet es im sechsten Ton, zählt die Stimme nur bis 5,46 s. Dann eine Oktave tiefer: zehn Töne von je 2 s. Zuletzt ONE SHOT
+    OFF, LOOP START am Anfang, Pad halten: nach dem zehnten Ton beginnt wieder der erste.
+18. Voller Speicher: in der App zehn Samples von je 10 s in die Datei legen, aus und an. Zeit bis zum Hauptbildschirm notieren
+    (erwartet: rund 18 s länger als ohne Samples). Das erste und das zehnte klingen wie am Rechner.
+19. Mit diesem vollen Speicher ein Pattern mit 16 Parts, Insert-Effekten und Master-Effekt mehrere Minuten laufen lassen, dabei
+    Effekte und Patterns wechseln. Danach das erste und das zehnte Sample noch einmal: kein Rauschen, kein Knacken, die
+    Werksklänge und Effekte klingen wie sonst.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)

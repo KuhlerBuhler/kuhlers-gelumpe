@@ -8,10 +8,10 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü, die Zeile zeigt "PRESS PLAY". REC und PLAY blinken wie im Sampling-Fenster der roten. Die Tasten EDIT blättern auf die zweite Seite "Memory": belegter und ganzer Platz der `[User]`-Samples in MB, etwa `0.4/5.3 [MB]` (die Einheit der roten), vom Anfang des ersten `[User]`-Samples bis dahin, wo eine Aufnahme anhält.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü, die Zeile zeigt "PRESS PLAY". REC und PLAY blinken wie im Sampling-Fenster der roten. Die Tasten EDIT blättern auf die zweite Seite "Memory": belegter und ganzer Platz der `[User]`-Samples in MB, etwa `0.4/9.4 [MB]` (die Einheit der roten), vom Anfang des ersten `[User]`-Samples bis dahin, wo eine Aufnahme anhält.
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
-   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter. PLAY und REC leuchten, wie auf der roten.
-3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
+   Beginn der Aufnahme, etwa `2.3s/10.8s`. Die zweite Zahl zählt nicht herunter. PLAY und REC leuchten, wie auf der roten.
+3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 10,88 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
 4. Das Drehrad wählt den Platz von 501 bis 999 wie auf der roten, die Zeile zeigt ihn und den Namen dort, etwa `501:RES0501`, oder
    `502:(new)` für einen freien. Vorgeschlagen ist der erste freie, ein belegter wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
@@ -65,15 +65,28 @@ Gelesen in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` und `to
   die Aufnahme sofort an.
 - Laut CPLB-Tabelle des DSP ist die Steuerzeile write-through gecacht, darum `FLUSHINV` vor dem Lesen. Die Aufnahme
   selbst liegt unter `0x01E00000`, dort cacht der DSP keine Daten: Stimmen und ARM sehen jeden Wert sofort.
-- Eine Aufnahme endet spätestens bei `0x1365A60`, dem Fensterende minus `0x80`: so passen ihre Nullen und der 32-Byte-Anfang
+- Eine Aufnahme endet spätestens bei `0x1CFFF80`, dem Fensterende minus `0x80`: so passen ihre Nullen und der 32-Byte-Anfang
   des nächsten Samples noch ins Fenster.
 
-## Wie lang eine Aufnahme sein kann
+## Platz für eigene Samples
 
-Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswellen und `0x1365AE0`. Mit der aus den WAVs
-nachgebauten Werksbank enden die Werkswellen bei `0xE03E60`, frei sind 5 643 392 Byte, Quelle: Messung (Emulator). Das sind
-58,8 s mono mit 48 kHz und 16 Bit. Die echte Werksbank ist etwa 100 KB größer (geschätzt), also rund 57,7 s. Jedes
-importierte eigene Sample verkürzt das.
+Eigene Samples, Importe und Aufnahmen teilen sich `0x01382000` bis `0x01D00000` im Speicher des DSP (`user_samples.py`
+`USER_PCM`, `PCM_END`): 9 953 280 Byte, zusammen 103,7 s mono mit 48 kHz und 16 Bit. Höchstens 64 Samples.
+
+| Bereich im DSP der blauen | Inhalt | Beleg |
+|---|---|---|
+| `0x365AE0` bis `0x1301DA0` | Korgs Werksbank | gemessen: Flash einer blauen, im Emulator gestartet |
+| `0x1301DA0` bis `0x1365AE0` | Rest von Korgs 16-MiB-Fenster, 408 896 Byte oder 4,26 s | gemessen, ebenso |
+| `0x1365AE0` bis `0x1381354` | Effektpuffer und Effekt-Code | gelesen: [DSP-SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) |
+| `0x1382000` bis `0x1D00000` | eigene Samples | gemessen (Emulator): alle 74 Insert- und 45 Master-Effekte mit bis zu 24 Stimmen greifen nie darauf zu, ein Testmuster bleibt unverändert |
+| ab `0x1D00000` | die zwei Heaps des DSP, dann sein Programm | gelesen, ebenda |
+
+Die Werksbank füllt Korgs Fenster bis auf 4,26 s. Darum liegen die eigenen Samples in einem eigenen Bereich. Der DSP cacht dort keine
+Daten, wie in Korgs Fenster auch (gelesen, CPLB-Tabelle), und eine Stimme nimmt jede Startadresse. `data/dsp-ram.mjs` hält den
+Bereich für den Patch `user-samples` fest.
+
+Beim Einschalten lädt die Electribe alle eigenen Samples von der Karte. Der Emulator schafft dabei rund 550 KiB je Sekunde
+(gemessen), ein ganz voller Speicher braucht also rund 18 s (hergeleitet).
 
 ## Vorhören mit den Pads
 
@@ -105,8 +118,25 @@ Tonhöhenwort mit TUNE; TUNE schreibt den SMPR-Satz darum neu. Schritt und Schle
 Bytes je Frame stehen, mit Korgs Wert stimmt sie bis Taste 127 (95,89 Bytes je Frame), mono und stereo, Quelle: Messung
 (Emulator mit Korgs DSP-Code, Fälle `blueresampling:high_key_mono` und `high_key_stereo`).
 
-Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
-vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
-endet nach 5,46 s). Deshalb endet eine Aufnahme dort (`us_rec_start` setzt das Ende auf höchstens Anfang plus 0x80000,
-Fall `blueresampling:take_ends_at_voice_max`), und IMPORT SAMPLE lehnt längere WAVs mit "memory full" ab. Die Seite Memory zeigt
-weiter den ganzen Platz.
+## Wie lang ein Sample sein kann
+
+Eine Stimme spielt höchstens `0xFF000` Bytes eines Samples (`user_samples.py` `VOICE_MAX`), 10,88 s bei 48 kHz mono. Ihre Stelle im
+Sample ist eine 32-Bit-Zahl in 1/8192 Frames. Korgs DSP-Code liest sie mit Vorzeichen, damit endet eine Stimme nach 0x80000 Bytes
+(5,46 s). Der Patch `blue-long-samples` liest sie an fünf Stellen ohne Vorzeichen, das reicht bis 0x100000 Bytes. Die 4096 Bytes
+Abstand fängt der größte Schritt einer Stimme auf (3251 Bytes, hergeleitet).
+
+Die Grenze zählt Werte, nicht Zeit: Ein Sample mit 24 kHz darf doppelt so lang sein (21,7 s) und belegt je Sekunde halb so viel
+Platz. Korgs Werksklänge bleiben weit darunter. Der längste hat 265 932 Bytes, Quelle: Messung (Flash einer blauen, `SMPR`-Tabelle nach
+dem Start, 522 Einträge). Länger klingen sie durch ihre Schleife oder eine tiefe Note.
+
+- Die Stelle behält ihre 13 Bit hinter dem Komma, die Tonhöhe ist so genau wie in Korgs Code (gelesen).
+- Die Befehle stehen in gleicher Länge an Korgs Platz, zusätzliche DSP-Zeit braucht es nicht (gelesen).
+- Die vier Stellen im Abspielcode geben denselben Ton wie Korgs Code, Bit für Bit. Die fünfte begrenzt den Schritt einer Stimme auf
+  die Länge ihrer Schleife; sie gibt für Schleifen unter 0x80000 Bytes denselben Wert wie Korgs Code (gemessen an 306 Wertepaaren, Emulator).
+
+Ein Sample von fast 10,88 s klingt am Anfang, über 5,46 s hinweg und am Ende wie gespeichert, als One-Shot und mit Schleife, Quelle:
+Messung (Emulator mit Korgs DSP-Code, Fälle `blueresampling:long_*`). Ein 8-s-Sample spielt am Stück bis zum Ende, in Originaltonhöhe, eine
+Oktave tiefer, eine Quinte höher und eine Oktave höher (gemessen, Emulator). Ohne den Patch endet es in allen vier Tonhöhen nach 5,46 s des
+Samples. Eine Aufnahme endet bei 10,88 s
+(`blueresampling:take_ends_at_voice_max`), IMPORT SAMPLE lehnt längere WAVs mit "memory full" ab. Ein längeres Sample in
+`e2sSample.all` spielt seine ersten 10,88 s (`usersamples:full_room_long_sample`).

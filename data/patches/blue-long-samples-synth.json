@@ -1,0 +1,46 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "blue-long-samples",
+ "name": "Lange Samples blau: eine Stimme spielt ein Sample bis 1 MiB",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 1150770,
+   "bytes": "82c69b840000",
+   "expect": "f7d437fbce837649d02e2274d1a665a58648410a1114ad3339e7b3ddd3627502",
+   "note": "DSP 0xffa02e96: the fraction of a place in the upper half"
+  },
+  {
+   "file": 1150810,
+   "bytes": "1d0a",
+   "expect": "34a6d9e79e0e668b4d0283fa159a19a8b1e9452c6a87dc63554de4f4ccb21848",
+   "note": "DSP 0xffa02ebe: the end of a one-shot: the place went back"
+  },
+  {
+   "file": 1150852,
+   "bytes": "82c69881",
+   "expect": "269fdaf56e4505ea2492a9d5c54211e3baa6cb276903eabeb9c11dea6e031e7d",
+   "note": "DSP 0xffa02ee8: the frame of the place"
+  },
+  {
+   "file": 1150860,
+   "bytes": "82c69a85",
+   "expect": "9dd0e61e23f879f6f47926aed42002f352dc39f295b21be9885740bc73c001bb",
+   "note": "DSP 0xffa02ef0: the frame behind it"
+  },
+  {
+   "file": 1166042,
+   "bytes": "016007c439009009fa670206209307300000",
+   "expect": "facedcead40905ff38294df0d94f23f98d4eda6df358de709f9cc3dad85dada6",
+   "note": "DSP 0xffa071e2: the step stays under the length of the loop"
+  }
+ ],
+ "startPhase": [],
+ "sources": {
+  "tools/patch/blue_long_samples.py": "8145d60e6e000f570310577534b9e92bd51c2e1f96b7c14de39e84c9eec54ab1"
+ },
+ "ram": []
+}

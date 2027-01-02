@@ -2112,12 +2112,12 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3592,
+        "length": 3544,
         "size": 3840
       },
       "code2": {
         "at": "0xC013A000",
-        "length": 8303,
+        "length": 8319,
         "size": 16384
       },
       "code3": {

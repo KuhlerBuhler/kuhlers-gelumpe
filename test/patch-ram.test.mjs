@@ -480,3 +480,10 @@ test("the blue resampling tap declares its DSP code and control line, and anothe
   }
   assert.deepEqual(checkDsp([...synth, dspPatch("next", [dspArea(0x01F12120, 16)])]), [], "right behind the control line is free");
 });
+
+test("the blue's own samples hold their DSP memory, and another patch in it is refused", () => {
+  const synth = read("data/patches/blech-synth.json").patches.map(read);
+  for (const at of [0x01382000, 0x01CFFFF0]) {
+    assert.match(checkDsp([...synth, dspPatch("intruder", [dspArea(at, 16)])]).join(), /user-samples/, hex(at));
+  }
+});

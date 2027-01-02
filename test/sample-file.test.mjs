@@ -249,7 +249,7 @@ test("what the blue loads: slot order, 16 bit only, as many as fit, at most 64",
   assert.equal(blueCost(2), 96);
   assert.equal(blueCost(32), 96);
   assert.equal(blueCost(33), 128);
-  assert.equal(BLUE_ROOM, 5643392);
+  assert.equal(BLUE_ROOM, 9953280);
 });
 
 test("a WAV with more PCM than the DSP's user bank is refused, one that fits is taken", () => {

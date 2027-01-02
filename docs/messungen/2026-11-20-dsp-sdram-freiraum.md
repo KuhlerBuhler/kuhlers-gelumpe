@@ -47,7 +47,7 @@ Der Lader liest Start und Ende, bildet ihre Differenz und kopiert genau diese L�
 
 ### Aktuelle ARM-Schreibwege
 
-Der aktuelle [blaue Sample-Import](../../tools/patch/user_samples.py) hält seine Grenze bei `PCM_END = 0x01365AE0`. Er berechnet die gepolsterte Endadresse und weist zu große Samples vor dem DSP-Schreiben ab. Er erweitert den blauen PCM-Bereich nicht auf 25 MiB und belegt damit die zusätzliche Kandidatenfläche nicht. Der zugehörige [Ablehnungsfall](../../tools/emu/user_samples_cases.py) prüft eine zu große Datei und anschließendes gültiges Laden.
+Der aktuelle [blaue Sample-Import](../../tools/patch/user_samples.py) belegt das untere Fenster des nativen Synth von `USER_PCM = 0x01382000` bis `PCM_END = 0x01D00000` ([Platz für eigene Samples](../hintergrund/blau-resampling.md#platz-für-eigene-samples)). Er berechnet die gepolsterte Endadresse und weist zu große Samples vor dem DSP-Schreiben ab. Der zugehörige [Ablehnungsfall](../../tools/emu/user_samples_cases.py) prüft eine zu große Datei und anschließendes gültiges Laden.
 
 Zusätzlich wurden die vollständigen aktuellen BLECH-Sätze privat auf die Originale angewandt, einschließlich frisch gebauter Laufzeitpatches. Ihre DSP-Ströme sind bytegleich mit den geprüften Eingaben: bei Stock/Hacktribe Original plus Stufe-2-Patch, bei Synth der Originalstrom. Das verifiziert den tatsächlich enthaltenen DSP-Programmstand. Die DSP-Einzelläufe spielen die ARM-Befehle nicht vollständig nach. Für die unten beschriebenen vier aktiven Fälle wurde zusätzlich die vollständig gepatchte aktuelle ARM-Firmware gekoppelt gestartet.
 

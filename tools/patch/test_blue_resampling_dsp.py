@@ -89,13 +89,14 @@ class BlueResamplingDspTests(unittest.TestCase):
         self.assertEqual((us.REC_LINE + us.REC_POS, us.REC_LINE + us.REC_END_AT, us.REC_LINE + us.REC_MARK),
                          (rec.POS, rec.END, rec.MAGIC_ADDRESS))
         self.assertLess(us.REC_END + 0x80, us.PCM_END + 1)     # the zeros behind a take stay in the window
-        self.assertLess(us.REC_END, 0x01E00000)                 # takes go where the DSP does not cache data
+        self.assertEqual(us.PCM_END, 0x01D00000)                # the DSP's first SDRAM heap; below it the DSP does not cache data
+        self.assertGreater(us.USER_PCM, 0x01381354)             # behind the last effect buffer and code of the DSP program
 
     def test_the_view_uses_the_same_places(self):
         text = (ROOT / 'tools/patch/script_resample.s').read_text()
         equ = {m.group(1): int(m.group(2), 0) for m in re.finditer(r'^\.equ (RS_\w+), (0x[0-9A-Fa-f]+|\d+)', text, re.M)}
-        self.assertEqual((equ['RS_DSP_LINE'], equ['RS_MAGIC'], equ['RS_REC_END'], equ['RS_DSP_BASE']),
-                         (us.REC_LINE, us.REC_MAGIC, us.REC_END, us.DSP_BASE))
+        self.assertEqual((equ['RS_DSP_LINE'], equ['RS_MAGIC'], equ['RS_REC_END'], equ['RS_USER_PCM'], equ['RS_VOICE_MAX']),
+                         (us.REC_LINE, us.REC_MAGIC, us.REC_END, us.USER_PCM, us.VOICE_MAX))
         self.assertEqual((equ['RS_US_NEXT'], equ['RS_HW_DSP_READ']), (us.STATE + us.S_NEXT, us.HW_DSP_READ))
         engine = [equ[k] for k in ('RS_PART', 'RS_PART_OSC', 'RS_PART_SHOT', 'RS_OSC_WAVE', 'RS_OSC_MODE', 'RS_LED_STATE')]
         self.assertEqual(sorted(script_hooks.RESAMPLE_SYNTH), sorted([us.HW_DSP_READ, us.STATE + us.S_NEXT] + engine))

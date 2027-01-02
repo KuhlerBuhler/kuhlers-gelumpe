@@ -66,12 +66,11 @@ ist still, der OSC-Regler und die Gruppenwahl gehen an ihm vorbei. Quelle: Messu
 - Stereo mittelt der Lader der blauen beim Start zu mono. **Speicher halbieren** gibt es mit einer verbundenen blauen nicht; eine schon
   hinzugefügte WAV wird dann ohne neu gebaut.
 - Die Liste sagt, was die blaue beim nächsten Start nicht lädt (`blueLoad`, derselbe Gang wie der Lader: Plätze aufsteigend):
-  Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als
+  Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr im Bereich der eigenen Samples; mehr als
   64. Was die blaue nicht lädt, ändert keine andere Nummer; sein Platz gilt am Gerät als belegt und zeigt "not loaded"
   (`case_limit`). Der Grund steht beim Sample und mit der Anzahl über der Liste. Zwei Gründe behebt dort ein Knopf: Samples von unter 501 kommen auf die ersten freien Plätze, ein falsches Format wird aus dem Ton des Samples neu gebaut.
-- Eine Zeile über der Liste zeigt, wie viele Samples sie lädt und wie viel Platz in MB frei bleibt. Der Platz ist **geschätzt**: Fensterende
-  `0x1365AE0` minus `0xE03E60`, wo die Werkswellen im Emulator enden (5 643 392 Byte). Am Gerät rechnet der Lader ihn aus den
-  eigenen Tabellen. Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.
+- Eine Zeile über der Liste zeigt, wie viele Samples sie lädt und wie viel Platz in MB frei bleibt. Der ganze Platz sind
+  9 953 280 Byte ([Platz für eigene Samples](blau-resampling.md#platz-für-eigene-samples)). Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.
 - Samples aus der App spielt die blaue erst nach einem Neustart, wie die rote. Ein Import am Gerät (unten) spielt sofort.
 
 ### IMPORT SAMPLE und SAMPLE EDIT am Gerät (blau, ab 1.5)
@@ -90,7 +89,7 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
   dann wählt das Rad den Platz 501 bis 999; vorgeschlagen ist der erste freie (`501:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
-  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
+  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0xFF000 Byte wäre (10,88 s bei 48 kHz), lehnt der Import mit
   "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
   nächste Mal schreibt. Die Datei wird nur mit Lesen/Schreiben geöffnet, nie mit `FA_CREATE_ALWAYS` (das kürzt auf 0); fehlt sie,
   legt der Import Datei und Ordner an. Danach gehen PCM und Tabellen sofort in den DSP und den RAM.

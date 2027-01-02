@@ -28,8 +28,8 @@
 .equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
 .equ RS_MAGIC, 0x53455242
 .equ RS_US_NEXT, 0xC0133008     ; user-samples' S_NEXT: where a take starts (user_samples.py:STATE + S_NEXT)
-.equ RS_REC_END, 0x01365A60     ; where a take stops (user_samples.py:REC_END)
-.equ RS_DSP_BASE, 0x00365AE0    ; the first PCM byte in the DSP (user_samples.py:DSP_BASE)
+.equ RS_REC_END, 0x01CFFF80     ; where a take stops (user_samples.py:REC_END)
+.equ RS_USER_PCM, 0x01382000    ; where the samples' window starts in the DSP (user_samples.py:USER_PCM)
 .equ RS_HW_DSP_READ, 0xC000FAB4
 .equ RS_PART, 0xC0087B60        ; (part 0 to 15) -> the sound engine's part object
 .equ RS_PART_OSC, 0xC0086EF8    ; (part object): its oscillator from the pattern, and the DSP's oscillator block for it
@@ -39,7 +39,7 @@
 .equ RS_OSC_TAKE, 0x38C         ; the oscillator of a kept take or a previewed WAV (user_samples.py:OSC_LAST + TAKE_K)
 .equ RS_US_UT, 0xC013E000       ; user-samples' records of the loaded samples, 64 bytes each without gaps (user_samples.py:UT)
 .equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
-.equ RS_VOICE_MAX, 0x80000      ; the bytes a voice plays at most (user_samples.py:VOICE_MAX): a take stops there
+.equ RS_VOICE_MAX, 0xFF000      ; the bytes a voice plays at most (user_samples.py:VOICE_MAX): a take stops there
 .equ RS_US_PREVIEW, 48          ; user-samples' us_preview in its vector
 .equ RS_LM, 0xC0345A1C         ; -> the LED manager (docs/messungen/2026-10-14-led-zustand-ram.md): 8 bytes a LED from +0x4C, byte 1 the mode
 .equ RS_LED_SEND, 0xC00875F4    ; (manager, LED, 0): sends an LED whose entry changed
@@ -749,19 +749,19 @@ menu_text_rs:
 menu_text_rs_play:
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-menu_text_rs_memory:            ; "Memory": the [User] samples' room used and all of it, "0.4/5.3 [MB]" (the red's unit, sample_free.py),
-    add r0, r5, #M_TITLE        ; from where the first of them starts (the factory waves' end) to where a take stops; "---" when
+menu_text_rs_memory:            ; "Memory": the [User] samples' room used and all of it, "0.4/9.4 [MB]" (the red's unit, sample_free.py),
+    add r0, r5, #M_TITLE        ; from where the first of them starts to where a take stops; "---" when
     ldr r1, =str_rs_memory      ; user-samples does not know
     bl menu_copy
     bl rs_api
     movs r12, r0
-    addne r12, r12, #0x2C       ; us_free finds where the factory waves end when the start had no sample file
+    addne r12, r12, #0x2C       ; us_free sets where the samples start when the start had no sample file
     blxne r12
     cmp r12, #0
     beq menu_text_rs_nomem
     ldr r6, =RS_US_NEXT
     ldr r6, [r6]
-    ldr r0, =RS_DSP_BASE
+    ldr r0, =RS_USER_PCM
     cmp r6, r0
     blo menu_text_rs_nomem
     ldr r0, =RS_REC_END
@@ -778,7 +778,7 @@ menu_text_rs_low:
     ldr r2, =RS_US_UT
     add r2, r2, r4, lsl #6
     ldr r0, [r2, #0x18]         ; where its PCM starts in the DSP
-    ldr r1, =RS_DSP_BASE
+    ldr r1, =RS_USER_PCM
     cmp r0, r1
     blo menu_text_rs_low
     cmp r0, r7
@@ -812,7 +812,7 @@ menu_text_rs_run:
     mov r7, r0
     ldr r1, =RS_US_NEXT         ; FF until the first import or take where the start found no sample file: no room shown
     ldr r1, [r1]
-    ldr r0, =RS_DSP_BASE
+    ldr r0, =RS_USER_PCM
     cmp r1, r0
     blo menu_text_done
     ldr r0, =RS_REC_END
@@ -820,7 +820,7 @@ menu_text_rs_run:
     bls menu_text_done
     cmp r0, #RS_VOICE_MAX
     movhi r0, #RS_VOICE_MAX
-    mov r2, #0x2F               ; "1.2s/5.4s": how long the take is, how long it may get
+    mov r2, #0x2F               ; "1.2s/10.8s": how long the take is, how long it may get
     strb r2, [r7], #1
     mov r1, r7
     bl rs_seconds

@@ -2,7 +2,7 @@
 """Emulator checks for the user samples patch of the synth (tools/patch/user_samples.py, docs/messungen/2026-11-12-blau-sample-import.md).
 
 check.py runs `cases` on every patched copy that carries the patch's hook at the end of the PCM load (Korg's synth build only). A card
-with `Sample/e2sSample.all` in the firmware's folder: its WAVs land in the DSP behind the factory waves, value for value (stereo averaged),
+with `Sample/e2sSample.all` in the firmware's folder: its WAVs land in their own window of the DSP's memory, value for value (stereo averaged),
 as new instruments with their name, loop and pitch, in the [User] group behind [Audio In], [User] n always the sample of slot 500 + n; the
 encoder reaches them from SAW past the empty numbers and a pad plays the sample's start address. A sample larger than the room left, or not 16-bit PCM, is skipped and counted. The first skipped one is named
 in the firmware's error window at power-on ("Sample <n>" and the reason), which stays until EXIT. With EXIT held at
@@ -14,6 +14,7 @@ power-on, or without the file, nothing is loaded and the list ends at Korg's las
 import argparse
 import json
 import math
+import random
 import struct
 import sys
 from pathlib import Path
@@ -1127,7 +1128,7 @@ US_REC_WRITE = spec.CODE2 + 0x24
 
 
 def case_voice_max(payload, flash):
-    """A WAV longer than a voice of the blue plays (more than VOICE_MAX bytes as 16-bit mono, 5.46 s at 48 kHz) is refused by
+    """A WAV longer than a voice of the blue plays (more than VOICE_MAX bytes as 16-bit mono, 10.88 s at 48 kHz) is refused by
     IMPORT SAMPLE with E_ROOM ("memory full") and leaves the file and the list as they were, mono and 24-bit stereo alike; one of
     exactly VOICE_MAX bytes imports and plays."""
     first = wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0))
@@ -1147,6 +1148,30 @@ def case_voice_max(payload, flash):
                   f"{refused}, file and list unchanged {unchanged}"),
             entry("voice_max_fits", result == spec.E_OK and state(p)["loaded"] == 2 and e is not None and e["pcm"] == fits_want,
                   f"{spec.VOICE_MAX} bytes: {result}, {state(p)}, entry {e is not None and len(e['pcm'])}")]
+
+
+def case_full_room(payload, flash):
+    """A file with more than the samples' DSP memory holds: what fits is there after the start, up to the window's end and as in the
+    file, one too large for the rest is left out and the small one behind it still loads. One longer than a voice plays is stored
+    whole and its voice ends at VOICE_MAX."""
+    frames = [spec.VOICE_MAX // 2 + 4800] + [500000 - 50 * i for i in range(9)] + [2000]
+    want = [random.Random(i).randbytes(2 * n) for i, n in enumerate(frames)]
+    p = boot(payload, flash, sample_file([wav(memoryview(pcm).cast("h"), 48000) for pcm in want], range(500, 511)), seconds=40.0)
+    s, first = state(p), spec.USER_PCM
+    wrong = []
+    for i, pcm in enumerate(want):
+        rec = record(p, spec.OSC_COUNT + i)
+        if i == 9:
+            wrong += [] if is_empty(rec) else ["10 is there"]
+            continue
+        start = p.chain(rec["wave"])["smpr"][0]
+        if start != first or first + len(pcm) > spec.PCM_END or p.dsp_bytes(start, len(pcm)) != pcm:
+            wrong.append(f"{i + 1} at {start:#x}, want {first:#x}")
+        first = first + len(pcm) + 64 + 31 & ~31
+    loop, end = p.chain(record(p, spec.OSC_COUNT)["wave"])["smpr"][1:3]
+    return [entry("full_room", s["status"] == spec.ST_OK and s["loaded"] == 10 and s["rejected"] == 1 and not wrong and not p.m.asserts,
+                  f"{s}, {sum(map(len, want)) - len(want[9])} bytes from {spec.USER_PCM:#x} to {first:#x} of {spec.PCM_END:#x}, wrong {wrong}"),
+            entry("full_room_long_sample", end == spec.VOICE_MAX and loop < end, f"{len(want[0])} bytes: loop {loop}, end {end}")]
 
 
 def kept(p):
@@ -1367,7 +1392,7 @@ def case_limit(payload, flash):
 GROUPS = (case_load, case_play, case_reject, case_off, case_menu, case_pattern, case_import, case_import_new_file, case_edit,
           case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window, case_delete, case_delete_cut,
           case_delete_recover, case_delete_menu, case_delete_pattern, case_voice_max, case_preview, case_preview_menu,
-          case_fixed, case_fixed_import, case_knob, case_limit)
+          case_fixed, case_fixed_import, case_knob, case_limit, case_full_room)
 
 
 def group_entries(payload, flash, i):

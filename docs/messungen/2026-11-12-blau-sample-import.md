@@ -10,10 +10,10 @@ Speicher (SDRAM) die Wellen hält; der ARM schreibt sie beim Start über den [Ho
 
 1. Das DSP-Programm der blauen reserviert für PCM **genau 16 MiB**: `0x365AE0` bis `0x1365AE0`. Direkt dahinter legt der
    DSP seine Effektpuffer an. Die rote reserviert an derselben Stelle 25 MiB (`0x365EC0` bis `0x1C65EC0`).
-2. Die Werkswellen der blauen füllen davon rund 11 MB. **Frei im Fenster bleiben rund 5,4 MiB** (etwa 56 s mono bei
+2. Die Werkswellen der blauen füllen davon 16 368 286 Byte. **Frei im Fenster bleiben 408 896 Byte** (4,26 s mono bei
    48 kHz).
-3. Hinter allem, was der DSP lädt oder adressiert, liegen noch rund 11,5 MiB SDRAM ohne bekannten Nutzer
-   (`0x1381354` bis `0x1F00000`). Ob eine Stimme von dort spielt, sagt der Code nicht eindeutig; das klärt nur das Gerät.
+3. Hinter den Effektpuffern und vor den Heaps des DSP liegen 9 953 280 Byte ohne Nutzer (`0x1382000` bis `0x1D00000`, 103,7 s).
+   Dort liegen die eigenen Samples ([Platz für eigene Samples](../hintergrund/blau-resampling.md#platz-für-eigene-samples)).
 4. Der Weg für eigene Samples ist derselbe wie für die Werkswellen: der ARM schreibt PCM beim Start über den Host-Port in
    den DSP, eine Stimme bekommt nur Startadresse, Schleife und Tonhöhe. Das ist im Emulator schon gezeigt
    ([Umsetzung](2026-10-15-synth-samples.md#umsetzung)).
@@ -30,30 +30,26 @@ Speicher (SDRAM) die Wellen hält; der ARM schreibt sie beim Start über den [Ho
 | Also: PCM-Fenster der blauen `0x365AE0` bis `0x1365AE0`, genau `0x1000000` Byte. Rot `0x365EC0` bis `0x1C65EC0`, genau `0x1900000` | hergeleitet | aus den drei Zeilen davor |
 | Ein Puffer unter dem Fenster: `0x307EE0` (blau) und `0x3082C0` (rot), je `0x5DC00` Byte (384 000, der Master-Effekt) | gelesen, hergeleitet | `0x1F0C402` (blau) |
 | Die ARM-Firmware der blauen kennt keine Obergrenze für den DSP-Speicher; ein Lader von BLECH muss `0x1365AE0` selbst einhalten | gelesen | [2026-10-15](2026-10-15-synth-samples.md#4-platz-und-karte) |
-| Werkswellen der blauen im DSP: mit der aus den WAVs nachgebauten Bank enden sie bei `0xE03E60` (11 133 824 Byte). Die echte Bank ist etwas größer (der Nachbau kürzt rund 51 000 Werte, etwa 100 KB) | gemessen (Nachbau), geschätzt (Werksbank) | [PCM-Bank aus WAVs](2026-10-15-synth-pcm-flash.md) |
-| Frei im Fenster: `0x1365AE0` minus `0xE03E60` = 5 643 392 Byte (5,4 MiB) mit dem Nachbau; mit der Werksbank rund 5,5 MB. Am Gerät rechnet der Lader es aus den `SMPR`-Tabellen | hergeleitet | |
+| Werkswellen der blauen im DSP: Korgs Werksbank endet bei `0x1301DA0` (16 368 286 Byte), die aus den WAVs nachgebaute Bank schon bei `0xE03E60` (11 133 824 Byte) | gemessen (Emulator, Flash einer blauen; Nachbau) | [PCM-Bank aus WAVs](2026-10-15-synth-pcm-flash.md) |
+| Frei im Fenster hinter Korgs Werksbank: `0x1365AE0` minus `0x1301DA0` = 408 896 Byte, 4,26 s | gemessen (Emulator, Flash einer blauen) | `SMPR`-Tabelle nach dem Start |
 | Zwischen `0x1381354` und `0x1F00000` (12 053 676 Byte) steht keine Konstante im DSP-Code und kein Block im Bootstrom | gelesen | Konstantensuche wie oben. Berechnete Zeiger findet die Suche nicht |
-| Ob der Generator einer Stimme (`0xFFA02E4E`) eine Startadresse über `0x1365AE0` annimmt: der Code hat die Konstante `0x1000000` dort nur als Flag-Maske, keine Adressgrenze. Wie er die Wellen liest, ist im Simulator nicht gefunden (Messung "DSP im Simulator", mit dem DSP-Modell) | offen | Gerätetest |
+| Ob der Generator einer Stimme (`0xFFA02E4E`) eine Startadresse über `0x1365AE0` annimmt: ja, ein Sample an `0x1C01F60` klingt wie gespeichert. Die Konstante `0x1000000` ist dort nur eine Flag-Maske, keine Adressgrenze | gemessen (Emulator mit Korgs DSP-Code), am Gerät offen | `blue_resampling_cases.py` `long_*` |
 | Stimme bekommt Start (Byteadresse), Schleifenanfang, Schleifenlänge, Tonhöhe; eine Welle an anderer Adresse ändert nur den Start | gemessen (Emulator) | [2026-10-15](2026-10-15-synth-samples.md#3-was-der-dsp-für-eine-pcm-welle-braucht) |
 | Die blaue schreibt nach dem Start nie mehr in den DSP-Speicher unter `0xFF000000`; eigenes PCM überschreibt also nichts, was die Firmware später erwartet | gemessen (Emulator) | ebenda |
 
 ## Was daraus folgt
 
-- **Sicherer Platz:** im PCM-Fenster hinter den Werkswellen, rund 5,4 MiB. Dort liegen auch die Werkswellen, der DSP spielt
-  von dort. **Urteil**
-- **Möglicher Zusatzplatz:** `0x1381354` bis `0x1F00000`, rund 11,5 MiB. Erst im DSP-Modell des [Emulators](../glossary.md#emulator)
-  prüfen, sobald es Sample-Daten aus dem SDRAM liest, danach einmal am Gerät gegenhören (Tester mit blauer). **Urteil**
-- Zusammen wären das knapp 17 MiB, etwa 2:50 min mono bei 48 kHz. **hergeleitet**
+- **Platz der eigenen Samples:** `0x1382000` bis `0x1D00000`, ein Stück. Der Rest in Korgs Fenster (4,26 s) bleibt frei. **Urteil**
 - Der DSP-Speicher ist flüchtig. Eigene Samples müssen bei jedem Start von der Karte neu geladen werden. **hergeleitet**
 
 ## Umsetzung: Samples von der Karte als Oszillatoren
 
 [Patch](../glossary.md#patch) `data/patches/user-samples-synth.json` (Code `tools/patch/user_samples.py`, Fälle `tools/emu/user_samples_cases.py`), im Satz
-der blauen. Er nutzt nur das belegte Fenster bis `0x1365AE0`; der Zusatzbereich bleibt bis zu dieser Prüfung zu.
+der blauen.
 
 - Haken am Ende der PCM-Ladung (`0xC00473D0`): der Lader liest [`Sample/e2sSample.all`](../glossary.md#e2ssampleall) aus dem Ordner der Firmware in Blöcken von
-  16 KiB und schreibt die Werte über den Host-Port des DSP hinter die letzte Werkswelle (größtes `SMPR`-Ende, auf 32 Byte), 64 Byte
-  Nullen dahinter. Jedes WAV wird ein Eintrag in `SMPR`, `MSRL`, `MSPR` und `MSVS` und ein Oszillator in der Gruppe `[User]`. **gemessen (Emulator)**
+  16 KiB und schreibt die Werte über den Host-Port des DSP ab `0x1382000` hintereinander, auf 32 Byte ausgerichtet, 64 Byte
+  Nullen hinter jedem. Jedes WAV wird ein Eintrag in `SMPR`, `MSRL`, `MSPR` und `MSVS` und ein Oszillator in der Gruppe `[User]`. **gemessen (Emulator)**
 - Oszillator-Liste: Tabelle (409 auf 913 Einträge) und Part-Array (A, B, Flag je Oszillator, `0xC01E8000`) ziehen in freien Platz um, die
   Grenze `0x198` gilt an 11 Prüfstellen bis `0x390`, an den 3 Stellen des Rads bis zur höchsten belegten Nummer. `[User]` n ist Eintrag
   `0x198` + n und Platz 500 + n der Datei. Leere Einträge haben keinen Namen und Korgs stille Welle 0; Rad und Gruppenwahl überspringen sie. **gelesen, gemessen (Emulator)**
