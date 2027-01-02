@@ -276,7 +276,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     el("p", {}, tNodes("patcher.htWarn.done", { rescue: el("a", { className: "cee-text-link", id: "cee-patch-ht-rescue", href: "#rescue", textContent: t("nav.rescue") }) })),
     el("label", { className: "cee-check", id: "cee-patch-ht-ack-box" }, [htAck, el("span", { textContent: t("patcher.htWarn.ack") })]),
   ]);
-  const htWizWarn = el("p", { className: "cee-patch-warn-line", id: "cee-patch-wiz-ht-warn", textContent: t("patcher.htWarn.wiz"), hidden: true });
   /** A copy with Hacktribe goes onto an Electribe that does not run it yet: Korg's original or BLECH, or a dropped Hacktribe file the wizard did not name. */
   const installsHt = () => {
     if (flow.origin === "stock") return flow.route === "hacktribe" && !hasHt();
@@ -431,7 +430,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.device") }), wizModels],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.color") }), wizDevices, el("p", { className: "muted", id: "cee-patch-wiz-card", textContent: t("patcher.wiz.card") })],
     [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
-    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
+    [el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") })],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
@@ -779,8 +778,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     routePick.hidden = !!goal;
     routeNote.hidden = !!goal;
     htWarn.hidden = !installsHt();
-    // the goal page warns while it offers to put Hacktribe on an Electribe that does not run it
-    htWizWarn.hidden = hasHt() || !wizGoals.querySelector("#cee-patch-wiz-blechHt:not([aria-disabled=true])");
     synthSet.hidden = flow.origin !== "synth";
     blueHacktribe.hidden = flow.origin !== "synth" || !!goal;
     // The wizard's first page already names the Electribe: asked again only when the file came in without it,

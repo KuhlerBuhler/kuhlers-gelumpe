@@ -2092,7 +2092,6 @@ export default {
   "patcher.htWarn.backup": "Сначала сохрани папку Sample с SD-карты на компьютер, прежде всего файл e2sSample.all в KORG/electribe sampler/Sample/ (синяя: KORG/electribe/Sample/). Приложение не сохраняет его за тебя. Если Hacktribe не нужен обязательно, оставь галочку снятой: BLECHTRIBE работает и без него.",
   "patcher.htWarn.done": "Уже случилось? {rescue} покажет путь назад.",
   "patcher.htWarn.ack": "Я понимаю, что мои сэмплы после Hacktribe могут пропасть, и заранее сохранил свою карту.",
-  "patcher.htWarn.wiz": "Внимание: Hacktribe может удалить твои сэмплы (слоты с 1 по 500 и e2sSample.all на карте). Сначала сохрани карту. Шаг Патчи говорит, что именно происходит.",
   "rescue.case.samples": "Мои сэмплы пропали или звучат странно",
   "rescue.case.samples.hint": "Обычно виноват Hacktribe, который на ней стоит или стоял.",
   "rescue.say.samplesWay.1": "Теперь назад к BLECHTRIBE без Hacktribe: в {patcher} на вопрос о текущей прошивке ответь Оригинал (даже если стоит Hacktribe) и выбери целью BLECHTRIBE. Тогда патчер возьмёт оригинальную прошивку Korg и не станет добавлять Hacktribe.",

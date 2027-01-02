@@ -2092,7 +2092,6 @@ export default {
   "patcher.htWarn.backup": "Maak eerst een kopie van de map Sample van de SD-kaart op je computer, vooral het bestand e2sSample.all in KORG/electribe sampler/Sample/ (blauw: KORG/electribe/Sample/). De app maakt die kopie niet voor je. Heb je Hacktribe niet per se nodig, laat het vinkje dan uit: BLECHTRIBE werkt ook zonder.",
   "patcher.htWarn.done": "Is het al gebeurd? {rescue} laat je de weg terug zien.",
   "patcher.htWarn.ack": "Ik begrijp dat mijn samples na Hacktribe weg kunnen zijn en ik heb eerst een kopie van mijn kaart gemaakt.",
-  "patcher.htWarn.wiz": "Let op: Hacktribe kan je samples kwijtmaken (plaatsen 1 tot 500 en de e2sSample.all op de kaart). Maak eerst een kopie van de kaart. De stap Patches zegt wat er precies gebeurt.",
   "rescue.case.samples": "Mijn samples ontbreken of klinken verkeerd",
   "rescue.case.samples.hint": "Meestal ligt het aan Hacktribe, dat erop staat of stond.",
   "rescue.say.samplesWay.1": "Nu terug naar BLECHTRIBE zonder Hacktribe: antwoord in de {patcher} op de vraag naar de firmware die nu draait met Origineel (ook als Hacktribe erop staat) en kies BLECHTRIBE als doel. De patcher neemt dan de originele firmware van Korg en laat Hacktribe weg.",

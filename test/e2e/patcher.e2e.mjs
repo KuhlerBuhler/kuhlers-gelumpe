@@ -1110,7 +1110,6 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until an own file is chosen");
 
   await page.click("#cee-patch-back");
-  assert.equal(await page.isVisible("#cee-patch-wiz-ht-warn"), true, "Hacktribe is not on it yet: the samples warning");
   await page.click("#cee-patch-wiz-blechHt");
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "Hacktribe is made from Korg's red file, also for the blue");
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "the target needs Hacktribe: its patch is loaded too");
@@ -1187,14 +1186,11 @@ test("patcher: Hacktribe onto an Electribe that does not run it needs the box ab
   const page = await patcherPage();
   const vsb = withHacktribeRun(await makeFirmware());
   const warn = page.locator("#cee-patch-ht-warn");
-  // the wizard names Korg's firmware: the goal page warns, as it offers to put Hacktribe on it
   await page.click("#cee-patch-wiz-e2");
   await page.click("#cee-patch-wiz-red");
-  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), false, "no warning before the goals are shown");
   await page.click("#cee-patch-wiz-fw-korg");
   await page.locator("#cee-patch-wiz-blechHt").waitFor();
-  assert.equal(await page.locator("#cee-patch-wiz-ht-warn").isVisible(), true);
-  assert.match(await page.locator("#cee-patch-wiz-ht-warn").textContent(), /Plätze 1 bis 500.*e2sSample\.all/);
+  assert.doesNotMatch(await page.locator("#cee-patch-wiz-3").textContent(), /Plätze 1 bis 500|wegnehmen/, "no warning while Hacktribe is not chosen");
   await page.click("#cee-patch-wiz-blechHt");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   await drop(page, vsb);

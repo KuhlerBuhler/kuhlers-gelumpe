@@ -2092,7 +2092,6 @@ export default {
   "patcher.htWarn.backup": "Nejdřív zálohuj složku Sample z SD karty do počítače, hlavně soubor e2sSample.all v KORG/electribe sampler/Sample/ (modrá: KORG/electribe/Sample/). Aplikace to za tebe nezálohuje. Pokud Hacktribe nutně nepotřebuješ, nech políčko nezaškrtnuté: BLECHTRIBE běží i bez něj.",
   "patcher.htWarn.done": "Už se to stalo? {rescue} ti ukáže cestu zpět.",
   "patcher.htWarn.ack": "Rozumím, že moje samply mohou po Hacktribe zmizet, a nejdřív jsem zálohoval svou kartu.",
-  "patcher.htWarn.wiz": "Pozor: Hacktribe ti může vzít samply (pozice 1 až 500 a e2sSample.all na kartě). Nejdřív zálohuj kartu. Krok Patche říká, co přesně se stane.",
   "rescue.case.samples": "Moje samply chybí nebo znějí divně",
   "rescue.case.samples.hint": "Většinou za to může Hacktribe, který na ní je nebo byl.",
   "rescue.say.samplesWay.1": "Teď zpět na BLECHTRIBE bez Hacktribe: v {patcher} odpověz na otázku o aktuálním firmwaru Originál (i když je na něm Hacktribe) a jako cíl zvol BLECHTRIBE. Patcher pak vezme originální firmware Korgu a Hacktribe vynechá.",

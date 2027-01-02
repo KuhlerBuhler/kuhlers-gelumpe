@@ -2092,7 +2092,6 @@ export default {
   "patcher.htWarn.backup": "Back up the Sample folder from the SD card to your computer first, above all the file e2sSample.all in KORG/electribe sampler/Sample/ (blue: KORG/electribe/Sample/). The app does not back it up for you. If you don't need Hacktribe, leave the box off: BLECHTRIBE runs without it.",
   "patcher.htWarn.done": "Already happened? {rescue} shows you the way back.",
   "patcher.htWarn.ack": "I understand that my samples can be gone after Hacktribe, and I backed up my card first.",
-  "patcher.htWarn.wiz": "Warning: Hacktribe can take your samples away (slots 1 to 500 and the e2sSample.all on the card). Back up the card first. The Patches step says what exactly happens.",
   "rescue.case.samples": "My samples are missing or sound wrong",
   "rescue.case.samples.hint": "Usually it is Hacktribe, which is or was on it.",
   "rescue.say.samplesWay.1": "Now back to BLECHTRIBE without Hacktribe: in the {patcher}, answer the question about the firmware that runs now with Original (even if Hacktribe is on it) and pick BLECHTRIBE as the goal. The patcher then takes Korg's original firmware and leaves Hacktribe out.",
