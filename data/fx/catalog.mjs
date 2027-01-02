@@ -2604,7 +2604,7 @@ export const FX_CATALOG = Object.freeze([
   "id": "mfx-reverse",
   "kind": "mfx",
   "name": "Reverse",
-  "description": "Solange du das Pad berührst, läuft jeder zweite Schlag rückwärts, immer im Takt, egal wann und wo du drückst. Wirkt auf alle Parts mit MFX SEND.",
+  "description": "Solange du das Pad berührst, läuft jeder Schlag rückwärts, immer im Takt, egal wann und wo du drückst. Wirkt auf alle Parts mit MFX SEND.",
   "stages": [
    {
     "stage": "mfx",

@@ -6,12 +6,12 @@ With TOUCH BPM SYNC on 1/1, 1/2, 1/4, 1/8, 1/12 or 1/16 (OFF by default) a touch
 sequencer runs. Letting go acts at once, and with the sequencer standing the touch goes through as it is.
 
 The effect Reverse is always on the grid, whatever the setting. It is Korg's looper unit (0x3F) with loop_type 1 stored, which plays
-the last moments backwards from the touch on (the factory Looper stores 0). The time is cut into slots: the even ones play normally,
-the odd ones start the loop at their first tick and end it at their last, so every second slot is the one before it, backwards. A
-slot is one kick beat long: four steps from 120 BPM on, two steps from 60 BPM on (a 170 BPM track written at 85 has its kick every two
-steps), one step below. The loop itself stays at loop_length 127: the unit takes 8 steps and halves them until they are no longer than
-half a second, and a slot is at most that long. With a shorter loop_length the unit starts one loop too early (both measured
-2027-01-02).
+the last moments backwards from the touch on (the factory Looper stores 0). The time is cut into slots, and the loop starts anew with
+each of them, so every slot is the one before it, backwards. The touch goes off just before a slot ends, not at its start, where the
+next kick would be heard forwards for a moment. A slot is one kick beat long: four steps from 120 BPM on, two steps from 60 BPM on (a
+170 BPM track written at 85 has its kick every two steps), one step below. The loop itself stays at loop_length 127: the unit takes 8
+steps and halves them until they are no longer than half a second, and a slot is at most that long. With a shorter loop_length the
+unit starts one loop too early (both measured 2027-01-02).
 
     python3 tools/patch/touch_sync.py --vsb SYSTEM.VSB [--out data/patches/touch-sync.json]
     python3 tools/patch/touch_sync.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/touch-sync-synth.json]
@@ -97,7 +97,7 @@ ts_touch_now:
     pop {r0, r1, r4, lr}
     b FX_SOURCE
 
-; -> r0 = the length of a slot in ticks, 0 where a touch acts at once; r1 = 1 when the effect gets the touch in the odd slots only.
+; -> r0 = the length of a slot in ticks, 0 where a touch acts at once; r1 = 1 when the effect gets the touch anew in each slot.
 ; Clobbers r2, r3 and r12.
 ts_grid:
     push {r4, lr}
@@ -211,19 +211,29 @@ ts_tick:
     mov r5, #1                  ; what the effect is to have from here on
     cmp r0, #0
     beq ts_tick_give            ; the sequencer was stopped or the setting went OFF while a touch waited
+    ldr r1, [r4, #S_OUT]
+    cmp r8, #0
+    cmpne r1, #0
+    beq ts_tick_wait
+    subs r6, r7, r6             ; Reverse has the touch: it lets go where the next tick can reach the next slot
+    movlo r6, #0
+    add r6, r6, r7
+    ldr r1, =TICK_DIV           ; one tick is longer than the other by up to this
+    ldr r1, [r1]
+    add r6, r6, r1
+    mov r5, #0
+    b ts_tick_compare
+ts_tick_wait:
+    cmp r7, r6                  ; the bar starts again, a slot as well when it is the whole bar
+    blo ts_tick_give
+ts_tick_compare:
     mov r1, r7
     bl ts_slot
-    cmp r7, r6                  ; the bar starts again, a slot as well when it is the whole bar
-    blo ts_tick_slot
     mov r7, r2
     mov r1, r6
     bl ts_slot
     cmp r7, r2
     beq ts_tick_out             ; inside a slot
-    mov r2, r7
-ts_tick_slot:
-    cmp r8, #0
-    andne r5, r2, #1
 ts_tick_give:
     ldr r0, [r4, #S_OUT]
     cmp r0, r5

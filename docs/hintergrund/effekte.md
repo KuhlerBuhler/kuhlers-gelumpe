@@ -151,7 +151,7 @@ nächsten Punkt des Rasters weiter. X und Y gehen ohne Warten durch.
 - **Sofort** wirken: Loslassen, jede Berührung bei gestopptem oder pausiertem Pattern und bei OFF. Wartet eine Berührung noch, wenn das
   Pattern stoppt oder die Einstellung auf OFF geht, kommt sie in dem Moment an.
 - **Reverse** (Effekt-Katalog) hat ein eigenes Raster, auch bei OFF: ein Schlag ist 4 Steps lang ab 120 BPM, 2 Steps ab 60 BPM, darunter 1 Step,
-  weil Korgs Looper höchstens 0,5 s rückwärts spielt. Jeder zweite Schlag läuft rückwärts.
+  weil Korgs Looper höchstens 0,5 s rückwärts spielt. Jeder Schlag läuft rückwärts: er spielt den davor.
 
 Mit einer kürzeren `loop_length` beginnt Korgs Looper eine Schleife zu früh, auch im Werkspreset. Reverse lässt sie deshalb auf 127, und der
 Patch bestimmt die Länge. Im Emulator gemessen, am Gerät offen.

@@ -623,7 +623,7 @@ Quelle: Emulator 2026-12-26 mit ausgeführtem DSP-Code, Klang am Gerät hergelei
 
 Ein Pattern mit durchgehender Kick läuft, bei Kick und Bass ist MFX SEND an, Reverse liegt auf einem Platz der Master-Effekte:
 
-1. Reverse wählen und das Touchpad irgendwann berühren und halten: Jeder zweite Kick-Schlag läuft rückwärts, genau im Takt. Loslassen: sofort
+1. Reverse wählen und das Touchpad irgendwann berühren und halten: Jeder Kick-Schlag läuft rückwärts, genau im Takt. Loslassen: sofort
    wieder normal. An mehreren Stellen des Pads und bei einem langsamen Pattern (unter 120 BPM) wiederholen.
 2. `Menü -> BLECH -> FEATURES -> TOUCH BPM SYNC` auf 1/4, einen anderen Master-Effekt wählen (Looper oder Filter) und etwas vor dem Schlag
    drücken: Der Effekt beginnt auf dem Schlag. Loslassen wirkt sofort.

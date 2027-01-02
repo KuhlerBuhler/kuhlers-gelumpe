@@ -63,8 +63,8 @@ const DRAW = {
   // lfo_sync_note: 8 sixteenths, 7 eighths, 6 quarters
   pulse: ({ lfo_sync_note: note = 7 }) => { const beat = note > 7 ? 6 : note > 6 ? 10 : 20; return { bars: i => Math.exp(-3 * (i % beat) / beat), step: 3, width: 2 }; },
   tremolo: () => ({ bars: i => 0.55 + 0.45 * Math.cos(i / 10 * Math.PI * 2), step: 3, width: 2 }),
-  // four beats, every second one backwards
-  reverse: () => ({ bars: i => { const at = i % 10; return Math.exp(-0.3 * (i % 20 < 10 ? at : 9 - at)); }, step: 3, width: 2 }),
+  // four beats, each backwards
+  reverse: () => ({ bars: i => Math.exp(-0.3 * (9 - i % 10)), step: 3, width: 2 }),
 };
 
 /** The 1024 display bytes of a catalog effect's picture. */

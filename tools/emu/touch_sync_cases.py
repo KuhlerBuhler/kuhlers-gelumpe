@@ -40,6 +40,7 @@ PATTERN_PTR = 0xC033E6A4         # the pattern in RAM, its block from +4; the sa
 HOLD_KEY = 0x07
 RELEASE_MS = 30                 # the firmware's own way from the finger to the effect
 GRID_MS = 6                     # the tick comes every 2 ms, the step is looked at every 2 ms
+RENEW_MS = 8                    # how long Reverse is without the touch between two slots, at most
 VALUES = ("OFF", "1/1", "1/2", "1/4", "1/8", "1/12", "1/16")
 GRID_STEPS = (None, 16, 8, 4, 2, 4 / 3, 1)
 
@@ -119,8 +120,11 @@ class SyncBox(TBox):
         raise RuntimeError(f"step {step} did not come")
 
     def on_grid(self, log):
-        """True when every change in the log is at a slot's first step: on at an odd slot, off at an even one."""
-        return bool(log) and all(step % (2 * self.slot) == (self.slot if on else 0) for _, step, on in log)
+        """True when the loop starts anew at the first step of each slot and is let go only just before."""
+        starts = [ms for ms, _, on in log if on]
+        each = all(abs(b - a - self.slot * self.step_ms) < GRID_MS for a, b in zip(starts, starts[1:]))
+        gaps = all(b[0] - a[0] < RENEW_MS for a, b in zip(log, log[1:]) if b[2])
+        return bool(starts) and each and gaps and all(step % self.slot == (0 if on else self.slot - 1) for _, step, on in log)
 
     def rows(self, log=None):
         return [(round(ms), step, "on" if on else "off") for ms, step, on in (self.log if log is None else log)]
@@ -141,11 +145,8 @@ def case_grid(payload, flash):
         after = box.log[len(log):]
         out.append(entry(f"reverse_on_the_grid_from_an_{name}_slot", box.on_grid(log) and len(log) >= 4 and not box.m.asserts,
                          f"finger at step {start}, slots of {box.slot} steps: {box.rows(log)}"))
-        if log and log[-1][2]:
-            out.append(entry(f"reverse_let_go_ends_it_{name}", len(after) == 1 and not after[0][2] and after[0][0] - up < RELEASE_MS,
-                             f"let go at {up:.0f} ms: {box.rows(after)}"))
-        else:
-            out.append(entry(f"reverse_let_go_in_a_normal_slot_{name}", not after, f"let go at {up:.0f} ms: {box.rows(after)}"))
+        out.append(entry(f"reverse_let_go_ends_it_{name}", len(after) == 1 and not after[0][2] and after[0][0] - up < RELEASE_MS,
+                         f"let go at {up:.0f} ms: {box.rows(after)}"))
     return out
 
 
@@ -327,10 +328,9 @@ def case_motion(payload, flash):
 
 
 def case_change_effect(payload, flash):
-    """Another effect chosen with the finger down, in a slot with and in one without the loop, gets the touch for good; back on Reverse
-    it goes by the grid again."""
+    """Another effect chosen with the finger down gets the touch for good; back on Reverse it goes by the grid again."""
     out = []
-    for name, at in (("loop", 6), ("normal", 9)):
+    for name, at in (("odd_slot", 6), ("even_slot", 9)):
         box = SyncBox(payload, flash)
         box.key("play", 0.0)
         box.to_step(1)
