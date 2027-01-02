@@ -23,7 +23,8 @@ Handy gibt es nur ein Modell, dort steht "Modell löschen" unten auf der Seite.
 | Groß | Sounds und Musik | 4,8 GB, sonst 6,4 GB | ab 16 GB |
 
 Beim Sample Generator gilt die erste Größe für Macs mit Apple-Chip ab macOS 15, die zweite für alle anderen Computer.
-Auf dem Handy gibt es "Effekte". Beim ersten Sound legt der Sample Generator dort noch 1 GB Zwischendateien an. Zum ersten Modell jeder Seite
+Auf dem Handy gibt es "Effekte". Beim ersten Sound legt der Sample Generator noch Zwischendateien an: auf dem Handy 1 GB, auf einem
+Computer der zweiten Größe 1,7 GB, bei "Groß" 5,4 GB. Zum ersten Modell jeder Seite
 kommen am Computer 50 bis 80 MB für Python und die Programme, mit denen es rechnet, auf dem Handy 3 bis 14 MB.
 
 | System | Stem Extractor | Sample Generator |
@@ -56,8 +57,9 @@ der Auswahl macht sie die englische Beschreibung für das Modell. Mit "Selbst sc
 
 "Generieren" macht vier Sounds, jeder klingt anders. Stille am Anfang und am Ende wird abgeschnitten, ein Sound kann deshalb kürzer
 sein als die gewählte Dauer. Die neuesten stehen auf der letzten Seite darunter, alle zusammen findest du mit "Alle anzeigen" auf der Seite
-"Generierte Samples", mit Suche. Dort hörst du sie an, speicherst sie als WAV, machst mit "Mehr davon" vier weitere, übernimmst ihre
-Beschreibung oder löschst sie. Die WAV legst du auf der Seite "Dateien" zu deinen Samples.
+"Generierte Samples", mit Suche. Dort hörst du sie an oder löschst sie. Die Schere öffnet einen Sound im [Editor](sample-editor.md), von dort
+bringst du ihn auf die Electribe. Hinter den drei Punkten legst du ihn in einen [Katalog](sample-catalog.md), speicherst ihn als WAV, machst
+mit "Mehr davon" vier weitere oder übernimmst seine Beschreibung.
 
 One-Shots macht das Modell "Effekte", Loops das Modell "Musik", "Groß" macht beides. Auf dem Handy läuft nur "Effekte", Loops gibt es
 dort deshalb nicht.

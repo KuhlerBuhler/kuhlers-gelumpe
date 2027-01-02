@@ -815,6 +815,27 @@
   "str_tm": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_touch_sync": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ts_1": {
+   "keep": "Notenwert"
+  },
+  "str_ts_2": {
+   "keep": "Notenwert"
+  },
+  "str_ts_4": {
+   "keep": "Notenwert"
+  },
+  "str_ts_8": {
+   "keep": "Notenwert"
+  },
+  "str_ts_12": {
+   "keep": "Notenwert"
+  },
+  "str_ts_16": {
+   "keep": "Notenwert"
+  },
   "str_transfer": {
    "keep": "Gerätewort, wie auf der Anzeige in beiden Sprachen"
   },

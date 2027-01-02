@@ -4,25 +4,21 @@ Das meiste, was dieses Projekt an der Electribe tut, ist im Emulator gemessen. D
 es an ihrer eigenen Electribe nachvollziehen und das Ergebnis melden. Jede Anleitung sagt vorher, was am Ende belegt
 sein soll, und trennt "am Gerät bestätigt" von "nur im Emulator gemessen" und "offen".
 
-**Das Gerät wird dabei verändert.** Der Kartentest schreibt Code in den RAM und eine Datei auf die SD-Karte, die
-übrigen Anleitungen spielen eine geänderte Firmware auf oder setzen sie voraus. Jede beginnt mit einer Warnung und
+**Das Gerät wird dabei verändert.** Die Anleitungen spielen eine geänderte Firmware auf oder setzen sie voraus. Jede beginnt mit einer Warnung und
 beschreibt den Weg zurück, bevor die Schritte kommen. Lies beides, bevor du anfängst. Machst du es, dann auf eigenes
 Risiko und ohne Gewähr.
 
 ## Die Anleitungen
 
-Reihenfolge einhalten: erst die Karte, dann die BLECH-Datei, dann die übrigen.
+Reihenfolge einhalten: erst die BLECH-Datei, dann die übrigen.
 
 | Anleitung | Was sie prüft | Gerät wird verändert |
 |---|---|---|
-| [karte.md](karte.md) | Die Dateifunktionen der Firmware lesen und schreiben eine kleine Datei auf der SD-Karte. | RAM (einmaliger Probe-Code) und eine Datei auf der Karte, keine Firmware |
 | [blech-datei.md](blech-datei.md) | Die Firmware mit dem BLECH-Satz über SOFTWARE UPDATE aufspielen, den Notschalter prüfen, dazu SysEx, FLASH READ, HT OSC, CATEGORY, das Menü BLECH, Anpassung, Plugins und Blechy am Gerät. | Firmware im Flash, Karte |
-| [live.md](live.md) | Ladebalken, eigenes Startbild, Patternwechsel mit Bestätigung, TAP Motion und Notenassistent, an der Firmware mit dem BLECH-Satz. | nichts, nur Karte und Bedienen |
-| [blech-1.3.md](blech-1.3.md) | Bedien- und Displaytest von BLECHTRIBE 1.3: Start, Blechy, PATTERN CONFIRM, Synth-Filter, SPLASH DRAW, CALIBRATE DISPLAY. | Einstellungen, nur mit Sicherung |
 | [firmware-sprache.md](firmware-sprache.md) | Gerätemenüs auf Deutsch (Patch `lang-de`): alle Seiten, Dialoge und Meldungen am Display, ein Update behält die Sprache. | Firmware im Flash |
 | [sample-swap.md](sample-swap.md) ([English](sample-swap.en.md)) | Sample Swap auf der roten: Start mit großer Sammlung, Patternwechsel, Chain, OSC, Import, Karte raus und rein; dazu ein Teil für Community-Tester (rot: Swap, blau: eigene Samples). | Karte |
 | [data-utility-gruppen.md](data-utility-gruppen.md) | DATA UTILITY in fünf Gruppen: Navigation, Zähler, Korg-Unterseiten und flache Rückwege auf rot, Hacktribe und blau. | Bedienung, Testdateien auf der Karte; geprüfte Firmware vorausgesetzt |
-| [offene-geraetetests.md](offene-geraetetests.md) | Vorbereitete, noch nicht gelaufene Tests: MFX 2 mit GATE ARP, Effekt-Bausteine im DSP, die rote mit blauer Firmware, Gerätename über USB, Aufnahme über eine Kette, Start am Netzteil mit Samples. | je nach Test RAM oder Firmware im Flash |
+| [offene-geraetetests.md](offene-geraetetests.md) | Vorbereitete, noch nicht gelaufene Tests: MFX 2 mit GATE ARP, Effekt-Bausteine im DSP, die rote mit blauer Firmware, Gerätename über USB, Anzeige TRANSFER, blaue Firmware aus dem Boot-Menü, eigene Ausschaltanimation, Aufnahme über eine Kette, Build Mode, SD-Karte und Backups in der App, Start am Netzteil mit Samples, Spettro, Reverse und TOUCH BPM SYNC. | je nach Test RAM oder Firmware im Flash |
 
 Die Messung der MIDI-Clock am Gerät steht in [Sequencer-Timing](../hintergrund/sequencer-timing.md#5-am-gerät-messen-offen).
 

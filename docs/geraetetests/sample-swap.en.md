@@ -13,7 +13,7 @@ card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-
 
 ## Red Electribe: many samples
 
-1. In the blechtribe app, under Samples, add many of your own WAVs, more than 30 MB together, and choose "Write to the card".
+1. In the app, under `Sample Manager -> Catalog`, choose "Read from the Electribe", add many of your own WAVs, more than 30 MB together, and choose "Write to the card".
 2. Restart the Electribe. Does it start normally?
 3. Build a few patterns that use different samples of your own.
 4. Switch between the patterns, while stopped and while playing. Does every pattern sound right? Does the switch happen? While a switch waits for its samples, the lower line shows how many are loaded, e.g. `NEXT:002 1/3`. The same count (`1/3`) shows at the top left next to the tempo, and it goes when everything is loaded. It also shows after a switch while stopped, as long as the samples of the new pattern are still loading. It never shows in a menu.
@@ -34,7 +34,7 @@ confirmed deletion clears its mark. There is no device control for setting this 
 
 The blue does not get the swap. Please only test importing:
 
-1. In the blechtribe app, under Samples, add a few WAVs of your own and choose "Write to the card".
+1. In the app, under `Sample Manager -> Catalog`, choose "Read from the Electribe", add a few WAVs of your own and choose "Write to the card".
 2. Restart the Electribe. DATA UTILITY > SAMPLE > SAMPLE EDIT: does SELECT SAMPLE list your samples?
 3. On a part, turn the OSC knob past [Audio In] into the group [User]. Do your samples show up, do they sound?
 4. Save the pattern, restart. Does the part play the same sample?

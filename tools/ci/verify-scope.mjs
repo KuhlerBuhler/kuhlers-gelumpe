@@ -43,14 +43,14 @@ export const ESX_PATHS = [...ESX_OWN,
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "rec_chain_cases", "tap_motion_cases",
   "note_assist_cases", "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases",
   "remote_cases", "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "card_file_cases", "voice_refresh_cases", "sample_wave_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases", "build_mode_cases"];
+  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "touch_sync_cases", "value_popup_cases", "transfer_cases", "card_file_cases", "voice_refresh_cases", "sample_wave_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases", "build_mode_cases"];
 
 // The case modules other case modules import helpers from: a change there runs the importers too
 // (test/verify-scope.test.mjs reads the imports and fails when one is missing).
 const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
   "last_pattern_cases", "init_pattern_cases", "power_off_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
-  "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "sample_wave_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases", "card_file_cases", "build_mode_cases"];
-const PSWITCH_USERS = ["pswitch_cases", "rec_chain_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases", "transfer_cases",
+  "tap_motion_cases", "touch_sync_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "sample_wave_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases", "card_file_cases", "build_mode_cases"];
+const PSWITCH_USERS = ["pswitch_cases", "rec_chain_cases", "tap_motion_cases", "touch_sync_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases", "transfer_cases",
   "synth_filter_cases", "beat_eighth_cases", "menu_cases", "remote_cases", "value_popup_cases", "cut_groups_cases", "paint_osc_cases"];
 const MFX_USERS = [...new Set(["mfx_cases", "preset_cases", "stereo_pad_cases", "tube_cases", "touch_scale_zero_cases", "ht_osc_cases", "grooves_scales_cases", "sample_category_cases",
   ...PSWITCH_USERS, ...MENU_USERS])];
@@ -82,7 +82,7 @@ export const TABLE = [
   [/^tools\/emu\/sample_import_(card|menu)_cases\.py$/, ["swap_cases"]],
   [/^tools\/emu\/native_sample_persistence_cases\.py$/, ["swap_cases"]],
   [/^tools\/patch\/native_sample_persistence\.py$/, ["swap_cases"]],
-  [/^tools\/emu\/tap_motion_cases\.py$/, ["tap_motion_cases", "beat_eighth_cases", "remote_cases"]],
+  [/^tools\/emu\/tap_motion_cases\.py$/, ["tap_motion_cases", "touch_sync_cases", "beat_eighth_cases", "remote_cases"]],
   [/^tools\/emu\/sample_error_cases\.py$/, ["sample_error_cases", "import_slots_cases", "paint_osc_cases", "import_preview_cases", "build_mode_cases"]],
   [/^tools\/emu\/ht_osc_cases\.py$/, ["ht_osc_cases", "sample_category_cases", "sample_wave_cases", "shortcut_cases", "ifx_idle_cases", "remote_cases", "paint_osc_cases"]],
   [/^tools\/emu\/sample_category_cases\.py$/, ["sample_category_cases", "sample_wave_cases"]],
@@ -165,6 +165,7 @@ export const TABLE = [
   // the runtime reads its marks for the WRITE LED (sc_unsaved)
   [/^tools\/patch\/rec_chain\.py$|^data\/synth-map\/rec-chain\.json$/, ["rec_chain_cases", "pswitch_cases", "shortcut_cases"]],
   [/^tools\/patch\/tap_motion\.py$|^data\/patches\/tap-motion[^/]*\.json$/, ["tap_motion_cases"]],
+  [/^tools\/patch\/touch_sync\.py$|^data\/patches\/touch-sync[^/]*\.json$|^data\/synth-map\/touch-sync\.json$/, ["touch_sync_cases"]],
   [/^tools\/patch\/note_assist\.py$|^data\/patches\/note-assistant[^/]*\.json$/, ["note_assist_cases"]],
   [/^tools\/patch\/dice\.py$|^data\/patches\/dice[^/]*\.json$/, ["dice_cases"]],
   [/^tools\/patch\/ifx_idle\.py$|^data\/patches\/ifx-idle[^/]*\.json$/, ["ifx_idle_cases"]],

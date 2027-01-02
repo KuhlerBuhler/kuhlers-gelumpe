@@ -1,6 +1,6 @@
 # Idee 115: Freien Firmware-Sample-Slot belegen
 
-Neben dem Ei-Sample (499) und dem geplanten malbaren Oszillator (498) bleibt oberhalb der Oszillator-Slots noch ein
+Neben dem Ei-Sample (500) und DRAWN WAVE (499) bleibt oberhalb der Oszillator-Slots noch ein
 Platz frei, den kein Nutzer-Sample belegt. Er könnte einen fest eingebauten Sound oder eine weitere Spezialfunktion aus
 der Firmware bekommen.
 
@@ -19,7 +19,6 @@ Zurück zu den [Ideen](../ideen.md).
 
 ## Vor einer Entscheidung klären
 
-- Welche Slot-Nummer genau frei bleibt (vermutlich 497, ungeprüft), und dass Sample Swap und EXPORT ALL SAMPLE ihn wie
-  498 und 499 auslassen.
+- Welche Slot-Nummer genau frei bleibt (vermutlich 498, ungeprüft), und dass Sample Swap und EXPORT ALL SAMPLE ihn wie
+  499 und 500 auslassen.
 - Wie viel Datenplatz in der Firmware frei ist.
-- Erst nach dem malbaren Oszillator.

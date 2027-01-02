@@ -27,8 +27,63 @@ sie ist, nichts schreibt hinein.
 | `fatal` | Das Gerät gibt keinen Ton mehr aus oder hängt, ein Neustart ist nötig. |
 | `silent` | Das Preset wird geladen, bleibt aber stumm. |
 | `error` | Eine Steuerung verhält sich nicht wie vorgesehen. |
-| `warn` | Technisch zulässig, liegt aber außerhalb der Werte aller bekannten Werks-Presets. |
+| `warn` | Technisch zulässig, aber ungetestet, im Hörtest aufgefallen oder außerhalb der Werte der Werks-Presets. |
 | `note` | Kosmetischer Hinweis. |
+
+Der Türsteher sperrt das Senden bei `fatal`, `silent` und `error`. Bei `warn` fragt er nach, `note` hält nichts auf. Einen
+`error`, den ein unverändertes Werks-Preset schon selbst hat, stuft er zu `warn` herab (`src/gate.mjs`).
+
+## Alle Regeln
+
+Jede Meldung trägt den Namen ihrer Regel. Das sind die Regeln für Effekt-Presets (`src/rules.mjs`):
+
+| Regel | Stufe | Wann |
+|---|---|---|
+| `master-unit-in-insert` | `fatal` | Eine Master-Einheit steht in einer Insert-Stufe. |
+| `stage2-fatal` | `fatal` | Die Einheit in Stufe 2 bringt das Gerät zum Absturz oder schaltet den Ton ab. |
+| `stage2-silent` | `silent` | Die Einheit in Stufe 2 läuft, gibt aber keinen Ton aus. |
+| `stage2-pair` | `fatal` oder `silent` | Dieses Paar aus Stufe 1 und Stufe 2 ist in der DSP-Simulation gescheitert. |
+| `stage1-needs-solo` | `fatal` oder `silent` | Die Einheit in Stufe 1 verträgt keine zweite Stufe (`fatal` beim Decimator, `silent` beim Ringmodulator). |
+| `wrong-table` | `silent` | Ein Insert-Preset steht in der Master-Tabelle oder umgekehrt. |
+| `no-switch-on-fade` | `silent` | Einem Master-Preset fehlt die Einstellung, die den Effekt im ausgeschalteten Zustand umgeht. |
+| `master-extra-stage` | `error` | Ein Master-Preset belegt zusätzlich eine Insert-Stufe. |
+| `map-source-unknown` | `error` | Eine Zuordnung nennt eine unbekannte Steuerung. |
+| `map-source-unavailable` | `error` | Die Steuerung gibt es für Insert-Presets nicht. |
+| `map-chain-unknown` | `error` | Das Ziel einer Zuordnung ist unbekannt. |
+| `map-chain-wrong-kind` | `error` | Das Ziel gibt es bei dieser Art von Preset nicht. |
+| `map-chain-empty` | `error` | Die Zielstufe ist leer. |
+| `map-param-out-of-range` | `error` | Der Parameter liegt hinter dem Ende der Liste der Einheit. |
+| `value-not-in-factory-set` | `error` | Ein Listenwert kommt in keinem Werks-Preset vor (nur mit Werksprofil). |
+| `value-outside-factory-range` | `warn` | Ein Wert liegt außerhalb des Bereichs der Werks-Presets (nur mit Werksprofil). |
+| `insert-master-field` | `warn` | Das unbenutzte Master-Feld eines Insert-Presets ist weder stumm noch leer. |
+| `device-unknown` | `warn` | Die Einheit ist unbekannt. |
+| `stage2-untested` | `warn` | Die Einheit wurde in Stufe 2 nicht probiert. |
+| `output-too-loud` | `warn` | Der Ausgangspegel ist zu hoch. |
+| `output-above-usable` | `warn` | Der Ausgangspegel liegt über den gehörten, brauchbaren Werten. |
+| `feedback-runs-away` | `warn` | Das Feedback liegt über 90. |
+| `rest-not-silent` | `warn` | Der Effekt ist in der Ruhestellung zu hören. |
+| `no-play-row` | `warn` | Ein Pegelmodulator hat kein `lfo_reset` auf der Play-Taste. |
+| `enum-unchecked` | `note` | Ein Listenwert ist ohne Werksprofil nicht prüfbar. |
+| `map-duplicate` | `note` | Dieselbe Zuordnung steht zweimal da. |
+| `map-flat` | `note` | Eine Zuordnung hat denselben Wert für "von" und "bis" und bewegt nichts. |
+| `name-empty` | `note` | Der Name ist leer. |
+| `name-unprintable` | `note` | Der Name enthält ein Zeichen, das das Display nicht zeigt. |
+
+Die Regeln für Patterns, Samples und Modulationsarten sind alle `warn`:
+
+| Regel | Datei | Wann |
+|---|---|---|
+| `glide-dropped` | `src/pattern-rules.mjs` | Ein Part hat Glide, der beim Senden verloren geht. |
+| `sample-name-empty` | `src/sample-rules.mjs` | Der Name ist leer. |
+| `sample-name-full` | `src/sample-rules.mjs` | Der Name füllt alle 16 Byte. |
+| `sample-tune-unseen` | `src/sample-rules.mjs` | Tune liegt außerhalb von -16 bis 0. |
+| `sample-slot-empty` | `src/sample-rules.mjs` | Der Platz sieht unbenutzt aus. |
+| `mod-curve-unmeasured` | `src/modtable-rules.mjs` | Die Kurve liegt außerhalb von 0 bis 6. |
+| `mod-target-unclear` | `src/modtable-rules.mjs` | Der Ziel-Code ist 4 bis 7. |
+| `mod-slot-silent` | `src/modtable-rules.mjs` | Ein Slot hat ein Ziel, aber keine Wirkung. |
+| `mod-strength-lo-ignored` | `src/modtable-rules.mjs` | "von" liegt unter 0 und "bis" über 0. |
+| `mod-slots-add` | `src/modtable-rules.mjs` | Zwei Slots wirken auf dasselbe Ziel. |
+| `mod-curve-unused` | `src/modtable-rules.mjs` | Die Kurve ist geändert, aber kein Slot nutzt den LFO. |
 
 ## Was der Linter weiß
 
@@ -41,9 +96,17 @@ Beleg. Das Wissen kommt aus Messungen am Gerät und im [Emulator](emulator.md):
   laden, geben aber kein Audio aus, `0x02` und `0x09` verursachen Abstürze. Manuelle
   Tests ergänzen `0x0a`, `0x10` und `0x16` sowie `0x18`, das die gesamte Audioausgabe bis
   zu einem Neustart abschaltet. Alle anderen Werte gelten als **ungetestet**, nicht
-  automatisch als verboten.
-- Der Decimator `0x09` funktioniert allein, stürzt aber mit einer nachgeschalteten
-  zweiten Stufe ab.
+  automatisch als verboten. Gemessen ist das auf einer Firmware ohne den Patch `stage2-memory`.
+- Weitere Paare aus Stufe 1 und Stufe 2 sind in der DSP-Simulation gescheitert (hergeleitet,
+  [Messung](messungen/2026-11-13-stufe2-simulation.md)), zwei davon hat ein Nutzer am Gerät bestätigt.
+- Der Patch `stage2-memory` gibt Stufe 2 eigenen Speicher und behebt die meisten dieser Fälle: `0x01`, `0x02`,
+  `0x08`, `0x09` und `0x18` in Stufe 2, den Decimator in Stufe 1 und fast alle Paare
+  ([Messung](messungen/2026-11-13-stufe2-speicher.md)). Der Linter meldet sie dann nicht. Er nimmt den Patch als
+  vorhanden an, außer die geladene Firmware hat ihn nicht; die Befehlszeile nimmt ihn immer an. Gesperrt bleiben der
+  Ringmodulator `0x16` und Chorus oder Flanger (`0x11`, `0x12`) hinter `0x11`, `0x12` oder `0x18`. Die blaue Firmware trägt
+  den Patch nicht.
+- Der Decimator `0x09` funktioniert allein, stürzt aber ohne `stage2-memory` mit einer nachgeschalteten
+  zweiten Stufe ab. Der Ringmodulator `0x16` bleibt mit jeder zweiten Stufe dahinter stumm.
 - Ein Master-Preset braucht eine Einstellung, durch die der Effekt im ausgeschalteten
   Zustand umgangen wird. Sonst bleibt er stumm, solange das Touchpad nicht gedrückt wird.
 - Ein Datensatz aus der falschen Tabelle sieht gültig aus, bleibt aber stumm. Beide
@@ -60,7 +123,7 @@ Beleg. Das Wissen kommt aus Messungen am Gerät und im [Emulator](emulator.md):
   Patterns zeigt und skaliert die Pegel-Ansicht im Bereich Presets.
 - Manche Felder wählen Einträge aus einer Liste statt Werte aus einem Bereich. Erlaubte
   Werte werden aus Werks-Presets abgeleitet und nicht fest einprogrammiert.
-- Short Delay (`0x18`) in Stufe 2 schaltet den Ton geräteweit ab (`stage2-fatal`, Befund
+- Short Delay (`0x18`) in Stufe 2 schaltet ohne `stage2-memory` den Ton geräteweit ab (`stage2-fatal`, Befund
   `stage2.18`). Der Vorschlag "Pseudo Reverb" setzt
   nur Parameter eines Short-Delay-Datensatzes in Stufe 1 und lehnt Stufe 2 ab; die Regel
   war schon da und ein Test hält sie fest.
@@ -82,7 +145,7 @@ Beleg. Das Wissen kommt aus Messungen am Gerät und im [Emulator](emulator.md):
   überprüft werden. Ein Ausgangspegel von 95, während Werks-Presets nur 32 bis 36
   verwenden, übersteuert bei jeder Einstellung.
 
-Für Patterns gibt es bisher eine Regel (`src/pattern-rules.mjs`): Glide in einem Part geht beim Senden
+Für Patterns gibt es eine Regel (`src/pattern-rules.mjs`): Glide in einem Part geht beim Senden
 verloren, das ist eine Warnung. Einen Step mit "An" und ohne "Trigger" meldet der Linter nicht: er klingt,
 Trigger 0 zählt nur hinter einem TIE ([Messung](messungen/2026-11-06-step-trigger.md)).
 
@@ -155,10 +218,8 @@ Alles hier ist **offen**, nicht belegt.
   Einheit zu, für die die Tabelle nur vier Parameter kennt. **IFX 15 High Pass Filter**
   verwendet die bisher nicht beobachtete Kette `0x05`. **MFX 12 Grain Shifter** enthält
   eine Zuordnung zu einer Insert-Stufe.
-- Die Stufe-2-Liste ist nicht vollständig durchprobiert, und Stufe 1 mit einem Filter in
-  Stufe 2 ebenfalls nicht. Beim Decimator wären als Nächstes `0x09 -> 0x10` und
-  `0x09 -> 0x06` zu testen. Ungeklärt ist, warum drei Kompressoren drei verschiedene
-  Ergebnisse liefern.
+- Die Stufe-2-Liste ist am Gerät nicht vollständig durchprobiert. Beim Decimator wären als Nächstes
+  `0x09 -> 0x10` und `0x09 -> 0x06` zu testen.
 - `mfx_device 0x30` sowie `ifx_device 0x0B` bis `0x0E` und `0x17` fehlen in der Aufzählung.
   Eine Lücke kann heißen "da ist nichts" oder "da ist etwas, das niemand identifiziert hat,
   weil kein Preset es benutzt". Über RAM ist das gefahrlos testbar.
@@ -169,7 +230,6 @@ Alles hier ist **offen**, nicht belegt.
   bei Stop und Play. Ungetestet sind die unbelegten `lfo_reset`-Werte 2 und 3.
 - Die Skala der Sync-Notenwerte ist je Baustein unterschiedlich und undokumentiert. Eine
   Tabelle "Wert zu Notenwert" pro Baustein fehlt.
-- Die Felder der Modulationstabelle ab `+0x29` sind nicht zugeordnet.
 - Ob das SQEZ-Format auch beim Schreiben verwendet wird, ob sich also eine eigene Werksbank
   zurückschreiben ließe, ist offen.
 

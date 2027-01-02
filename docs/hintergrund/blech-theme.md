@@ -6,7 +6,7 @@ Emulator), **hergeleitet**, **offen**. Der Aufbau von Schriften und Bildern in d
 
 ## Was es ist
 
-Der Patch `blech-theme` (`data/patches/blech-theme.json`, Teil des Satzes BLECHTRIBE, [Patch](../glossary.md#patch)) tauscht die Bitmaps der
+Der Patch `blech-theme` (`data/patches/blech-theme.json`, für die blaue `blech-theme-synth.json`, Teil beider Sätze von BLECHTRIBE, [Patch](../glossary.md#patch)) tauscht die Bitmaps der
 vier Schriften und von 17 Symbolen gegen eigene Zeichnungen. Es ist ein reiner Datenpatch, kein Code:
 Zeichencodes, Vorschubweiten, Tabellen und Zeiger bleiben, deshalb verschiebt sich kein Text und kein
 Layout. Die Zeichnungen stehen als Text in `tools/patch/blech_theme_art/` (`font0.mjs` bis `font3.mjs`,

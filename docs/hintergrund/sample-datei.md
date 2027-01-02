@@ -3,7 +3,7 @@
 Die Datei [`e2sSample.all`](../glossary.md#e2ssampleall) sammelt alle Samples der Karte. Das Format ist aus dem Export der Firmware und aus eigenen Dateien im Emulator belegt
 ([virtuelle-sd.md](virtuelle-sd.md), [Sample-Fehler](../messungen/2026-10-15-sample-fehler.md),
 [Metadaten](../messungen/2026-10-07-sample-metadaten-ram.md)). Die Samples in den Tests sind eine Formel, kein Korg-Sample.
-Der Code dazu steht in `src/sample-file.mjs` (Datei) und `src/sample-edits.mjs` (vorgemerkte Änderungen), die Seite in `site/app/sampleset.mjs` (`Sample Manager -> Dateien`).
+Der Code dazu steht in `src/sample-file.mjs` (Datei) und `src/sample-edits.mjs` (vorgemerkte Änderungen), die Seite in `site/app/sampleset.mjs`: die Liste eines offenen Katalogs unter `Sample Manager -> Katalog`, dort liest `Von der Electribe lesen` die Datei vom Gerät.
 
 ## Das Format (gemessen)
 

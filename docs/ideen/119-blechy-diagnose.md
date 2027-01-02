@@ -3,7 +3,7 @@
 Geht etwas schief, sammelt Blechy in der App die Fakten (Firmware, Gerätefarbe, Kartenzustand, letzte Fehler, Ausgang
 eines Gerätetests) und macht daraus einen Fehlerbericht, den der Nutzer mit einem Klick abschickt.
 
-Status: Idee. Zurück zu den [Ideen](../ideen.md).
+Status: teilweise gebaut, die Seite Blechy öffnet ein vorausgefülltes GitHub-Issue. Zurück zu den [Ideen](../ideen.md).
 
 ## Warum
 

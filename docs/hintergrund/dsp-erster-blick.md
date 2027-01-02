@@ -33,13 +33,14 @@ Verwandt: [patternwechsel.md](patternwechsel.md) (die Lücke beim Patternwechsel
 5. **Hochladen ohne Zeitgrenze:** der ARM wartet beim Hochladen des DSP-Programms ohne Zeitgrenze auf den DSP-Bootloader
    (Schleifen bei `0xC0011B78` und `0xC0011C30`, nur der Anfang `0xC0011AE4` hat 1000 Versuche), vor Panel-Austausch,
    Tastenabfrage und Update-Abfrage. Ein DSP-Strom, den der Boot-ROM ablehnt, hängt den Start, dann hilft EXIT nicht und der
-   Rückweg wäre JTAG ([Messung](../messungen/2026-10-08-firmware-rueckweg.md)). Der Emulator ersetzt den Upload
-   (`0xC0011AB8`) durch einen Stummel, die Start-Prüfung in `check.py` sieht Änderungen im Strom also nicht.
+   Rückweg ist [JTAG](../jtag-debrick.md) ([Messung](../messungen/2026-10-08-firmware-rueckweg.md)). Der Emulator ersetzt den Upload
+   (`0xC0011AB8`) durch einen Stummel, ein Start im Emulator zeigt Fehler im Strom also nicht. Darum vergleicht `check.py` den Strom
+   mit dem Original (`dsp_stream`) und lässt nur die Patches aus `DSP_PATCHES` durch.
 
 ## 1. Werkzeug
 
 Der Strom wird mit `tools/dsp/dsp_extract.py` aus der VSB gelesen, Blackfin-Code mit `bfin-objdump` (GNU binutils,
-Ziel `bfin-elf`) disassembliert, einzelne reine DSP-Funktionen führt der Simulator aus gdb aus (Modell bf527), die ARM-Seite
+Ziel `bfin-elf`) disassembliert, einzelne reine DSP-Funktionen führt der Simulator aus gdb aus (Modell bf527, im Gerät sitzt ein BF523), die ARM-Seite
 liest Python `capstone`. Die Werkzeugquellen enthalten keine Korg-Daten.
 
 ### 1.2 Extraktion des DSP-Abbilds (gemessen)
@@ -92,10 +93,10 @@ Warteschlange voll ist und der Code fehlende Peripherie anfasst. Der QEMU-Port h
 - **Eine Effekt-Schleife rechnet pro Sample (offline gelesen, Disassembly `0xFFA001B0` bis `0xFFA00236`).** Die Audioschleife
   `0xFFA0010C` wartet auf ein Semaphor, liest 4 Frames zu je 16 Byte aus dem DMA-Puffer und ruft für jeden Frame einmal `0xFFA0141A`
   (alle Stimmen, alle Parts, Master). Insert- und Master-Effekte rechnen je Aufruf ein Sample. Ein DSP-Block hat damit 4 Samples,
-  83 µs bei 48 kHz (rund 43 700 DSP-Takte), nicht 64 oder 128. Die Rechnung in 2.6 nimmt Blöcke von 64 bis 128 Samples an; bei 4
+  83 µs bei 48 kHz (rund 43 000 DSP-Takte), nicht 64 oder 128. Die Rechnung in 2.6 nimmt Blöcke von 64 bis 128 Samples an; bei 4
   Samples stimmt die Herleitung der 100 ms über "ein Frame je Audioblock" nicht mehr, wie oft der Frame-Task Rechenzeit bekommt, ist offen.
-- **Takt (hergeleitet).** Der Stufe-1-Code ruft `bfrom_SysControl` mit PLL_CTL `0x2A00` (MSEL 21) und PLL_DIV 5, danach 4: 525 MHz Kern
-  und 131 MHz Bus bei 25 MHz Quarz, 516 MHz bei 24,576 MHz. Budget rund 10 900 Takte je Sample (Quarz offen).
+- **Takt (hergeleitet).** Der Stufe-1-Code ruft `bfrom_SysControl` mit PLL_CTL `0x2A00` (MSEL 21) und PLL_DIV 5, danach 4: mit dem
+  Quarz von 24,576 MHz rund 516 MHz Kern und 129 MHz Bus. Budget rund 10 750 Takte je Sample.
 - **Kosten je Sample (gemessen im Simulator, synthetischer Kontext, ohne Cache- und SDRAM-Wartezeit).** Insert-Effekte 129 bis 206
   Takte (Filter 129, Limiter 158, Short Delay 190, Chorus 182, Phaser 200, Distortion 201, Flanger 206), Filterkern electribe-Familie 149,
   Master-Effekte 374 bis 444 (Chorus 374, Mod.Delay 391, Room Reverb 431, Hall Reverb 444). Geprüft ist nur, dass die Funktionen
@@ -222,7 +223,7 @@ einer plus Master, keinen freien. (c) Jeder Typ hat eigenen Code und eigene Init
 zweiten Satz Zustand. Zwei Effekte gleichzeitig brauchen einen zusätzlichen Platz mit eigenem Speicher
 (192 KB Insert, 384 KB Master), Mischereintrag und Anpassung der festen Feldgrenzen (`0x21`, `0x1B40`). Wo
 SDRAM frei ist, ist **offen** (die Füllung `0x1A2B8` bis `0x1C76DA0` ist beim Boot genullt, dort liegen
-vermutlich Samples).
+vermutlich Samples; Kandidaten stehen in [Freier SDRAM des DSP](../messungen/2026-11-20-dsp-sdram-freiraum.md)).
 
 **Geht ein Wechsel ohne Stille (Überblenden, Dry weiterlaufen lassen)?**
 - Überblenden: nur mit zweitem Effektplatz, also DSP-Änderung (groß).

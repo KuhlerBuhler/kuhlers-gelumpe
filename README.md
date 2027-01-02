@@ -64,7 +64,7 @@ Klappt etwas nicht? Die App sagt dir, was los ist. Wenn du trotzdem nicht weiter
 
 | | Sampler (rot) Original | Synth (blau) Original | Sampler mit Hacktribe | **BLECHTRIBE** rot | **BLECHTRIBE** blau | **BLECHTRIBE** mit Hacktribe |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Eigene Samples aufnehmen | ✅ | ➖ | ✅ | ✅ | ➖ | ✅ |
+| Eigene Samples aufnehmen | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ |
 | Eigene Samples laden (blau: aus der Sample-Datei als Gruppe `[User]`, bis 64) | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ |
 | Oszillatoren wie bei Hacktribe (Dual, Oct, Chip, ...), bei BLECHTRIBE als Nachbau | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
 | Inserts wie bei Hacktribe (Lag, KP2 Comp, Drive-Filter, Delays), bei BLECHTRIBE als Nachbau | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
@@ -79,7 +79,7 @@ Klappt etwas nicht? Die App sagt dir, was los ist. Wenn du trotzdem nicht weiter
 | Ladeanimation mit Fortschritt | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Startbild selbst malen | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Synth-Filter (MS20, Acid, ...) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Effekte frei bearbeiten (App) | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
+| Effekte frei bearbeiten (App) | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | 128 Plätze für eigene Effekte | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Zweiter Master-Effekt (MFX 2) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | BEAT 8: Steps als Achtel, Pattern doppelt so lang | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
@@ -91,7 +91,7 @@ Klappt etwas nicht? Die App sagt dir, was los ist. Wenn du trotzdem nicht weiter
 | Sync-Gruppen (Patterns spielen wie eins) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Schnell speichern (EXIT + WRITE), Part zurücksetzen (EXIT + Pad) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Jeden Klang beenden (STOP halten) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Klang Schicht für Schicht aufnehmen (Build Mode, 1.6) | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ |
+| Klang Schicht für Schicht aufnehmen (Build Mode, neu in 1.5) | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ |
 | KEY über die Pads (KEYBOARD + Pad) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Filter an und aus (SHIFT + Filtertaste) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Einstellungen speichern sich beim Verlassen des Menüs (AUTO SAVE) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
@@ -104,7 +104,7 @@ Klappt etwas nicht? Die App sagt dir, was los ist. Wenn du trotzdem nicht weiter
 | Gerätemenüs auf Deutsch (nur mit Häkchen im Patcher der App, nicht in den fertigen Dateien im Release) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Update über USB aus der App | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 
-➖ heißt: gibt es auf dem Synth nicht, weil er nichts aufnimmt und keine Werks-Samples hat.
+➖ heißt: gibt es auf dem Synth nicht, weil Korgs Synth nichts aufnimmt und keine Werks-Samples hat.
 
 Hacktribe ist ein eigenes, fremdes Projekt. BLECHTRIBE braucht es nicht, kann aber auch auf einer Hacktribe-Datei installiert werden. Auf Korgs Original
 schaltet BLECHTRIBE die Hacktribe-Funktionen nicht frei. Ausnahme sind drei Nachbauten, die auf der roten BLECHTRIBE ohne Hacktribe laufen: die Hacktribe-ähnlichen Oszillatoren
@@ -128,16 +128,19 @@ Funktionen und Umstieg: [Hacktribe](https://github.com/bangcorrupt/hacktribe),
 
 ## Was BLECHTRIBE kann
 
-Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabelle oben. "Nur im Emulator geprüft" heißt: am echten Gerät noch nicht.
+Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabelle oben. "Nur im Emulator geprüft" heißt: am echten Gerät noch nicht. Was "neu in 1.5" ist, gibt es bisher als [Beta](#beta-testen).
 
 **Samples**
 
 - **Sample Swap (neu in 1.5, rot):** Sehr große Sample-Sammlungen (über 25 MB) passen auf die rote Electribe, weil nur die Samples im Speicher liegen, die das spielende Pattern braucht, der Rest bleibt auf der Karte und wird beim Patternwechsel nachgeladen. Das gilt auch für kleine Sammlungen, der Start lädt nur das erste Pattern. Im Emulator geprüft, am Gerät erst teilweise.
-- **Sample-Kategorie (neu in 1.5, rot):** In DATA UTILITY > SAMPLE EDIT stellst du für jedes Sample eine von 18 Kategorien ein (Kick, Snare ...), so findest du es mit SHIFT + OSC-Rad wieder. Die Kategorie landet mit EXPORT ALL SAMPLE auf der Karte. Nur im Emulator geprüft.
+- **Sample-Kategorie (neu in 1.5, rot):** In DATA UTILITY > SAMPLE EDIT stellst du für jedes Sample eine von 18 Kategorien ein (Kick, Snare ...), so findest du es mit SHIFT + OSC-Rad wieder. WRITE speichert die Kategorie mit dem Sample auf die Karte. Nur im Emulator geprüft.
 - **Samples auf Werks-Plätzen (neu in 1.5, rot):** IMPORT SAMPLE kann jetzt auch ein Werks-Sample ersetzen: als Ziel geht jede Nummer ab 19 (mit Hacktribe ab 275), nicht mehr nur 501 bis 999.
 - **Welle malen (neu in 1.5, rot):** Sample 499 heißt DRAWN WAVE und spielt eine Welle, die du selbst malst. Stell es mit dem OSC-Rad für einen Part ein, halte SHIFT und fahr mit dem Finger über das Touchpad: das Display zeigt die Welle, und du hörst sie sofort. Jedes Pattern hat seine eigene Welle, WRITE speichert sie mit. Solange der gewählte Part die gemalte Welle spielt, blinkt die SHIFT-Taste. Ohne SHIFT macht das Touchpad, was es immer macht. SHIFT + TAP würfelt eine Zufallswelle, das Wellenbild zeigt unten "TAP: RANDOM". OSC EDIT heißt auf 499 WAVE BRIGHT und macht die Welle heller oder dunkler: 32 lässt alle Obertöne drin, 1 nur den Grundton. Der Grundton ist C, am Anfang ist die Welle ein Sinus. Liegt auf 499 schon ein eigenes Sample, bleibt es dort. Nur im Emulator geprüft.
 - **Vorhören beim Import (neu in 1.5, rot):** Im Dateibrowser von DATA UTILITY > IMPORT SAMPLE spielt jedes Pad die WAV unter dem Cursor, solange der Sequencer steht. Rote Pads: noch nicht geladen, blaue Pads: geladen. Längere Dateien klingen höchstens 5 Sekunden. Erst ein Pad-Druck lädt, dreht man vorher weiter, bricht das Laden ab. Ist der Sample-Speicher voll, macht der Sample-Swap Platz und lädt das Verdrängte später wieder. DSP FULL steht nur da, wenn alles Geladene zum laufenden Pattern gehört. Pattern, Part-Auswahl und Karte bleiben, wie sie waren.
-- **Eigene Samples auf der blauen (neu in 1.5):** Die blaue Electribe lädt deine Samples beim Einschalten aus der Sample-Datei auf der Karte, sie erscheinen als Oszillatorgruppe `[User]`. Bis zu 64 Samples, zusammen etwa eine Minute. Du legst sie in der App auf der Seite Samples auf die Karte oder holst eine WAV direkt am Gerät mit DATA UTILITY > IMPORT SAMPLE, sie spielt dann sofort. DATA UTILITY > SAMPLE EDIT stellt Start, Loop, Ende, Tune, Pegel und neu REVERSE ein. Nur im Emulator geprüft.
+- **Eigene Samples auf der blauen (neu in 1.5):** Die blaue Electribe lädt deine Samples beim Einschalten aus der Sample-Datei auf der Karte, sie erscheinen als Oszillatorgruppe `[User]`. Bis zu 64 Samples, zusammen etwa eine Minute. Du legst sie in der App auf der Seite Katalog auf die Karte oder holst eine WAV direkt am Gerät mit DATA UTILITY > IMPORT SAMPLE, sie spielt dann sofort. DATA UTILITY > SAMPLE EDIT stellt Start, Loop, Ende, Tune, Pegel und neu REVERSE ein. Nur im Emulator geprüft.
+- **Resampling auf der blauen (neu in 1.5):** SHIFT + REC nimmt den Master-Ausgang in Mono auf, WRITE speichert die Aufnahme als eigenes Sample. Nur im Emulator geprüft.
+- **REVERSE und DECLICK (neu in 1.5):** In SAMPLE EDIT spielt ein Sample rückwärts oder ohne Knacken an Anfang, Ende und Loop. Nur im Emulator geprüft.
+- **Sample-Editor (neu in 1.5):** Die App schneidet und bearbeitet Sounds, findet Tempo und Tonart und schlägt Loops vor ([docs/sample-editor.md](docs/sample-editor.md)). In Katalogen sammelst du Samples und Patterns pro Liveset ([docs/sample-catalog.md](docs/sample-catalog.md)).
 - **Stereo-Samples:** Ein Stereo-Sample belegt nur noch ein Pad, das Pad daneben spielt wieder sein eigenes Sample (rot, abschaltbar unter BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in der App:** Die Seite Katalog zeigt die Samples deiner Electribe als Tabelle mit Wellenform, per Kartenleser oder direkt über das USB-Kabel. Du hörst sie an, änderst Name, Kategorie, Tune, Pegel und One Shot in der Zeile, ziehst sie auf einen anderen Platz, fügst WAV-Dateien hinzu, ersetzt oder entfernst Samples und speicherst sie als WAV. Ein Klick auf die Wellenform öffnet ein Sample zum Schneiden, mit Tempo, Klang und Loop-Punkt.
 - **SD-Karte in der App (neu in 1.5):** Auf der Seite SD-Karte siehst du alle Ordner und Dateien auf der Karte in deiner Electribe und kannst sie über das USB-Kabel herunterladen, hochladen, bearbeiten, umbenennen und löschen. Nur in der App, nicht auf der Website. Nur im Emulator geprüft.
@@ -149,11 +152,18 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **Pattern ansehen, während eins läuft:** Drehst du beim Spielen am Rad, siehst du das nächste Pattern samt Tempo. Du kannst es anspielen und einzelne Parts ins laufende Pattern holen, bevor du mit MENU wechselst.
 - **Patterns-Ordner (neu in 1.5, rot):** Patterns exportierst und importierst du im Ordner `KORG/blechtribe/Patterns/`. Der Start lädt keine Pattern-Datei; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück. Nur im Emulator geprüft.
 - **MFX 2:** Jeder der beiden Master-Effekte merkt sich sein eigenes MFX HOLD und seine Pad-Position (neu in 1.5, rot).
+- **CUT und CUT BY (neu in 1.5):** Ein Part schneidet andere ab, zum Beispiel die geschlossene Hi-Hat die offene. Nur im Emulator geprüft.
 
 **Effekte**
 
 - **Fertige Effekte:** Im Studio liegen fertige Effekte, zum Beispiel Bounce Gate, Hardtekk Kick, Warm Drive, Bit Grinder, Glue Comp und ULTRA LOUD, dazu Modulationen wie Kick Drop. Die Liste steht in [docs/effekt-katalog.md](docs/effekt-katalog.md).
 - **Eigene Effekte auf der blauen (neu in 1.5):** Auch die blaue Electribe bekommt den Effekt-Katalog, 128 Plätze für eigene Effekte und den Export auf die Karte. Die Effekte lassen sich dort auch live per USB bearbeiten. Nur im Emulator geprüft.
+- **Touchpad im Takt (neu in 1.5):** Mit TOUCH BPM SYNC startet der Master-Effekt auf dem nächsten Teil des Takts. Der Master-Effekt Reverse lässt jeden Kick-Schlag rückwärts laufen.
+
+**Ton und Start**
+
+- **Ton über USB (neu in 1.5):** Mit BLECH > FEATURES > USB AUDIO hörst du die Electribe über das USB-Kabel am Rechner oder Android-Handy und nimmst sie auf der Seite Recordings als WAV auf, rot in Stereo, blau in Mono.
+- **Boot-Menü (neu in 1.5):** MENU beim Einschalten halten startet eine Firmware-Datei von der Karte, ohne sie aufzuspielen.
 
 **Anzeige und Strom**
 
@@ -167,6 +177,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 
 - **App:** Die App gibt es in 11 Sprachen. Sie verbindet sich selbst mit der Electribe, speichert die fertige Firmware auf Wunsch direkt auf die SD-Karte, und die Seite Blechy beantwortet Fragen zur Bedienung und führt dich zurück, wenn das Gerät nicht startet.
 - **Plugins:** Plugins können Steps schreiben, MIDI senden, den Ausgangspegel lesen, Pads und Tasten abfangen, Timer nutzen und je 16 Dateien auf der Karte speichern.
+- **Stem Extractor und Sample Generator (neu in 1.5):** Die App zerlegt einen Song in Spuren oder macht aus einer Beschreibung einen Sound, beides auf deinem Gerät ([docs/ki-werkzeuge.md](docs/ki-werkzeuge.md)).
 
 ## Vorher und nachher
 
@@ -232,7 +243,7 @@ blauen Synth (Korgs Original). Du brauchst Hacktribe nicht. Du kannst
 - im **Studio** eigene Effekte und Modulationen bauen, mit echten Einheiten statt Bytes, und sie
   als `.e2fx`-Datei weitergeben oder als eine Datei für die Karte exportieren. Eine `.e2fx` öffnest du
   unter Gerät -> Studio -> IFX Creator -> "Datei importieren",
-- Patterns bearbeiten und per Web MIDI ans Gerät schicken.
+- Samples und Patterns pro Liveset in [Katalogen](docs/sample-catalog.md) sammeln und auf die Electribe schreiben.
 
 Bevor irgendwas ans Gerät geht, schauen ein [Linter](docs/glossary.md#linter) mit Regeln, die ich am echten Gerät abgeglichen hab,
 und der Emulator drüber, ob die Electribe das voraussichtlich schluckt. Emulator, Patcher und Plugins
@@ -261,7 +272,7 @@ Die App im Dunkelmodus. Der Emulator ist hier ohne Firmware zu sehen, das Displa
 Auf der Releases-Seite dieses Repositories liegt die App für macOS (Apple Silicon und Intel, je eine `.dmg`), Windows (`.exe`) und Linux (`.AppImage`, `.deb`). Die App startet den
 Emulator-Dienst selbst und beendet ihn beim Schließen. Karte und Flash des Emulators liegen
 in `~/.gelumpe`. Beim Start und alle paar Stunden prüft die App, ob es ein neueres Release
-gibt, und zeigt dann oben "Neue Version verfügbar". Ein Klick lädt die passende Datei in den Downloads-Ordner und startet die Installation (klappt das nicht, öffnet sich die Release-Seite).
+gibt, und zeigt dann oben "Neue Version verfügbar". Ein Klick holt das Update, ersetzt die App und startet sie neu. Wo das nicht geht, lädt die App den Installer in den Downloads-Ordner und startet ihn, oder sie öffnet die Release-Seite.
 
 **Die App ist nicht signiert.** Unter macOS blockiert das System die geladene App. Einmal
 freigeben:
@@ -281,13 +292,13 @@ installieren" ein. Eine Beta ist die neueste Testversion, bevor sie fertig ist, 
 Schalter holt sich die App jede neue Beta von selbst, und der Firmware-Patcher baut BLECHTRIBE als Beta (unter BLECH >
 VERSION steht dann zum Beispiel "BLECH 1.5 BETA"). Patch-Dateien aus dem Discord brauchst du dafür nicht mehr.
 
-- Die App 1.5 musst du einmal von Hand installieren. Erst ab ihr aktualisiert sie sich selbst, auch auf die Betas.
+- Die App 1.5 musst du einmal von Hand installieren, aus dem [Beta-Eintrag](https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/beta) der Releases-Seite. Erst ab ihr aktualisiert sie sich selbst, auch auf die Betas.
 - Schaltest du den Schalter wieder aus, bleibt die Beta drauf, bis eine fertige Version erscheint, die neuer ist. Die
   kommt dann von selbst. Zurück auf eine ältere Version geht es nur, wenn du sie von Hand installierst.
 
 ### Android (Beta)
 
-Für Android gibt es die App als Beta: auf der Releases-Seite die Datei, die auf `_arm64.apk` endet.
+Für Android gibt es die App als Beta: im [Beta-Eintrag](https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/tag/beta) der Releases-Seite die Datei, die auf `_arm64.apk` endet.
 Android fragt beim ersten Mal, ob du Apps aus dieser Quelle installieren willst. Patcher, Firmware-Prüfung und Emulator
 laufen auf dem Handy, ein Rechner ist dafür nicht nötig.
 

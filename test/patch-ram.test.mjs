@@ -131,7 +131,7 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
   }
 });
 
-test("the runtime has 4.5 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+test("the runtime has 4.25 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
   const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
   for (const [build, set] of Object.entries(sets)) {
     const ram = byId(set, "script-runtime").ram;
@@ -142,8 +142,9 @@ test("the runtime has 4.5 KiB of code room left, a second code section, and a RA
     // second section has only about 400 bytes left on red, so the next big feature needs a new area; the FX SLOT request
     // (fx_slot_request in fx_card.s and the vector word it fills) takes about 500 more (8,540 left on red and stock); DRAW WAVE
     // takes about 2,500 (6,020 left on Hacktribe and red with both); its OSC EDIT brightness and random wave take about 920 more
-    // (5,096 left on Hacktribe and red); its touch order and random state take about 80 more (4,628 left on Hacktribe and red with the boot menu taking any VSB name)
-    assert.ok(area("LANG").length >= 4.5 * 1024, `${build}: MORE3 keeps 4.5 KiB free`);
+    // (5,096 left on Hacktribe and red); its touch order and random state take about 80 more (4,628 left on Hacktribe and red with the boot menu taking any VSB name);
+    // the page TOUCH BPM SYNC takes about 230 (4,396 left on Hacktribe and red)
+    assert.ok(area("LANG").length >= 4.25 * 1024, `${build}: MORE3 keeps 4.25 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
     const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
     const preview = ram.find(entry => ["tools/patch/script_preview.s:PV_STATE", "tools/patch/script_resample.s:RS_STATE"].includes(entry.source));   // the preview (synth: RESAMPLING) took its slot
@@ -191,7 +192,7 @@ test("every patch of the BLECH set declares its RAM, and every entry names where
     for (const share of shares) assert.ok(patches.some(p => p.id === share.with), `${patch.id}: shares with ${share.with}, not in the set`);
     assert.equal(own.length, patch.ram.length);
   }
-  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "build-mode", "dice", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
+  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "build-mode", "dice", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "sample-wave", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "touch-sync", "voice-refresh"]);
 });
 
 for (const build of BUILDS) {

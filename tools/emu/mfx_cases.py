@@ -298,8 +298,8 @@ def flash_with(flash, at, data, blank=None):
 
 # The touch pad's mode keys. The firmware's order of modes (0 Gate Arp alone, 1 Touch Scale alone, 2 Master FX,
 # 3 Gate Arp + Touch Scale): GATE ARP from 1 gives 3, else 0; TOUCH SCALE from 0 gives 3, else 1; MASTER FX gives 2.
-# With the patch GATE ARP gives 3 from every mode (and stays there when pressed again), TOUCH SCALE is MFX 2,
-# SHIFT + TOUCH SCALE is the firmware's TOUCH SCALE. Mode 3 shows only the GATE ARP LED with the patch (the firmware lights both).
+# With the patch GATE ARP gives 3 from every other mode and 1 from 3, TOUCH SCALE is MFX 2, SHIFT + TOUCH SCALE is MFX 2
+# with its page MFX TYPE. Mode 3 shows only the GATE ARP LED with the patch (the firmware lights both).
 SEQ_KEYS = ("gate_arp", "touch_scale", "shift_touch_scale", "master_fx")
 STOCK_SETUP = {1: (), 2: ("master_fx",), 3: ("gate_arp",), 0: ("master_fx", "gate_arp")}     # from the firmware's start mode 1
 
@@ -328,8 +328,8 @@ def stock_modes(make):
 
 def mode_sequences(make, table, bval, keys=SEQ_KEYS, depth=3, kill=False):
     """Every key sequence of the given depth on a patched box, checked after each key against the firmware's table:
-    touch pad mode, LEDs, effect type, MFX 2 flag, and that the firmware's LED copy (what a device read shows) equals the LEDs sent to the panel. With the patch on: GATE ARP gives mode 3 from every mode and leaves MFX 2 (in mode 3
-    nothing happens), TOUCH SCALE is MFX 2 (nothing when MFX 2 is on), SHIFT + TOUCH SCALE is the firmware's TOUCH SCALE, MASTER FX is
+    touch pad mode, LEDs, effect type, MFX 2 flag, and that the firmware's LED copy (what a device read shows) equals the LEDs sent to the panel. With the patch on: GATE ARP gives mode 3 from every other mode, 1 from
+    mode 3, and leaves MFX 2, TOUCH SCALE is MFX 2 (nothing when MFX 2 is on), SHIFT + TOUCH SCALE the same with the page MFX TYPE, MASTER FX is
     the firmware's. With `kill` (EXIT held at power-on) every key is the firmware's. Returns the failing sequences."""
     leds_of = {mode: leds for mode, leds in table.values()}
     if not kill:        # the patch shows Gate Arp + Touch Scale with GATE ARP alone: TOUCH SCALE stays dark
@@ -340,16 +340,17 @@ def mode_sequences(make, table, bval, keys=SEQ_KEYS, depth=3, kill=False):
         mode, flag, own = box.mode(), 0, box.mfx()
         for i, name in enumerate(seq):
             press_seq(box, name)
-            if kill or name in ("shift_touch_scale", "master_fx"):
-                mode, flag = table[(mode, {"shift_touch_scale": "touch_scale"}.get(name, name))][0], 0
+            if kill or name == "master_fx":
+                mode, flag = table[(mode, name)][0], 0
             elif name == "gate_arp":
-                mode, flag = 3, 0
+                mode, flag = 1 if mode == 3 else 3, 0
             elif not flag:
                 mode, flag = 2, 1
             expect = ((0, 255, 0, 0) if flag else leds_of[mode], bval if flag else own)
             got = (box.leds(), box.mfx())
             copy = box.copy_leds()      # what a device read of the LEDs shows must be what went out on the panel
-            if box.mode() != mode or got != expect or copy != got[0] or (box.state(S_MODE) == 1) != bool(flag) or box.m.asserts:
+            page = name != "shift_touch_scale" or (box.screen() == 3 and box.page() == 5)
+            if box.mode() != mode or got != expect or copy != got[0] or (box.state(S_MODE) == 1) != bool(flag) or not page or box.m.asserts:
                 bad.append((seq[:i + 1], f"expected mode {mode} {expect}", f"got mode {box.mode()} {got} copy {copy} flag {box.state(S_MODE)}"))
                 break
     return bad
@@ -438,9 +439,20 @@ def switch_cases(patched, flash=None):
     for name in ("gate_arp", "gate_arp", "touch_scale", "gate_arp"):
         press_seq(g, name)
         seen.append((name, g.mode(), g.leds(), g.mfx()))
-    add("gate_arp", seen[0][1] == gk.mode() == 3 and seen[0][2] == (255, 0, 0, 0) and gk.leds() == (255, 255, 0, 0) and seen[1][1:3] == seen[0][1:3]
+    add("gate_arp", seen[0][1] == gk.mode() == 3 and seen[0][2] == (255, 0, 0, 0) and gk.leds() == (255, 255, 0, 0) and seen[1][1:3] == (1, (0, 255, 0, 0))
         and seen[2][1] == 2 and seen[3][1:3] == seen[0][1:3] and seen[3][3] == seen[0][3] and g.state(S_MODE) != 1 and not g.m.asserts,
-        f"GATE ARP from master effect mode gives the firmware's Gate Arp + Touch Scale (mode 3, as with EXIT held) with GATE ARP lit and TOUCH SCALE dark (EXIT held: both lit), pressed again nothing changes, from MFX 2 the pattern's own type returns: {seen}")
+        f"GATE ARP from master effect mode gives the firmware's Gate Arp + Touch Scale (mode 3, as with EXIT held) with GATE ARP lit and TOUCH SCALE dark (EXIT held: both lit), pressed again Touch Scale alone (mode 1) with TOUCH SCALE lit, from MFX 2 the pattern's own type returns: {seen}")
+    t = Box(patched, flash)
+    a0 = t.mfx()
+    press_seq(t, "gate_arp")
+    press_seq(t, "shift_touch_scale", 0.8)
+    opened = (t.screen(), t.page(), t.mode(), t.state(S_MODE), t.leds(), t.mfx())
+    t.turn(1, 0.6)
+    picked = t.mfx()
+    t.key("exit", 0.5)
+    t.key("master_fx", 0.8)
+    add("shift_touch_scale_page", opened == (3, 5, 2, 1, (0, 255, 0, 0), target) and picked == target + 1 and t.mfx() == a0 and t.screen() == 1 and not t.m.asserts,
+        f"SHIFT + TOUCH SCALE from Gate Arp: screen, page, mode, MFX 2, LEDs, type {opened} (the page MFX TYPE of MFX 2), VALUE picks {picked}, EXIT and MASTER FX bring back the pattern's own {t.mfx()}")
     c, seen, bad = Box(patched, flash), [], []
     for name in (None, "touch_scale", "touch_scale", "master_fx", "touch_scale", "gate_arp", "touch_scale", "shift_touch_scale", "gate_arp", "turn", "touch_scale", "turn", "master_fx"):
         if name == "turn":
@@ -550,11 +562,11 @@ def _section_keys(c):
             bad.append(hex(k))
     step("SHIFT + 9 other keys act as in the stock firmware", not bad, bad)
     r, p = stock_box(started=False), patched_box()
-    for box, press in ((r, lambda b: b.key("touch_scale", 0.5)), (p, lambda b: b.shift_key("touch_scale", 0.5))):
-        box.key("gate_arp", 0.5)
-        press(box)
-        press(box)
-    step("SHIFT + TOUCH SCALE is the stock TOUCH SCALE: GATE ARP (Gate Arp + Touch Scale), then it twice (Touch Scale alone), same LEDs and mode", r.look() == p.look() and p.mode() == 1, (r.leds(), p.leds()))
+    r.key("gate_arp", 0.5)
+    r.key("touch_scale", 0.5)
+    p.key("gate_arp", 0.5)
+    p.key("gate_arp", 0.5)
+    step("GATE ARP twice is the stock GATE ARP and TOUCH SCALE (Touch Scale alone), same LEDs and mode", r.look() == p.look() and p.mode() == 1, (r.leds(), p.leds()))
 
 
 def _section_modes(c):
@@ -567,7 +579,7 @@ def _section_modes(c):
          {k: v[0] for k, v in sorted(table.items())})
     bad = mode_sequences(lambda: patched_box(seconds=1.5), table, bval)
     step("all 64 sequences of three keys from GATE ARP, TOUCH SCALE, SHIFT + TOUCH SCALE, MASTER FX: mode, LEDs (panel UART and the firmware's LED copy alike) and effect type right after each key: "
-         "GATE ARP gives Gate Arp + Touch Scale from every mode with only the GATE ARP LED lit, TOUCH SCALE is MFX 2, SHIFT + TOUCH SCALE and MASTER FX are the firmware's keys, MFX 2 goes off with every other mode change", not bad, bad[:3])
+         "GATE ARP gives Gate Arp + Touch Scale with only the GATE ARP LED lit, from there Touch Scale alone, TOUCH SCALE is MFX 2, with SHIFT its page MFX TYPE opens, MASTER FX is the firmware's key, MFX 2 goes off with every other mode change", not bad, bad[:3])
 
 
 def _section_kill_modes(c):
@@ -589,9 +601,8 @@ def _section_arp(c):
          alone[0] == 0 and both[0] == 3 and not extra[0] and extra[3] and [n[0] for n in alone[1]].count(pad_note) > 5 and [n[0] for n in both[1]].count(pad_note) > 5,
          (pad_note, len(alone[1]), len(both[1]), extra))
     for label, keys, stock_keys in (("GATE ARP from the start", ("gate_arp",), ("gate_arp",)),
-                                    ("GATE ARP twice", ("gate_arp", "gate_arp"), ("gate_arp",)),
-                                    ("TOUCH SCALE (MFX 2), then GATE ARP", ("touch_scale", "gate_arp"), ("gate_arp",)),
-                                    ("SHIFT + TOUCH SCALE after GATE ARP", ("gate_arp", "shift_touch_scale"), ("gate_arp", "touch_scale"))):
+                                    ("GATE ARP twice", ("gate_arp", "gate_arp"), ("gate_arp", "touch_scale")),
+                                    ("TOUCH SCALE (MFX 2), then GATE ARP", ("touch_scale", "gate_arp"), ("gate_arp",))):
         mode_p, notes_p = arp_messages(patched_box(seconds=1.5), keys)
         mode_s, notes_s = arp_messages(stock_box(started=False, seconds=1.5), stock_keys)
         ons = [d for st, d in notes_p if st & 0xF0 == 0x90 and d[1] > 0]
@@ -650,13 +661,16 @@ def _section_buttons(c):
     d.key("gate_arp", 1.0)
     step("GATE ARP from MFX 2: own type, Gate Arp + Touch Scale (mode 3), GATE ARP lit and TOUCH SCALE dark, MFX 2 off", d.mfx() == own and d.leds() == (255, 0, 0, 0) and d.mode() == 3 and d.state(S_MODE) != 1, (d.mfx(), d.leds(), d.mode()))
     d.key("touch_scale", 1.0)
-    d.shift_key("touch_scale", 0.6)
+    d.key("gate_arp", 0.6)
+    d.key("gate_arp", 0.6)
     r = stock_box()
-    r.key("master_fx", 0.6)
     r.key("touch_scale", 0.6)
-    step("SHIFT + TOUCH SCALE from MFX 2: own type, then what the stock TOUCH SCALE does from master effect mode",
+    step("GATE ARP twice from MFX 2: own type, Touch Scale alone as in the stock firmware",
          d.look() == r.look() and d.mfx() == own, (d.leds(), d.mode()))
-    d.key("touch_scale", 1.0)
+    d.shift_key("touch_scale", 1.0)
+    step("SHIFT + TOUCH SCALE: MFX 2 on and the page MFX TYPE shows it",
+         d.state(S_MODE) == 1 and d.screen() == 3 and d.page() == 5 and d.mfx() == bval, (d.screen(), d.page(), d.mfx()))
+    d.key("exit", 0.5)
     d.shift_key("master_fx", 1.0)
     step("SHIFT + MASTER FX (stock jump to MFX TYPE) keeps MFX 2 on and the page shows it",
          d.state(S_MODE) == 1 and d.screen() == 3 and d.page() == 5 and d.mfx() == bval, (d.screen(), d.page(), d.mfx()))

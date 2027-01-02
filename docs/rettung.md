@@ -4,9 +4,8 @@ Die Seite [Blechy](glossary.md#blechy) im Editor (Adresse `#rescue`) führt
 durch den Weg zurück, wenn das Gerät nach einem Update oder Patch nicht mehr richtig startet. Blechy fragt in
 Sprechblasen, was los ist. Die erste Antwort schreibst du in ein Feld, die passenden Fälle stehen beim Tippen
 darüber (Stichwörter in allen elf Sprachen, `src/blechy-match.mjs`, ohne Netz); danach sind die Antworten
-Knöpfe. Jeder Fall läuft Schritt für Schritt, das Stoppschild steht
-bei dem Fall, der es braucht. Sie sagt nur, was die Messungen und
-die Dokumentation belegen. Jeder Schritt trägt einen Marker: **gemessen** (am Gerät gesehen),
+Knöpfe. Jeder Fall läuft Schritt für Schritt. Die Seite sagt nur, was die Messungen und
+die Dokumentation belegen. In dieser Doku trägt jeder Schritt einen Marker: **gemessen** (am Gerät gesehen),
 **offline** (Code oder Emulator gelesen), **hergeleitet**, **offen** (nicht geprüft). Der Inhalt steht
 in `data/rescue.mjs`, die Seite in `site/app/rescue.mjs`, die Tests in `test/rescue.test.mjs` und `test/e2e/rescue*.e2e.mjs`.
 
@@ -34,7 +33,7 @@ Die Datei heißt immer `SYSTEM.VSB`.
 Bytes ändern: Byte `0x12` auf `0x53`, Byte `0x2E` auf `0x24` (das macht Hacktribes `e2-header.py DATEI sampler`). Die Datei
 als `SYSTEM.VSB` in den Ordner der laufenden Firmware legen (`KORG/hacktribe/System/` oder `KORG/blechtribe/System/`), dort
 nur diese Datei, dann SOFTWARE UPDATE. Unverändert sagt das Gerät "Error / Invalid File" und schreibt nichts. Im Emulator
-gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Korgs BLECHTRIBE-Synth-Satz (ohne Hacktribe)
+gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Der BLECHTRIBE-Synth-Satz (ohne Hacktribe)
 nimmt die unveränderte blaue Datei in `KORG/blechtribe/System/`.
 
 In BLECHTRIBE 1.5 führt MENU auf DATA UTILITY zur Gruppenliste: SYSTEM wählen, ENTER (Taste MENU),
@@ -93,9 +92,11 @@ Quelle: Messung 2026-10-19/kartenfehler-beim-start (gelöscht, `git show 03c7827
 
 1. **Das Gerät startet, aber etwas stimmt nicht.** EXIT, notfalls aus und mit gehaltenem EXIT wieder
    an ([Notschalter](glossary.md#notschalter), am Gerät nur für den MFX-2-Patch bestätigt). Hilft EXIT, gilt das nur für diesen einen
-   Start. Die Seite fragt dann weiter: einmal ohne Karte normal einschalten (ohne Karte lädt der Plugin-Lader nichts
-   und die Einstellungen stehen auf den Vorgaben, siehe [Plugins](plugins/card.md)). Läuft sie so, `Plugin/e2sPlugin.all`
-   und `settings.a.bin`/`settings.b.bin` unter `KORG/blechtribe` umbenennen; das hält auch bei normalem Start.
+   Start. Die Seite fragt dann weiter: einmal ohne Karte normal einschalten (ohne Karte lädt der Plugin-Lader nichts,
+   siehe [Plugins](plugins/card.md); die Einstellungen kommen dann aus der Kopie im Flash, offline, Code). Läuft sie so,
+   `Plugin/e2sPlugin.all` und `settings.a.bin`/`settings.b.bin` unter `KORG/blechtribe` umbenennen; das hält auch bei
+   normalem Start. Ohne die zwei Einstellungsdateien gilt die Kopie im Flash, nicht die Vorgabe
+   ([Einstellungen](hintergrund/blech-menue.md#die-einstellungsdatei)).
    Spinnt sie auch ohne Karte, oder hilft EXIT nicht: die gesicherte Original-Datei in
    den Ordner oben legen, Prüfsumme auf der Karte nachlesen, DATA UTILITY, SOFTWARE UPDATE (FACTORY
    RESET direkt davor nicht bestätigen), Abschluss abwarten. Das ist am 10.10. am Gerät geübt.
@@ -159,7 +160,7 @@ weil sich eine blaue mit Hacktribe vielleicht als rote meldet (offen).
   Firmware immer in Korgs Ordner der Kennung.
 - **Die Karte prüfen lassen** steht vor "Habe ich selbst geprüft". Ein zweites "Klappt nicht" oder "No File" bietet die
   Prüfung noch einmal an, erst danach folgt die Frage, was das Display zeigt, und der Kontakt. Die Prüfung braucht einen
-  Computer; am Handy steht das dabei, und der Knopf fehlt.
+  Computer oder die App auf einem Android-Handy; im Browser am Handy steht das dabei, und der Knopf fehlt.
 - **Korgs Datei** wird erst genannt, wenn klar ist, welche gebraucht wird, mit der Seite der Datei bei Korg (2.02) und dem
   Namen der ZIP-Datei (`electribe_sampler_system_v202.zip`, `electribe_system_v202.zip`, die Seiten stehen in
   `src-tauri/src/korg.rs`). Eine blaue mit Hacktribe, auch BLECHTRIBE mit Hacktribe, bekommt die Datei mit dem
@@ -185,12 +186,12 @@ Die Texte zu "No File" und "Invalid File" sagen zuerst, dass das Gerät heil ist
 
 ## Hacktribe aus Versehen, Samples weg
 
-Der Fall "Ich hab aus Versehen Hacktribe installiert" der Seite (`samples` in `data/rescue.mjs`) geht drei Schritte. Was
+Der Fall "Meine Samples fehlen oder klingen falsch" der Seite (`samples` in `data/rescue.mjs`) geht drei Schritte. Was
 dahinter belegt ist und was offen bleibt, steht in der [Messung](messungen/2026-11-06-hacktribe-samples.md).
 
 1. Blechy sagt, dass nichts weg ist: die Werksklänge liegen im Flash des Geräts, eigene Samples als `e2sSample.all` im alten
    Ordner der Karte. Hacktribe liest beides nur nicht. Mit einer Firmware ohne Hacktribe ist alles wieder da, solange Flash
-   und Sample-Datei nicht überschrieben wurden. Eine Frage nach einer Sicherung gibt es nicht mehr.
+   und Sample-Datei nicht überschrieben wurden.
 2. Zurück zu BLECHTRIBE ohne Hacktribe: im Patcher bei der laufenden Firmware "Original" wählen (auch wenn Hacktribe drauf
    ist) und als Ziel BLECHTRIBE, dann Korgs Original-Datei. Die fertige `SYSTEM.VSB` kommt in den Ordner der Firmware, die jetzt
    läuft (`KORG/hacktribe/System/` oder `KORG/blechtribe/System/`), danach weiter wie bei "Welche Firmware läuft gerade". Der
@@ -254,8 +255,8 @@ Seite den Weg über die Farbe wie bei "Invalid File". Im Menü nennt sie die Ste
 
 Danach fragt die Seite, welche Firmware läuft, und legt die Datei in deren Ordner.
 
-**Blechy schaut auf die Karte.** Wo die Seite den Zielpfad nennt (`card:*` und `nofile:folder:*`), bietet sie "Schau dir
-meine SD-Karte an" an. Gewählt wird der oberste Ordner der Karte, nicht die Datei. Die Seite sucht jede `.VSB` bis sechs
+**Blechy schaut auf die Karte.** Wo die Seite den Zielpfad nennt (`card:*` und `folder:*`, außer dem Weg über alle drei Ordner), bietet sie "Schau dir
+meine SD-Karte an" an. Gewählt wird der oberste Ordner der Karte, nicht die Datei; am Handy der Ordner `KORG`. Die Seite sucht jede `.VSB` bis sechs
 Ordner tief (ohne `._`-Dateien und Systemordner), liest nur Dateien mit genau 2.097.408 Bytes und erkennt am Kopf
 (`headOf` in `src/card-check.mjs`), ob sie für die rote (Sampler) oder die blaue ist, an der SHA-256, ob Blechy sie
 kennt. Gemeldet werden falscher Name (`SYSTEM (1).VSB`, `SYSTEM.VSB.VSB`), andere Schreibweise, falscher Ordner,
@@ -269,12 +270,13 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 
 - App: der Ordnerdialog und jedes Lesen und Verschieben laufen in der App (`src-tauri/src/card.rs`), nur innerhalb des
   gewählten Ordners, ohne `..` und ohne Links zu folgen; ein belegtes Ziel lehnt sie ab.
+- App auf einem Android-Handy: die Karte steckt im Handy, gewählt wird der Ordner `KORG` (`src-tauri/src/card_android.rs`).
 - Chrome und Edge: `showDirectoryPicker` mit Schreibrecht. Ohne `move()` am Datei-Handle kopiert die Seite, das
   Original bleibt liegen, und Blechy sagt das.
 - Safari und Firefox: nur lesen (`webkitdirectory`). Blechy zeigt dieselben Schritte, die Person führt sie selbst aus.
 
 **Die App findet die Electribe nicht.** Die Seite liest den MIDI-Bericht der App selbst (`midiVerdict` in
-`site/app/midi-report.mjs`, ohne den Browser zu fragen) und den Modus oben in der App:
+`site/app/midi-report.mjs`, ohne den Browser zu fragen) und ob im Bereich Emulator "Echtes Gerät" an ist:
 
 | Bericht | Die Seite sagt | Stand |
 |---|---|---|
@@ -292,7 +294,7 @@ Kann die Seite nichts lesen (Web MIDI noch nicht erlaubt), fragt sie nach dem Mo
 EXPORT PATTERN schreibt das gespeicherte Pattern, also erst WRITE; Exporte liegen ab 1.5 in `KORG/blechtribe/Patterns/`
 (blau direkt in `KORG/blechtribe/`), der alte Ordner bleibt nach der Übernahme mit den alten Kopien stehen, auf der blauen
 bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Der Start lädt keine Pattern-Datei aus
-`Patterns/`; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück.
+`Patterns/`; eine Sicherung spielst du mit DATA UTILITY > PATTERN > IMPORT ALL PATTERN zurück.
 
 **Der Test im Patcher wird rot oder läuft nicht.** Auf das Gerät kommt dann nichts. Blechy fragt, was der Patcher
 meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, die Kennungen aus `tools/emu/check.py`):

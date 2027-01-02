@@ -48,7 +48,7 @@ Siehe: [patcher.md](patcher.md) (Patch-Satz BLECH), `README.md`
 
 ## BLECHTRIBE
 
-Die Firmware-Mod dieses Projekts für den Electribe 2. Sie wird als Patch-Satz auf eine VSB angewendet, hat eigene SysEx-Befehle 0x60 bis 0x67 und 0x6F und ein BLECH-Menü am Gerät.
+Die Firmware-Mod dieses Projekts für den Electribe 2. Sie wird als Patch-Satz auf eine VSB angewendet, hat eigene SysEx-Befehle ab 0x60 und ein BLECH-Menü am Gerät.
 
 Siehe: `src/protocol.mjs` (BLECH-Befehlstabelle), [emulator.md](emulator.md)
 
@@ -251,7 +251,7 @@ Siehe: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschni
 
 ## FX-Katalog
 
-Die Menge fertiger Effekte (49 Insert- und Master-Effekte, 6 Modulationen) in `data/fx/catalog.mjs`. Der Patch `fx-catalog` hängt sie an die Presets in der Firmware an.
+Die Menge fertiger Effekte (50 Insert- und Master-Effekte, 6 Modulationen) in `data/fx/catalog.mjs`. Der Patch `fx-catalog` hängt sie an die Presets in der Firmware an.
 
 Siehe: [effekt-katalog.md](effekt-katalog.md), `data/fx/catalog.mjs`
 

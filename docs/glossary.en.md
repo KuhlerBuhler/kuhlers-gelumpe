@@ -22,7 +22,7 @@ See: [patcher.md](patcher.md) ("Was in der VSB steckt")
 
 ## Studio
 
-The editor area (`Gerät -> Studio`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
+The editor area (`Device -> Studio`) where effects and modulations are built from DSP units with real units and exported to the card or sent live over USB; it holds the effect catalog.
 
 See: [effekt-katalog.md](effekt-katalog.md), `README.md`
 
@@ -34,7 +34,7 @@ See: [patcher.md](patcher.md) (Patch-Satz BLECH), `README.md`
 
 ## BLECHTRIBE
 
-This project's firmware mod for the Electribe 2, applied as a patch set to a VSB; it has its own SysEx commands 0x60 to 0x67 and 0x6F and a BLECH menu on the device.
+This project's firmware mod for the Electribe 2, applied as a patch set to a VSB; it has its own SysEx commands from 0x60 up and a BLECH menu on the device.
 
 See: `src/protocol.mjs` (BLECH command table), [emulator.md](emulator.md)
 
@@ -49,6 +49,8 @@ See: [patcher.md](patcher.md) (patch table), `data/patches/blech-sysex.json`
 The BLECHTRIBE mascot. As an app built into the firmware it is the last page of the EDIT ring and waves on power-off; as a page of the editor (`#rescue`) it is the assistant that leads through the way back when a device does not start right.
 
 See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](rettung.md)
+
+<a id="boot-menü"></a>
 
 ## Boot menu
 
@@ -199,7 +201,7 @@ See: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (section 1
 
 ## FX-Katalog
 
-The set of ready-made effects (49 insert and master effects, 6 modulations) in `data/fx/catalog.mjs`; the patch `fx-catalog` appends them to the presets in the firmware.
+The set of ready-made effects (50 insert and master effects, 6 modulations) in `data/fx/catalog.mjs`; the patch `fx-catalog` appends them to the presets in the firmware.
 
 See: [effekt-katalog.md](effekt-katalog.md), `data/fx/catalog.mjs`
 

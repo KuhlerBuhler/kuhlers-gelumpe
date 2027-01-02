@@ -5,7 +5,7 @@ Figur des Projekts). Gebaut sind Kodieren, Dekodieren, Prüfen
 (`src/loading-anim.mjs`), der Dekoder in Python für die Emulator-Fälle (`tools/patch/loading_anim.py`), ein GIF-Dekoder für
 den Import (`src/gif.mjs`) und das Abspielen in der Firmware (`tools/patch/load_bar.py`, Hacktribe, rot und blau). Die Datei liegt
 auf der Karte, `KORG/blechtribe/Media/loading.blla`, die Firmware liest sie bei jedem Start (siehe unten). Die App
-macht die Datei im Bereich Design und schreibt sie auf die Karte oder als Download.
+macht die Datei unter `Studio -> Animationen` und schreibt sie auf die Karte oder als Download.
 
 ## Bilder
 
@@ -170,7 +170,7 @@ Karte), nur wenn ein Laden kommt. Es liest `Media/loading.blla` in den Slot. Ohn
 heißt ebenfalls Blechy. Byte 14 entscheidet danach: Bit 2 spielt Blechy, Bit 1 lässt das Fenster der Firmware stehen,
 Bit 0 lässt die Schleife weg. Das BLECH-Menü zeigt unter `CUSTOMIZATION -> SPLASH` die Zeilen `LOADING ANIM` (CARD,
 BLECHY, OFF) und `ANIM LOOP` (ON, OFF); eine Änderung schreibt sofort Byte 14 der Datei (`media_set`, öffnen, `f_lseek` auf
-14, ein Byte schreiben), sonst bleibt die Datei, wie sie ist. Ohne gültige Datei beim Start zeigt das Menü `NO FILE`.
+14, ein Byte schreiben), sonst bleibt die Datei, wie sie ist. Ohne gültige Datei beim Start zeigt das Menü `no file`.
 Emulator-Fälle: `tools/emu/loadbar_cases.py` (`case_media`: Karte, ohne Datei, ungültig, Flags) und `tools/emu/menu_cases.py`
 (`media_menu_cases`).
 
@@ -218,8 +218,7 @@ Das Katalog-Plugin Image Viewer liest dieselbe Datei: unter ANIMATIONS steht jed
 `KORG/blechtribe/Media/`, also auch `loading.blla`. `korg.file.picture` (Art 1, `tools/patch/script_media.s`) gibt Bild 0
 bis N-1 als Fortschritt und N bis N+M-1 als Schleife (Schleifenbild j ist das Basisbild nach `loopBase` mit der
 Schleifenliste j), wie `decodeAnimation` sie liefert. Die ganze Datei wird einmal geprüft, wenn die Datei wechselt; eine
-kaputte Liste irgendwo heißt -1 für jedes Bild. Ein gezeichneter Punkt ist dort dunkel wie beim Laden, auch auf Blau, wo
-der Ladebalken-Code fehlt. Der Viewer spielt alle N+M Bilder und fängt danach bei Bild 0 an, die Schleife allein spielt
+kaputte Liste irgendwo heißt -1 für jedes Bild. Ein gezeichneter Punkt ist dort dunkel wie beim Laden, auf der roten und auf der blauen. Der Viewer spielt alle N+M Bilder und fängt danach bei Bild 0 an, die Schleife allein spielt
 er nicht. Zeiten im Emulator: [Messung](../messungen/2026-11-16-image-viewer-timing.md); Format der Aufrufe:
 [Plugins, Werte und Dateien speichern](../plugins/storage.md).
 

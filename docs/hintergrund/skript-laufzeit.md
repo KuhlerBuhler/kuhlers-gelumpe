@@ -13,18 +13,17 @@ Markierungen: **gemessen** (im Emulator ausgeführt oder im Gerät-Dump gelesen,
 Die Laufzeit führt Plugins als Bytecode in einer [VM](../glossary.md#vm) aus, nicht als nativen Code: die Firmware hat keinen
 belegten Speicherschutz zwischen Plugins und Firmware, und kein Watchdog fängt eine Endlosschleife ab (Abschnitt 2).
 Die VM prüft Felder bei jedem Zugriff, begrenzt die Laufzeit mit einem Kraftstoff-Zähler und meldet einen Fehlercode,
-statt abzustürzen. Sie greift an fünf Stellen ([Haken](../glossary.md#haken)) in die Firmware ein, jede mit [Notschalter](../glossary.md#notschalter) (EXIT beim Einschalten):
+statt abzustürzen. Sie greift vor allem an fünf Stellen ([Haken](../glossary.md#haken)) in die Firmware ein, jede mit [Notschalter](../glossary.md#notschalter) (EXIT beim Einschalten):
 
 1. **Eingangsfilter** am ersten Wort von `0xC002837C` (CsTask): schreibt Taste, Drehgeber, Regler, Pad und Touchpad in
    einen Ring und verschluckt auf Wunsch. Mit Maske 0 gleich der Firmware ohne Patch.
 2. **Rahmen-Haken** bei `0xC00836FC` (UiTask, 25 Hz): leert den Ring in Plugin-Handler, ruft "frame" und zeichnet in
    den Display-Puffer. Die Firmware flusht selbst.
-3. **Start-Haken** am Aufruf `0xC002ADAC` (nach den Rettungswegen): nur Variablen, Registrierung, Startbild. LEDs und
-   Display setzt erst "ready" (erster Rahmen), weil die Firmware sie bei 99 bzw. 400 ms überschreibt.
-4. **Speicher-Haken** am Eintritt von `0xC004C1B4` (WRITE auf Global und Ausschalten, CommandTask): Plugin-Variablen in
-   den Flash, CRC zuletzt.
-5. **Menü:** ein eigener Top-Level-Bildschirm `0x2D` zwischen Global und Data Util, Plugin-Seiten als Daten. Ohne Seiten
-   verhält sich die Firmware wie ohne Patch.
+3. **Start-Haken** bei `0xC0038D34` und `0xC0038D68` (beim Laden der Karte): lädt Einstellungen und Plugins und führt
+   deren Rumpf einmal aus. LEDs und Display setzt erst "ready" (erster Rahmen), weil die Firmware sie bei 99 bzw. 400 ms überschreibt.
+4. **Speicher-Haken** am Eintritt von `0xC004C1B4` (WRITE auf Global und Ausschalten, CommandTask): legt das Ereignis
+   `save` in den Ring. Die Werte von `korg.store` liegen auf der Karte ([Technik der Plugins](plugin-technik.md)).
+5. **Menü:** ein eigener Top-Level-Bildschirm `0x2D` hinter Event, Plugin-Seiten als Daten ([Technik des Menüs](blech-menue.md)).
 
 Einen schnelleren Takt als 25 Hz, der für Plugins sicher ist, gibt es nicht. Ereignisse aus Sequencer-Tasks erreichen
 Plugins nur über den Ring im 40-ms-Raster.
@@ -120,16 +119,16 @@ Ziel: möglichst wenige Eingriffe in die Firmware, jeder mit Notschalter (EXIT b
 
 | Haken | Stelle | Task | Kosten | Wofür |
 |---|---|---|---|---|
-| **Eingangsfilter** | erstes Wort von `0xC002837C` wird `b stub` | CsTask (3) | 31 Befehle je Ereignis (124 B Stub) | schreibt jede Taste, jeden Drehgeber, Regler, Pad und Touchpad-Wert (Typ, 4 Byte) in einen Ring (16 Einträge zu 8 B, nur der Stub schreibt `head`, nur die UiTask `tail`) und verschluckt auf Wunsch (Maske je Typ) |
+| **Eingangsfilter** | erstes Wort von `0xC002837C` wird `b stub` | CsTask (3) | 31 Befehle je Ereignis (124 B Stub) | schreibt jede Taste, jeden Drehgeber, Regler, Pad und Touchpad-Wert (Typ, 4 Byte) in einen Ring (64 Einträge zu 16 B, nur der Stub schreibt `head`, nur die UiTask `tail`) und verschluckt auf Wunsch (Maske je Typ) |
 | **Rahmen-Haken** | Anweisung `ldr r0,[pc,#0xc]` bei `0xC00836FC` wird `bl rahmen` (setzt `r0 = 0xC031BB2C`) | UiTask (4) | 209 Befehle ohne Ereignis | läuft alle 40 ms nach dem Zeichnen der Widgets, leert den Ring in Plugin-Handler, ruft den "frame"-Handler, zeichnet; die Firmware flusht selbst |
-| Start | Aufruf `0xC002ADAC` (`bl 0xC002A248`) | StartupTask (1) | | "start", siehe 2.3; der Startbild-Editor belegt diese Stelle schon |
-| Speichern | erstes Wort von `0xC004C1B4` | CommandTask (5) | | Plugin-Variablen sichern (WRITE und Ausschalten) |
+| Start | `0xC0038D34` und `0xC0038D68` | | | Menü scharf schalten, Plugins von der Karte laden, "start" |
+| Speichern | erstes Wort von `0xC004C1B4` | CommandTask (5) | | Ereignis `save` (WRITE und Ausschalten) |
 | Menü | Tabelle und Nachbarn, siehe 5.2 | UiTask | | eigene Einträge |
 
 **Eigenschaften dieses Aufbaus (hergeleitet aus den Messungen):**
 - **Latenz:** Ereignisse kommen mit Verzögerung von höchstens 40 ms im Plugin an (Ring, Leeren im nächsten Rahmen). Schneller geht es nicht ohne Plugin-Code in der CsTask. Die Verzögerung ist für Spiele und Zähler unkritisch (das LCD schaltet geschätzt 100 ms träge).
 - **Verschlucken** muss deshalb vorher erklärt werden: das Plugin meldet über die API eine Maske (je Typ, später je Taste/Regler), die der Eingangsfilter ohne Plugin-Lauf auswertet (fünf Befehle). Eine Entscheidung "diese Taste verschlucken, falls ..." im Handler selbst ist nicht möglich, ohne die CsTask zu blockieren.
-- **Ring-Überlauf:** 16 Einträge werden bei einem schnell gedrehten Regler zu wenig. Der Eingangsfilter sollte gleiche (Typ, Index) zusammenfassen (der letzte Wert zählt) oder der Ring 64 Einträge haben (nicht gebaut).
+- **Ring-Überlauf:** Dreht jemand schnell an einem Regler, fasst der Eingangsfilter aufeinanderfolgende Werte desselben Reglers zusammen, der letzte zählt. Ist der Ring voll, gehen neue Ereignisse verloren und werden gezählt.
 - **Mehrere Handler, ein Haken:** jeder Haken ruft eine Tabelle von Handlern (Kennung des Plugins, Einstieg im Bytecode, Kraftstoff), nacheinander. Ein Fehler schaltet nur dieses Plugin ab, nicht die Runtime. Die Tabelle steht im Abbild und wird beim Export erzeugt.
 - **Ein schnellerer Takt als 25 Hz:** gemessen gibt es keinen, der für Plugins sicher ist. Die PeriodicTask (Prio 1) läuft mit 500 Hz und ruft fünf Softwaretimer (Zähler und Nachladewert `20, 20, 20, 20, 50` Takte = 40 ms und 100 ms), aber das ist Prio 1 und Ziel für winzige Rückrufe, nicht für Plugins. Der Timer-IRQ `0xC0025B20` (2 kHz, Dimm-Routine) und die VoiceTask-Schleife (2 kHz) sind keine Plugin-Kontexte.
   Zeit misst das Plugin selbst mit dem 24-MHz-Zähler (Abschnitt 4.1), unabhängig vom Takt.
@@ -138,7 +137,7 @@ Ziel: möglichst wenige Eingriffe in die Firmware, jeder mit Notschalter (EXIT b
 
 - **Last der Firmware (gemessen, Emulator, Platzhalter-DSP):** im Leerlauf am Hauptbildschirm 99,6 % der Stichproben in der Leerlaufschleife (80169 Stichproben, zufällige Abstände); bei laufendem Play 94,2 %, die restlichen 5,8 % in VoiceTask (4,1 %) und SeqTask (1,6 %).
   Die echte Last beim Spielen ist höher, weil die VoiceTask auf den echten DSP wartet. Der Emulator dreht die Leerlaufschleife, Befehlszahlen zeigen die Last nicht.
-- **LOAD METER, Gerät gegen Emulator (gemessen):** am Gerät (Hacktribe-Build mit blechtribe, Pascals Pattern) gestoppt 11 %, Play mit allen Parts stumm 21 %, mit einem Part an 63 %; ab 5 Parts an 97 bis 99 % (bei dieser Reihe war der Startzustand der Mutes nicht geprüft). Der Emulator mit Gerätekosten ([Gerätetakt](../emulator.md#gerätetakt)) und Platzhalter-DSP: gestoppt 6,5 %, Play 52 bis 54 %, fast gleich, ob alle Parts stumm, einer oder alle an sind; vorher 4 % und 17 bis 20 %. Die Abhängigkeit von den Mutes kommt am Gerät also aus dem DSP oder dem Warten auf ihn, nicht aus der ARM-Rechnung des Emulators (hergeleitet).
+- **LOAD METER, Gerät gegen Emulator (gemessen):** am Gerät (Hacktribe-Build mit blechtribe, eigenes Pattern) gestoppt 11 %, Play mit allen Parts stumm 21 %, mit einem Part an 63 %; ab 5 Parts an 97 bis 99 % (bei dieser Reihe war der Startzustand der Mutes nicht geprüft). Der Emulator mit Gerätekosten ([Gerätetakt](../emulator.md#gerätetakt)) und Platzhalter-DSP: gestoppt 6,5 %, Play 52 bis 54 %, fast gleich, ob alle Parts stumm, einer oder alle an sind; vorher 4 % und 17 bis 20 %. Die Abhängigkeit von den Mutes kommt am Gerät also aus dem DSP oder dem Warten auf ihn, nicht aus der ARM-Rechnung des Emulators (hergeleitet).
 - **Streuung und DSP-Lesungen (gemessen, Emulator, Hacktribe, 16 Parts spielen):** Dieselbe Firmware in derselben Szene lag je Lauf zwischen 55,99 und 57,28 % Last. Einen Unterschied unter 2 Punkten belegen erst mindestens drei Läufe im Wechsel mit und ohne Patch. 800 kurze DSP-Lesungen je Sekunde über `0xC004EDDC` kosteten dort rund 2 Punkte, also rund 25 µs je Lesung samt Auswertung (hergeleitet): in Code, der in jedem Bild läuft, sind wenige große Lesungen billiger als viele kleine.
 - **Blockier-Versuch (gemessen, 5 ns je Befehl):**
 
@@ -223,6 +222,8 @@ Zwischenstücke (Füllen, Bitmap, Text, Linie).
 
 ### 3.3 Dauerhafte Variablen (Flash)
 
+Gebaut ist der Weg über die Karte: `korg.store` schreibt `store.a.bin` und `store.b.bin` ([Technik der Plugins](plugin-technik.md)). Dieser Abschnitt hält fest, was über den Flash bekannt ist.
+
 Plugin-Variablen im RAM überstehen kein Ausschalten. Für einen "Korg Klicker"-Zähler reicht ein eigener 4-KiB-Datensatz im Muster von Startbild-Editor und MFX 2 (Kennung, Version, Länge, Daten, CRC-32 zuletzt).
 
 - **Wann schreiben:** nicht bei jedem Ereignis (Flash nutzt sich ab, Löschen eines Sektors hält die Sperre `0xC0000D80(2)`). Ein Haken am Eintritt von `0xC004C1B4` (Globals speichern, CommandTask) läuft bei WRITE auf Global **und** beim Ausschalten
@@ -232,7 +233,7 @@ Plugin-Variablen im RAM überstehen kein Ausschalten. Für einen "Korg Klicker"-
 
 | Bereich | Größe | Risiko |
 |---|---|---|
-| `0x7F1000` bis `0x7FCFFF` | 48 KiB | niedrig, Empfehlung (`0x7F0000` hat der Startbild-Editor, `0x7FD000` und `0x7FE000` die BLECH-Einstellungen ohne Karte, [Messung](../messungen/2026-11-13-einstellungen-flash.md), `0x7FF000` ist die XY-Kalibrierung) |
+| `0x7F1000` bis `0x7FCFFF` | 48 KiB | niedrig, Empfehlung (`0x7F0000` hat der Startbild-Editor, `0x7FD000` und `0x7FE000` die BLECH-Einstellungen, [Messung](../messungen/2026-11-13-einstellungen-flash.md), `0x7FF000` ist die XY-Kalibrierung) |
 | `0x7E0000` bis `0x7EEFFF` | 60 KiB | niedrig (`0x7E8000` hat MFX 2, `0x7EF000` die Panel-Kennung) |
 | `0xE60000` bis `0xFFFFFF` | 1,6 MiB | mittel (Update-Weg `0x80`) |
 | `0x221000` bis `0x22FFFF`, `0x231000` bis `0x23FFFF` | je 60 KiB | mittel (Update-Bereich `0x22` = `0x220000` bis `0x6B0000`) |
@@ -403,7 +404,7 @@ Alles im Emulator gemessen, Koexistenz mit dem Startbild-Editor ebenfalls (beide
 
 ### 5.2 Ein neuer Top-Level-Eintrag (gemessen)
 
-Für einen Eintrag zwischen Global und Data Util (Bildschirm 0x2D) sind nötig:
+Der Bildschirm BLECH sitzt am Ende des Rings hinter Event ([Technik des Menüs](blech-menue.md)). Die Messung hier lief an einer anderen Stelle. Für einen Eintrag zwischen Global und Data Util (Bildschirm 0x2D) sind nötig:
 
 1. Die 45 Tabellenwörter in den FF-Bereich kopieren, Wort 46 = eigene Fabrik, Literal `0xC006E68C` auf die neue Tabelle.
 2. Grenze `cmp r0,#0x2c` bei `0xC006E664` auf `#0x2d`.

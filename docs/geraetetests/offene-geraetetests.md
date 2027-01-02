@@ -18,8 +18,8 @@ Master-Effekt.
    GATE-ARP-LED leuchtet, TOUCH SCALE und MASTER FX sind dunkel. Ein kurzes Aufblitzen der TOUCH-SCALE-LED beim Druck
    ist ein Befund (der Patch löscht sie im selben Tastenereignis). Bei laufender Sequenz ein Trigger-Pad halten und das
    Touchpad berühren: das Pad wird je Schritt ausgelöst, dazu ein Skalenton, wie bei Gate Arp + Touch Scale der
-   Firmware. Noch einmal GATE ARP: nichts ändert sich. MFX 2 geht mit GATE ARP aus, der eigene Effekt kommt zurück.
-   SHIFT + TOUCH SCALE: Touch Scale allein (TOUCH-SCALE-LED an), MFX 2 geht dabei aus.
+   Firmware. MFX 2 geht mit GATE ARP aus, der eigene Effekt kommt zurück. Noch einmal GATE ARP: Touch Scale allein
+   (TOUCH-SCALE-LED an). SHIFT + TOUCH SCALE: MFX 2 ist an, die Seite MFX TYPE geht auf, VALUE wählt dort MFX 2.
 2. Alles aus Schritt 1 und das Umschalten zwischen MASTER FX und TOUCH SCALE bei laufender Sequenz, auf Knackser
    hören. MFX HOLD bei MFX 2 ausprobieren.
 3. Wenn etwas hängt: ausschalten, EXIT beim Einschalten halten, Original zurück ([blech-datei.md](blech-datei.md),
@@ -195,7 +195,7 @@ Dieselbe Reise wie oben, aber mit BLECHTRIBE der blauen statt Korgs blauer, um I
 ohne blaues Gerät zu prüfen. Am Gerät nicht gelaufen. Jeder Schritt, der schreibt (Datei auf die Karte, SOFTWARE UPDATE),
 nur mit OK des Gerätebesitzers.
 
-**Was im Emulator gemessen ist** (BLECHTRIBE blau mit dem Wort, Pascals Flash-Dump vom 9.10., `user_samples_cases.py`
+**Was im Emulator gemessen ist** (BLECHTRIBE blau mit dem Wort, eigener Flash-Dump vom 9.10., `user_samples_cases.py`
 Gruppen 0, 6, 7, 8 mit 14 s Start):
 
 - Die blaue startet mit der Werksbank der roten länger: der Lader der `[User]`-Samples läuft erst nach etwa 10 s
@@ -239,7 +239,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
-10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Dateien`, oder Kartenleser).
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `Sample Manager -> Katalog`, oder Kartenleser).
     SAMPLE EDIT, SELECT SAMPLE auf `502`, Seite DELETE SAMPLE (10/10): zeigt `502:` und den Namen. ENTER: "Are You Sure ?".
     EXIT: die Frage ist weg, nichts gelöscht.
 11. Vorher ein Pattern mit Part 1 auf `503` speichern. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite
@@ -271,7 +271,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
 lädt die eigene Datei beim nächsten Start wie vorher.
 
-Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit Pascals Flash-Dump)
+Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit eigenem Flash-Dump)
 
 ### 3.2 ONE SHOT in SAMPLE EDIT der roten
 
@@ -477,7 +477,7 @@ Vorher auf die Karte: eine blaue Firmware als `KORG/blechtribe/System/BLUE.VSB` 
 
 Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`). Rot und blau, jeweils:
 
-1. In der App unter Design -> Ausschaltanimation Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
+1. In der App unter `Design your Device -> Animationen`, "Beim Ausschalten", Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
    einschalten, warten, bis der Hauptbildschirm da ist, ausschalten: die eigene Animation läuft einmal, dann ist das Display dunkel
    und die Electribe aus.
 2. Vorher einen Wert in GLOBAL PARAMETERS ändern (ohne WRITE), ausschalten, einschalten: der Wert ist noch da.
@@ -604,7 +604,7 @@ liest dabei nur. Rot und blau, jeweils mit der App am USB-Kabel, Seite `Gerät -
 5. Mitten im Backup abbrechen, dann mitten im Backup das USB-Kabel ziehen: Es wird nichts gespeichert, das Gerät spielt normal weiter,
    nach dem Einstecken klappt ein neues Backup.
 6. Karte aus dem Gerät nehmen und ein Backup machen: Die Patterns sind da, bei den Samples steht, warum sie fehlen.
-7. Rot: ein Sample am Gerät ändern und mit WRITE speichern, dann ein Backup: `e2sSample.all` daraus in der App unter `Dateien` öffnen, die
+7. Rot: ein Sample am Gerät ändern und mit WRITE speichern, dann ein Backup: `e2sSample.all` daraus in der App unter `Sample Manager -> Katalog` öffnen, die
    Änderung ist drin. Blau dasselbe mit einem `[User]`-Sample.
 8. Backup zurückspielen: Zip auspacken, Pattern-Datei auf die Karte, am Gerät IMPORT ALL PATTERN. **Vorher** die Patterns sichern, der Import
    ersetzt alle 250. Die Patterns sind wie vorher.
@@ -627,3 +627,17 @@ Rote Electribe, Spettro aus dem Katalog auf der Karte, ein Pattern mit mindesten
 5. EXIT, dann sofort eine Aufnahme mit RESAMPLING: Sie klingt wie sonst.
 
 Quelle: Emulator 2026-12-26 mit ausgeführtem DSP-Code, Klang am Gerät hergeleitet
+
+## 14. Reverse und TOUCH BPM SYNC
+
+Ein Pattern mit durchgehender Kick läuft, bei Kick und Bass ist MFX SEND an, Reverse liegt auf einem Platz der Master-Effekte:
+
+1. Reverse wählen und das Touchpad irgendwann berühren und halten: Jeder Kick-Schlag läuft rückwärts, genau im Takt. Loslassen: sofort
+   wieder normal. An mehreren Stellen des Pads und bei einem langsamen Pattern (unter 120 BPM) wiederholen.
+2. `Menü -> BLECH -> FEATURES -> TOUCH BPM SYNC` auf 1/4, einen anderen Master-Effekt wählen (Looper oder Filter) und etwas vor dem Schlag
+   drücken: Der Effekt beginnt auf dem Schlag. Loslassen wirkt sofort.
+3. Dasselbe mit 1/1 und 1/16. Mit gestopptem Pattern wirkt der Effekt ohne Warten.
+4. WRITE, aus- und einschalten: Der Wert steht noch da.
+5. OFF: Der Effekt kommt sofort beim Drücken.
+
+Quelle: Emulator 2027-01-02 mit ausgeführtem DSP-Code, Klang am Gerät offen

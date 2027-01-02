@@ -60,6 +60,7 @@ from lang_cases import GROUPS as LANG_GROUPS, has_page as has_lang
 from build_mode_cases import GROUPS as BUILDMODE_GROUPS, has_hooks as has_buildmode
 from sysex_cases import GROUPS as SYSEX_GROUPS, has_hooks as has_sysex
 from tap_motion_cases import GROUPS as TAPMOTION_GROUPS, has_hooks as has_tapmotion
+from touch_sync_cases import GROUPS as TOUCHSYNC_GROUPS, has_hooks as has_touchsync
 from note_assist_cases import GROUPS as NOTEASSIST_GROUPS, has_hooks as has_noteassist
 from dice_cases import GROUPS as DICE_GROUPS, has_hooks as has_dice
 from cut_groups_cases import GROUPS as CUTGROUPS_GROUPS, has_hooks as has_cutgroups
@@ -261,6 +262,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("rec_chain_cases", "cases_task", (i,)) for i in range(len(RECCHAIN_GROUPS))]
     if want(has_tapmotion):
         tasks += [("tap_motion_cases", "cases_task", (i,)) for i in range(len(TAPMOTION_GROUPS))]
+    if want(has_touchsync):
+        tasks += [("touch_sync_cases", "cases_task", (i,)) for i in range(len(TOUCHSYNC_GROUPS))]
     if want(has_noteassist):
         tasks += [("note_assist_cases", "cases_task", (i,)) for i in range(len(NOTEASSIST_GROUPS))]
     if want(has_dice):
@@ -403,6 +406,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     pswitch = [c for _ in range(len(PSWITCH_GROUPS) if want(has_pswitch) else 0) for c in done.pop(0)]
     recchain = [c for _ in range(len(RECCHAIN_GROUPS) if want(has_recchain) else 0) for c in done.pop(0)]
     tapmotion = [c for _ in range(len(TAPMOTION_GROUPS) if want(has_tapmotion) else 0) for c in done.pop(0)]
+    touchsync = [c for _ in range(len(TOUCHSYNC_GROUPS) if want(has_touchsync) else 0) for c in done.pop(0)]
     noteassist = [c for _ in range(len(NOTEASSIST_GROUPS) if want(has_noteassist) else 0) for c in done.pop(0)]
     dice = [c for _ in range(len(DICE_GROUPS) if want(has_dice) else 0) for c in done.pop(0)]
     cutgroups = [c for _ in range(len(CUTGROUPS_GROUPS) if want(has_cutgroups) else 0) for c in done.pop(0)]
@@ -487,6 +491,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(pswitch)
     checks.extend(recchain)
     checks.extend(tapmotion)
+    checks.extend(touchsync)
     checks.extend(noteassist)
     checks.extend(dice)
     checks.extend(cutgroups)
@@ -541,7 +546,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "rec_chain_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "card_file_cases", "voice_refresh_cases", "sample_wave_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases", "build_mode_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "touch_sync_cases", "value_popup_cases", "transfer_cases", "card_file_cases", "voice_refresh_cases", "sample_wave_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases", "build_mode_cases")
 
 
 def case_list(text):

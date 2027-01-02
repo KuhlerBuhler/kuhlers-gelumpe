@@ -147,7 +147,7 @@ test("the preset catalogs filter by category and search, by keyboard too, and fi
   await page.setViewportSize({ width: 1280, height: 860 });
   await go(page, "mfx-presets");
   assert.equal(await page.locator("#cee-bk-ifx-catalog").isVisible(), false);
-  assert.deepEqual(await page.locator("#cee-bk-mfx-catalog-filter .cee-catalog-chip").allTextContents(), ["Alle", "Hall", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik"]);
+  assert.deepEqual(await page.locator("#cee-bk-mfx-catalog-filter .cee-catalog-chip").allTextContents(), ["Alle", "Hall", "Echo", "Filter", "Bewegung", "Distortion", "Dynamik", "Spezial"]);
   await go(page, "mod-presets");
   assert.equal(await page.locator("#cee-bk-mfx-catalog").isVisible(), false);
   const mods = page.locator("#cee-bk-mod-catalog-filter .cee-catalog-chip");
@@ -345,13 +345,13 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.locator("#cee-bk-export-empty").waitFor();
   await page.click("#cee-bk-export-tab-mfx");
   await page.click("#cee-bk-add");
-  assert.equal(await page.inputValue("#cee-bk-picker-place"), "46", "behind Korg's 32 and the 13 of the catalog");
+  assert.equal(await page.inputValue("#cee-bk-picker-place"), "47", "behind Korg's 32 and the 14 of the catalog");
   await page.fill("#cee-bk-picker-search", "short delay");
   assert.equal(await offered("Short Delay").count(), 2, "the own one and the catalog's");
   await page.selectOption("#cee-bk-picker-place", "3");
   await offered("Short Delay").first().click();
   assert.match(await offered("Short Delay").first().textContent(), /Platz 3$/, "the dialog stays open and shows the place");
-  assert.equal(await page.inputValue("#cee-bk-picker-place"), "46", "and goes on with the next one");
+  assert.equal(await page.inputValue("#cee-bk-picker-place"), "47", "and goes on with the next one");
   await offered("Short Delay").nth(1).click();
   await offered("Short Delay").nth(1).click();
   assert.equal(await page.locator("#cee-bk-picker-list [aria-pressed=true]").count(), 1, "a second tap takes it off again");
@@ -360,15 +360,15 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await done();
   assert.deepEqual(await page.locator("#cee-bk-slots-mfx .ui-row-title").allTextContents(), ["Short Delay", "Big Hall"]);
   assert.equal(await page.locator("#cee-bk-export-tab-mfx .ui-tab-count").textContent(), "2");
-  await row("mfx", 3).locator(".cee-bk-grip").dragTo(row("mfx", 46));
+  await row("mfx", 3).locator(".cee-bk-grip").dragTo(row("mfx", 47));
   assert.deepEqual(await page.locator("#cee-bk-slots-mfx .ui-row-title").allTextContents(), ["Big Hall", "Short Delay"], "a drop swaps two");
   // A row opens the same dialog for its place: another place moves it, another effect replaces it.
-  await row("mfx", 46).locator(".ui-row-link").click();
+  await row("mfx", 47).locator(".ui-row-link").click();
   assert.equal(await offered("Big Hall").count(), 0, "what another place holds is not offered");
   await page.selectOption("#cee-bk-picker-place", "100");
   await done();
   assert.equal(await row("mfx", 100).locator(".ui-row-title").textContent(), "Short Delay");
-  assert.equal(await row("mfx", 46).count(), 0);
+  assert.equal(await row("mfx", 47).count(), 0);
   await page.getByRole("button", { name: "Master-Effekt Platz 3 leeren" }).click();
   assert.equal(await page.locator("#cee-bk-slots-mfx li").count(), 1);
   // The catalog's effects go on a place too, without saving them as own ones first.

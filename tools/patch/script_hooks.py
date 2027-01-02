@@ -695,6 +695,8 @@ class BuiltHooks:
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
                 'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                share(self.symbols['TS_SETTING'],4,'touch-sync',
+                'the TOUCH BPM SYNC setting word the BLECH menu writes, in the state of the patch touch-sync','tools/patch/script_menu.s:TS_SETTING'),
                 share(self.symbols['OFF_ACTIVE'],8,'power-off',
                 "whether the power-off draws, and whether the user's power-off animation is in RAM",'tools/patch/script_poweroff.s:OFF_FILE'),
                 share(self.symbols['OFF_SLOT'],self.symbols['OFF_SLOT_BYTES'],load_bar,
@@ -832,6 +834,7 @@ BUILD_DEVICES = {'hacktribe': 0, 'stock': 1, 'synth': 2}
 # The patch mfx-switch (tools/patch/mfx_switch.py, same addresses on every build): its entry block at CODE_AT (RECORD_ID, then a
 # branch to its table load, then the default type), the table at RECBUF + 8 and its state words. test_script_hooks.py checks them.
 MFX2_ENTRY, MFX2_RECORD_ID, MFX2_TABLE, MFX2_STATE = 0xC01A5000, int.from_bytes(b'MFX2', 'little'), 0xC01A5D08, 0xC01A5C00
+MFX2_S_SCALE = 48                       # its state word S_SCALE
 OBJECT_APPLY_SETTER = 3
 
 def object_rows(constants, build='hacktribe'):
@@ -870,7 +873,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         constants += '\n'+build_mode.constants()
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
-    constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
+    constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n.equ MFX2_S_SCALE, {MFX2_S_SCALE}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',

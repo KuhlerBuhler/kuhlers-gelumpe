@@ -8,7 +8,7 @@ Status: Idee, Details beim Bauen. Zurück zu den [Ideen](../ideen.md).
 
 ## Bausteine
 
-- Upload von Aufnahmen (Recordings aus 1.6), Abspielen im Browser.
+- Upload von Aufnahmen (Seite Recordings), Abspielen im Browser.
 - Optional Video-Upload oder ein Visualizer, der das Musikvideo aus der Aufnahme baut (Takt, Pegel).
 - Like / Dislike und Aufrufzähler für alles Öffentliche, also auch Plugins und Startbilder aus dem Community-Katalog.
 

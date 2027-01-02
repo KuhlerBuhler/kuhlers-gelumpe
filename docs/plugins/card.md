@@ -24,8 +24,8 @@ jedem Start.
 | `Plugin/store.a.bin`, `store.b.bin` | Die Werte aus `korg.store` aller Plugins |
 | `Plugin/Data/<name>/00.bin` bis `15.bin` | Die Dateien, die ein Plugin mit `korg.file.write` schreibt |
 | `Gif/GIF00.E2G` bis `GIF99.E2G` | Bilder für `korg.file.frame` |
-| `Media/` | Startbilder (`.bmp`) und Ladeanimationen (`.blla`) |
-| `settings.a.bin`, `settings.b.bin` | Die Einstellungen des Menüs BLECH |
+| `Media/` | Startbilder (`.bmp`) und Animationen (`.blla`): `loading.blla` läuft beim Laden, `poweroff.blla` beim Ausschalten |
+| `settings.a.bin`, `settings.b.bin` | Die Einstellungen des Menüs BLECH, das Gerät merkt sie sich auch ohne Karte |
 
 ## Die `.blech`
 

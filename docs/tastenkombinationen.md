@@ -5,7 +5,7 @@ was sie bewirken und woher die Angabe stammt. Eine eigene Tabelle zeigt, was BLE
 
 So wurden die Angaben gewonnen: Alles, was mit "gemessen" markiert ist, lief im
 [Emulator](glossary.md#emulator) (`tools/emu/machine.py`) mit einer unveränderten eigenen
-[`SYSTEM.VSB`](glossary.md#vsb) und einem eigenen Flash-Dump. **Am Gerät wurde nur die Ein/Aus-Taste
+[`SYSTEM.VSB`](glossary.md#vsb) und einem eigenen Flash-Dump. **Am Gerät wurde von Korgs Kombinationen nur die Ein/Aus-Taste
 geprüft** (Abschnitt 4), sonst nichts.
 
 Markierungen:
@@ -49,12 +49,12 @@ steht, gilt die Zeile in allen diesen Zuständen.
 
 | Kombination | Wirkung | Beleg |
 |---|---|---|
-| SHIFT + REC | Fenster "Sampling Mode" (Quelle wählen), die REC-LED **blinkt** (Sampling-Bereitschaft) statt wie bei REC dauernd zu leuchten; die Pattern-Aufnahme startet nicht. Nur im Stand: beim Abspielen passiert nichts. | gemessen (Fenster Art 42, im Lauf aus), Handbuch PG S.11, offline `0xC006F6B4` |
+| SHIFT + REC | Fenster "Sampling Mode" (Quelle wählen), die REC-LED **blinkt** (Sampling-Bereitschaft) statt wie bei REC dauernd zu leuchten; die Pattern-Aufnahme startet nicht. Nur im Stand: beim Abspielen passiert nichts. Auf der blauen mit BLECHTRIBE: öffnet RESAMPLING, siehe unten. | gemessen (Fenster Art 42, im Lauf aus), Handbuch PG S.11, offline `0xC006F6B4` |
 | SHIFT + STOP | nichts | gemessen, offline: der STOP-Zweig liest SHIFT nicht |
 | SHIFT + PLAY | Pattern von vorn: beim Abspielen springt die Schrittzahl von 12 auf 1 und läuft weiter, im Stand startet es ab Anfang. Ohne SHIFT pausiert PLAY beim Abspielen. | gemessen (Schrittzähler `0xC031668C`), Handbuch PG S.11, offline `0xC008308C` |
 | SHIFT + TAP | Pattern-Seite 0 BPM. Zählt nicht als Tap-Tempo (der Tap-Zweig wird übersprungen). | gemessen, Handbuch PG S.11, offline `0xC006F7B4` und `0xC0042CA4` |
 | SHIFT + GATE ARP | Pattern-Seite 10 GATE ARP. Der Touchpad-Modus bleibt, wie er war. | gemessen, Handbuch PG S.11, offline `0xC006FFFC` |
-| SHIFT + TOUCH SCALE | Pattern-Seite 8 SCALE. Touchpad-Modus bleibt. | gemessen, Handbuch PG S.11, offline `0xC007003C` |
+| SHIFT + TOUCH SCALE | Pattern-Seite 8 SCALE. Touchpad-Modus bleibt. Mit BLECHTRIBE und MFX 2 ON: schaltet auf MFX 2 und öffnet Pattern-Seite 5 MFX TYPE, das Rad wählt dort MFX 2 (gemessen, Emulator) | gemessen, Handbuch PG S.11, offline `0xC007003C` |
 | SHIFT + MASTER FX | Pattern-Seite 5 MFX TYPE. Touchpad-Modus bleibt. | gemessen, Handbuch PG S.11, offline `0xC0070094` |
 | SHIFT + MFX HOLD | nichts | gemessen |
 | SHIFT + EDIT< | Rückgängig. Fenster "Undo!"; gibt es nichts zurückzunehmen, folgt "Error / Cannot Undo". Zurückgenommen wurden Reglerwert und Schritt-Eingabe, ein Patternwechsel nicht. | gemessen, Handbuch PG S.11 (ab System 2.00) und OM S.5, offline `0xC0070164` |
@@ -64,7 +64,7 @@ steht, gilt die Zeile in allen diesen Zuständen.
 | SHIFT + WRITE | Namenseingabe "enter NAME" (Pattern unter neuem Namen speichern). Im Zielwahl-Fenster "select DESTINATION" springt es ebenfalls auf die Namenseingabe. | gemessen, Handbuch OM S.5 und S.12, PG S.11, offline `0xC006F15C` |
 | SHIFT + Part< / Part> | nichts Besonderes, der Part wechselt wie ohne SHIFT | gemessen |
 | SHIFT + PART MUTE | Hebt die Stummschaltung **aller 16 Parts** auf (im Pattern-Puffer gehen die 16 Stumm-Bytes auf 0, alle Pad-LEDs rot). Der Modus selbst schaltet nicht um. Mit BLECHTRIBE in der Vorschau (`VIEW:`, `NEXT:`) schaltet es stattdessen die Pads zwischen angesehenem und laufendem Pattern um ([Messung](messungen/2026-10-30-vorschau-part-reinholen.md)) | gemessen, Handbuch PG S.11, offline `0xC007042C` (Schleife über 16 Parts) |
-| SHIFT + PART ERASE | wie PART ERASE allein: der Modus PART ERASE geht an (LED `0x21` auf 255), Display und Pattern bleiben, wie sie sind. Mit dem Patch Würfeln würfelt die Kombination eine Melodie und der Modus bleibt aus | gemessen, 2026-10-16 ([Messung](messungen/2026-10-16-wuerfeln.md)) |
+| SHIFT + PART ERASE | wie PART ERASE allein: der Modus PART ERASE geht an (LED `0x21` auf 255), Display und Pattern bleiben, wie sie sind. Mit BLECHTRIBE würfelt die Kombination eine Melodie für den gewählten Part (Patch `dice`) und der Modus bleibt aus | gemessen, 2026-10-16 ([Messung](messungen/2026-10-16-wuerfeln.md)) |
 | SHIFT + TRIGGER, SEQUENCER, KEYBOARD, STEP JUMP, PATTERN SET, MFX SEND | wie ohne SHIFT | gemessen, offline: die Modus-Tasten lesen SHIFT (`0xC006FF60`), reagieren aber nur bei CHORD |
 | SHIFT + CHORD | Pattern-Seite 9 CHORD SET. Der Chord-Modus schaltet trotzdem um. | gemessen, Handbuch PG S.11, offline `0xC006FF60` (SHIFT und Taste 0x18) |
 | SHIFT + LPF, HPF, BPF | wie ohne SHIFT (Filtertyp wechseln). Mit BLECHTRIBE: FILTER TOGGLE, siehe unten | gemessen |
@@ -74,7 +74,8 @@ steht, gilt die Zeile in allen diesen Zuständen.
 
 Zur Orientierung: ohne SHIFT öffnen GATE ARP, TOUCH SCALE und MASTER FX keine Seiten, sie
 schalten die drei Touchpad-Modi um (Touch Scale allein, Gate Arp + Touch Scale, Gate Arp allein,
-Master FX; Näheres in `docs/messungen/2026-10-10-mfx-umschalter.md`).
+Master FX; Näheres in `docs/messungen/2026-10-10-mfx-umschalter.md`). Mit BLECHTRIBE und MFX 2 ON gibt
+GATE ARP Gate Arp + Touch Scale und noch einmal gedrückt Touch Scale allein, TOUCH SCALE ist MFX 2.
 
 ## 2. SHIFT + Regler und Drehgeber
 
@@ -158,12 +159,19 @@ Pattern-Daten und (bei Pad und Touchpad als zweitem Element) der MIDI-Ausgang es
 | EXIT **halten** + WRITE | speichert das Pattern sofort an seinen eigenen Platz (ohne das Zielwahl-Fenster zu bestätigen) | gemessen, [Messung](messungen/2026-10-19-exit-shortcuts.md) |
 | EXIT **halten** + Pad | setzt den Klang eines Parts auf die gespeicherten Werte zurück, die Steps bleiben, auch das Sample, das die Stimmen spielen; gestoppt und beim Abspielen; SEQUENCER und STEP JUMP: der gewählte Part, sonst der Part des Pads | gemessen, ebenda; auch auf der blauen ([Messung](messungen/2026-10-24-blau-shortcuts-akkorde.md)) |
 | STOP **halten** (eine halbe Sekunde) | beendet jeden Klang sofort: alle Parts am DSP aus, Stimmen zurückgesetzt, Insert-Effekte gelöscht; der Nachhall des Master-Effekts bleibt. STOP kurz bleibt das STOP der Firmware, beim Abspielen stoppt es wie immer beim Drücken. Die nächste Note klingt normal. Auch auf der blauen | gemessen (Emulator mit DSP-Modell), `docs/messungen/2026-11-22-stop-halten.md` |
+| TAP (ohne SHIFT) | TAP MOTION: schaltet die aufgenommene Motion Sequence des gewählten Parts aus und wieder an, das Tap-Tempo entfällt. TAP länger als 0,3 Sekunden **gehalten** schaltet nur so lange um, wie du hältst. Mit BLECH > FEATURES > TAP MOTION OFF wie ohne BLECHTRIBE. Auch auf der blauen | gemessen (Emulator), [Messung](messungen/2026-10-15-tap-motion-patch.md) |
+| MASTER FX **halten** + TAP | dasselbe für die Motion Sequence der Master FX; mit MFX 2 auch TOUCH SCALE **halten** + TAP | gemessen (Emulator), ebenda |
+| MENU, während ein Pattern nur angesehen wird (`VIEW:`, mit PATTERN CONFIRM) | bestätigt das angesehene Pattern: beim Abspielen startet es am Ende des laufenden (`NEXT:`), im Stand lädt es sofort. EXIT nimmt die Wahl zurück | gemessen (Emulator), `tools/patch/pattern_switch.py` |
+| SHIFT + REC (blaue) | öffnet RESAMPLING: PLAY nimmt auf, STOP beendet, WRITE speichert, EXIT verwirft | gemessen (Emulator), [Resampling auf der blauen](hintergrund/blau-resampling.md#bedienung) |
 | KEYBOARD **halten** + Pad (Hauptbildschirm) | KEY PADS: setzt den KEY des Patterns auf den Ton des Pads, chromatisch in Pad-Reihenfolge: Pad 1 C, Pad 2 C#, Pad 3 D bis Pad 12 B; Pads 13 bis 16 transponieren die Parts mit SCALE MODE ON (Sequenz) und die Tastatur um -1, 0 (wie nach dem Start), +1 und +2 Oktaven, wie KEY nicht im Pattern gespeichert; das Wertefenster der Firmware zeigt "KEY" und den Ton. KEYBOARD kurz allein schaltet wie immer den Modus, SHIFT + KEYBOARD bleibt bei der Firmware. Mit BLECH > FEATURES > KEY PADS OFF wählt die Kombination wie ohne BLECHTRIBE den Part still. Auch auf der blauen | gemessen, `docs/messungen/2026-11-07-key-pads-eingebaut.md`, Belegung `docs/messungen/2026-11-08-key-pads-chromatisch.md`, Oktave `docs/messungen/2026-11-12-key-pads-oktave.md`, Transponieren `docs/messungen/2026-11-15-key-pads-transpose.md` |
 | SHIFT **halten** + LPF, HPF oder BPF | FILTER TOGGLE: schaltet das Filter des gewählten Parts aus (Typ OFF), dieselbe Kombination wieder an mit dem Typ, den die Taste zuletzt hatte; SHIFT + eine andere Filtertaste gibt deren letzten Typ, ohne Speicher deren ersten (LPF electribe, HPF electribe, BPF electribe). Je Part ein eigener Speicher bis zum Ausschalten. Das Fenster "FILTER TYPE" der Firmware zeigt den Typ, die LEDs folgen. Die Taste allein dreht wie immer weiter. Mit BLECH > FEATURES > FILTER TOGGLE OFF oder EXIT beim Einschalten wie ohne BLECHTRIBE. Auch auf der blauen | gemessen (Emulator), `docs/messungen/2026-11-08-filter-toggle-eingebaut.md` |
 | SHIFT **halten** + VALUE im Startbild-Editor (SPLASH DRAW) | der Cursor springt zeilenweise (128 Pixel) statt pixelweise | gemessen (Emulator), [Startbild-Editor](hintergrund/startbild-editor.md#7-bedienung-im-editor-shift-malen-rad) |
 | SHIFT **halten** + Touchpad, gewählter Part auf Sample 499 (DRAWN WAVE, rot und Hacktribe) | malt die Welle von 499; das Display zeigt sie, solange SHIFT gehalten ist. Master FX bekommt von der Berührung nichts | gemessen (Emulator), [DRAW WAVE](hintergrund/firmware-extras.md#draw-wave-sample-499) |
 | SHIFT **halten** + TAP, gewählter Part auf Sample 499 | würfelt eine Zufallswelle auf 499, jeder Druck eine neue; unten im Wellenbild steht "TAP: RANDOM". Auf einem anderen Sample bleibt SHIFT + TAP die BPM-Seite | gemessen (Emulator), ebenda |
 | MENU **halten** + VALUE im Startbild-Editor | malt: jedes Pixel, über das der Cursor läuft, bekommt die Farbe des letzten MENU-Kippens, auch bei schnellem Dreh ohne Lücke | gemessen (Emulator), [Startbild-Editor](hintergrund/startbild-editor.md#7-bedienung-im-editor-shift-malen-rad) |
+
+In Build Mode (rot und Hacktribe) gilt eine eigene Bedienung: SHIFT + EDIT< geht einen Schritt zurück, SHIFT + Pad 13 kopiert ein Pad,
+SHIFT + REC ist aus ([Build Mode](hintergrund/build-mode.md#bedienung)).
 
 Die Modus-Tasten (TRIGGER, SEQUENCER, KEYBOARD, CHORD, PART MUTE, PART ERASE, STEP JUMP,
 PATTERN SET) bleiben nach dem Loslassen an. Sie müssen nicht gehalten werden, nur die ersten
@@ -227,7 +235,7 @@ am Gerät also nicht ausprobieren, ohne nachzulesen.
 
 ## 8. Grenzen und Offenes
 
-- **Am Gerät nur die Ein/Aus-Taste geprüft.** Der Emulator spielt keinen Klang: gemessen sind nur MIDI-Ausgang, Display, LEDs und RAM.
+- **Am Gerät von Korgs Kombinationen nur die Ein/Aus-Taste geprüft.** Der Emulator spielt keinen Klang: gemessen sind nur MIDI-Ausgang, Display, LEDs und RAM.
 - Zustände, die der Emulator nicht erreicht: Time Slice (braucht ein Sample), die Untermenüs von Global und Data Util, Sample-Bearbeitung. Dort gelten nur die Handbuch-Angaben.
 - **Nur auf der Hauptebene des Menüs** je Gruppe wurde SHIFT + VALUE getestet (erste Seite). Innerhalb der Untermenüs von Global und Data Util kann es weitere Unterschiede geben.
 - Das Handbuch dokumentiert keine SHIFT-Kombination für STOP, MENU, EXIT, Part </>, PART ERASE, STEP JUMP, MFX HOLD, die Tasten 1 bis 4, Filtertasten, MFX SEND, AMP EG, IFX ON und die meisten Regler. Der Emulator bestätigt für alle: kein Unterschied (außer den in Abschnitt 1 und 2 genannten, nicht dokumentierten Fällen).
@@ -249,9 +257,9 @@ Das Bild zeigt "Pattern 1/29, BPM 160.0". Einschalt-Masken: `--held 0x18000000` 
 Mit voller Funktionsliste öffnet MENU auf DATA UTILITY PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. EDIT links/rechts und das Hauptrad wählen
 die Gruppe, MENU öffnet sie. EDIT bleibt im Kreis dieser Gruppe, EXIT führt zur Gruppenliste und nochmals EXIT zur
 Ringseite DATA UTILITY. SOFTWARE UPDATE ist unter SYSTEM auf Seite 3/3. Die Gruppenliste öffnet auf der zuletzt
-benutzten Gruppe. SHIFT + EDIT> springt wie bisher zwischen den Menügruppen des Rings.
+benutzten Gruppe. SHIFT + EDIT> springt zwischen den Menügruppen des Rings.
 
-Ohne Karte zeigt DATA UTILITY weiterhin die eingeschränkte flache Liste mit drei Funktionen.
+Ohne Karte zeigt DATA UTILITY die eingeschränkte flache Liste mit drei Funktionen.
 EXIT beim Einschalten lässt Korgs flache DATA UTILITY-Liste stehen. LPF + HPF beim Einschalten öffnet ohne Karte
 IMPORT PATTERN, INITIALIZE PATTERN und FACTORY RESET als Data Util 1/3 bis 3/3, mit Karte den nativen
 SOFTWARE-UPDATE-Startweg. Das BLECH-Menü bleibt in diesem Startmodus aus, Gruppen sind nicht aktiv.

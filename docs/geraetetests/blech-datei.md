@@ -162,12 +162,12 @@ Melden: ok je Schritt, sonst welcher Oszillator anders klingt oder stumm ist (mi
 Voraussetzung: der BLECH-Satz, Karte mit mindestens einem eigenen Sample. Im Emulator gemessen sind Seiten, Zähler,
 Rad, automatisches Speichern und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
 
-1. Im Menü SAMPLE EDIT öffnen, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/11 heißt CATEGORY, der Wert ist
+1. Im Menü SAMPLE EDIT öffnen, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/14 (bei einem Stereo-Sample 3/15) heißt CATEGORY, der Wert ist
    "[User]" (Hacktribe "[Wave]").
 2. Rad auf "[Kick]", EXIT. Erwartet: das Part-Bild zeigt beim Sample "[Kick]".
 3. SHIFT + OSC-Rad auf einem Part mit diesem Sample. Erwartet: es springt auf das Sample als eigene Kick-Folge, nicht zu
    den Werks-Kicks.
-4. RENAME, START POINT, DELETE SAMPLE durchgehen. Erwartet: wie vorher, der Zähler zählt bis 11/11 und läuft auf 1/11 um.
+4. RENAME, START POINT, DELETE SAMPLE durchgehen. Erwartet: wie vorher, der Zähler zählt bis 14/14 (Stereo 15/15) und läuft auf die erste Seite um.
 5. Auf CATEGORY umstellen, WRITE. Erwartet: "Working" wie auf Korgs eigenen Seiten, danach "saved", 2 Sekunden später
    wieder der Wert mit ORIG. Aus- und einschalten. Erwartet: das Sample steht weiter auf der neuen Kategorie, und ein
    Sample-Werkzeug am Rechner zeigt sie.
@@ -234,15 +234,15 @@ EXPORT ALL CUSTOM schreibt `KORG/blechtribe/e2sCustom.all`, EXPORT ALL EFFECTS s
 `KORG/blechtribe/Presets/e2sFx.all` neu (der Editor liest sie danach mit allen Einträgen und Texten).
 EXIT geht zur Gruppenliste auf derselben Gruppe, nochmals EXIT zu Data Util. SYSTEM enthält SOFTWARE UPDATE als 3/3.
 Der vollständige Durchgang mit Rückwegen steht in [DATA UTILITY: Gruppen](data-utility-gruppen.md).
-Zurück auf BLECH: ENTER (die Taste MENU) öffnet die Liste der Gruppen: "BLECH 1/4" FEATURES, dann mit
+Zurück auf BLECH: ENTER (die Taste MENU) öffnet die Liste der Gruppen: "BLECH 1/5" FEATURES, dann mit
 EDIT rechts PLUGINS, CUSTOMIZATION (GAMES und TOOLS kommen dazu, wenn eine App der Gruppe geladen ist, die Zähler zählen dann
-bis 6), zuletzt VERSION,
-jede mit "press  [ Enter ]". ENTER auf FEATURES zeigt die vier Schalter MFX 2, PATTERN CONFIRM, TAP MOTION und NOTE ASSIST
+bis 7), DEV MODE, zuletzt VERSION (auf der blauen ohne DEV MODE, also bis 4 und mit beiden App-Gruppen bis 6),
+jede mit "press  [ Enter ]". ENTER auf FEATURES zeigt 17 Seiten (blau 15), zuerst MFX 2, PATTERN CONFIRM, TAP MOTION und NOTE ASSIST,
 mit Wert (ON) statt "press  [ Enter ]" (Schild "Feature"). ENTER auf einer Gruppe zeigt ihre Seiten: das Schild oben links nennt sie ("Plugins 1/5"),
 der Zähler zählt nur ihre Seiten, EDIT blättert im Kreis. EXIT geht immer eine Ebene zurück (Seiten, Liste, Ring,
 Hauptbildschirm), MENU auf dem Hauptbildschirm kommt wieder auf die zuletzt benutzte Seite. WRITE auf einer Seite
 darf kein Fenster "Pattern schreiben" öffnen. Auf jeder Seite stehen Titel, Wert und Schild klar lesbar, nichts liegt
-übereinander und kein Schild ist abgeschnitten ("Custom 1/8" mit ganzem m).
+übereinander und kein Schild ist abgeschnitten ("Custom" mit ganzem m).
 Erwartet: wie beschrieben, im Emulator gemessen (Ring, ENTER, EXIT, WRITE, MENU, alle 48 Tasten ohne
 Assertion, kein Text über einem anderen, jedes Schild vor seinem Zähler ganz). Der Seitenzähler am Gerät ist offen
 (siehe Abschnitt 8). Bilder aus dem Emulator: `docs/images/blech-menue-v14/00-all.png` (nur lokal, nicht im Repo).
@@ -258,7 +258,7 @@ Melden: ok, sonst die Anzeige und die Dateigröße.
 
 ### 7.9 Anpassung: untere LEDs
 
-Netzteil angeschlossen. Gruppe CUSTOMIZATION (ENTER), Seite BOTTOM LEDS: Hauptrad auf
+Netzteil angeschlossen. Gruppe CUSTOMIZATION (ENTER), LED (ENTER), Seite BOTTOM LEDS: Hauptrad auf
 COLOR, dann auf den Seiten LED HUE, SAT, BRIGHT die Farbe verstellen (HUE einmal rundum, SAT und BRIGHT 0 bis 15), auch ganz hoch und
 ganz niedrig, dann die Seite BOTTOM LEDS auf OFF und auf METER. Dabei Musik laufen lassen. WRITE.
 Erwartet: jede Änderung sieht man sofort an den vier unteren LEDs. COLOR leuchtet fest in der
@@ -270,7 +270,7 @@ Melden: ok, sonst was zu sehen ist, besonders die Stufen und die Farben.
 
 ### 7.10 Anpassung: Display-Licht
 
-Gruppe CUSTOMIZATION, Seiten BACKLIGHT HUE, SAT, BRIGHT. Erst HUE einmal rundum bei voller
+Gruppe CUSTOMIZATION, DISPLAY (ENTER), Seiten BACKLIGHT HUE, SAT, BRIGHT. Erst HUE einmal rundum bei voller
 SAT und BRIGHT, dann Mischungen mit niedriger SAT und BRIGHT, auch sehr niedrige (1 bis 3). WRITE.
 Erwartet: die Farbe ändert sich sofort. Pegel 0 und 15 sind feste Farben ohne Software-PWM. Bei Pegeln
 dazwischen steuert die Firmware das Licht mit einer PWM (8 ms): am Gerät darauf achten, ob es flimmert
@@ -282,7 +282,7 @@ Melden: ok, sonst was zu sehen ist (Flimmern ja oder nein, Stufen, Lesbarkeit).
 
 ### 7.11 Display umkehren
 
-Gruppe CUSTOMIZATION, Seite DISPLAY INVERT ("Custom 8/9"): Hauptrad auf ON, dann auf OFF, dann
+Gruppe CUSTOMIZATION, DISPLAY (ENTER), Seite DISPLAY INVERT: Hauptrad auf ON, dann auf OFF, dann
 wieder ON, WRITE, MENU verlassen (EXIT), Hauptbildschirm ansehen, ausschalten und neu starten.
 Erwartet: bei ON werden helle Punkte dunkel und dunkle hell, sofort, am Menü und am Hauptbildschirm, bei OFF ist alles
 wie vorher; nach dem Neustart ist es noch an. Neustart mit gehaltenem EXIT: Display normal. **Das ist ein Test, ob der
@@ -293,7 +293,7 @@ Melden: ok, sonst was das Display bei ON zeigt (unverändert, Müll, umgekehrt n
 ### 7.12 Plugin laden
 
 Im Editor auf der Seite Plugins den Quelltext von `test/fixtures/scripts/klicker.js` als eigenes Plugin "klicker" einfügen, proben, "Alle
-speichern (e2sPlugin.all)", die Datei nach `KORG/blechtribe/Plugin/` auf die Karte, neu starten.
+speichern", die Datei `e2sPlugin.all` nach `KORG/blechtribe/Plugin/` auf die Karte, neu starten.
 Erwartet: der Hauptbildschirm bleibt unverändert, die Patterns sind zu sehen (das Laden zeichnet nichts).
 Der Klicker ist eine App: im Menü steht unter TOOLS > "Klicker" ("ENTER=OPEN"), unter PLUGINS eine Seite
 "klicker" (ON, mit dem Hauptrad OFF und wieder ON), kein Blechy darunter. TOOLS, ENTER: der Bildschirm der App
@@ -324,7 +324,7 @@ Melden: ok, sonst die Meldung des Geräts und die Größen.
 
 ### 7.15 Plugin laden
 
-Ein `.blech` aus dem Editor ("Als .blech speichern") nach
+Ein `.blech` aus dem Editor ("Herunterladen") nach
 `KORG/blechtribe/Plugin/` legen (auf einem Mac liegen dort oft auch `._Name.blech` Dateien), am Gerät im Menü auf
 PLUGINS ENTER drücken (die Liste öffnet direkt, ohne die Seite MANAGE PLUGINS dazwischen). EDIT blättert durch die Liste, je Plugin eine Seite: oben der Name, darunter
 der Stand. Ein nicht geladenes zeigt OFF; das Hauptrad nach oben lädt es, WRITE behält den Stand. ENTER auf einem
@@ -359,13 +359,13 @@ Melden: ok, sonst was angezeigt wird.
 
 (a) Karte ziehen und im Menü WRITE. (b) Eine beschädigte `e2sPlugin.all`
 (letztes Byte ändern) auf die Karte legen und starten.
-Erwartet: (a) "no card". (b) das Gerät startet normal, kein Plugin der Karte läuft (Blechy ist trotzdem da, 7.19).
+Erwartet: (a) "saved in flash". (b) das Gerät startet normal, kein Plugin der Karte läuft (Blechy ist trotzdem da, 7.19).
 Melden: ok je Fall, sonst Anzeige oder Verhalten.
 
 ### 7.19 Blechy, die letzte Seite des Rings
 
 Mit der Karte aus 7.12 und ohne Karte (der Schritt gilt für beide).
-Hauptbildschirm, MENU, EDIT bis Event (32/33), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
+Hauptbildschirm, MENU, EDIT bis Event (32/34, blau 31/33), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
 ist nicht zu sehen. Etwa eine Sekunde nach der Landung winkt er einmal (die Hand schwingt hin und her, gut anderthalb Sekunden),
 dann steht er und zuckt ab und zu. EDIT rechts: das Pattern Menü (erste Seite); dort EDIT links: wieder Blechy, er winkt wieder.
 EDIT links: Event. Wieder auf seine Seite, EXIT: der Hauptbildschirm. Auf der Seite: das Touchpad nahe an ihm antippen (wütend),
@@ -387,12 +387,12 @@ Melden: ok, sonst was die Seite zeigt, wie lange das Winken dauert und ob der Bl
 | MFX 2 als erster Code-Patch: Update lief, Fingerabdrücke im RAM gleich der Datei, kein Knacken nach Gehör | am Gerät bestätigt, 13.10. ([Messung](../messungen/2026-10-13-mfx-umschalter-geraet.md)) |
 | Eine laufende BLECH nimmt ihr Update aus `KORG/blechtribe/System/SYSTEM.VSB` | am Gerät bestätigt, 15.10. |
 | Notschalter für den ganzen Satz, SysEx-Durchsatz über USB, Klang der HT-OSC-Oszillatoren, CATEGORY am Gerät | offen |
-| Seitenzähler des Rings (Global, BLECH, Data Util, Event), der Gruppenliste ("BLECH 1/4") und das Schild mit dem Gruppennamen (7.7) | offen |
+| Seitenzähler des Rings (Global, BLECH, Data Util, Event), der Gruppenliste ("BLECH 1/5", blau "1/4") und das Schild mit dem Gruppennamen (7.7) | offen |
 | Zeigen die unteren LEDs Helligkeitsstufen (die Firmware sendet Verläufe, ob die LEDs sie umsetzen, ist nicht geprüft, 7.9) | offen |
 | Flimmern der Software-PWM des Display-Lichts (125 Hz, 7.10); ob am Prozessor ein PWM-Baustein an diese Pins führt, ist nicht nachgeschlagen | offen |
 | Nimmt der Display-Baustein den Befehl `0xA7` an (DISPLAY INVERT, 7.11) | offen |
 | Darstellung langer Dateinamen und Zeit der Dateiliste bei vielen Dateien (höchstens 8 Namen werden gemerkt) | offen |
-| FatFs Lesen, Schreiben und Verzeichnis lesen in eigenem Code | offen ([karte.md](karte.md)) |
+| FatFs Lesen, Schreiben und Verzeichnis lesen in eigenem Code | offen (Werkzeug: `tools/device/fatfs_probe.py`) |
 | Zeit je Rahmen am Gerät, Hörtest, Hintergrundlicht auf Batterie, LED-Sperre, das Menü in der Hand | offen |
 | Blechy (7.19) und ob sein Block bei `0xC0184000` im RAM unverändert bleibt | offen |
 | Schalter für das Startbild | gibt es nicht: das Startbild wird rund 290 ms vor dem Kartenzugriff gezeichnet |

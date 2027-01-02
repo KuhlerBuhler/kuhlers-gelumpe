@@ -2560,6 +2560,52 @@
     }
    ],
    "creator": "Kuhler Buhler"
+  },
+  {
+   "id": "mfx-reverse",
+   "kind": "mfx",
+   "name": "Reverse",
+   "stages": [
+    {
+     "stage": "mfx",
+     "unit": 63,
+     "unitName": "M_kpq_looper",
+     "params": {
+      "loopswitch": 0,
+      "loop_length": 127,
+      "loop_type": 1,
+      "loop_trigger": 0,
+      "reset": 0,
+      "step": 13,
+      "fine": 64,
+      "pitch_lag": 100
+     }
+    }
+   ],
+   "map": [
+    {
+     "source": 65,
+     "chain": 2,
+     "param": 0,
+     "low": 0,
+     "high": 1
+    },
+    {
+     "source": 65,
+     "chain": 10,
+     "param": 4,
+     "low": 127,
+     "high": 0
+    },
+    {
+     "source": 65,
+     "chain": 10,
+     "param": 0,
+     "low": 0,
+     "high": 127
+    }
+   ],
+   "creator": "Kuhler Buhler"
   }
  ],
  "units": {
@@ -3912,6 +3958,51 @@
       "name": "output_gain",
       "type": "Int8ul",
       "default": "0x30"
+     }
+    ]
+   },
+   "0x3f": {
+    "unit": "M_kpq_looper",
+    "params": [
+     {
+      "name": "loopswitch",
+      "type": "Int8ul",
+      "default": "0x0"
+     },
+     {
+      "name": "loop_length",
+      "type": "Int8ul",
+      "default": "0x32"
+     },
+     {
+      "name": "loop_type",
+      "type": "Int8ul",
+      "default": "0x0"
+     },
+     {
+      "name": "loop_trigger",
+      "type": "Int8ul",
+      "default": "0x0"
+     },
+     {
+      "name": "reset",
+      "type": "Int8ul",
+      "default": "0x0"
+     },
+     {
+      "name": "step",
+      "type": "Int8ul",
+      "default": "0xD"
+     },
+     {
+      "name": "fine",
+      "type": "Int8ul",
+      "default": "0x40"
+     },
+     {
+      "name": "pitch_lag",
+      "type": "Int8ul",
+      "default": "0x65"
      }
     ]
    }

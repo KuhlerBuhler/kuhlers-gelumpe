@@ -8,6 +8,7 @@
   "data/patches/mfx-switch.json",
   "data/patches/pattern-switch.json",
   "data/patches/tap-motion.json",
+  "data/patches/touch-sync.json",
   "data/patches/note-assistant.json",
   "data/patches/dice.json",
   "data/patches/pad-colors.json",

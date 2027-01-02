@@ -45,19 +45,18 @@ Was er zählt:
   Die Summe der zweiten Kopien ist eine Obergrenze: ein gemeinsamer Aufruf kostet selbst Bytes.
 - **Code, den das Original schon hat:** dieselbe Maskierung gegen die Firmware des Builds.
 
-Grundlinie der Belegung vom 10.12.2026, aus den gebauten Patches und `data/patch-layout.json` offline gerechnet
+Belegung vom 02.01.2027, aus den gebauten Patches und `data/patch-layout.json` offline gerechnet
 (hergeleitet, ohne Vergleich mit den Originaldateien):
 
 | Build | Unbeansprucht | Größte Lücke jetzt | Nach dem Packen | Schlupf in Fenstern | Wiederholter Code |
 |---|---:|---:|---:|---:|---:|
-| Stock | 150.159 Byte | 123.136 Byte | 132.048 Byte | 4.761 Byte | 1.400 Byte |
-| Hacktribe | 130.836 Byte | 123.136 Byte | 124.160 Byte | 4.342 Byte | 1.400 Byte |
-| Nativer Synth | 314.850 Byte | 125.952 Byte | 189.692 Byte | 19.720 Byte | 1.116 Byte |
+| Stock | 78.979 Byte | 13.312 Byte | 68.720 Byte | 6.969 Byte | 1.408 Byte |
+| Hacktribe | 59.756 Byte | 13.312 Byte | 55.660 Byte | 6.562 Byte | 1.408 Byte |
+| Nativer Synth | 255.329 Byte | 46.592 Byte | 173.260 Byte | 22.027 Byte | 1.116 Byte |
 
-- Die große Lücke gibt es schon: `0xC01D7B00` bis `0xC01F5C00` auf Stock und Hacktribe, der alte Platz des Plugin-Pools.
-  Packen bringt auf Hacktribe nur 1.024 Byte dazu, auf Stock 8.912 Byte. Mehr wäre nur zu holen, wenn alle Blöcke wandern
-  dürften; die Obergrenze ist dann die ganze unbeanspruchte Summe.
-- Der größte Posten wiederholten Codes ist der gleiche Einstieg der Haken von `pattern-switch`, `tap-motion`,
+- Die größte Lücke liegt auf Stock und Hacktribe bei `0xC017CC00` bis `0xC0180000`, auf dem Synth bei `0xC013FE00` bis
+  `0xC014B400`. "Nach dem Packen" gilt, wenn jeder Block wandern darf, den die App nicht nennt.
+- Ein großer Posten wiederholten Codes ist der gleiche Einstieg der Haken von `pattern-switch`, `tap-motion`,
   `note-assistant` und `dice` (je 100 bis 132 Byte). Zusammen lohnt das Zusammenlegen höchstens rund 1,4 KiB.
 - Gegen Hacktribe 2.02 findet der Vergleich 172 Byte Patchcode, der im Original schon steht (zwei Läufe in der Laufzeit bei
   `0xC0157724` und `0xC015776C`), und keine Funktion, die zur Hälfte aus Firmwarecode besteht. Der Lauf auf GitHub gegen
@@ -146,8 +145,7 @@ Der Nachrichtenpuffer von [BLECHTRIBE SysEx](../glossary.md#blechtribe-sysex) is
   37480 Byte auf der Leitung.
 - Drei Byte für die Rundung des Rohdatenanfangs auf eine Wortgrenze: 37483 Byte, auf 256 Byte aufgerundet 37632 Byte.
 
-Die SysEx-Reservierung insgesamt sind damit 41 KiB statt 60 KiB. Zwischen `0xC019A400` und dem Dateibereich
-`0xC019F000` bis `0xC01A0000` werden 19456 Byte (19 KiB) zusammenhängend frei.
+Die SysEx-Reservierung insgesamt sind damit 41 KiB. Ab `0xC019A400` liegt der [Sample-Swap](sample-swap.md).
 
 Das Packen läuft vorwärts im selben Puffer. Für beide Antwortköpfe H = 16 und H = 20 und jede Länge n von 0 bis 32768
 prüft der Test (`tools/patch/test_blech_sysex_buffer.py`):

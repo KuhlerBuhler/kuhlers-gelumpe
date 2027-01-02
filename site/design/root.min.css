@@ -1907,7 +1907,9 @@ button.ui-chip:not([aria-pressed="true"]):hover {
   outline-offset: 2px;
 }
 
+/* In einem ui-field setzt .ui-field :disabled sonst opacity .55 und zeigt das native Radio. */
 .ui-segmented-option > input:disabled {
+  opacity: 0;
   cursor: not-allowed;
 }
 

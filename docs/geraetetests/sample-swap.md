@@ -1,6 +1,6 @@
 # Gerätetest: Sample Swap (Mehr Platz für Samples)
 
-Stand 2026-11-30. Für die rote Electribe mit der Firmware aus der blechtribe-App, Patch "Mehr Platz für Samples" an.
+Stand 2026-11-30. Für die rote Electribe mit BLECHTRIBE, gebaut mit Kuhler's GELUMPE. Der Swap gehört auf der roten fest dazu.
 Alles hier ist im Emulator gemessen ([Hintergrund](../hintergrund/sample-swap.md)), **am Gerät ist der Swap noch nicht
 bestätigt**. Teil A ist der ausführliche Test, ein Schritt nach dem anderen, Teil B die kurze Fassung für Tester aus der Community.
 
@@ -15,7 +15,7 @@ Weg zurück derselbe wie in [blech-datei.md](blech-datei.md), Abschnitt 5.
 
 ## Teil A: ausführlicher Test
 
-Vorbereitung: in der App unter Samples so viele WAVs hinzufügen, dass die Datei über 30 MB groß ist, "Auf die Karte
+Vorbereitung: in der App unter `Sample Manager -> Katalog` "Von der Electribe lesen", so viele WAVs hinzufügen, dass die Datei über 30 MB groß ist, "Auf die Karte
 schreiben". Vier Patterns anlegen, die jeweils andere eigene Samples (ab 501) benutzen: Pattern 1 bis 4. Pattern 3 und 4
 als Chain (3 dann 4) einstellen.
 
@@ -85,7 +85,7 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 
 ### Rote Electribe: viele Samples
 
-1. In der blechtribe-App unter Samples viele eigene WAVs hinzufügen, zusammen mehr als 30 MB, und "Auf die Karte
+1. In der App unter `Sample Manager -> Katalog` "Von der Electribe lesen", viele eigene WAVs hinzufügen, zusammen mehr als 30 MB, und "Auf die Karte
    schreiben".
 2. Die Electribe neu starten. Startet sie normal?
 3. Ein paar Patterns bauen, die verschiedene eigene Samples benutzen.
@@ -103,7 +103,7 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 
 Die blaue bekommt den Swap nicht. Für dich bitte nur das Importieren:
 
-1. In der blechtribe-App unter Samples ein paar eigene WAVs hinzufügen und "Auf die Karte schreiben".
+1. In der App unter `Sample Manager -> Katalog` "Von der Electribe lesen", ein paar eigene WAVs hinzufügen und "Auf die Karte schreiben".
 2. Die Electribe neu starten. DATA UTILITY > SAMPLE > SAMPLE EDIT: zeigt SELECT SAMPLE deine Samples?
 3. Auf einem Part den OSC-Regler hinter [Audio In] in die Gruppe [User] drehen. Erscheinen deine Samples, klingen sie?
 4. Das Pattern speichern, neu starten. Spielt der Part dasselbe Sample?

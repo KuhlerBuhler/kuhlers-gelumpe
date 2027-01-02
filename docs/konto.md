@@ -78,7 +78,7 @@ Client-Secret und Bot-Token gehören ausschließlich in die Server-Konfiguration
 App-Build enthält weder ein Discord-Secret noch einen persönlichen PostHog-Schlüssel.
 
 Die eingecheckte App-Konfiguration in `site/app/account-config.mjs` ist ausgeschaltet.
-Der veröffentlichte Build wird erst nach Einrichtung und Prüfung des Servers freigeschaltet:
+Beta-Versionen schalten sie selbst ein ([Anmeldung in der Beta](#anmeldung-in-der-beta)), jeden anderen Build schaltest du so frei:
 
 ```sh
 GELUMPE_ACCOUNT_ENABLED=true GELUMPE_ACCOUNT_API_BASE=https://morgenschiss.de/api/blechtribe npm run build:site
@@ -99,8 +99,9 @@ schlägt der Build fehl. Reguläre Versionen und die normale Website bleiben sta
 ausgeschaltet. `GELUMPE_ACCOUNT_ENABLED=false` schaltet die Anmeldung auch für eine Beta aus;
 `true` erlaubt die ausdrückliche Aktivierung für einen anderen Build.
 
-Voraussetzung für die nutzbare Anmeldung ist das bereitgestellte Interface-Backend aus
-[PR 843](https://github.com/KuhlerBuhler/Interface/pull/843). Die Beta-Veröffentlichung startet
+Die Anmeldung braucht das Interface-Backend aus
+[PR 843](https://github.com/KuhlerBuhler/Interface/pull/843). Es ist gemergt, und die Schnittstelle unter
+`https://morgenschiss.de/api/blechtribe` antwortet (`/session` ohne Anmeldung mit 401, gemessen am 2. Januar 2027). Die Beta-Veröffentlichung startet
 weiterhin von Hand über den Workflow „Beta“ auf `develop`; diese Build-Einstellung veröffentlicht
 selbst keine neue Version. Der Konto-Knopf öffnet die Anmeldung, ohne die Nutzungsanalyse einzuschalten.
 
@@ -113,8 +114,7 @@ node tools/serve-account-preview.mjs 8738
 Öffne dafür `http://localhost:8738/#account`. Der Vorschaudienst bindet ausschließlich an
 `127.0.0.1` und akzeptiert den passenden `localhost`-Host. Er liefert die Kontokonfiguration nur
 für diese Vorschau eingeschaltet aus; die eingecheckte Konfiguration und öffentliche Builds
-bleiben unverändert. Für eine echte Anmeldung muss das neue Cookie-Modul im Interface zuvor
-freigegeben und bereitgestellt sein.
+bleiben unverändert. Eine echte Anmeldung läuft über das Cookie-Modul des Interface.
 
 Die App spricht lokal nur `/api/blechtribe` an. Der Vorschaudienst leitet ausschließlich die
 begrenzten Konto-Operationen an die feste produktive HTTPS-Schnittstelle weiter und überträgt

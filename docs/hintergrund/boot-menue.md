@@ -4,7 +4,7 @@ Hintergrund zum [Boot-Menü](../glossary.md#boot-menü) der Laufzeit (`tools/pat
 
 Das Menü gibt es auf der roten und auf der blauen BLECHTRIBE. Auf der roten startet es auch eine blaue Firmware mit den Klängen der blauen ([Die blaue auf der roten](#blau-auf-rot)). Auf der blauen startet es eine rote BLECHTRIBE-Datei, so kommt eine rote Electribe, die die blaue Firmware fährt, ohne Update wieder zur roten ([Auf der blauen](#auf-der-blauen)).
 
-Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1808), **offen** (am Gerät nicht versucht). Am Gerät öffnet sich das Menü (rote Einheit, gelesen über den Zustand); die Anzeige mit `e2sSample.all` auf der Karte ist dort noch nicht getestet. Die blaue ist am Gerät nicht getestet.
+Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1802), **offen** (am Gerät nicht versucht). Am Gerät öffnet sich das Menü (rote Einheit, gelesen über den Zustand); die Anzeige mit `e2sSample.all` auf der Karte ist dort noch nicht getestet. Die blaue ist am Gerät nicht getestet.
 
 ## Bedienung
 

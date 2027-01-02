@@ -36,7 +36,7 @@ LED_WANTED = 0x4E               # in the LED manager, + 8 * LED: the brightness 
 LED_SEND, LED_SENDER = 0xC00875F4, 0xC0087578   # Korg's LED send: + 0x60 it starts the message (r1 the LED); + 0x3C it has read it back (r1, r2)
 OBJECT = 0x4274
 REC, STOP, PLAY, MENU, SHIFT, EXIT, PART_MUTE = 0, 1, 2, 9, 10, 13, 16
-TRIGGER, SEQUENCER, KEYBOARD, CHORD, TOUCH_SCALE, MASTER_FX, TOUCH = 19, 21, 23, 24, 5, 6, 34
+TRIGGER, SEQUENCER, KEYBOARD, CHORD, GATE_ARP, TOUCH_SCALE, MASTER_FX, TOUCH = 19, 21, 23, 24, 4, 5, 6, 34
 KNOBS = {"LEVEL": 0, "RESONANCE": 3, "ATTACK": 6}
 BLINK = 0x14                    # an LED that blinks on its own clock
 CLOCK = 0xF8                    # MIDI clock: the plugin's call lands a frame after the panel's message, the clock bytes in between differ
@@ -293,7 +293,7 @@ def encoder_cases(a, b):
 
 
 def touch_cases(a, b, build):
-    """The finger in Master FX mode, then SHIFT + TOUCH SCALE and the finger in Touch Scale mode; the X the firmware made of it
+    """The finger in Master FX mode, then GATE ARP twice and the finger in Touch Scale mode; the X the firmware made of it
     from the hooks of plugin_api15_cases."""
     seen = {id(a): [], id(b): []}
     for w in (a, b):
@@ -309,10 +309,10 @@ def touch_cases(a, b, build):
     out = []
     for name, setup_panel, setup_plugin in (
             ("master_fx", [], []),
-            ("touch_scale", [P(key(SHIFT, 1), wait=0.1), P(key(TOUCH_SCALE, 1), wait=0.1), P(key(TOUCH_SCALE, 0), wait=0.1), P(key(SHIFT, 0), wait=0.3)],
-             [C("keyDown", SHIFT, wait=0.1), C("keyDown", TOUCH_SCALE, wait=0.1), C("keyUp", TOUCH_SCALE, wait=0.1), C("keyUp", SHIFT, wait=0.3)])):
+            ("touch_scale", [P(key(GATE_ARP, 1), wait=0.1), P(key(GATE_ARP, 0), wait=0.3)] * 2,
+             [C("keyDown", GATE_ARP, wait=0.1), C("keyUp", GATE_ARP, wait=0.3)] * 2)):
         if setup_panel:
-            out.append(twin("shift_touch_scale", a, b, setup_panel, setup_plugin))
+            out.append(twin("gate_arp_twice", a, b, setup_panel, setup_plugin))
         for log in seen.values():
             log.clear()
         out.append(twin(f"touch_{name}", a, b, finger_panel, finger_plugin,

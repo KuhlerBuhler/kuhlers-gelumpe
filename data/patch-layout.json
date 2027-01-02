@@ -654,12 +654,12 @@
       ],
       "code": {
         "at": "0xC01A5000",
-        "length": 2032,
+        "length": 2012,
         "size": 2048
       },
       "code2": {
         "at": "0xC01A5E20",
-        "length": 296,
+        "length": 436,
         "size": 480
       },
       "state": {
@@ -680,12 +680,12 @@
       ],
       "code": {
         "at": "0xC01A5000",
-        "length": 2020,
+        "length": 2000,
         "size": 2048
       },
       "code2": {
         "at": "0xC01A5E20",
-        "length": 296,
+        "length": 436,
         "size": 480
       },
       "state": {
@@ -1187,12 +1187,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116312,
+        "length": 116692,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 13976,
+        "length": 13980,
         "size": 14848
       },
       "code": {
@@ -1202,8 +1202,8 @@
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5084,
-        "size": 5084
+        "length": 5088,
+        "size": 5088
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1316,9 +1316,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5DC",
-        "length": 1572,
-        "size": 1572
+        "at": "0xC01DF5E0",
+        "length": 1568,
+        "size": 1568
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1437,18 +1437,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 107616,
+        "length": 107996,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9048,
+        "length": 9052,
         "size": 14848
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 4916,
-        "size": 4916
+        "length": 4920,
+        "size": 4920
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1561,9 +1561,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF534",
-        "length": 1740,
-        "size": 1740
+        "at": "0xC01DF538",
+        "length": 1736,
+        "size": 1736
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -1682,12 +1682,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 116312,
+        "length": 116692,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 13976,
+        "length": 13980,
         "size": 14848
       },
       "code": {
@@ -1697,8 +1697,8 @@
       },
       "usb": {
         "at": "0xC01DE200",
-        "length": 5084,
-        "size": 5084
+        "length": 5088,
+        "size": 5088
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1811,9 +1811,9 @@
         "size": 32768
       },
       "state_usb": {
-        "at": "0xC01DF5DC",
-        "length": 1572,
-        "size": 1572
+        "at": "0xC01DF5E0",
+        "length": 1568,
+        "size": 1568
       },
       "state_more11": {
         "at": "0xC018E9CC",
@@ -2052,6 +2052,37 @@
         "at": "0xC0188F00",
         "length": 64,
         "size": 64
+      }
+    },
+    "data/patches/touch-sync-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01E0900",
+        "length": 612,
+        "size": 768
+      },
+      "state": {
+        "at": "0xC01E0C00",
+        "length": 16,
+        "size": 16
+      }
+    },
+    "data/patches/touch-sync.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01E0900",
+        "length": 612,
+        "size": 768
+      },
+      "state": {
+        "at": "0xC01E0C00",
+        "length": 16,
+        "size": 16
       }
     },
     "data/patches/update-guard-synth.json": {
