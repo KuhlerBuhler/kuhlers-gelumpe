@@ -73,6 +73,8 @@ export default [
   ...pairs(0x14, "fatal", [0x01, 0x0f, 0x11, 0x12]),
   ...pairs(0x15, "fatal", [0x07, 0x11, 0x12, 0x13, 0x18]),
   ...pairs(0x15, "silent", [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x08, 0x0a, 0x0f, 0x10, 0x14, 0x15]),
+  // stage2.18 covers every pair without the patch; with it only these stay locked
+  ...pairs(0x18, "fatal", [0x11, 0x12, 0x18]),
 
   { id: "stage1Solo.09", kind: "stage1NeedsSolo", unit: 0x09, note: "decimator crashed with 0x0a behind it; alone it runs", source: "measured", evidence: CHAINS, ...FIX },
   { id: "stage1Solo.16", kind: "stage1NeedsSolo", unit: 0x16, note: "ring mod with any second stage behind it plays nothing", verdict: "silent", source: "measured", evidence: RING },

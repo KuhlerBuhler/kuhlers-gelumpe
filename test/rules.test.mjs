@@ -62,7 +62,9 @@ test("with the stage2-memory patch the memory faults pass, delay pairs and the r
     assert.deepEqual(flags(first, second, { units }), [], `${first} > ${second} passes on a patched firmware`);
     assert.notDeepEqual(flags(first, second, old), [], `${first} > ${second} stays locked without the patch`);
   }
-  assert.ok(flags(0x11, 0x12, { units }).includes("stage2-pair"), "delay > delay still glitches");
+  for (const first of [0x11, 0x12, 0x18]) for (const second of [0x11, 0x12, 0x18]) {
+    assert.ok(flags(first, second, { units }).includes("stage2-pair"), `${first} > ${second}: delay > delay still glitches`);
+  }
   assert.ok(flags(0x0a, 0x16, { units }).includes("stage2-silent"), "the ring modulator in stage 2 stays silent");
   assert.ok(flags(0x16, 0x0a, { units }).includes("stage1-needs-solo"), "the ring modulator in stage 1 still wants to be alone");
 });
