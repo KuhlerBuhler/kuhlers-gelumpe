@@ -55,6 +55,10 @@ test("phone: no file field names a type Android knows next to one it does not, i
     await go(page, area);
     await page.locator(`#${id}`).waitFor({ state: "attached" });
   }
+  // the windows that add to a catalog have a field only while they are open
+  await go(page, "sample-catalog");
+  await page.click("#cee-cat-new");
+  await page.locator("#cee-add-files").waitFor({ state: "attached" });
   const known = /^(image\/.*|\.(gif|png|jpe?g|webp|bmp|json|zip|wav))$/i;
   const mixed = await page.locator("input[type=file][accept]").evaluateAll((fields, source) => fields
     .filter(f => new Set(f.accept.split(",").map(x => new RegExp(source, "i").test(x))).size > 1).map(f => `${f.id}: ${f.accept}`), known.source);
