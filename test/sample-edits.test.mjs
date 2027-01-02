@@ -94,3 +94,34 @@ test("a sample plays from START to END, its loop counts from START", () => {
   points(1200, 50, 299);
   assert.deepEqual(playedPart(head, { frames: 1000, channels: 2 }), { from: 0, to: 1000, loop: 50 }, "points beyond the audio");
 });
+
+test("samples ordered by category follow each other from 501 on; what the patterns play moves along", () => {
+  const { bytes, edits } = open({ 11: "Alt", 500: "Hat", 501: "Kick", 503: "Snare", 505: "Kick 2" });
+  for (const [slot, category] of [[500, 6], [501, 2], [503, 4], [505, 2]]) edits.edit([edits.at(slot).id], { category });
+  const byCategory = (a, b) => a.category - b.category || a.slot - b.slot;
+  const order = () => edits.order(edits.inOrder(byCategory, new Set([502])));
+  order();
+  assert.deepEqual(slots(written({ bytes, edits })), [[11, "Alt"], [500, "Kick"], [501, "Kick 2"], [503, "Snare"], [504, "Hat"]], "slot 503 stays free: a pattern waits for its sample there");
+  assert.deepEqual([...edits.patternMoves([500, 501, 502, 503, 505])], [[500, 504], [501, 500], [505, 501]]);
+  assert.equal(edits.inOrder(byCategory, new Set([502])).size, 0, "in order already");
+
+  edits.edit([edits.at(504).id], { category: 3 });
+  order();
+  assert.deepEqual([...edits.patternMoves([500, 503])], [[500, 503], [503, 504]], "ordered again the patterns still mean the same samples");
+  edits.remove([edits.at(500).id]);
+  assert.deepEqual([...edits.patternMoves([501, 998])], [[501, 997]], "the sample is gone: the pattern gets a free slot, not the sample that lies there now");
+  edits.put([itemFromWav(wav({ frames: 30 }), 501, "Tom")]);
+  assert.deepEqual([...edits.patternMoves([505])], [[505, 501]], "what takes the place of a sample is played instead of it");
+  while (edits.canUndo) edits.undo();
+  assert.equal(edits.patternMoves([500, 501, 503, 505]).size, 0);
+});
+
+test("a sample put by hand on a slot that order() made free is not taken for the one the patterns know from there", () => {
+  const { edits } = open({ 500: "Hat", 501: "Kick", 502: "Snare" });
+  edits.order(new Map([[edits.at(500).id, 600]]));
+  edits.move(edits.at(501).id, 500);
+  assert.equal(edits.heard(500).name, "Hat");
+  assert.equal(edits.playedSlot(edits.at(500)), null);
+  edits.remove([edits.at(600).id]);
+  assert.deepEqual([...edits.patternMoves([500])], [], "once that one is gone the slot is what lies on it");
+});

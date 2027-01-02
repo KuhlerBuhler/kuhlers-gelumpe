@@ -2,7 +2,7 @@
 import { parseEsxFile } from "../../src/esx-file.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 import { PatternFile } from "../../src/pattern.mjs";
-import { giveSlots, soundFacts, usedSlots } from "../../src/sample-catalog.mjs";
+import { giveSlots, movePlayedSlots, soundFacts, usedSlots } from "../../src/sample-catalog.mjs";
 import { applyPlan, emptySampleFile, parseSampleFile, planChange } from "../../src/sample-file.mjs";
 import { entryOn } from "./catalogs.mjs";
 import { decodeFile, RATE } from "./sample-editor-page.mjs";
@@ -42,10 +42,18 @@ async function loadWav(file) {
   return wav;
 }
 
+const patternsFrom = (name, parsed, bytes) => ({ name, blue: parsed.blue, used: usedSlots(Array.from({ length: parsed.count }, (_, i) => parsed.pattern(i + 1)), { blue: parsed.blue }), bytes });
+
 export async function readPatterns(file) {
   const bytes = await bytesOf(file);
-  const parsed = PatternFile.parse(bytes, { blue: true });
-  return { name: file.name, blue: parsed.blue, used: usedSlots(Array.from({ length: parsed.count }, (_, i) => parsed.pattern(i + 1)), { blue: parsed.blue }), bytes };
+  return patternsFrom(file.name, PatternFile.parse(bytes, { blue: true }), bytes);
+}
+
+/** A pattern file whose patterns play their samples on the slots of `moves` (movePlayedSlots). */
+export function movedPatterns(name, bytes, moves) {
+  const file = PatternFile.parse(bytes, { blue: true });
+  movePlayedSlots(file, moves);
+  return patternsFrom(name, file, file.toBytes());
 }
 
 /**

@@ -10,7 +10,7 @@ import { NO_SAMPLE, PARTS } from "./pattern-set.mjs";
 
 /**
  * A sample of a catalog; `audio` names its audio, null for an entry that cannot be read, which stays in the frame.
- * @typedef {{ slot: number, name: string, category: number|null, tune: number, level: boolean, oneShot: boolean, offset: number, length: number, audio: string|null }} CatalogSample
+ * @typedef {{ slot: number, name: string, category: number|null, tune: number, level: boolean, oneShot: boolean, offset: number, length: number, audio: string|null, added?: number }} CatalogSample added: when it came into its catalog (withTimes)
  * @typedef {{ at: number, size: number, audio: string }} Piece audio cut out of the file at `at`
  */
 
@@ -192,4 +192,49 @@ export function usedSlots(patterns, { blue = false } = {}) {
     }
   });
   return used;
+}
+
+/**
+ * Lets the patterns of a file play their samples on other slots.
+ * @param {import("./pattern.mjs").PatternFile} file changed in place
+ * @param {Map<number, number>} moves the new slot by the one the patterns have
+ */
+export function movePlayedSlots(file, moves) {
+  const offset = file.blue ? FIRST_USER - BLUE_FIRST_USER : 0;
+  for (let n = 1; n <= file.count; n++) {
+    const pattern = file.pattern(n);
+    let changed = false;
+    for (let part = 0; part < PARTS; part++) {
+      const number = pattern.raw("part.sample", [part]);
+      if (number === NO_SAMPLE || !moves.has(number + offset)) continue;
+      pattern.setRaw("part.sample", [part], moves.get(number + offset) - offset);
+      changed = true;
+    }
+    if (changed) file.replace(n, pattern);
+  }
+}
+
+/** Sounds that came in within this time count as one import. */
+const IMPORT_MS = 60 * 60 * 1000;
+/**
+ * The samples of a catalog with the time each came in (`added`), 0 for those it began with.
+ * @param {CatalogSample[]} samples
+ * @param {CatalogSample[]|null} before what the catalog held until now, null for a new one
+ */
+export function withTimes(samples, before, now) {
+  if (!before) return samples.map(s => ({ ...s, added: 0 }));
+  const times = new Map(before.map(s => [s.audio, s.added ?? 0]));
+  const slots = new Map(before.map(s => [s.slot, s]));
+  const here = new Set(samples.map(s => s.audio));
+  return samples.map(s => {
+    if (times.has(s.audio)) return { ...s, added: times.get(s.audio) };
+    // Changed audio on its old slot is the same sample.
+    const old = slots.get(s.slot);
+    return { ...s, added: old && !here.has(old.audio) ? old.added ?? 0 : now };
+  });
+}
+/** The slots of the samples that came in last. */
+export function lastAdded(samples) {
+  const newest = Math.max(0, ...samples.map(s => s.added ?? 0));
+  return new Set(newest ? samples.filter(s => s.added && s.added > newest - IMPORT_MS).map(s => s.slot) : []);
 }

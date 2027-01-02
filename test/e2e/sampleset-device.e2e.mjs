@@ -100,6 +100,7 @@ test("adding a WAV over USB sends it behind the old samples and the header; the 
   await page.locator("#cee-sampleset .cee-sf-row").first().waitFor();
   const before = await cardFile(page, SAMPLE);
   await page.setInputFiles("#cee-sf-wav", h.file("Dose.wav", wav({ frames: 400 })));
+  await page.locator("#cee-sf-detail").getByRole("button", { name: "Schließen" }).click();
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   await page.click("#cee-sf-save");
   await page.getByRole("button", { name: "Schreiben", exact: true }).click();

@@ -329,6 +329,17 @@ export function stemsPage(root, { client, toEditor, save }) {
   });
 
   return {
+    /** Splits a sound of another page. */
+    async take(file) {
+      await client.refresh();
+      if (reading || client.working()) { toast(aiError("busy"), "error"); return; }
+      if (open) close();
+      const files = new DataTransfer();
+      files.items.add(file);
+      pick.files = files.files;
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!go.disabled) go.click();
+    },
     select(on) {
       if (on === shown) return;
       shown = on;

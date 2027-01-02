@@ -10,7 +10,7 @@ import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { parseSampleFile, applyPlan, cleanSampleName, blueLoad, SampleFileError, playedPart, FIRST_USER, LAST_USER, BLUE_MAX, SAMPLE_MAX, TUNE_MAX, NAME_MAX } from "../../src/sample-file.mjs";
 import { sampleEdits, itemFromWav } from "../../src/sample-edits.mjs";
-import { audioKey, giveSlots, soundFacts } from "../../src/sample-catalog.mjs";
+import { audioKey, giveSlots, lastAdded, soundFacts } from "../../src/sample-catalog.mjs";
 import { toWav16 } from "../../src/loop-cut.mjs";
 import { atTempo } from "../../src/time-stretch.mjs";
 import { deviceSampleCrc, readDeviceEntry, downloadDeviceSamples, needsCompaction, SwapInterrupted, SamplesChanged } from "../../src/usb-sample-file.mjs";
@@ -22,7 +22,7 @@ import { pcmOf, peaksOf, samplePlayer } from "./sample-audio.mjs";
 import { openMenu } from "./menu.mjs";
 import { pressable } from "./row-press.mjs";
 import { BLUE_MODEL, ENTRY_HEAD, openDeviceSamples, writeDeviceSamples } from "./sample-places.mjs";
-import { readFiles } from "./sound-files.mjs";
+import { movedPatterns, readFiles } from "./sound-files.mjs";
 import { keyName } from "./key-name.mjs";
 import { searched } from "./sound-rows.mjs";
 import { changeTempo } from "./tempo-change.mjs";
@@ -67,9 +67,9 @@ const labelled = (node, label) => { node.setAttribute("aria-label", label); retu
 
 /**
  * @param {HTMLElement} root
- * @param {{ device: object, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, add: ReturnType<import("./catalog-add.mjs").catalogAdd>, write: (catalog: import("./catalogs.mjs").Catalog) => Promise<void> }} options write: the window that writes a catalog to a device
+ * @param {{ toStems?: (file: File) => void, device: object, catalogs: ReturnType<import("./catalogs.mjs").catalogStore>, add: ReturnType<import("./catalog-add.mjs").catalogAdd>, write: (catalog: import("./catalogs.mjs").Catalog) => Promise<void> }} options toStems: opens a sound in the Stem Extractor, where there is one; write: the window that writes a catalog to a device
  */
-export function samplesFilePage(root, { device, catalogs, add, write }) {
+export function samplesFilePage(root, { device, catalogs, add, write, toStems }) {
   /** "catalog", "device" for the file the Electribe reads, "card" for a copy of it on the card, null while nothing is open. */
   let source = null;
   /** The open catalog. */
@@ -82,6 +82,8 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   let parsed = null;
   /** The staged changes to `parsed`. */
   let edits = null;
+  /** The slots the samples had that came into the open catalog last. */
+  let newest = new Set();
   /** A blue Electribe is connected: the list says what it will not load. */
   let blue = false;
   let selected = new Set();
@@ -101,18 +103,25 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   const audioKeys = new WeakMap();
   const bpmOf = item => item.bpm ?? known.get(item.entry)?.bpm ?? null;
   const aboutOf = item => ({ name: item.name, seconds: item.frames && item.rate ? item.frames / item.rate : 0, bpm: bpmOf(item), tone: known.get(item.entry)?.tone ?? null });
-  /** The patterns of the open catalog that play a slot. */
-  const patternsOn = slot => (source === "catalog" && catalog.patterns?.used.get(slot)) || [];
+  /** The slots the patterns of the open catalog play, each with the numbers of the patterns. */
+  const played = () => (source === "catalog" && catalog.patterns?.used) || new Map();
+  /** The patterns of the open catalog that play the sample on a slot. */
+  const patternsOn = slot => { const item = edits.at(slot); return (item && played().get(edits.playedSlot(item))) || []; };
+  /** The slots the patterns play that have no sample. */
+  const gaps = () => [...played().keys()].filter(slot => !edits.heard(slot) && !edits.at(slot)).sort((a, b) => a - b);
+  const isNew = item => (edits.state(item) === "new" && !item.successor) || newest.has(item.first.slot);
 
   const addButton = el("button", { type: "button", className: "btn", id: "cee-sf-add", textContent: t("sounds.add"), onclick: () => void addMore() });
   const writeButton = el("button", { type: "button", className: "btn", id: "cee-sf-write", textContent: t("catalogs.write"), onclick: () => void writeCatalog() });
   const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), onclick: () => void saveAsFile() });
+  const orderButton = el("button", { type: "button", className: "btn", id: "cee-sf-order", textContent: t("sampleset.order"), onclick: () => orderByCategory() });
   const entryOf = b => [b.textContent, () => b.click(), { disabled: b.disabled }];
   // On a phone the page's rarer actions are in this menu, the stylesheet hides their buttons.
   const pageMenu = iconButton("more", t("sampleset.actions"), { id: "cee-sf-page-menu", onclick: () => {
     const box = pageMenu.getBoundingClientRect();
     openMenu(box.right, box.bottom, [
       entryOf(download),
+      ...(orderButton.hidden ? [] : [entryOf(orderButton)]),
       [t("sampleset.select.all"), () => all.click(), { disabled: busy }],
       entryOf(reset),
     ], pageMenu);
@@ -148,7 +157,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     el("option", { value: "", textContent: t("sampleset.category.all") }),
     ...CATEGORIES.map((name, i) => el("option", { value: String(i), textContent: name })).slice(FIRST_CATEGORY),
   ]), t("sampleset.category"));
-  const usedFilter = labelled(el("select", { className: "select", id: "cee-sf-used", onchange: showFirst }, [["", t("catalogs.used.all")], ["1", t("catalogs.used.yes")], ["0", t("catalogs.used.no")]].map(([value, textContent]) => el("option", { value, textContent }))), t("catalogs.used"));
+  const usedFilter = labelled(el("select", { className: "select", id: "cee-sf-used", onchange: showFirst }), t("catalogs.used"));
   const sort = labelled(el("select", { className: "select", id: "cee-sf-sort", onchange: showFirst }, [
     el("option", { value: "slot", textContent: t("sampleset.sort.slot") }),
     el("option", { value: "name", textContent: t("sampleset.sort.name") }),
@@ -196,11 +205,11 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   const more = el("button", { type: "button", className: "btn sm", id: "cee-sf-more", onclick: () => { shown += PAGE; render(); } });
   const none = el("p", { className: "muted", id: "cee-sf-none", textContent: t("sampleset.none"), hidden: true });
 
-  root.replaceChildren(el("div", { className: "actions" }, [addButton, writeButton, download, pageMenu]), job, room, tools, wavs, table, none);
+  root.replaceChildren(el("div", { className: "actions" }, [addButton, writeButton, download, orderButton, pageMenu]), job, room, tools, wavs, table, none);
 
   /**
    * Adds sounds: each on the slot it had while that is free, the others on the next free ones from `slot` on; `replace` puts the first
-   * one on `slot` whatever is there. True when at least one went in.
+   * one on `slot` whatever is there. Returns the ids of those that went in.
    * @param {import("./sound-files.mjs").Sound[]} sounds
    */
   function addSounds(sounds, { slot = FIRST_USER, replace = false } = {}) {
@@ -216,14 +225,31 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     }
     if (left.length) toast(messageText("sampleset.full", { first: slot + 1, last: LAST_USER + 1 }), "error");
     if (items.length) edits.put(items);
-    return items.length > 0;
+    return items.map(item => item.id);
   }
+
+  /** Adds sounds and brings the first of them into view; a single one opens in its window. */
+  function addAndShow(sounds, options) {
+    const clean = !edits.dirty();
+    const ids = addSounds(sounds, options);
+    if (!ids.length) return;
+    render();
+    if (options?.replace) return;
+    if (visible().filter(s => ids.includes(s.id)).length < ids.length) clearFilters();
+    shown = Math.max(shown, visible().findLastIndex(s => ids.includes(s.id)) + 1);
+    render();
+    rowOf(ids[0]).scrollIntoView({ block: "center", behavior: "instant" });
+    if (ids.length === 1) openDetail(ids[0], "cut", clean);
+    // On a phone the filters are folded away, and one of them shows only the new ones.
+    else filters.setAttribute("aria-expanded", "true");
+  }
+  function clearFilters() { for (const filter of [search, categoryFilter, usedFilter]) filter.value = ""; }
 
   async function addFiles(files, target) {
     const { groups, broken } = await readFiles(files);
     for (const { name, problem } of broken) toast(messageText("sampleset.rejected", { name, error: problem }), "error");
     const sounds = groups.flatMap(group => group.sounds);
-    if (sounds.length && addSounds(sounds, target ?? {})) render();
+    if (sounds.length) addAndShow(sounds, target ?? {});
   }
 
   /** More sounds from files or other catalogs; `options` as in catalog-add.mjs. */
@@ -231,7 +257,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     player.stop();
     try {
       const sounds = await add.more({ id: catalog?.id, present, ...options });
-      if (sounds.length && addSounds(sounds)) render();
+      if (sounds.length) addAndShow(sounds);
     } catch (e) { toast(e?.message ?? String(e), "error"); }
   }
 
@@ -264,11 +290,11 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
 
   /** Asks before samples on these slots change that patterns of the catalog play. */
   async function sureOf(slots, confirmLabel) {
-    const played = slots.filter(slot => edits.at(slot) && patternsOn(slot).length);
-    if (!played.length) return true;
+    const inUse = slots.filter(slot => patternsOn(slot).length);
+    if (!inUse.length) return true;
     return !!await window.ui?.confirm({
       title: t("catalogs.used.title"),
-      text: t("catalogs.used.text", { slots: slotList(played), count: new Set(played.flatMap(patternsOn)).size }),
+      text: t("catalogs.used.text", { slots: slotList(inUse), count: new Set(inUse.flatMap(patternsOn)).size }),
       confirmLabel, danger: true,
     });
   }
@@ -309,6 +335,14 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     else if (moved === 1) toast(t("sampleset.moved.patterns", { from: from + 1, to: edits.get(ids[0]).slot + 1 }), "info");
     else toast(t("sampleset.moved.many"), "info");
     render();
+  }
+
+  const inOrder = () => edits.inOrder(SORTS.category, new Set(gaps()));
+  /** Gives the samples of the catalog new slots, one category after the other. */
+  function orderByCategory() {
+    edits.order(inOrder());
+    toast(t(catalog.patterns ? "sampleset.ordered" : "sampleset.moved.many"), "info");
+    showFirst();
   }
 
   /** The bytes of the entries of `ids` by id, read from the card where they are not here yet; null when that was stopped or failed. */
@@ -382,7 +416,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         made.push({ name: `${name}${ending}`, wav: toWav16(atTempo(channels, rate, { from: bpmOf(item), to, samePitch }), rate), values: { ...(category === null ? {} : { category }), tune, level, oneShot, ...(loop === null ? {} : { loop: Math.round(((from + loop) * bpmOf(item)) / to) * 2 * channels.length }) }, bpm: to });
       }
       selected.clear();
-      if (addSounds(made)) render();
+      if (made.length) addAndShow(made);
     });
   }
 
@@ -456,21 +490,33 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     const query = search.value.trim();
     const wanted = searched(query);
     const category = categoryFilter.value;
-    const used = usedFilter.hidden ? "" : usedFilter.value;
-    return edits.items.filter(s => (wanted(aboutOf(s)) || String(s.slot + 1).includes(query)) && (category === "" || s.category === Number(category))
-      && (used === "" || (used === "1") === patternsOn(s.slot).length > 0)).sort(SORTS[sort.value]);
+    const use = usedFilter.value;
+    const uses = { "": () => true, new: isNew, 1: s => patternsOn(s.slot).length > 0, 0: s => !patternsOn(s.slot).length };
+    return edits.items.filter(s => (wanted(aboutOf(s)) || String(s.slot + 1).includes(query)) && (category === "" || s.category === Number(category)) && uses[use](s)).sort(SORTS[sort.value]);
+  }
+
+  /** Offers what the samples can be narrowed down to, and lets go of a choice that is none any more. */
+  function renderUses() {
+    const fresh = edits.items.filter(isNew).length;
+    const options = [["", "catalogs.used.all"], ...(fresh && fresh < edits.items.length ? [["new", "sampleset.newOnes"]] : []), ...(played().size ? [["1", "catalogs.used.yes"], ["0", "catalogs.used.no"]] : [])];
+    usedFilter.hidden = options.length === 1;
+    if (options.map(([value]) => value).join() === [...usedFilter.options].map(option => option.value).join()) return;
+    const { value: before } = usedFilter;
+    usedFilter.replaceChildren(...options.map(([value, key]) => el("option", { value, textContent: t(key) })));
+    usedFilter.value = options.some(([value]) => value === before) ? before : "";
   }
 
   /** The summary, the memory bar and the buttons. */
   function renderHead() {
     pageMenu.hidden = addButton.hidden = download.hidden = !parsed;
-    writeButton.hidden = !parsed || source !== "catalog";
+    writeButton.hidden = orderButton.hidden = !parsed || source !== "catalog";
     pageMenu.disabled = addButton.disabled = writeButton.disabled = download.disabled = busy;
     room.hidden = tools.hidden = !parsed;
-    usedFilter.hidden = !(source === "catalog" && catalog.patterns);
     wavs.disabled = !parsed || busy;
     if (!parsed) { batch.hidden = true; return null; }
+    renderUses();
     const dirty = edits.dirty();
+    orderButton.disabled = busy || source !== "catalog" || !inOrder().size;
     save.textContent = source === "catalog" ? t("common.save") : t("sampleset.device.write");
     save.disabled = reset.disabled = !dirty || busy;
     undo.disabled = !edits.canUndo || busy;
@@ -507,11 +553,10 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
         act ? labelled(el("button", { type: "button", className: "btn sm", textContent: t(label), title: t(title), disabled: busy, onclick: () => act(list.map(s => s.id)) }), t(title)) : null,
       ]);
     }));
-    const taken = edits.taken();
-    const gaps = source === "catalog" ? [...catalog.patterns?.used.keys() ?? []].filter(slot => !taken.has(slot)).sort((a, b) => a - b) : [];
-    if (gaps.length) {
-      const fill = el("button", { type: "button", className: "btn sm", id: "cee-sf-fill", textContent: t("sounds.gaps.fill"), disabled: busy, onclick: () => void addMore({ only: new Set(gaps) }) });
-      skips.append(el("div", { className: "cee-sf-skip", id: "cee-sf-gaps" }, [stateText("warn", t("catalogs.gaps", { slots: slotList(gaps) })), fill]));
+    const missing = gaps();
+    if (missing.length) {
+      const fill = el("button", { type: "button", className: "btn sm", id: "cee-sf-fill", textContent: t("sounds.gaps.fill"), disabled: busy, onclick: () => void addMore({ only: new Set(missing) }) });
+      skips.append(el("div", { className: "cee-sf-skip", id: "cee-sf-gaps" }, [stateText("warn", t("catalogs.gaps", { slots: slotList(missing) })), fill]));
     }
     skips.hidden = !skips.childElementCount;
   }
@@ -579,16 +624,19 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     return played >= RATES.min && played <= RATES.max ? played : rate;
   }
 
-  /** One sample in a window: its sound with everything to cut and change it, and its values, which are staged at once like in the table. */
-  function openDetail(id, tab = "cut") {
+  /**
+   * One sample in a window: its sound with everything to cut and change it, and its values, which are staged at once like in the table.
+   * `justAdded`: nothing but this new sample waits to be saved.
+   */
+  function openDetail(id, tab = "cut", justAdded = false) {
     const s = edits.get(id);
     const fields = fieldsOf(s);
     /** Whether saving here saves the catalog: only when nothing else was open in it. */
-    const alone = source === "catalog" && !edits.dirty();
+    const alone = source === "catalog" && (justAdded || !edits.dirty());
     const cuttable = !s.problem && s.slot >= FIRST_USER;
     let editor = null;
-    /** Whether a value was changed here. */
-    let typed = false;
+    /** Whether there is something to save without a change of the sound. */
+    let typed = alone && justAdded;
     /** The rate in the file, which TUNE does not change. */
     let fileRate = 0;
     const field = (key, control, className = "") => el("div", { className: `ui-field ${className}` }, [el("span", { className: "ui-field-label", textContent: t(key), ariaHidden: "true" }), control]);
@@ -603,7 +651,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     };
     detail = { id, title: heading, canvas: el("canvas", { ariaHidden: "true" }), play: hear, slot: fields.slot, note: el("div", { className: "cee-sf-note" }) };
     const sound = el("div", { className: "cee-sec" }, el("div", { className: "cee-sf-listen" }, [hear, detail.canvas]));
-    const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-detail-save", textContent: t("common.save"), disabled: true, onclick: () => void saveSound() });
+    const saveButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-detail-save", textContent: t("common.save"), disabled: !typed, onclick: () => void saveSound() });
 
     /** Brings the sound into the window, from `raw` as entriesOf() gives it. */
     async function showSound(raw, heard = false) {
@@ -639,7 +687,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       const loop = editor.loopPoint;
       const values = { oneShot: loop === null, ...(loop === null ? {} : { loop: loop * 2 * editor.channels.length }) };
       if (!editor.changed) { editRow(id, values); editor.saved(); return edits.get(id); }
-      if (!addSounds([{ name, wav: wav(), bpm: editor.bpm, values: { ...(category === null ? {} : { category }), tune, level, ...values } }], { slot, replace: true })) return null;
+      if (!addSounds([{ name, wav: wav(), bpm: editor.bpm, values: { ...(category === null ? {} : { category }), tune, level, ...values } }], { slot, replace: true }).length) return null;
       editor.saved();
       return edits.at(slot);
     }
@@ -659,10 +707,16 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
       openMenu(box.right, box.bottom, [
         [t("sampleset.replace"), async () => { const { slot } = edits.get(id); if (await leave()) await pickWavs({ slot, replace: true }); }, { disabled: s.slot < FIRST_USER }],
         [t("sampleset.saveWav"), () => (editor?.dirty ? saveFile(wav(), fileName(edits.get(id)), { type: "audio/wav", analytics: { feature: "sample_set" } }) : void saveWavs([id])), { disabled: !!s.problem }],
+        ...(toStems ? [[t("stems.open"), openInStems, { disabled: !!s.problem }]] : []),
         [t("sampleset.optimize"), () => { const item = editor?.dirty ? stageSound() : edits.get(id); if (!item) return; dialog.close(); void optimize([item.id]); }, { disabled: blue || !s.editable || s.slot < FIRST_USER }],
         [t("common.remove"), () => { dialog.close(); void drop([id]); }],
       ], menuButton);
     } });
+    async function openInStems() {
+      const bytes = editor?.dirty ? wav() : (await entriesOf([id]))?.get(id);
+      const name = `${title(edits.get(id))}.wav`;
+      if (bytes && await leave()) toStems(new File([bytes], name, { type: "audio/wav" }));
+    }
     menuButton.setAttribute("aria-haspopup", "menu");
     const values = el("div", { className: "cee-sec", oninput: () => { typed = true; saveButton.disabled = false; } }, [
       el("div", { className: "cee-sf-fields" }, [
@@ -877,6 +931,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     base = header;
     parsed = file;
     edits = sampleEdits(header, file);
+    newest = source === "catalog" ? lastAdded(catalog.samples) : new Set();
     selected = new Set();
     openGaps = new Set();
     shown = PAGE;
@@ -890,7 +945,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
     player.stop();
     source = catalog = copy = base = parsed = edits = null;
     selected = new Set();
-    for (const filter of [search, categoryFilter, usedFilter]) filter.value = "";
+    clearFilters();
     render();
   }
 
@@ -915,7 +970,7 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
 
   /** A sound of the editor, into the open list. */
   function addSound({ name, wav, bpm }) {
-    if (addSounds([{ name, wav, bpm }])) render();
+    if (addSounds([{ name, wav, bpm }]).length) render();
   }
 
   /** The progress of a running job in the page: its phase and how far it is; `cancel` adds a button that stops it. */
@@ -977,7 +1032,12 @@ export function samplesFilePage(root, { device, catalogs, add, write }) {
   async function saveToCatalog() {
     const { id } = catalog;
     const bpm = new Map(edits.items.filter(i => i.bpm).map(i => [i.slot, i.bpm]));
-    const ok = await busyWith(t("catalogs.saving"), async p => { await catalogs.store({ id }, applyPlan(base, edits.plan()), { step: p.step, bpm }); return true; });
+    const ok = await busyWith(t("catalogs.saving"), async p => {
+      const moves = edits.patternMoves(played().keys());
+      const patterns = moves.size ? movedPatterns(catalog.patterns.name, await catalogs.patternsOf(id), moves) : undefined;
+      await catalogs.store({ id, patterns }, applyPlan(base, edits.plan()), { step: p.step, bpm });
+      return true;
+    });
     if (ok) await openCatalog(id);
     return !!ok;
   }

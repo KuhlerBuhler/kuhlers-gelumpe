@@ -29,6 +29,8 @@ const savedFile = async page => {
   await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);
   return saved(page, () => page.click("#cee-sf-download"));
 };
+/** One new sample opens in its window. */
+const closeWindow = page => page.locator("#cee-sf-detail").getByRole("button", { name: "Schließen" }).click();
 
 test("a sample file becomes a catalogue: the list shows its samples, the name of the catalogue stands above", async () => {
   const page = await open();
@@ -75,6 +77,7 @@ test("adding a WAV takes the first free user slot and the file name; save writes
   const page = await open();
   const old = readFileSync(h.file("e2sSample.all", file({ 500: "Kick", 501: "Snare", 502: "Hat" })));
   await page.setInputFiles("#cee-sf-wav", h.file("Dose.wav", wav({ frames: 120 })));
+  await closeWindow(page);
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat", "Dose"]);
   assert.equal(await page.locator(".cee-sf-row[data-state=new] .cee-sf-nr input").inputValue(), "504");
@@ -86,6 +89,7 @@ test("adding a WAV takes the first free user slot and the file name; save writes
 test("a WAV of a kind the Electribe does not play is converted, one that nothing can read is refused with the reason", async () => {
   const page = await open();
   await page.setInputFiles("#cee-sf-wav", h.file("eight.wav", wav({ bits: 8 })));
+  await closeWindow(page);
   await page.locator(".cee-sf-row[data-state=new]", { hasText: "16 Bit" }).waitFor();
   const cut = wav({ bits: 8 });
   cut.set([0, 0], 22);
@@ -99,6 +103,7 @@ test("Änderungen verwerfen puts the list back", async () => {
   const page = await open();
   await menu(page, 501, "Entfernen");
   await page.setInputFiles("#cee-sf-wav", h.file("x.wav", wav()));
+  await closeWindow(page);
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   await page.click("#cee-sf-reset");
   assert.deepEqual(await rows(page), ["Kick", "Snare", "Hat"]);
@@ -108,11 +113,13 @@ test("Änderungen verwerfen puts the list back", async () => {
 test("removing a new row drops it; remove one and add one in a single save", async () => {
   const page = await open();
   await page.setInputFiles("#cee-sf-wav", h.file("N.wav", wav()));
+  await closeWindow(page);
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   await menu(page, 504, "Entfernen");
   assert.equal(await page.locator(".cee-sf-row[data-state=new]").count(), 0);
   await menu(page, 501, "Entfernen");
   await page.setInputFiles("#cee-sf-wav", h.file("N2.wav", wav()));
+  await closeWindow(page);
   await page.locator(".cee-sf-row[data-state=new]").waitFor();
   const next = parseSampleFile(await savedFile(page));
   assert.deepEqual(next.samples.map(s => [s.slot, s.name]), [[500, "N2"], [501, "Snare"], [502, "Hat"]], "the new sample takes the slot that was freed");
@@ -214,7 +221,7 @@ test("on a phone a tap opens the values in a window, a long press picks samples 
   assert.equal(await detail.count(), 0);
   await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await page.click("#cee-sf-page-menu");
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Als Datei speichern", "Alle auswählen", "Änderungen verwerfen"]);
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Als Datei speichern", "Nach Kategorie ordnen", "Alle auswählen", "Änderungen verwerfen"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 
@@ -265,6 +272,7 @@ test("a sample is saved as a WAV that brings its settings back, and one is repla
 test("play turns into stop and back when the sample is over", async () => {
   const page = await open();
   await page.setInputFiles("#cee-sf-wav", h.file("Lang.wav", wav({ frames: 24000 })));
+  await closeWindow(page);
   const button = row(page, 504).locator(".cee-sf-play");
   await button.click();
   await page.getByRole("button", { name: "Lang anhalten" }).waitFor();
@@ -277,10 +285,12 @@ test("one list for red and blue: a 24-bit stereo WAV becomes 16-bit stereo, opti
   assert.equal(await page.locator("#cee-sampleset input[value=blue]").count(), 0);
   assert.equal(await page.locator("#cee-sf-blue-summary").isHidden(), true, "nothing about the blue without one");
   await page.setInputFiles("#cee-sf-wav", h.file("Deep.wav", wav({ frames: 90, bits: 24, channels: 2 })));
+  await closeWindow(page);
   const added = page.locator(".cee-sf-row[data-state=new]");
   await added.waitFor();
   assert.match(await added.textContent(), /48 kHz, 16 Bit, Stereo/);
   await page.setInputFiles("#cee-sf-wav", h.file("Half.wav", wav({ frames: 90, bits: 24, channels: 2 })));
+  await closeWindow(page);
   await added.nth(1).waitFor();
   await menu(page, 505, /^Speicher halbieren/);
   assert.equal(await row(page, 505).locator(".cee-sf-tune input").inputValue(), "-12");

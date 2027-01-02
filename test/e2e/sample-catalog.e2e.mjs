@@ -63,6 +63,8 @@ const home = async page => { await page.locator(".cee-crumb-link").click(); awai
 const openCatalog = async (page, name) => { await page.locator("#cee-catalogs").getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.locator("#cee-sf-add").waitFor(); };
 const catalogMenu = async (page, name, entry) => { await page.getByRole("button", { name: `Mehr zu ${name}`, exact: true }).click(); await page.getByRole("menuitem", { name: entry }).click(); };
 const saveChanges = async page => { await page.click("#cee-sf-save"); await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled); };
+/** One new sample opens in its window. */
+const closeWindow = page => page.locator("#cee-sf-detail").getByRole("button", { name: "Schließen" }).click();
 const fileOfOpen = page => h.download(page, () => page.click("#cee-sf-download"));
 
 test("two catalogues with samples and patterns are there after a restart and give their files back byte for byte", async () => {
@@ -102,7 +104,7 @@ test("a catalogue is made empty, renamed, copied and deleted; the audio the copy
   await ask.getByRole("button", { name: "Anlegen" }).click();
   await page.click("#cee-sf-add");
   await pick(page, [["Kick.wav", wav({ frames: 70 })]]);
-  await rows(page).first().waitFor();
+  await closeWindow(page);
   await saveChanges(page);
   await home(page);
   await catalogMenu(page, "Set", "Duplizieren");
@@ -128,7 +130,7 @@ test("a broken sample is named, the others are in the catalogue", async () => {
   await page.locator("#cee-add-broken li", { hasText: "502" }).waitFor();
   assert.match(await page.locator("#cee-add .ui-dialog-text").first().textContent(), /Schon im Katalog: 1/);
   await page.getByRole("dialog").locator("footer").getByRole("button", { name: "Schließen" }).click();
-  await page.locator("#cee-sampleset .cee-sf-row").nth(2).waitFor();
+  await closeWindow(page);
   assert.deepEqual(await names(page), ["Good", "Cut", "Kick"]);
   assert.deepEqual(page.errors, []);
 });
@@ -410,6 +412,60 @@ test("patterns of a blue Electribe show the samples they play and are not writte
   await page.getByRole("dialog", { name: "Emulator neu starten?" }).getByRole("button", { name: "Abbrechen" }).click();
   assert.deepEqual(samples(fake.card.own["KORG/blechtribe/Sample/e2sSample.all"]), [[500, "Kick"], [501, "Snare"]]);
   assert.ok(!Object.keys(fake.card.own).some(path => path.endsWith("allpat")));
+  assert.deepEqual(page.errors, []);
+});
+
+test("one imported sample opens in its window and is saved from there, several can be shown alone, also after saving", async () => {
+  const page = await start();
+  await create(page, ["Live.all", fileOf(Array.from({ length: 120 }, (_, i) => [500 + i, `S${i}`, 50 + i]))]);
+  const add = async (...files) => { await page.click("#cee-sf-add"); await pick(page, files); };
+  assert.equal(await page.locator("#cee-sf-used").isVisible(), false, "nothing is new, no patterns");
+  await page.fill("#cee-sf-search", "S1");
+  await add(["Solo.wav", wav({ frames: 400 })]);
+  const window = page.getByRole("dialog", { name: "Solo" });
+  await window.locator("#cee-cut-result").waitFor();
+  assert.equal(await window.locator("#cee-sf-detail-save").isEnabled(), true);
+  assert.equal(await page.inputValue("#cee-sf-search"), "", "a search that hides it is gone");
+  const visible = () => page.locator('.cee-sf-table tr[data-slot="620"]').evaluate(row => { const { top, bottom } = row.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; });
+  assert.equal(await visible(), true, "the list stands at the sample, behind its first page");
+  await window.locator("#cee-sf-detail-save").click();
+  await page.waitForFunction(() => document.querySelector("#cee-sf-job").hidden && document.querySelector("#cee-sf-save").disabled);
+  assert.deepEqual(samples(await fileOfOpen(page)).at(-1), [620, "Solo"]);
+
+  await add(["A.wav", wav({ frames: 410 })], ["B.wav", wav({ frames: 420 })]);
+  await page.locator("#cee-sf-more").waitFor({ state: "detached" });
+  await page.selectOption("#cee-sf-used", { label: "Nur neue" });
+  assert.deepEqual(await names(page), ["Solo", "A", "B"]);
+  assert.deepEqual(await severeViolations(page), []);
+  await saveChanges(page);
+  assert.deepEqual(await names(page), ["Solo", "A", "B"], "saved they are still the new ones");
+  await page.selectOption("#cee-sf-used", { label: "Alle Samples" });
+  assert.equal(await rows(page).count(), 100);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a catalogue is ordered by category; its patterns still play their samples, undo takes it back", async () => {
+  const page = await start();
+  const patterns = patternsWith([500, 501, 510], [503]);
+  await create(page, ["Live.all", fileOf([[500, "Hat", 100, { category: 7 }], [501, "Kick", 110, { category: 2 }], [503, "Snare", 120, { category: 4 }], [504, "Kick 2", 130, { category: 2 }]])], ["Live.e2sallpat", patterns]);
+  const order = page.locator("#cee-sf-order");
+  await order.click();
+  await toast(page, "Geordnet. Die Patterns in diesem Katalog spielen weiter ihre Samples.");
+  assert.equal(await order.isDisabled(), true, "in order already");
+  const ordered = [[501, "Kick"], [502, "Kick 2"], [503, "Snare"], [504, "Hat"]];
+  assert.deepEqual(await listed(page), ordered);
+  assert.match(await page.locator("#cee-sf-gaps").textContent(), /511/);
+  await page.selectOption("#cee-sf-used", { label: "In Patterns benutzt" });
+  assert.deepEqual(await names(page), ["Kick", "Snare", "Hat"]);
+  await page.selectOption("#cee-sf-used", { label: "Alle Samples" });
+  await page.click("#cee-sf-undo");
+  assert.deepEqual(await names(page), ["Hat", "Kick", "Snare", "Kick 2"]);
+  await page.click("#cee-sf-redo");
+  await saveChanges(page);
+  assert.deepEqual(await listed(page), ordered);
+  await home(page);
+  const moved = await h.download(page, () => catalogMenu(page, "Live", "Pattern-Datei speichern"));
+  assert.ok(Buffer.from(moved).equals(Buffer.from(patternsWith([503, 500, 510], [502]))));
   assert.deepEqual(page.errors, []);
 });
 
