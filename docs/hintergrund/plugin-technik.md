@@ -454,10 +454,11 @@ Part. Die Pads wählen den Part (`korg.padHold`, solange die App offen ist), 1 w
 wird nichts. Im Simulator geprüft, laut Autor am Gerät.
 
 **Better Accent** (aus der Community, nach dem TD-3-MO) läuft im Hintergrund unter TOOLS. Ein Step mit
-Velocity über 96 ist ein Accent: beim `step` schreibt es für diesen Part die Accent-Werte von EG INT, DECAY und LEVEL, bei
-einem Step darunter die normalen. SHIFT + EG INT, DECAY oder LEVEL setzt die Accent-Werte des gewählten Parts
-(`korg.knobHold` hält die drei Regler dann von der Firmware fern), ohne SHIFT merkt es sich die normalen Werte. STOP stellt
-die normalen Werte wieder her. Es wirkt auf alle 16 Parts (`maxParts = 15`) und liest je Part nur Step, On und Velocity, damit der Step-Handler im Zeitbudget bleibt. Ein WRITE während eines Accents speichert die Accent-Werte. Im Simulator geprüft, laut Autor am Gerät.
+Velocity über 96 ist ein Accent: beim `step` schreibt es für diesen Part die Accent-Werte von EG INT, DECAY und LEVEL, beim
+nächsten Step ohne Accent die normalen. SHIFT + EG INT, DECAY oder LEVEL setzt die Accent-Werte des gewählten Parts und zeigt sie
+in einem Fenster (`korg.knobHold` hält die drei Regler dann von der Firmware fern). STOP stellt die normalen Werte wieder her. Es
+wirkt auf alle 16 Parts, schreibt nur am Anfang und am Ende eines Accents und lässt Parts ohne gesetzten Accent-Wert in Ruhe. Die
+normalen Werte liest es am Anfang jedes Accents, weil `patternChange` schon bei der Wahl kommt und das Pattern erst später lädt. Ein WRITE während eines Accents speichert die Accent-Werte. Im Simulator geprüft, laut Autor am Gerät.
 
 **Easy Slides** (aus der Community) läuft im Hintergrund unter TOOLS: ein TIE-Step (Gate über 96) und der
 Step danach bekommen 35 mehr Glide, die zwei Noten gleiten ineinander. SHIFT + PITCH/GLIDE setzt das Grund-Glide des
