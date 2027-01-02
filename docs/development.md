@@ -391,6 +391,7 @@ oder `.byte`.
 | `tools/patch/` | Patches (ARM-Code, Haken, Plugin-VM) und ihre Python-Tests |
 | `tools/esx/` | ESX-1: Emulator mit SH-3-Kern, Dienst, Startphase und Prüfung vor dem Export (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
 | `tools/device/` | Werkzeuge am echten Gerät: Flash lesen, LEDs, Bildschirm, FatFs-Sonde |
+| `tools/gel.mjs` | Kurzbefehle für den Alltag: Stand und Fehler eines Pull Requests, Suche, neuer Worktree, Firmware mit dem BLECH-Satz bauen ([AGENTS.md](../AGENTS.md)) |
 | `tools/release*.mjs`, `tools/set-version.mjs` | Release |
 | `tools/alsa-sysex.*` | Linux-Sender für große SysEx-Nachrichten ([alsa-sysex.md](../tools/alsa-sysex.md)) |
 | `src-tauri/` | die Desktop-App |
