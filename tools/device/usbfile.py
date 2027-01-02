@@ -295,7 +295,7 @@ def boot_ready(link):
     """Refuses a firmware without FLAG_BOOT_FILES: the blue Electribe 2, whose boot menu takes no file, or an older BLECH."""
     if not link.flags & FLAG_BOOT_FILES:
         if link.model == BLUE:
-            raise SystemExit("the blue Electribe has no boot menu; firmware files on the card work with the red one only")
+            raise SystemExit("the blue Electribe takes no extra firmware over USB; this works with the red one only")
         raise SystemExit(f"INFO flags {link.flags:#x}: this firmware keeps no firmware files for the boot menu, update it first")
 
 
