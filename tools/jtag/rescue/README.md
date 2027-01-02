@@ -5,7 +5,7 @@ power on, later "00". They run on the Pi from this folder (`sudo`, OpenOCD 0.12 
 `../am1802.cfg` found through `openocd -s ..`. No firmware image is included.
 
 Like the scripts one level up, nothing here writes to flash. Power off and on undoes everything; the flash only changes
-when SOFTWARE UPDATE runs, and `debrick.sh` presses that yes on its own once the device shows "Are You Sure ?".
+when SOFTWARE UPDATE runs, and you press the keys for that on the device; `debrick.sh` only tells you which.
 
 ## Files
 
@@ -25,20 +25,27 @@ when SOFTWARE UPDATE runs, and `debrick.sh` presses that yes on its own once the
 | `jt.py` | Memory read/write over that port; `python3 jt.py disp` prints the LCD buffer as text |
 | `press2.py` | Presses panel keys from JTAG: `python3 press2.py [--model red\|blue] install menu left show`; `update` walks to SOFTWARE UPDATE "Are You Sure ?" checking the screen number after each step, `confirm` is the yes. Writes a stub at `0xC1000100` that queues a key message in a task context and returns to the interrupted PC. Checked in the emulator by `tools/emu/jtag_keys_probe.py` |
 
-`image.bin` is SYSTEM.VSB without its first 0x100 bytes (exactly 0x200000 bytes). Take the firmware the device had
-before it broke, or a fresh build on the owner's ORIGINAL.BIN.
+`image.bin` is SYSTEM.VSB without its first 0x100 bytes (exactly 0x200000 bytes). Use Korg's original 2.02 for the
+model, as `debrick.sh` does.
 
 ## Steps
+
+`debrick.sh` does steps 2 and 3. By hand:
 
 1. Wires onto J9 (silk print GND TMS TCK TRST TDI TDO, see `../photos/`), device off. Wiring plan:
    [verkabelung-j9-pi4.png](../photos/verkabelung-j9-pi4.png): GND to Pi pin 39, the other five to pins 23, 29, 31,
    33, 37 in any order.
-2. `./late.sh image.bin`, then switch the device on. Expect `TTB 0x8001c000` and the image's first words.
-3. Read the display: `python3 jt.py disp`. If it shows "00", the firmware waits for the panel MCU: check the
+2. `sudo python3 find-pins.py --out found.cfg --wait 120`, then switch the device on: it finds the order of the wires.
+   `pi4.cfg` fits only its own order.
+3. `CFG=found.cfg PATCH=0xc0038a54=0xe12fff1e ./late.sh image.bin` (blue: `PATCH=0xc0034b34=0xe12fff1e`; the patch keeps
+   the power key from switching off, see Pitfalls), then switch the device off and on and hold the power key until the LEDs
+   at the bottom light up. Expect `TTB 0x8001c000` and the image's first words.
+4. Read the display: `python3 jt.py disp`. If it shows "00", the firmware waits for the panel MCU: check the
    C272 cable to the panel board (on 13.11. it sat crooked).
-4. `python3 press2.py --model red update`, then `python3 press2.py --model red confirm` (or on the device: MENU, EDIT <
-   to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE, the last entry, then MENU three times). The SD card needs a
-   good SYSTEM.VSB; without a card the list has no SOFTWARE UPDATE.
+5. On the device: MENU, EDIT < to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE, the last entry, then MENU three
+   times. The SD card needs a good SYSTEM.VSB; without a card the list has no SOFTWARE UPDATE. Over JTAG
+   `python3 press2.py --model red update`, then `python3 press2.py --model red confirm` do the same in the emulator; on
+   the red device `update` paged past DATA UTILITY (cause unknown).
 
 ## Pitfalls
 

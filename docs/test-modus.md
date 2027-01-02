@@ -5,7 +5,8 @@ Regler, die 16 Pads und das Touchpad. Dazu kommt der Test-Modus: das Gerät sieh
 So kann man am Gerät testen, ohne davorzusitzen und ohne dass ein leuchtendes Gerät im Raum stört.
 
 Gemessen im Emulator mit Hacktribe 2.02, Korgs Original 2.02 rot und blau, jeweils mit dem BLECHTRIBE-Satz
-([Messung](messungen/2026-10-29-test-modus-fernsteuerung.md)). **Am Gerät noch nicht geprüft.**
+([Messung](messungen/2026-10-29-test-modus-fernsteuerung.md)). Am roten Gerät gehen Tasten, Regler, Pads und das Touchpad
+über USB, der Test-Modus ist dort gesperrt ([Ein und aus](#ein-und-aus)).
 
 ## Was der Test-Modus macht
 
@@ -32,7 +33,11 @@ Nur über USB:
 
 Am Gerät ist `testmode=on` gesperrt: Am 31.10.2026 hat es eine rote Electribe eingefroren (Display blieb an, keine
 Antwort mehr über SysEx, nur Aus- und Einschalten half). `remote_press.py` verweigert es bis zum Fix, mit `--emu` geht
-es weiter. Tasten, Regler, Pads und das Touchpad über USB gingen am Gerät.
+es weiter.
+
+Auch ohne Test-Modus kann ein rotes Gerät hängen: Nach einem Lauf von `remote_press.py` bekam der nächste Werkzeugstart keine
+Antwort mehr, nur Aus- und Einschalten half. Schick darum alle Schritte in einem Aufruf. Die Ursache ist **offen**
+([Messung](messungen/2026-11-15-remote-exec-haenger.md)).
 
 Ein Plugin liest den Zustand über `korg.system.testMode` ([Plugins](plugins/settings.md)), setzen kann es ihn nicht: ein Plugin,
 das ihn beim Start einschaltet, ließe das Gerät bei jedem Einschalten dunkel.
@@ -47,7 +52,7 @@ Lauf seine alten Bytes zurück.
 
 ```bash
 python3 tools/device/remote_press.py --dry-run menu
-python3 tools/device/remote_press.py testmode=on menu edit_next +1 exit --screen
+python3 tools/device/remote_press.py --emu BLECH.VSB testmode=on menu edit_next +1 exit --screen
 python3 tools/device/remote_press.py level=200 cutoff-2 pad5 pad3:64 touch=400,300 shift:down edit_next shift:up
 python3 tools/device/remote_press.py testmode=off
 ```
@@ -81,10 +86,9 @@ Display und LEDs des Geräts liest die App aus seinem RAM in die Zeichnung, in e
 (`mirror` in `site/app/device.mjs`): das Display wieder, sobald das letzte Lesen fertig ist, und gleich nach jeder Eingabe,
 die LEDs viermal je Sekunde dazwischen. Zwischen zwei Lesungen bleibt die Leitung 40 ms frei, für eine Aktion, die auf die
 Sitzung wartet. Gezeichnet wird nur, was sich geändert hat. Ein Display-Lesen dauert im Emulator etwa 180 ms, ein LED-Lesen
-etwa 110 ms (Median aus 30, Hacktribe 2.02 mit BLECH; Quelle: Messung). Früher liefen beide auf eigenen Uhren (Display 1x,
-LEDs 4x je Sekunde), und das Display ließ seine Runde aus, solange die LEDs gelesen wurden: fiel der Takt des Displays in
-das LED-Lesen, konnte es nie mehr drankommen, und die Zeichnung stand (hergeleitet, am Gerät nicht nachgestellt). Scheitert das Display-Lesen dreimal hintereinander, sagt die
-Seite es einmal und liest jede Sekunde weiter.
+etwa 110 ms (Median aus 30, Hacktribe 2.02 mit BLECH; Quelle: Messung). Nach einem LED-Lesen kommt
+immer zuerst das Display dran. Die Regler der Zeichnung folgen den Reglern am Gerät. Scheitert das Display-Lesen dreimal
+hintereinander, sagt die Seite es einmal und liest jede Sekunde weiter.
 
 Nach jedem Schritt steht, wo das Gerät ist (Bildschirm, Seite, Part). Die Konsole des Editors hat dieselben Wege:
 `KORG.press`, `KORG.turn(n, "cutoff")`, `KORG.knob("level", 200)`, `KORG.pad(5)`, `KORG.touch(400, 300)`,

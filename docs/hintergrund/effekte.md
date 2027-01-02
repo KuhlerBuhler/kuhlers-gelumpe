@@ -1,32 +1,35 @@
 # Effekte und Klangfunktionen: Hintergrund
 
-Wissensseite zu den Effekt-Funktionen und Klangfunktionen von BLECH, nach Themen geordnet: Effektdatei vom Gerät lesen, freier Effektplatz hinter dem Menü, Effekte beim Start
-neu anwenden, Pegel und Röhrenkurve, TAP Motion einmal, Glide und CUTOFF auf allen Parts, Filter-Schnellschalter, Touch Scale Umfang 0,
+Wissensseite zu den Effekt-Funktionen und Klangfunktionen von BLECH, nach Themen geordnet: Effektdatei über SysEx lesen und schreiben, freier Effektplatz hinter dem Menü, Effekte beim Start
+neu anwenden, Pegel und Röhrenkurve, TAP Motion einmal, Touch im Takt, Glide und CUTOFF auf allen Parts, Filter-Schnellschalter, Touch Scale Umfang 0,
 Spettro und der Start-Haken der blauen Electribe. Die Katalog-Effekte selbst stehen im [Effekt-Katalog](../effekt-katalog.md).
 Die rohen Messnotizen stehen in der Git-Historie (`git show 03c7827adc7b:docs/messungen/<Datei>`), die Quelle steht unter jedem Abschnitt.
 
 Markierungen: **gemessen** (Emulator oder Gerät, steht dabei), **offline** (Code gelesen), **hergeleitet**, **offen**. Wo nichts anderes
 steht, ist am Gerät nichts geprüft.
 
-## Effektdatei `e2sFx.all` über SysEx lesen
+## Effektdatei `e2sFx.all` über SysEx lesen und schreiben
 
-Die App liest die Effekt-Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` von der Karte ohne Kartenleser
+Die App liest und schreibt die Effekt-Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` auf der Karte ohne Kartenleser
 ([Effekte vom Gerät](../messungen/2026-11-14-effekte-vom-geraet.md), Dateitabelle in [Sample-Datei](sample-datei.md)).
 
-- **offline:** die Bits 30 und 29 im Offset von FILE READ wählen `SD:KORG/blechtribe/Presets/e2sFx.all`, den Pfad, den der Lader beim
-  Start liest (`tools/patch/fx_card.s`). Grenze 256 MiB wie bei der Sample-Datei. `BLECH.FILE_FX` in `src/protocol.mjs`, `FILE_FX` in
+- **offline:** die Bits 30 und 29 im Offset von FILE READ und FILE BEGIN wählen `SD:KORG/blechtribe/Presets/e2sFx.all`, den Pfad, den der Lader beim
+  Start liest (`tools/patch/fx_card.s`). Grenze beim Lesen 256 MiB wie bei der Sample-Datei, beim Schreiben `0x500000`. `BLECH.FILE_FX` in `src/protocol.mjs`, `FILE_FX` in
   `tools/patch/blech_sysex.py`.
-- **offline:** nur lesen. FILE BEGIN mit denselben Bits sagt Status 3 und schreibt nichts. Mit Bit 31 dazu nennen die Bits keine Datei,
-  READ und BEGIN sagen Status 3. Eine ältere Firmware sagt bei READ ebenfalls Status 3, daran erkennt die App sie (kein INFO-Bit dafür).
-  Fehlt die Datei: Status 6.
+- **offline:** FILE BEGIN legt die Datei bei Offset 0 neu an, auch den Ordner `Presets`, und liest jeden Block von der Karte zurück. INFO sagt
+  beides: Flag `0x100` für das Lesen (nur rot), `0x800` für das Schreiben (rot und blau). Mit Bit 31 dazu nennen die Bits keine Datei,
+  READ und BEGIN sagen Status 3. Fehlt die Datei: Status 6.
 - **gemessen (Emulator, Hacktribe und Korg Original, `fx_read_cases` in `tools/emu/sysex_cases.py`):** `fx_read` (66313 Byte, Größe stimmt,
-  in 3 Blöcken gleich zurückgelesen), `fx_read_tail` (READ über das Ende gibt die letzten 100 Byte), `fx_write_refused` (Status 3, Datei
-  unverändert), `fx_missing` (Status 6). `bit29_refusals` liest mit Bit 29 allein, mit 31 und 29 und mit 31, 30 und 29: Status 3.
+  in 3 Blöcken gleich zurückgelesen), `fx_read_tail` (READ über das Ende gibt die letzten 100 Byte), `fx_write_refused` (BEGIN mit Bit 31, 30
+  und 29: Status 3, Datei unverändert), `fx_missing` (Status 6). `bit29_refusals` liest mit Bit 29 allein, mit 31 und 29 und mit 31, 30 und 29: Status 3.
+- **gemessen (Emulator, alle drei Builds, `case_usb_write` in `tools/emu/fx_card_cases.py`):** eine Datei aus mehreren Blöcken geht auf eine
+  Karte ohne den Ordner `Presets`, kommt Byte für Byte zurück, und der nächste Start lädt sie.
 - **Code-Bereiche:** der zweite Code-Bereich (Sample-Befehle ab `0xC017B950`) ist auf der blauen bis `0xC017C000` voll, dort beginnen die
-  Preset-Tabellen. Der Pfad von `e2sFx.all` liegt im Hauptbereich: der endet bei `0xC0172F0C` (`0xe0c` von `0xf00`
-  Byte), der zweite bei `0xC017BF6C`, auf der blauen bei `0xC017BF90`.
-- **Offen:** am Gerät lesen, sobald eine Firmware mit dem Patch auf der Karte ist. Blau: gleicher Code, nicht ausgeführt. Die App hat
-  noch keinen Knopf dafür.
+  Preset-Tabellen. Der Pfad von `e2sFx.all` liegt im Hauptbereich: der endet bei `0xC0172FBC` (`0xebc` von `0xf00`
+  Byte), auf der blauen bei `0xC0172F70`, der zweite auf beiden bei `0xC017BFDC`.
+- **App:** der Export im Studio nimmt die Datei auf der Karte als Grundlage und schreibt die neue mit `Aufs Gerät schreiben` über das Kabel zurück
+  (`src/device-fx.mjs`, `site/app/baukasten.mjs`).
+- **Offen:** Lesen und Schreiben am Gerät.
 
 Quelle: Messung 2026-11-14/fx-datei-lesen
 
@@ -91,7 +94,7 @@ Quelle: Idee 31
 ## Röhrenkurve: Korgs Clipper ersetzen
 
 Gebaut ist der Patch in [Röhrenkurve](../messungen/2026-11-20-roehrenkurve.md) (Adressen `0xFFA0135C` und `0xFFA01348`, Aufrufstelle, Kurve).
-Facts aus dem DSP-Programm der roten Firmware (gleich Hacktribe, **offline gelesen**):
+Fakten aus dem DSP-Programm der roten Firmware (gleich Hacktribe, **offline gelesen**):
 
 - Nach Master-Effekt und Dry/Wet läuft fest ein Soft-Clipper `0xFFA0135C` (rund 190 Byte bis `0xFFA01418`), für L und R gleich, in place auf
   `[P4 + 0x10]` und `[P4 + 0x14]`. Er hat keine Parameter. Schwelle `0x361962E9` (etwa 0,42) und Nachverstärkung (etwa 1,24) stehen als
@@ -108,7 +111,7 @@ Tape-Sättigung mit Hysterese oder harte Kurven mit Oversampling (zu teuer); Kat
 Effekt-Engine mit Einheit und Steuerzeilen). AUDIO IN und VOLUME scheiden als Regler aus: sie sind analog vor dem Wandler und schicken
 keine Panel-Nachricht.
 
-**Offen:** DSP-Auslastung am Gerät, Klangziel und Grenzen der Regler, Name und Platz des Menüpunkts.
+**Offen:** DSP-Auslastung am Gerät, Klangziel und Grenzen der Regler. Am Gerät stehen sie unter BLECH > FEATURES als TUBE, TUBE DRIVE und TUBE ASYM.
 
 Quelle: Idee 113
 

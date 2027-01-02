@@ -1,8 +1,9 @@
 # ESX-1
 
 Werkzeuge für die Korg Electribe ESX-1: `emu/` ist der Emulator, mit dem SH-3-Kern und der Maschine um ihn
-(Chip, Display, Tasten, NAND, Karte), dem Profil der Firmware und dem Prüflauf, `patch/` hat den Assembler für
-Firmware-Patches. Beides braucht Python 3.10 oder neuer und für den Kern einen C-Compiler, sonst nur die
+(Chip, Display, Tasten, NAND, Karte), dem Profil der Firmware, dem Prüflauf, der Prüfung vor dem Export (`check.py`) und
+dem Dienst für die Seite (`server.py`), `patch/` hat den Assembler für Firmware-Patches (`sh.py`), ihre RAM-Einträge
+(`ramdecl.py`) und den Notschalter (`kill_switch.py`). Beides braucht Python 3.10 oder neuer und für den Kern einen C-Compiler, sonst nur die
 Standardbibliothek und vier Bausteine aus `tools/emu`: `lifetime.py`, `parallel.py`, `flashstore.py` (die
 NAND-Datei) und `cachefiles.py` (die Dateien der Boot-Snapshots, `bootcache.py`), mit dem, was `parallel.py` dort lädt
 (`fat32.py`, `taskcache.py`, ungenutzt). Keine eingebauten Firmwaredaten, keine Hardwareverbindung.

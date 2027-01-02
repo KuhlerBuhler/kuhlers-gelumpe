@@ -9,9 +9,9 @@ Der optionale Patch `lang-de` stellt das BLECH-Menü und Korgs Menüs auf Deutsc
 Fehlertexte, Skalen und Namen der Effektparameter. Begriffe, die auf dem Gerät aufgedruckt sind (PATTERN, PART,
 IFX, MFX, ...), bleiben Englisch, damit die Bedienungsanleitung passt.
 
-Die Sprache wählst du beim Patchen: in der App, Seite **Patcher**, **Schritt 2**, unter der BLECH-Datei das Häkchen
-**"Gerätemenüs auf Deutsch"** (neben "Electribe 3" als Gerätename). Es ist aus per Voreinstellung. Eine Seite im
-Gerät zum Umschalten gibt es nicht: für Englisch baust du neu ohne das Häkchen.
+Die Sprache wählst du beim Patchen: in der App, Seite **Firmware Patcher**, bei **"Sprache der Menüs am Gerät"** die Karte
+**Deutsch**. Vorausgewählt ist English. Eine Seite im
+Gerät zum Umschalten gibt es nicht: für Englisch baust du neu mit English.
 
 Am Ende ist belegt: die deutsche Datei startet, jede Seite zeigt Deutsch ohne abgeschnittene oder überlappende
 Texte, die Umlaute sehen richtig aus, die Texte, die der Emulator nicht auf den Bildschirm bringt (Dialoge,
@@ -35,8 +35,8 @@ mit EXIT abbrechen.
 ## 3. Voraussetzungen
 
 - Electribe 2 Sampler (rot), Netzteil, SD-Karte.
-- Die App mit dem Häkchen. Es ist ab 1.5 dabei, 1.4.8 hat es noch nicht. Bis zum Release die App aus `develop` starten
-  (`npm start`, Seite Patcher) oder einen App-Build von `develop` aus der CI nehmen.
+- Die App ab 1.5. Bis zum Release die App aus `develop` starten
+  (`npm start`, Seite Firmware Patcher) oder einen App-Build von `develop` aus der CI nehmen.
 - Ausgangsdatei: die unveränderte `ORIGINAL.BIN` von der Karte (Hacktribe), nicht eine schon gepatchte Datei.
   `lang-de` passt nur auf BLECHs eigene Dateien; auf einer fremden Datei sagt die App das in der Planzeile.
 - Blaue Electribe nur über einen Tester.
@@ -50,8 +50,8 @@ mit EXIT abbrechen.
 
 | # | Schritt | Erwartet |
 |---|---|---|
-| 1 | App, Patcher, Schritt 1: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
-| 2 | Schritt 2: BLECHTRIBE, Häkchen "Gerätemenüs auf Deutsch" an | Planzeile nennt "Gerätemenüs auf Deutsch" |
+| 1 | App, Firmware Patcher: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
+| 2 | BLECHTRIBE, "Sprache der Menüs am Gerät": Deutsch | Planzeile nennt "Gerätemenüs auf Deutsch" |
 | 3 | Prüfung laufen lassen, speichern auf die Karte | Prüfung grün, Datei in `KORG/hacktribe/System/` |
 | 4 | DATA UTILITY, SYSTEM, SOFTWARE UPDATE (3/3); ohne Gruppen direkt SOFTWARE UPDATE | Update läuft durch |
 | 5 | Neustart | Ladeanimation wie gewohnt, Hauptbildschirm |

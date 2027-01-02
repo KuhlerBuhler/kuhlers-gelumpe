@@ -14,11 +14,11 @@ korg.onEvent("frame", () => {
 
 ## Spectrum and waveform
 
-1. Ask for the source in `open`: `korg.audio.capture(1)` takes part 1.
-2. Read in `frame`: `korg.audio.spectrum` or `korg.audio.wave` fills an array.
+1. Ask for the source in `open`: `korg.audio.capture(1)` takes part 1, 17 to 24 a pair of parts, 25 the whole mix.
+2. Read in `frame`: `korg.audio.spectrum`, `korg.audio.frequency` or `korg.audio.wave` fills an array.
 3. Stop in `close`: `korg.audio.capture(0)`.
 
-- **All three calls return a status.** Only with 0 are there new values in the array:
+- **All four calls return a status.** Only with 0 are there new values in the array:
 
 | Status | Meaning |
 |---|---|

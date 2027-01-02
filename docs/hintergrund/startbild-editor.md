@@ -5,7 +5,8 @@ ist der Patch `data/patches/splash-editor.json` (erzeugt von `tools/patch/splash
 Builds (Hacktribe, Korgs rote 2.02, blaue Electribe, jeweils mit eigener Fassung). Bedient wird er im BLECH-Menü unter
 CUSTOMIZATION: SPLASH IMPORT, SPLASH DRAW und SPLASH RESET. Der Bericht zum Bau: [Startbild-Editor: gebaut und im Emulator
 geprüft](../messungen/2026-10-10-startbild-editor.md). Am Gerät ist von den Messungen nur der
-[Notschalter](../glossary.md#notschalter) (EXIT beim Einschalten) bestätigt, der Editor selbst nicht.
+[Notschalter](../glossary.md#notschalter) (EXIT beim Einschalten) bestätigt. Der Editor ist dort benutzt (Rückmeldung in Abschnitt 7), aber
+nicht nachgemessen.
 
 ## Überblick
 
@@ -276,8 +277,8 @@ Quelle: Messung 2026-10-18/startbild-malen, Messung 2026-10-17/startbild-import
 
 ## Aufbau des Patches
 
-Alles im `FF`-Bereich ab `0xC01A2100`, eigene Bytes nur dort plus wenige Stellen im Original (Belegung in
-`tools/patch/splash_editor.py`).
+Der Code liegt im `FF`-Bereich `0xC01A2100` bis `0xC01A3C48`, sein Arbeitsspeicher bei `0xC0182000` bis `0xC0183000`, dazu kommen wenige
+Stellen im Original (Belegung in `tools/patch/splash_editor.py`).
 
 1. **Zeiger** `0xC0064D3C` (Literal der vtable von Bildschirm 9, VSB `0x64E3C`) zeigt auf eine Kopie der vtable
    (18 Wörter) mit den Slots 0, 1, 2, 3, 4, 5, 6, 10. Jeder Ersatz fragt zuerst den Notschalter-Merker und springt sonst ins

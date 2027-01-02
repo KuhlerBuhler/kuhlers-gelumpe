@@ -2,7 +2,7 @@
 
 Deutsche Version | [English version](editor.en.md) | [Alle Seiten](../plugins.md)
 
-Der Editor sitzt in der App unter Plugins. Du schreibst links nichts als Text, die Vorschau zeigt das Ergebnis auf einer gezeichneten Electribe.
+Der Editor sitzt in der App unter Plugins. Du schreibst nichts als Text, die Vorschau zeigt das Ergebnis auf einer gezeichneten Electribe.
 
 ## Die Seiten unter Plugins
 
@@ -46,7 +46,7 @@ Bevor ein Plugin aufs Gerät geht, muss es eine Probe bestehen. „Proben“ sta
 
 ## Die Konsole
 
-Die Konsole steht unter Gerät. `run("name")` startet eines deiner Plugins oder eines aus dem Katalog. Eine Zeile mit `korg.` läuft sofort einmal, zum Beispiel
+Die Konsole steht links unter Emulator. `run("name")` startet eines deiner Plugins oder eines aus dem Katalog. Eine Zeile mit `korg.` läuft sofort einmal, zum Beispiel
 `korg.display.text("Hi", 0, 0)`.
 
 Alles andere ist JavaScript für den Emulator, zum Beispiel `start`. Mit „An echtes Gerät weiterleiten“ geht ein Skript nach bestandener Probe an die verbundene

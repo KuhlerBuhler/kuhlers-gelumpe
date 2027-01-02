@@ -9,8 +9,11 @@ Die Tests liegen in `test/e2e/support/a11y-suite.mjs` (Läufe `test/e2e/a11y-1.e
 
 - **axe-core** über `@axe-core/playwright` mit den Regeln `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` und `wcag22aa`
   (`test/e2e/support/axe.mjs`). Ein Fund der Stufe **serious** oder **critical** lässt den Test scheitern. Gescannt werden:
-  Start, Über-Seite, Emulator (aus, mit offenen Optionen, laufend), Startseite mit Firmware, Echtes Gerät, Patcher, Presets,
-  Plugins mit laufendem Plugin und Editor, Modulationen und die versteckte Samples-Seite (`?labs`). **gemessen**
+  Start, Über-Seite, Emulator (aus, laufend), Startseite mit Firmware, Echtes Gerät, Patcher, Presets,
+  Plugins (Katalog, Seite und Code eines Plugins, laufendes Plugin, Editor, Doku), Konsole, Modulationen und die versteckte
+  Samples-Seite (`?labs`). Denselben Scan machen die Tests von Sample Editor, Katalogen, KI-Werkzeugen, Blechy, Baukasten,
+  Animationen, Einstellungen, Unterstützen, Pattern-Werkzeugen und ESX-1-Emulator in ihren eigenen Dateien. **gemessen**
+  Nicht gescannt sind SD-Karte, Aufnahmen, Backups, Zubehör, Konto, Discord und Changelog. **offen**
 - **Gezielte Tests** für das, was axe nicht sieht (Namen siehe `a11y-suite.mjs`): die Tabliste der Seitenleiste enthält nur Tabs,
   die Statuszeile baut ihren Text nicht neu, wenn sich nichts ändert, das Display der Zeichnung hat einen Text für Screenreader,
   das Touchpad im Plugin-Laufbereich geht per Tastatur, die Schublade bei schmalem Fenster nimmt und gibt den Fokus,
@@ -25,8 +28,9 @@ Die Tests liegen in `test/e2e/support/a11y-suite.mjs` (Läufe `test/e2e/a11y-1.e
   LED-Zustand im Namen (zum Beispiel "Pad 1, leuchtet blau"); Pads setzen `aria-pressed` (`site/app/panel.mjs`). **hergeleitet**
 - Der Plugin-Editor ist eine `textbox` mit `aria-multiline`, die Vervollständigung eine Liste mit `aria-activedescendant`, Fehler stehen
   zusätzlich als Liste unter dem Editor. **hergeleitet**
-- Der Hintergrund (`site/design/bg.js`) zeichnet bei `prefers-reduced-motion: reduce` nur ein stehendes Bild. **hergeleitet**
-- Seitentitel `lang="de"`, Landmarken `main`, `nav`, `aside`. **hergeleitet**
+- Der Hintergrund (`site/design/bg.js`) zeichnet bei `prefers-reduced-motion: reduce` nur ein stehendes Bild. Mit "Bewegung" auf reduziert in den
+  Einstellungen ist er ganz aus (`site/app/settings.mjs`). **hergeleitet**
+- `lang` der Seite folgt der gewählten Sprache (`site/app/i18n.mjs`), Landmarken `main`, `nav`, `aside`. **hergeleitet**
 
 ## Offen
 
@@ -41,7 +45,7 @@ Die Tests liegen in `test/e2e/support/a11y-suite.mjs` (Läufe `test/e2e/a11y-1.e
 | Rahmen von Eingaben und Knöpfen | `--color-border-strong` ist `rgba(255, 255, 255, .16)`, auf dem Seitengrund rund 1,52:1, die Füllung 1,19:1, Soll 3:1 (1.4.11). Gehört ins Design-System (`site/design/`) | **hergeleitet** aus `site/design/colors.min.css`; das Verhältnis gerechnet |
 | Kleine Tasten der Zeichnung | 30 Tasten waren bei 1280 px kleiner als 24 x 24 px (zum Beispiel 36 x 18, die Bar-Tasten 20 x 29, 2.5.8). Die Ausnahme "wesentlich" greift, weil die Tasten die Lage am Gerät nachbilden, ist aber angreifbar | **gemessen** mit `getBoundingClientRect`, auf dem heutigen Stand nicht neu gemessen |
 | Tab-Reihenfolge der Zeichnung | rund 68 Tab-Stopps in DOM-Reihenfolge, nicht in der Reihenfolge am Gerät, und kein Sprung am Block vorbei (2.4.3, 2.4.1). Vorschlag: ein Tab-Stopp je Gruppe mit Pfeiltasten innen, dazu ein Sprunglink | **gemessen** (Tab-Durchlauf), kein Sprunglink in `site/index.html` (**hergeleitet**) |
-| Überschriften | eine `h1` haben nur Start, BLECHTRIBE-Übersicht, Über und Unterstützen, die anderen Bereiche nicht (1.3.1, 2.4.6; axe `page-has-heading-one`, Schwere moderate) | **hergeleitet** aus `site/index.html` |
+| Überschriften | keine `h1` haben Emulator, Echtes Gerät, SD-Karte, Aufnahmen, Backups, Konto, Kataloge und Modulationen (1.3.1, 2.4.6; axe `page-has-heading-one`, Schwere moderate) | **hergeleitet** aus `site/index.html` und `site/app/` |
 | Meldungen des Linters | Englisch ("the preset has no name ...") ohne `lang="en"` (3.1.2) | **gemessen** (ARIA-Snapshot Presets), nicht neu geprüft |
 | Sterne im Hintergrund | einzelne Sterne hinter Text senken den Kontrast punktuell auf 1,8 bis 2,4:1, sonst über 5:1 (1.4.3) | **gemessen** per Pixelprobe, nur Näherung |
 | Werte der Regler | Regler der Zeichnung setzen `aria-valuenow`, aber kein `aria-valuetext`; Drehgeber sagen nur "endlos, Pfeiltasten drehen" ohne Zahl (4.1.2) | **hergeleitet** aus `site/app/panel.mjs` |

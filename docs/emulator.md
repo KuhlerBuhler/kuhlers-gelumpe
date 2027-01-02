@@ -46,11 +46,12 @@ Was er nicht ist:
   ausbleibende Rückkehr führen zum Fehler. Das ist keine Freigabe für
   Gerätezugriffe.
 - **Nicht nachgebildet:** an der SD-Karte Karten über 1 GiB und exFAT (CRC,
-  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); an USB nur EP0 und EP1,
-  wie die Firmware sie nutzt (siehe "USB" unten);
-  der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
-  am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
-  Firmware am Netzteil nicht ausgeht.
+  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); an USB nur EP0, EP1 und
+  das Senden auf EP2 (USB AUDIO), wie die Firmware sie nutzt (siehe "USB" unten);
+  der Batteriestand in der Seite (das Symbol zeigt dort immer das Netzteil). Der Dienst steckt
+  immer am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
+  Firmware am Netzteil nicht ausgeht. Ein Fall kann beides selbst setzen (`Machine.battery()`,
+  `Machine.power_source()`).
 - **Keine ESX-1.** Die [ESX-1](glossary.md#esx-1) hat einen eigenen Emulator mit eigenem Kern:
   [ESX-1-Emulator](esx-emulator.md).
 - Keine eingebauten Firmwaredaten und keine Hardwareverbindung. Der Emulator
@@ -136,7 +137,7 @@ und `npm run emu` (Emulator-Dienst).
 
 `npm run emu` startet `tools/emu/server.py` mit `E2_EMU_PYTHON`, sonst der
 venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
-`127.0.0.1:8740` und gibt einen Link wie
+`127.0.0.1:8740` (andere Adresse, etwa im Container: `--host` oder `GELUMPE_HOST`) und gibt einen Link wie
 `http://127.0.0.1:8737/#emu=8740:<Schlüssel>` aus. Der Link öffnet den
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
@@ -184,6 +185,9 @@ Bedienelement gehört, steht in `data/panel.mjs`, gemessen in
 [Bedienfeld](messungen/2026-10-08-panel-bedienung.md). Ein/Aus schaltet die
 Electribe aus wie am Gerät; ein weiterer Druck startet sie neu.
 
+"Emulator zurücksetzen" im Zahnrad-Menü löscht nach einer Rückfrage den Flash der gewählten Electribe (`POST /reset`):
+Patterns und Global-Einstellungen sind weg, die SD-Karte bleibt. Die alte Flash-Datei bleibt als Sicherung liegen.
+
 ### Editor und MIDI
 
 Läuft die Firmware, verbindet "Mit Emulator verbinden" im Bereich "Gerät"
@@ -202,11 +206,11 @@ Status als `booted`; `POST /midi` antwortet davor mit 200 und dem Status
 (`booted: false`), und die Seite sendet erst bei `booted`. Der Bericht von
 `machine.py` nennt `booted_ms` und `midi_dropped`.
 
-Ist der Editor so verbunden, zeigt die Leiste "Am Gerät" links im Bereich
-"Emulator", welcher Bildschirm, welche Menüseite und welcher Part gerade
-offen sind. Steht das Menü Pattern auf MFX TYPE oder ist das Fenster
-IFX TYPE offen, öffnet sie diesen Effekt im Effekt-Editor, mit Türsteher,
-"Live ins RAM" und Zurücknehmen wie im Bereich "Effekte". Woher sie das
+Läuft die Firmware, liest die Seite einmal pro Sekunde, welcher Bildschirm, welche
+Menüseite und welcher Part gerade offen sind, und gibt das als Text für
+Screenreader aus (`site/app/follow.mjs`). Steht das Menü Pattern auf MFX TYPE oder ist das Fenster
+IFX TYPE offen, öffnet der Schalter "Folgt dem Gerät" im Bereich "Presets"
+diesen Effekt dort. Woher die Seite das
 weiß: [Menüzustand](messungen/2026-10-09-menuezustand.md).
 
 ### USB
@@ -386,7 +390,7 @@ FR_WRITE_PROTECTED; **offline gelesen**).
 
 - Die Fehler-Bits stehen so im Controller: `TOUTRD`, `CRCRD` (am Ende des
   Blocks, die Daten kommen trotzdem an), `CRCWR` (bei jedem Status-Token außer
-  "ok") und `CRCRS` (statt `RSPDNE`). Ob die echte Karte oder der AM1808 das so
+  "ok") und `CRCRS` (statt `RSPDNE`). Ob die echte Karte oder der AM1802 das so
   meldet, ist offen. Die Firmware wertet `CRCRD` und `CRCWR` ohnehin nicht aus.
 - Zeitüberschreitungen melden sich sofort, nicht erst nach `MMCTOD`.
 - Die CRC16 ist eine über die 512 Byte; ein 4-Bit-Bus hat eine je Datenleitung.
@@ -394,11 +398,10 @@ FR_WRITE_PROTECTED; **offline gelesen**).
 - Ohne Antwort auf einen Lesebefehl **beim Einhängen** bleibt die Firmware im
   Treiber stehen (Startbild). Das ist am Gerät nicht gemessen.
 
-**Offen:** Mit BLECH hängt der Start im Emulator bei einer Karte ohne
-Dateisystem (leere Karte ohne FAT) und bei einer Karte, die auf nichts
-antwortet; ohne BLECH (Hacktribe, Original) läuft das Gerät mit beiden weiter.
-Der erste Lesebefehl kommt, dann steht der Start. Nicht behoben, ein Fall im
-Ladebalken-Patch (Mounten wiederholen, `load_bar.py`) ist der erste Verdacht.
+**Karte, die sich nicht einhängen lässt** (ohne Dateisystem, oder sie antwortet auf
+nichts): Mit BLECH kommt der Start im Emulator bis zum Hauptbildschirm, wie mit
+gehaltenem EXIT, und schreibt nichts auf die Karte (`case_dead_card` in
+`card_error_cases.py`).
 
 Tests: `test_fat32.py` (FAT32-Schreiber und -Leser, mit `fsck_msdos` auf macOS),
 `test_sdcard.py` (Controller über die Register, die Fehlerfälle), `test_cardstore.py`
@@ -629,7 +632,7 @@ Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und i
 
 **Modellannahmen**, nicht gemessen:
 
-- Der Daten-Cache fasst 16 KiB (Datenblatt des AM1808). Gemessen ist nur: 4 KiB treffen, 256 KiB nicht.
+- Der Daten-Cache fasst 16 KiB (Datenblatt des AM1802). Gemessen ist nur: 4 KiB treffen, 256 KiB nicht.
 - Der Zuschlag ist linear in den gelesenen Bytes, auch für einzelne Bytes und Halbwörter.
 - Jedes Multiply kostet den Zuschlag, auch eins, dessen Ergebnis nicht gleich gebraucht wird.
 - Ein bedingter Sprung nach vorn wird jedes zweite Mal genommen.
@@ -892,11 +895,13 @@ ist nur verschoben. Messung und Belege:
   Sampler `KORGele2sUSR`); der leere Flash trägt sie.
 - Der Dienst hält die Nutzerdaten des Synths in `flash-synth.bin` neben `flash.bin`. Der Kartenordner ist
   `electribe` (hergeleitet).
-- Die Seite erkennt die Datei am Kopf und sagt das in einer Zeile. Editor, Effekt-Editor, Patches, Plugins und
-  Samples sind für den Sampler und werden für diese Firmware nicht angeboten.
-- `check.py` und die Prüffälle des Synth-Satzes laufen gegen Korgs blaue 2.02 (Workflow "Verify patches", Job `blue`). Nicht geprüft: ein benutzter Flash, die Karte.
-- Wie der Synth seine PCM-Wellen lädt, wie die Oszillator-Tabelle auf sie zeigt und ob BLECHTRIBE dort Samples von der Karte
-  zu Oszillatoren machen könnte, steht in [Samples auf der blauen Electribe 2](messungen/2026-10-15-synth-samples.md). Ein Flash mit der PCM-Bank aus den WAV-Dateien der blauen Electribe baut `tools/emu/synth_pcm_flash.py` (lokal, nie ins Repository; [Messung](messungen/2026-10-15-synth-pcm-flash.md)).
+- Die Seite erkennt die Datei am Kopf und sagt das in einer Zeile. Patches, Plugins und
+  eigene Samples gibt es auch für sie (Satz `data/patches/blech-synth.json`). Der Bereich "Presets" ist mit
+  BLECHTRIBE offen (dort lassen sich nur die Effekt-Presets ändern), ohne BLECHTRIBE ist er zu, "Modulationen" immer.
+- `check.py` und die Prüffälle des Synth-Satzes laufen gegen Korgs blaue 2.02 (Workflow "Verify patches", Job `blue`). Die Karte prüfen dabei unter anderem `user_samples_cases.py` und `loadbar_synth_cases.py`. Nicht geprüft: ein benutzter Flash.
+- Wie der Synth seine PCM-Wellen lädt, wie die Oszillator-Tabelle auf sie zeigt, steht in
+  [Samples auf der blauen Electribe 2](messungen/2026-10-15-synth-samples.md). Eigene Samples von der Karte stehen mit BLECHTRIBE
+  als Gruppe `[User]` hinter `[Audio In]` ([Messung](messungen/2026-11-12-blau-sample-import.md)). Ein Flash mit der PCM-Bank aus den WAV-Dateien der blauen Electribe baut `tools/emu/synth_pcm_flash.py` (lokal, nie ins Repository; [Messung](messungen/2026-10-15-synth-pcm-flash.md)).
   `tools/emu/synth_probe.py` ist das Werkzeug dazu (Bank lesen, Oszillator-Tabelle, Start mit einer selbstgebauten Bank,
   Stimmennachrichten, Kartenfunktionen); seine Tests laufen mit `E2_BLUE_VSB` in `npm run test:emu`.
 
@@ -964,8 +969,9 @@ Fortschritt.
 `POST /check/cancel` beendet die Prüfung nach dem Teil, der gerade läuft: Das Ergebnis trägt dann `cancelled`, der Stand
 `state: cancelled`. In der Android-App läuft die Prüfung im Prozess des Dienstes; die laufende Firmware steht so lange still.
 
-Unterstützter Untersuchungsstand: Sampler 2.02 mit dem dokumentierten
-Hacktribe-Build. Größenprüfung allein identifiziert keine Firmwareversion;
+Unterstützter Untersuchungsstand: Korgs 2.02 für die rote und die blaue Electribe und der
+dokumentierte Hacktribe-Build; Hacktribe für die blaue prüft die CI nur im Start
+(`tools/ci/firmware-matrix.mjs`). Größenprüfung allein identifiziert keine Firmwareversion;
 abweichende Funktionsergebnisse, Speicherfehler und ausbleibende Rückkehr
 führen zum Fehler. Das ist keine Freigabe für Gerätezugriffe.
 

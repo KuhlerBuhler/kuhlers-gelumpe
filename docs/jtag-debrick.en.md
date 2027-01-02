@@ -59,7 +59,7 @@ device asks first.
 6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` tells you the keys and you press them on the device:
    MENU, EDIT < to DATA UTILITY (page 28/29 on the red, 27/28 on the blue), MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET
    comes before it), then MENU three times (the versions, "Are You Sure ?", yes). The device writes the firmware from
-   the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows
+   the card into flash. Plug in the power supply for this, it is the safe way; in the emulator the update also runs on full batteries. Do not switch off until the display shows
    "Please Reboot", then pull mains and batteries briefly and switch on: the rescue disabled Korg's power-off by key in
    RAM, so a long hold does not switch the device off (red `0xc0038a54`, blue `0xc0034b34`, checked in the emulator).
    By hand this worked on the red device (**measured**). The keys over JTAG (`press2.py update`) find DATA UTILITY in
@@ -79,12 +79,24 @@ everything the Pi prints right away.
   irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.ps1 | iex
   ```
 
-  Or download `start.bat` and double-click it. You pick the firmware in a file window. The Pi password is asked
+  Until this is on `main`:
+
+  ```powershell
+  $env:GELUMPE_BRANCH = "develop"; irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/start.ps1 | iex
+  ```
+
+  Or, once it is on `main`, download `start.bat` and double-click it. You pick the firmware in a file window. The Pi password is asked
   twice.
 - **Mac and Linux**: open Terminal and type:
 
   ```bash
   curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.sh -o start.sh && bash start.sh
+  ```
+
+  Until this is on `main`:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/start.sh -o start.sh && GELUMPE_BRANCH=develop bash start.sh
   ```
 
   Drag the `SYSTEM.VSB` into the window when it asks for the path. The Pi password is asked once.

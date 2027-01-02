@@ -34,8 +34,8 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), die Startphase (`bootmap.py`), die Prüfung vor dem Export (`check.py`) mit dem Zuhörer am DSP (`dsp_model.py`, `dsp_cases.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), die Boot-Snapshots (`bootcache.py`), der Dienst (`server.py`), Tests | `tools/emu/`, dort `bootmap.py` für Startwege und Startphase, `check.py`, `dsp_model.py` und `dsp_cases.py` für die Prüfung vor dem Export, `fat32.py` und `cardstore.py` für die SD-Karte, `bootcache.py` für ihre Boot-Snapshots, `server.py` für den Dienst |
-| `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, `ramdecl.py` für die RAM-Einträge der Patches ([Patcher der ESX-1](esx-patcher.md)), Tests | `tools/patch/` mit `arm.py` und `ramdecl.py` |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), die Startphase (`bootmap.py`), die Prüfung vor dem Export (`check.py`) mit dem Zuhörer am DSP (`dsp_model.py`, `dsp_cases.py`), die Fälle des Notschalters (`kill_switch_cases.py`), die Wache über die RAM-Einträge (`ramwatch.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), die Boot-Snapshots (`bootcache.py`), der Dienst (`server.py`), Tests | `tools/emu/`, dort `bootmap.py` für Startwege und Startphase, `check.py`, `dsp_model.py` und `dsp_cases.py` für die Prüfung vor dem Export, `fat32.py` und `cardstore.py` für die SD-Karte, `bootcache.py` für ihre Boot-Snapshots, `server.py` für den Dienst |
+| `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, `ramdecl.py` für die RAM-Einträge der Patches, `kill_switch.py` für den Notschalter ([Patcher der ESX-1](esx-patcher.md)), Tests | `tools/patch/` mit `arm.py` und `ramdecl.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 | `test/esx-emulator.test.mjs` | Prüflauf, Start und die Prüfung einer Kopie mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
 | `test/esx-emulator-service.test.mjs` | der Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-session.test.mjs`, `test/emulator-flash.test.mjs` |
@@ -426,7 +426,8 @@ In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt das Zahnrad-M
 zuerst die Electribe 2. "ESX-1" zeigt ihre Front auch ohne ihre Dateien: Das Display bietet dann `.BFS .BSS .BDS`
 an, und der Ein/Aus-Taster zeigt einige Sekunden "NO FILES", wie die Electribe 2 ohne VSB "NO FIRMWARE". Davor öffnet
 sich bei beiden ein Dialog (`site/app/firmware-dialog.mjs`): Er nimmt eine eigene Datei oder Korgs Zip und schaltet das
-Gerät damit ein, und er öffnet Korgs Support-Seite, auf der man das Zip herunterlädt. Die drei
+Gerät damit ein, und er öffnet Korgs Support-Seite, auf der man das Zip herunterlädt. "Emulator zurücksetzen" im selben
+Menü löscht nach einer Rückfrage Patterns, Songs und Samples im Emulator, die SmartMedia-Karte bleibt. Die drei
 Dateien `.BFS`, `.BSS` und `.BDS` zusammen auf das Display ziehen oder es antippen und sie wählen, in beliebiger
 Reihenfolge: Die Seite prüft jede an ihrem Kopf (Typ, Modell `0x71`, Wortsumme; `src/firmware.mjs`, `esxPart`),
 behält sie in diesem Browser (IndexedDB) und zeigt die Front der ESX-1, auch wenn dort die Electribe 2
@@ -1381,8 +1382,8 @@ braucht sie nicht.
   es über die Aufrufe der Maschine, als Zeitplan der Kommandozeile, über den [Dienst](#bedienung) und in der Seite;
   auf der Kommandozeile steckt die Karte vom Einschalten an, im Betrieb wechselt sie über die Aufrufe der
   Maschine, im Dienst und in der Seite. Pegel und CLIP des Audio-Eingangs im Display sind nicht zugeordnet
-  ([Display](#display)). Tasten, die beim Einschalten gehalten werden, nimmt verlässlich nur die Kommandozeile, der
-  Dienst nur gleich nach `POST /start` ([Bedienung](#bedienung)). Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
+  ([Display](#display)). Tasten, die beim Einschalten gehalten werden, nehmen verlässlich die Kommandozeile und
+  `POST /start` mit `held`, über `POST /input` nur gleich nach dem Start ([Bedienung](#bedienung)). Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
 - **Startphase ohne Schreibmaske.** Das OS hält seinen RAM im Fenster des Abbilds. Was es dort erst schreibt und dann
   liest, zählt die [Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) als gelesene Daten der Startphase

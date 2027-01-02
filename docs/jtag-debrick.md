@@ -58,7 +58,7 @@ schreibt, und das fragt das Gerät selbst nach.
 6. **SOFTWARE UPDATE.** Läuft die Firmware, sagt `debrick.sh` die Tasten an, du drückst sie am Gerät: MENU, EDIT <
    bis DATA UTILITY (Seite 28/29 an der roten, 27/28 an der blauen), MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY
    RESET), dann dreimal MENU (Versionsanzeige, "Are You Sure ?", Ja). Das Gerät schreibt die Firmware von der Karte
-   in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display
+   in den Flash. Steck dafür das Netzteil an, das ist der sichere Weg; mit vollen Batterien läuft das Update im Emulator auch. Nicht ausschalten, bis das Display
    "Please Reboot" zeigt, dann Netzteil und Batterien kurz ziehen und wieder einschalten: Die Rettung hat Korgs
    Abschalten per Knopf im RAM abgeschaltet, damit langes Halten das Gerät nicht ausschaltet (rot `0xc0038a54`, blau
    `0xc0034b34`, im Emulator geprüft). Von Hand klappte das am roten Gerät (**gemessen**). Die Tasten über JTAG
@@ -79,12 +79,24 @@ Alles, was der Pi ausgibt, siehst du direkt.
   irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.ps1 | iex
   ```
 
-  Oder `start.bat` herunterladen und doppelt anklicken. Die Firmware wählst du in einem Dateifenster. Das
+  Solange dieser Stand noch nicht auf `main` ist:
+
+  ```powershell
+  $env:GELUMPE_BRANCH = "develop"; irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/start.ps1 | iex
+  ```
+
+  Oder, sobald er auf `main` ist, `start.bat` herunterladen und doppelt anklicken. Die Firmware wählst du in einem Dateifenster. Das
   Pi-Passwort wird zweimal gefragt.
 - **Mac und Linux**: Terminal öffnen und eingeben:
 
   ```bash
   curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.sh -o start.sh && bash start.sh
+  ```
+
+  Solange dieser Stand noch nicht auf `main` ist:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/start.sh -o start.sh && GELUMPE_BRANCH=develop bash start.sh
   ```
 
   Die `SYSTEM.VSB` einfach ins Fenster ziehen, wenn nach dem Pfad gefragt wird. Das Pi-Passwort wird einmal gefragt.

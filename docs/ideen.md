@@ -17,25 +17,25 @@ gesperrt, bis ein Rückweg belegt ist.
 
 | Idee | Stand |
 |---|---|
-| **Sample Swap abschließen:** Der Sample Swap (Dateien größer als der DSP-Speicher, Nachladen von der Karte) ist im Patch-Satz BLECH auf develop, aber nicht veröffentlicht. Jeder neue oder geänderte Slot wird selbst gespeichert, EXPORT ALL SAMPLE ist bei laufendem Swap gesperrt. Offen: Gerätetests zu Klang, Stimmen und Aufnahme. | im Emulator geprüft, am Gerät offen ([Patcher](patcher.md), [Bau](messungen/2026-10-26-sample-swap-bau.md), [Speicherdienst](messungen/2026-10-27-sample-store.md)) |
-| **Samples über das Kabel rein und raus, ohne Karte umzustecken.** Hinzufügen und Entfernen geht über USB auf der Seite `Sample Manager -> Katalog` (rot). Offen: einzelne Samples als WAV zurückholen, die übrigen Dateien der Karte lesen, Import ganz ohne SD-Karte aus einem RAM-Puffer. | teilweise gebaut ([Sample-Datei](hintergrund/sample-datei.md), [Virtuelle SD-Karte](hintergrund/virtuelle-sd.md), [Import ohne Karte](messungen/2026-10-08-usb-sample-import-offline.md)) |
-| **SD-Karte über USB lesen,** ohne sie aus dem Gerät zu nehmen. | Dateifunktionen der Firmware im Emulator aufgerufen, Host-Zugriff am Gerät ungeprüft ([Virtuelle SD-Karte](hintergrund/virtuelle-sd.md)) |
+| **Sample Swap abschließen:** Der Sample Swap (Dateien größer als der DSP-Speicher, Nachladen von der Karte) ist im Patch-Satz BLECH auf develop, aber nicht veröffentlicht. Jeder neue oder geänderte Slot wird selbst gespeichert, EXPORT ALL SAMPLE braucht es nur für eine mit IMPORT SAMPLE geladene `.all`. Offen: Gerätetests zu Klang, Stimmen und Aufnahme. | im Emulator geprüft, am Gerät offen ([Patcher](patcher.md), [Bau](messungen/2026-10-26-sample-swap-bau.md), [Speicherdienst](messungen/2026-10-27-sample-store.md)) |
+| **Samples über das Kabel rein und raus, ohne Karte umzustecken.** Hinzufügen und Entfernen geht über USB auf der Seite `Sample Manager -> Katalog` (rot). Dort lassen sie sich auch als WAV speichern, die übrigen Dateien der Karte liest die Seite SD-Karte. Offen: Import ganz ohne SD-Karte aus einem RAM-Puffer. | teilweise gebaut ([Sample-Datei](hintergrund/sample-datei.md), [Virtuelle SD-Karte](hintergrund/virtuelle-sd.md), [Import ohne Karte](messungen/2026-10-08-usb-sample-import-offline.md)) |
+| **SD-Karte über USB lesen,** ohne sie aus dem Gerät zu nehmen. | gebaut (Seite SD-Karte, nur in der App), am Gerät ungeprüft ([Karte](plugins/card.md), [Virtuelle SD-Karte](hintergrund/virtuelle-sd.md)) |
 | **Werks-Samples über das Kabel ersetzen:** die dauerhaft gespeicherte Samplebank überschreiben. Am Gerät geht es über das Import-Menü (Patch `import-slots`, Slots ab 19, mit Hacktribe ab 275); offen ist der Schreibweg über Kabel und ob die Bank die Slots ab 501 abdecken kann. | Menüweg im Emulator, Kabelweg offen ([Flash](messungen/2026-10-07-werks-sample-flash.md), [Import](messungen/2026-11-16-import-werks-slots.md)) |
 | **Sample-Export als Übertragungsweg:** exportiertes Audio über einen Arbeitspuffer per Kabel abholen. | Exportpfad offline untersucht, am Gerät offen ([DSP-Pfade](messungen/2026-10-08-dsp-audiopfade.md)) |
-| **Sample-Metadaten im RAM ändern.** Name und Tune sind auf der Seite Samples editierbar (live ins RAM, durch den Türsteher). Offen: ob eine Änderung einen Neustart überlebt oder mit EXPORT ALL SAMPLE auf die Karte geht, die Skala von Tune, was ein Schreiben der übrigen Felder bewirkt. | teilweise ([Namen](messungen/2026-10-07-sample-name-ram.md), [Metadaten](messungen/2026-10-07-sample-metadaten-ram.md), [Gerätekarte](geraetekarte.md)) |
-| **Sample-Editor am Gerät:** ein Sample ins RAM holen, schneiden, normalisieren, umdrehen, ein- und ausblenden, zurückschreiben. | Idee ([Idee 59](ideen/59-sample-editor.md)) |
+| **Sample-Metadaten im RAM ändern.** Der Katalog ändert Name, Kategorie, Tune, Pegel und One Shot in der Sample-Datei. Live ins RAM schreibt Name und Tune die Seite Samples, die nicht in der Navigation steht. Offen: die Skala von Tune, was ein Schreiben der übrigen Felder bewirkt. | teilweise ([Namen](messungen/2026-10-07-sample-name-ram.md), [Metadaten](messungen/2026-10-07-sample-metadaten-ram.md), [Gerätekarte](geraetekarte.md)) |
+| **Sample-Editor am Gerät:** ein Sample ins RAM holen, schneiden, normalisieren, umdrehen, ein- und ausblenden, zurückschreiben. | teilweise: am Rechner gebaut ([Sample-Editor](sample-editor.md)), am Gerät REVERSE und DECLICK; Rest offen ([Idee 59](ideen/59-sample-editor.md)) |
 | **Wellenform beim Schneiden auf der blauen:** auf der roten gebaut, auf der blauen zeigen OSC EDIT und DECAY/RELEASE an Oszillatoren ein Bild; für ihre eigenen Samples in SAMPLE EDIT und SAMPLE START fehlen eigene Adressen und Seiten. | offen ([Sample-Editor](ideen/59-sample-editor.md#wellenform-beim-schneiden-rot)) |
 | **Time-Stretch am Gerät:** Tempo eines Samples ändern, ohne die Tonhöhe zu ändern; offline auf dem ARM machbar, live braucht DSP-Zeit. | untersucht ([Sample-Editor](ideen/59-sample-editor.md#time-stretch-am-gerät), [Time Stretch](messungen/2026-11-17-time-stretch.md)) |
 | **Nach dem Resampling auf dem Pad bleiben:** die Auswahl springt danach auf Pad 1. | Ursache offen, im Emulator nicht nachstellbar ([Idee 101](ideen/101-resampling-auf-dem-pad-bleiben.md)) |
-| **Samples vor dem Ausschalten exportieren oder automatisch sichern:** das Gerät fragt beim Ausschalten, ob alle Samples exportiert werden sollen. | Wunsch aus der Community |
+| **Samples vor dem Ausschalten exportieren oder automatisch sichern:** das Gerät fragt beim Ausschalten, ob alle Samples exportiert werden sollen. | rot: der Sample Swap speichert neue und geänderte Samples selbst; offen für eine mit IMPORT SAMPLE geladene `.all` |
 | **Sample-Wechsel in einem Part per LFO.** | Wunsch aus der Community |
-| **OSC Drawer:** einen eigenen Oszillator auf dem Touchpad malen und als User-Sample speichern. | Idee ([Idee 51](ideen/51-osc-drawer.md)) |
-| **Synthetische Samples am Rechner:** Kicks, Basslines und mehr im Host rendern und als Sample importieren. | Idee |
+| **OSC Drawer:** einen eigenen Oszillator auf dem Touchpad malen und als User-Sample speichern. | teilweise gebaut: die gemalte Welle DRAWN WAVE (rot); als eigenes User-Sample speichern offen ([Idee 51](ideen/51-osc-drawer.md)) |
+| **Synthetische Samples am Rechner:** Kicks, Basslines und mehr im Host rendern und als Sample importieren. | gebaut: Sample Generator ([KI-Werkzeuge](ki-werkzeuge.md)) |
 | **Noten aus einer MIDI-Datei auf einen Part schreiben.** | Wunsch ([Idee 111](ideen/111-midi-datei-auf-part.md)) |
 | **OSCs der EMX auf die E2 laden.** | Wunsch aus der Community, nicht untersucht |
 | **Schneller laden, weniger Strom:** Kartentakt, Zeichnen beim Laden, Energiesparen. | recherchiert, am Gerät nichts gemessen ([Idee 56](ideen/56-laden-und-strom.md)) |
-| **Freien Firmware-Sample-Slot belegen:** neben Ei (499) und malbarem Oszillator (498) bleibt ein Slot frei für einen eingebauten Sound. | Idee ([Idee 115](ideen/115-freier-firmware-sample-slot.md)) |
-| **WAV-Dateien der Karte in der App:** Liste aller WAVs auf der Karte, Play in der App, Import direkt in `e2sSample.all`. | Idee ([Idee 116](ideen/116-wav-browser-karte.md)) |
+| **Freien Firmware-Sample-Slot belegen:** neben Ei (500) und DRAWN WAVE (499) bleibt ein Slot frei für einen eingebauten Sound. | Idee ([Idee 115](ideen/115-freier-firmware-sample-slot.md)) |
+| **WAV-Dateien der Karte in der App:** Liste aller WAVs auf der Karte, Play in der App, Import direkt in `e2sSample.all`. | teilweise: die Seite SD-Karte listet und lädt WAVs herunter; Play in der App und Import offen ([Idee 116](ideen/116-wav-browser-karte.md)) |
 
 ## Klang und DSP
 
@@ -45,7 +45,7 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | Idee | Stand |
 |---|---|
 | **Ton im Emulator:** der echte DSP-Code läuft im Emulator (QEMU-Worker), aber ohne Ausgabe und zu langsam für Echtzeit. | offen ([Idee 52](ideen/52-ton-im-emulator.md)) |
-| **Zweiter Master-Effekt,** getrennt vom Touchpad. Es ist unbekannt, ob der DSP ihn rechnen kann. | offen ([Idee 53](ideen/53-zweiter-master-effekt.md), [MFX und DSP](messungen/2026-10-09-mfx-dsp.md)) |
+| **Zweiter Master-Effekt,** getrennt vom Touchpad. Es ist unbekannt, ob der DSP ihn rechnen kann. | MFX 2 als zweiter Typ auf TOUCH SCALE gebaut, zwei gleichzeitig offen ([Idee 53](ideen/53-zweiter-master-effekt.md), [MFX und DSP](messungen/2026-10-09-mfx-dsp.md)) |
 | **Eigene Filtertypen,** auch ein echter TB-303-Filter: ein neuer Typ aus vorhandenen DSP-Kernen ist ARM-seitig möglich, ein neuer Kern braucht die DSP-Forschung. | Idee ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)) |
 | **Mehrere Insert-Effekte auf einem Pad schichten.** Der Eingriff in die Soundengine wäre groß. | Wunsch aus der Community |
 | **Einfacher Effekt-Baukasten** nach dem Touchpad-Modell, der auch ohne Vorwissen funktioniert. | Wunsch aus der Community |
@@ -72,7 +72,7 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **Neustart ohne Ausschalten,** auch nach dem Firmware-Update. | Watchdog-Stub und Emulator, Gerät offen ([Idee 77](ideen/77-neustart.md)) |
 | **Eigene Schrift** pixeln und beim Patchen einbauen; **UI-Themes** mit eigenen Strings und Bitmaps (Invertieren braucht wohl Code). | untersucht ([Idee 73](ideen/73-schrift-editor.md), [LCD](messungen/2026-10-12-lcd-helligkeit.md)) |
 | **Bekannte Firmware-Bugs fixen,** die Korg nicht fixt. | offen, konkrete Bugs sammeln |
-| **Vor dem Verwerfen ungespeicherter Änderungen fragen,** auch bei der Pad-Auswahl (MIDI Program Change nicht, dort steuert ein Rechner). | das Rad blättert gestoppt mit ungespeicherten Änderungen schon, statt zu laden ([PATTERN CONFIRM](plugins/blech-menu.md)); Pad offen (Idee 57) |
+| **Vor dem Verwerfen ungespeicherter Änderungen fragen,** auch bei der Pad-Auswahl (MIDI Program Change nicht, dort steuert ein Rechner). | das Rad blättert gestoppt mit ungespeicherten Änderungen schon, statt zu laden ([PATTERN CONFIRM](plugins/blech-menu.md)); Pad offen |
 
 ## Firmware-Grundlagen
 
@@ -92,9 +92,9 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **Video-Tutorial zur Installation:** ein Hinweis für den Wizard und die Startseite. | Wunsch aus der Community |
 | **Kamera-Hilfe in der Handy-App:** Kamera aufs Gerät halten, die App beschriftet Tasten und Regler und erklärt das offene BLECH-Menü. | Idee ([Idee 113](ideen/113-handy-kamera-hilfe.md)) |
 | **Zubehör-Tab in der App:** Kabel und Adapter, die man für die Electribe braucht (OTG-Kabel USB-C auf Micro-USB, Datenkabel, Audio, Sync, MIDI, Netzteil, SD-Karten), jeweils mit Erklärung wofür; optional Amazon-Affiliate-Links. | Seite gebaut; offen: OTG am Handy, Powerbank, getestete SD-Karten, Partner-Links ([Idee 114](ideen/114-zubehoer-tab.md)) |
-| **Beta-Releases in der App:** Vorabstände der Firmware zum Testen, mit passender Testliste. | Idee ([Idee 117](ideen/117-beta-releases-in-der-app.md)) |
+| **Beta-Releases in der App:** Vorabstände der Firmware zum Testen, mit passender Testliste. | Beta-Schalter gebaut; offen: Testliste zur Beta ([Idee 117](ideen/117-beta-releases-in-der-app.md)) |
 | **Gerätetest-Assistent:** die App führt Punkt für Punkt durch einen Gerätetest und macht einen Bericht. | Idee ([Idee 118](ideen/118-geraetetest-assistent.md)) |
-| **Diagnose über Blechy:** Blechy sammelt Firmware, Gerät, Karte und Fehler und schickt einen Fehlerbericht. | Idee ([Idee 119](ideen/119-blechy-diagnose.md)) |
+| **Diagnose über Blechy:** Blechy sammelt Firmware, Gerät, Karte und Fehler und schickt einen Fehlerbericht. | teilweise: die Seite Blechy öffnet ein vorausgefülltes GitHub-Issue ([Idee 119](ideen/119-blechy-diagnose.md)) |
 | **Community-Seite für Aufnahmen:** Aufnahmen und Videos hochladen, anhören, Like/Dislike und Aufrufzahl bei allem Öffentlichen. | Idee ([Idee 120](ideen/120-community-aufnahmen.md)) |
 
 ## Bewusst verworfen

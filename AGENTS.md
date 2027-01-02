@@ -23,7 +23,9 @@ Where the code lives:
 | Emulator and its cases | `tools/emu/`, cases in `tools/emu/*_cases.py` |
 | ESX-1 emulator (SH-3 core, board, service, start phase and check) and its assembler | `tools/esx/emu/` (the service shares `tools/emu/http_service.py`, the check `taskcache.py`, `progress.py`, `check_shards.py` and `shard_weights.py`), assembler in `tools/esx/patch/` |
 | CI helpers | `tools/ci/`, `.github/workflows/` |
-| Desktop app (Tauri) | `src-tauri/` |
+| Desktop and Android app (Tauri) | `src-tauri/` |
+| The app's design system | `site/design/`, its example page in `tools/designsystem/` |
+| Stem Extractor and Sample Generator (workers, model list) | `tools/ai/`, `src-tauri/src/ai/` |
 | Release notes | `release-notes/X.Y.Z.md`, built into `data/release-notes.mjs` |
 
 ## Setup
@@ -306,13 +308,14 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `browser` | Test | `node --test "test/e2e/*.e2e.mjs"` (4 shards) |
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
-  | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
+  | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux, macOS and Windows, when app, emulator or patch files change |
   | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; the ESX-1's own check (`verify-esx`) when its files change; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
-  Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other
-  workflows (Automerge, Release, Release merge, Build apps, Build Android, Docker image, Discord release, Sync
-  develop, Update PRs, Delete merged branch) merge, build or publish and test nothing.
+  Patch space report runs when patches or tests change: it reports the free room in the image and runs the tests that need
+  Korg's files. Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The
+  other workflows (Automerge, Beta, Android beta, Release, Release merge, Build apps, Build Android, Container image, Pages,
+  Discord release, Sync develop, Update pull requests, Delete merged branch) merge, build or publish and test nothing.
 - A branch does not have to be current with develop to be merged; merge develop in only when you need its changes.
   Never rebase or force-push a shared branch.
 - Never solve a merge conflict in `data/patch-layout.json` by hand, the file is generated: take either side, solve the other

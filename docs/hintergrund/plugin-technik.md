@@ -331,12 +331,12 @@ Einheit anders sein.
 
 | App | Block | Teuerster Handler |
 |---|---|---|
-| BLECH Clicker | 1720 Byte | 1041 Einheiten, 0,20 ms |
-| Set-Timer | 1996 Byte | 2434 Einheiten, 0,46 ms (Bildaufbau); ohne Änderung 201, geschlossen nichts je Rahmen |
-| Snake | 1180 Byte | 2215 Einheiten (das Öffnen), Rahmen 537 |
+| BLECH Clicker | 740 Byte | 1062 Einheiten, 0,20 ms |
+| Set-Timer | 1920 Byte | 2434 Einheiten, 0,46 ms (Bildaufbau); ohne Änderung 201, geschlossen nichts je Rahmen |
+| Snake | 1468 Byte | 2306 Einheiten, 0,44 ms (der Rahmen, in dem das Spiel neu beginnt), das Öffnen 2219 |
 | Tetris | 3772 Byte | 2305 Einheiten, 0,44 ms |
 | Game of Life | 2944 Byte | 2457 Einheiten, 0,47 ms |
-| Pong | 2304 Byte | 1224 Einheiten, 0,23 ms |
+| Pong | 2240 Byte | 1224 Einheiten, 0,23 ms |
 | Simon | 2268 Byte | Rahmen höchstens 1673 Einheiten (Spielende), das Öffnen 1644 |
 | Mandelbrot | 3452 Byte | 2441 Einheiten, 0,46 ms |
 | GIF Player | 972 Byte | Rahmen 3762 Einheiten, rund 0,72 ms (Bild allein 3086), über der Warnschwelle von 0,5 ms |
@@ -596,8 +596,8 @@ der Ladebalken liegen; dort ist am Gerät noch nichts geprüft.
 
 ## Am Gerät gelaufen
 
-Die Firmwaredatei mit der Laufzeit läuft am eigenen Gerät. Das Menü BLECH, das Laden aus
-PLUGIN EDIT, EXPORT ALL und `korg.store` haben dort Dateien auf der Karte gelesen und geschrieben
+Die Firmwaredatei mit der Laufzeit läuft am eigenen Gerät. Das Menü BLECH, das Laden von
+Plugins, EXPORT ALL PLUGINS und `korg.store` haben dort Dateien auf der Karte gelesen und geschrieben
 (`e2sPlugin.all`, `store.a.bin`, `store.b.bin`), die Anpassung, die Seiten von FEATURES und
 SPLASH IMPORT und DRAW sind am Gerät bedient; die Anordnung mit MANAGE PLUGINS und EXPORT ALL PLUGINS in DATA UTILITY ist am Gerät **offen**. Die Wünsche aus diesen Tests stehen in den Messungen ([Plugin bleibt aus](../messungen/2026-10-18-plugin-bleibt-aus.md),
 [Importliste](../messungen/2026-10-19-plugin-import-liste.md),
@@ -633,7 +633,7 @@ gespielt hat, sagt sie selbst. Die Schrittliste für einen eigenen Test:
   ordnet sie und Korgs Funktionen über Gruppentabellen; Korgs Funktionsliste behält ihre Zustandsmaschine
   (`0xC0061A24`, auf der roten 40 Zustände). Die Tabellen und Unterzustände der Korg-Funktionen bleiben unberührt
   ([Messung](../messungen/2026-10-14-blech-menue.md), Abschnitt "DATA UTILITY").
-  `e2sCustom.all` von EXPORT ALL CUSTOMIZATIONS liest beim Start noch nichts; einen Lader dafür gibt es nicht.
+  `e2sCustom.all` von EXPORT ALL CUSTOM liest beim Start noch nichts; einen Lader dafür gibt es nicht.
 - **Apps am Gerät:** das Öffnen und Schließen, der Neuzeichner des Hauptbildschirms
   (Byte `[SCREEN_MANAGER] + 0x10 + 0x4C`, der Bildschirm-Manager hinter `0xC03404C0`; eine feste Adresse geht nicht, weil die
   Heap-Objekte mit dem Flash-Inhalt wandern, auf einer fremden roten um 0x3320) und die Tasten der offenen App sind nur im

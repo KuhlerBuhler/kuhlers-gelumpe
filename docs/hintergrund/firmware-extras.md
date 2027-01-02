@@ -6,8 +6,8 @@ Osterei auf der Seite VERSION und die Freischaltung im Flash. Die rohen Messnoti
 `git show 03c7827adc7b:docs/messungen/2026-11-10-hacktribe-extras-rot.md` und `...2026-11-09-osterei-version.md`.
 
 Alle Adressen sind RAM-Adressen (Datei minus `0x100` plus `0xC0000000`). Grundlage: Emulator und Bytevergleich von Korgs Original
-2.02 (rot), [Hacktribe](../glossary.md#hacktribe) 2.02 und Korgs blauer 2.02. Es ist nichts davon gebaut und **am Gerät nichts geprüft**
-(Ausnahme: das Osterei und sein Sample 500 sind im Emulator gebaut und geprüft, am Gerät offen). Markierungen: **gemessen** (im Emulator ausgeführt oder in
+2.02 (rot), [Hacktribe](../glossary.md#hacktribe) 2.02 und Korgs blauer 2.02. Grooves und Skalen, das Osterei
+mit Sample 500 und DRAW WAVE sind gebaut und im Emulator geprüft, **am Gerät nichts geprüft**. Markierungen: **gemessen** (im Emulator ausgeführt oder in
 den Dateien verglichen), **hergeleitet**, **offen**.
 
 Die Insert- und Master-Effekte von Hacktribe sind der Teil, der schon gebaut ist, siehe [Effekt-Katalog](../effekt-katalog.md#gleiche-plätze-auf-korgs-202-und-hacktribe)
@@ -15,18 +15,19 @@ und [Messung Master](../messungen/2026-11-17-hacktribe-master-rot.md).
 
 ## Ergebnis
 
-| Teil | Hacktribe fügt hinzu | Urteil rot |
+| Teil | Hacktribe fügt hinzu | Korgs rotes Build |
 |---|---|---|
-| Grooves | 37 neue (25 auf 62) | braucht etwas ARM-Code (Kopierhaken beim Start) oder Korg-Daten im Repo, kein DSP-Code |
-| Touch-Skalen | 35 neue (35 auf 70) | als Datenpatch machbar: Korgs 35 bleiben unverändert, 35 neue angehängt; eigene Akkordtabellen je neuer Skala (entschieden) brauchen eine gemeinsame Methode mit 3 Befehlen ARM-Code |
-| Akkord-Sets (Nebenfund) | 2 neue (4 auf 6) | offen, nicht untersucht |
+| Grooves | 37 neue (25 auf 62) | gebaut: 37 eigene, Patch `grooves-scales` |
+| Touch-Skalen | 35 neue (35 auf 70) | gebaut: 35 mit eigenen Akkordtabellen, Patch `grooves-scales` |
+| Akkord-Sets (Nebenfund) | 2 neue (4 auf 6) | nicht gebaut, nicht untersucht |
 
-Keine DSP-Änderung nötig. Lizenz: Hacktribes Tabellen dürfen nicht kopiert werden (siehe unten), jeder Port braucht eigene Daten aus
-einer Feldtabelle wie bei `ht-osc`.
+Keine DSP-Änderung nötig. Der Patch `tools/patch/grooves_scales.py` enthält eigene Grooves, Akkordtabellen und Namen und keine Bytes von
+Hacktribe oder Korg; Korgs Einträge bleiben im Menü an ihrem Platz. Lizenz von Hacktribes Tabellen siehe unten. Quelle: Messung
+2026-11-28/grooves-skalen-rot, am Gerät nicht geprüft.
 
-## Absturz und Müll auf rot: Hacktribe-Pattern ohne Port
+## Absturz und Müll auf rot: Hacktribe-Pattern ohne den Patch
 
-Ein Pattern mit neuer Skala oder neuem Groove ist auf rot ohne Port gefährlich. Das Pattern-Byte bleibt beim Anwenden erhalten, die
+Ein Pattern mit neuer Skala oder neuem Groove ist auf rot ohne den Patch `grooves-scales` gefährlich. Das Pattern-Byte bleibt beim Anwenden erhalten, die
 Firmware rechnet damit.
 
 - **Skala über 34 stürzt ab (gemessen):** ein Pattern-Skalenbyte (Byte 40) über 34 stürzt auf rot beim Anwenden bei `0xC0055BD0` ab.
@@ -50,10 +51,8 @@ Quelle: Messung 2026-11-10/hacktribe-extras-rot
   bei 25 (rot) und 62 (Hacktribe) um.
 - Hacktribes Einträge 0 bis 24 sind Byte für Byte Korgs RAM-Tabelle. Die 37 neuen: Forward, Backward, Swing Plus, Swing Minus,
   Crescendo 64, Decrescendo 64, Drift Plus 64, Drift Minus 64 und 29 Song-Grooves (Alright 64 bis Tutu 64, Door 32).
-- **Urteil (hergeleitet):** zwei Wege ohne DSP-Code. Weg 1: ein kleiner ARM-Haken nach dem Groove-Aufbau kopiert die 25 RAM-Vorlagen an
-  den Anfang der neuen Tabelle, die 37 neuen stehen als eigene Daten dahinter. Weg 2: eine Feldtabelle, aus der der Patchbauer die 62
-  Einträge zur Bauzeit aus der Nutzer-VSB zieht. Weg 2 geht nur für die 37 neuen, die 25 brauchen trotzdem Weg 1. Die 37 Vorlagen sind
-  kreative Daten Hacktribes und nicht übernehmbar, eigene Grooves wären nötig.
+- **Patch `grooves-scales`:** lenkt die Tabelle und die Leser auf freien Platz im Image. Korgs Code baut dort beim Start seine 25
+  Vorlagen selbst, die 37 eigenen liegen als Daten dahinter (gemessen, Emulator). Kein neuer ARM-Code.
 - **Blau:** gleiche Bauweise, GVST-Code bei `0xC0049134`, Groove-Grenze 24, eigene Adressen nötig. Offen.
 
 Quelle: Messung 2026-11-10/hacktribe-extras-rot
@@ -77,15 +76,12 @@ Korgs Code liest nur Tabellen, vier davon lenkt Hacktribe per Literal um (gemess
 | Akkordobjekt je Skala | `0xC00DDB18` | `0xC0140000` | `0xC0055360`, `0xC005537C`, `0xC00553BC` | Zeiger nach `0xC068C4xx` |
 
 - **Grenzen:** Menü `0xC007CF24`/`0xC007CF28` (`0x22` rot gegen `0x45`), Setter `0xC004860C`/`0xC0048610` (`cmp/movge #0x23` gegen `#0x46`).
-- **Skalenindex:** im Objekt `0xC068BF7C` bei `+0x304`, im Pattern Byte 40 (`pattern.scale`, Bereich 0 bis 34 im Repo).
-- **Entschieden:** Hacktribe ändert auch die Snap-Richtung der 35 Werksskalen. Für blechtribe bleiben Korgs 35 Snap-Einträge unverändert,
-  35 neue werden angehängt.
-- **Urteil:** als Datenpatch machbar, im freien Gebiet `0xC013C0B0` bis `0xC014F000` (siehe unten), mit 4 Literalen und 2 Grenzen. Auch
-  `pattern.scale` im Repo (Editor, Prüfungen) hängt an der Zahl der Skalen.
+- **Skalenindex:** im Objekt `0xC068BF7C` bei `+0x304`, im Pattern Byte 40 (`pattern.scale`, Werk 0 bis 34, mit `grooves-scales` bis 69).
+- **Patch `grooves-scales`:** Korgs 35 Einträge der Stufen-, Snap- und Namenstabelle kommen beim Anwenden unverändert aus der Datei des
+  Nutzers (`copy`), 35 eigene stehen dahinter, auch in der Tabelle der KEYBOARD-Pads. Menü und Setter gehen bis 69 (gemessen, Emulator).
 - **Blau:** 35 Skalen, Namensliste `0xC00C3B08` (genutzt bei `0xC004B3B0`). Stufen-, Snap- und Objekttabelle auf blau nicht gesucht. Offen.
 
-Intervalle und Namen der Skalen sind allgemeines Musikwissen und frei als Feldtabelle schreibbar (hergeleitet). Die Snap-Werte müssten
-selbst bestimmt werden.
+Intervalle und Namen der Skalen sind allgemeines Musikwissen (hergeleitet).
 
 Quelle: Messung 2026-11-10/hacktribe-extras-rot
 
@@ -121,33 +117,18 @@ hergeleitet.
 - **Offen:** welcher Pad welche Zeile spielt (nicht verfolgt). Ob Zeilenzahlen unter 7 (5- und 6-stufige Skalen) am Pad anders aussehen
   als bei Korg.
 
-### Entscheidung 10.11.: eigene Akkordtabelle je neuer Skala (Weg 3)
+### Akkordtabellen der neuen Skalen
 
-Drei Wege waren möglich: (1) alle neuen Skalen auf Chromatics Objekt, wie Hacktribe (reine Daten, Akkordspiel chromatisch, ohne Assert
-gemessen); (2) jede neue Skala auf das Objekt einer Werksskala mit gleicher Stufenzahl (reine Daten, die Akkorde passen nur, wo die
-Stufen übereinstimmen, nicht gemessen); (3) eigene Akkordtabellen. **Entschieden: Weg 3.** Noch nicht gebaut.
+Im Patch `grooves-scales` hat jede neue Skala ihre eigene Akkordtabelle: die Akkorde einer Zeile sind aus den Stufen der Skala
+geschichtet, der Name folgt den Tonklassen. Eine gemeinsame Methode mit 3 Befehlen liest die Adresse der Tabelle aus dem Objekt:
 
-- **Daten (hergeleitet, keine Hacktribe- und keine Korg-Bytes):** eine Feldtabelle je neuer Skala aus den Intervallen. Ein Generator im
-  Patchbauer stapelt Terzen in Skalenstufen nach dem Variantenmuster oben (eine Zeile je Stufe), sucht den Namen aus den Intervallen
-  gegen die 22 Namen (passt keiner: Name 0 oder `quintal`) und setzt Byte 1 aus den Tonklassen. Variante 6 als Slash-Akkord bleibt eine
-  eigene Regel (Vorschlag: Dreiklang auf Stufe r+4 über Stufe r).
-- **ARM-Code (gemessen im Emulator, nur im Speicher):** eine gemeinsame Methode mit 3 Befehlen, 12 Byte, statt einer Kopie je Skala.
-  Korg ruft sie mit dem Objekt in `r0`, also kann sie die Basis aus dem Objekt lesen:
+    ldr r0, [r0, #12]          ; e590000c  Basis der Tabelle aus dem Objekt
+    add r0, r0, r1, lsl #6     ; e0800301  plus Zeile * 64
+    bx lr                      ; e12fff1e
 
-      ldr r0, [r0, #12]          ; e590000c  Basis der Tabelle aus dem Objekt
-      add r0, r0, r1, lsl #6     ; e0800301  plus Zeile * 64
-      bx lr                      ; e12fff1e
+KEYBOARD und CHORD auf den Pads spielen die Töne der neuen Skalen (gemessen, Emulator). Am Gerät nicht geprüft.
 
-- Dazu eine Methodentabelle (24 Byte, Einträge 0 und 1 Korgs eigene von Ionian, Eintrag 2 die neue Methode) und je Skala ein Objekt von
-  16 Byte (Methodentabelle, Zeilen, Varianten, Basis). Die Objekte liegen fest im Image, Korgs Aufbau beim Start (`0xC00553C4`) braucht
-  es dafür nicht.
-- **Probe (gemessen, nur im Speicher):** Ionians Zeiger auf ein solches Objekt mit einer Testtabelle bei `0xC013D000` umgelenkt, Pattern
-  mit Skala 1 und Akkord-Set 0, 1, 3 angewendet: der Getter liefert das neue Objekt, die Methode die Testeinträge für Zeile 0, 1 und 6 und
-  die gesetzte Variante, keine Asserts. Der Weg über Korgs Aufrufer beim Spielen auf den Pads ist nicht ausgeführt (offen).
-- **Platz (hergeleitet):** 244 Zeilen mal 64 Byte = 15.616 Byte, 35 Objekte = 560 Byte, Methodentabelle und Methode 36 Byte, zusammen rund
-  16,2 KB. Das freie Gebiet hat 77.648 Byte, die übrigen Skalentabellen (Stufen, Snap, Namen, Zeiger) brauchen davon rund 2 KB.
-
-Quelle: Messung 2026-11-10/hacktribe-extras-rot
+Quelle: Messung 2026-11-28/grooves-skalen-rot
 
 ## Akkord-Sets
 
@@ -178,8 +159,8 @@ Quelle: Messung 2026-11-10/hacktribe-extras-rot
   Zählstellen der Teile oben liegen darunter. Die übrigen Änderungen springen in Hacktribes eigenen ARM-Code ab `0xC0170000` (Filter,
   SysEx und anderes), Aufrufer `0xC0026450`, `0xC00265B0`, `0xC0026B00`, `0xC002B098`, `0xC002B294`, `0xC005F144`, `0xC006EAD4`,
   `0xC00702C0`, `0xC008374C`. Für Grooves und Skalen ist dieser Code nicht nötig (hergeleitet).
-- **Freier Platz rot:** im Satz `blech.json` ist `FF` von `0xC013C0B0` bis `0xC014F000` (`0x12F50` Byte). Kein Patch-`ram` liegt dort,
-  `ht-osc` beginnt bei `0xC014F000`. Im Hacktribe-Satz liegen dort Hacktribes Tabellen, ein Port wäre also nur für rot.
+- **Tabellen auf rot:** `grooves-scales` legt seine Tabellen in das Gebiet `0xC013C0B0` bis `0xC014EE00`, das in Korgs rotem 2.02
+  `FF` ist. Auf Hacktribe liegen dort dessen Tabellen, der Patch ist dort nicht nötig.
 - **Freier Platz blau:** ab `0xC01217F4` rund `0x2E40C` Byte.
 
 Quelle: Messung 2026-11-10/hacktribe-extras-rot
@@ -382,7 +363,7 @@ Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_pain
 ## Offen am Gerät
 
 - Klang der 11 Inserts und 4 Master auf rot (siehe Effekt-Katalog).
-- Ein Hacktribe-Pattern mit Groove über 24 und Skala über 34 auf rot ohne Port: was passiert am Gerät.
-- Akkordspiel der neuen Skalen mit Chromatics Akkordobjekt: welcher Pad welchen Akkord spielt.
+- Ein Hacktribe-Pattern mit Groove über 24 und Skala über 34 auf rot ohne den Patch: was passiert am Gerät.
+- Neue Grooves und Akkorde: wie sie am Gerät klingen.
 - Osterei: Welle der LEDs am Panel, Verhalten der Freischaltung am Gerät.
 - DRAW WAVE: Y-Richtung, SHIFT-LED, Bild beim Malen, SHIFT mit gehaltenem Pad (Tonhöhe, Naht und Klang im DSP-Sim gemessen).

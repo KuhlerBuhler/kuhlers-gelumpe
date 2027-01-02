@@ -12,7 +12,7 @@ import emulator case modules may need adjusting to the current `tools/emu`.
 
 | Input | Where it comes from |
 |---|---|
-| Region directory (`map.json`, `blocks.txt`, `r_<addr>.bin`) | The DSP boot stream of a SYSTEM.VSB, extracted with `dsp_extract.py SYSTEM.VSB OUTDIR` (tools/dsp on the sample swap branch). Korg code: keep OUTDIR outside the repository |
+| Region directory (`map.json`, `blocks.txt`, `r_<addr>.bin`) | The DSP boot stream of a SYSTEM.VSB, extracted with [`tools/dsp/dsp_extract.py`](../dsp_extract.py) `SYSTEM.VSB OUTDIR`. Korg code: keep OUTDIR outside the repository |
 | Simulator `run` | gdb 15.2 with the `SIGNEXTEND` fix in `sim/bfin/bfin-sim.c` (see [Ton im Emulator](../../../docs/ideen/52-ton-im-emulator.md)), built with `make all-sim`. The extra tracing and the MDMA model used in the measurement were local simulator changes and are lost |
 | Blackfin binutils (`as-new`, `objcopy`) | binutils 2.42 configured for `bfin-elf`. `BFIN_BINUTILS` points at the build directory, default `../binutils-build2` next to this folder |
 | Recordings (`*.pkl`) | Made by the `record*.py` scripts from a VSB in the emulator |

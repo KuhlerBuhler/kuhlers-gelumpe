@@ -6,20 +6,38 @@ Grundlagen der Patches in [patcher.md](patcher.md).
 
 ## Bauweise
 
-Eine statische Seite ohne Server, verteilt nur als App (Tauri). Die App lädt die Seite
-und startet die Emulator-Dienste selbst, den der Electribe 2 und den der [ESX-1](glossary.md#esx-1).
+Eine statische Seite ohne eigenen Server. Es gibt sie als App (Tauri) für Windows, macOS, Linux und Android und als Website.
+Die App lädt die Seite und startet die Emulator-Dienste selbst, den der Electribe 2 und den der [ESX-1](glossary.md#esx-1).
+Der Website fehlt alles, was den Rust-Teil oder einen Emulator-Dienst braucht.
 
 - Die Electribe hängt am Rechner. Auf macOS und Linux sendet und empfängt die Desktop-App
   MIDI nativ über den Rust-Teil von Tauri: CoreMIDI auf macOS und ALSA unter Linux.
   Die Oberfläche benutzt dafür eine interne Schnittstelle.
   Beim Start mit `npm start` bleibt es bei Web MIDI mit [SysEx](glossary.md#sysex) in Chrome oder Edge. Safari
-  kann das nicht. Unter Windows läuft die App über Web MIDI (`nativeMidi` ist dort aus, `src-tauri/src/desktop.rs`).
-- Den Ton der Electribe über USB liest, spielt und speichert auf Windows, macOS und Linux ebenfalls der Rust-Teil
-  ([usb.md](hintergrund/usb.md#usb-audio-app)).
-- Die Firmware kommt von der eigenen Platte und verlässt den Rechner nie. Es
-  liegt nirgends Korg-Firmware auf einem Server.
+  kann das nicht. Unter Windows läuft die App über Web MIDI (`nativeMidi` ist dort aus, `src-tauri/src/desktop.rs`),
+  auf Android über das Web MIDI der WebView (`src-tauri/src/mobile.rs`).
+- Den Ton der Electribe über USB liest, spielt und speichert ebenfalls der Rust-Teil (`src-tauri/src/sound.rs`),
+  auf Android öffnet `UsbSound.kt` das Gerät für ihn ([usb.md](hintergrund/usb.md#usb-audio-app)).
+- Die Firmware kommt von der eigenen Platte oder, nach Zustimmung zu Korgs Lizenz, direkt von Korgs Server
+  (`src-tauri/src/korg.rs`), und verlässt den Rechner nie. Auf einem Server des Projekts liegt keine Korg-Firmware.
 - Der Kern in `src/` läuft ohne Node-Bibliotheken im Browser, mit Ausnahme von
   `src/node.mjs`. Die Simulation kann sich als MIDI-Port ausgeben.
+
+### Wo was liegt
+
+| Bereich | Seite | Kern und Rust |
+|---|---|---|
+| Kataloge und Samples am Gerät oder auf der Karte | `sampleset.mjs`, `catalogs.mjs`, `catalog-write.mjs` | `src/sample-file.mjs`, `src/sample-catalog.mjs`, `src/sample-edits.mjs`, `src/usb-sample-file.mjs` |
+| Sample Editor | `sample-editor-page.mjs`, `sound-editor.mjs`, `sound-save.mjs` | `src/sound-edit.mjs`, `src/loop-cut.mjs`, `src/time-stretch.mjs`, `src/bpm-detect.mjs`, `src/key-detect.mjs` |
+| Sample Generator und Stem Extractor ([KI-Werkzeuge](ki-werkzeuge.md)) | `sample-ai-page.mjs`, `sample-sounds.mjs`, `stems-page.mjs`, `ai-client.mjs` | `src/sound-words.mjs`, `src/ai-fit.mjs`, `src-tauri/src/ai/`, `tools/ai/` |
+| SD-Karte | `card-files.mjs`, `mounted-card.mjs`, `sdcard.mjs` | `src/card-files.mjs`, `src-tauri/src/card_folder.rs`, `src-tauri/src/blech_card.rs` |
+| Aufnahmen und USB-Ton | `recordings.mjs`, `usb-sound.mjs` | `src-tauri/src/sound/` |
+| Animationen und Startbild | `animations.mjs`, `splash.mjs`, `media-usb.mjs` | `src/loading-anim.mjs`, `src/splash-bmp.mjs`, `src/usb-update.mjs` |
+| ESX-1 ([Patcher](esx-patcher.md)) | `patcher-esx.mjs`, `panel-esx.mjs` | `src/esx-file.mjs`, `tools/esx/` |
+| [Konto](konto.md) und [Nutzungsanalyse](analytics.md) | `account.mjs`, `account-client.mjs`, `analytics.mjs` | `src/account-config.mjs`, `src/analytics-config.mjs`, `src-tauri/src/account.rs` |
+| Datei an ein anderes GELUMPE in der Nähe | | `src-tauri/src/nearby/` |
+
+Die Dateien der Spalte "Seite" liegen in `site/app/`.
 
 ### MIDI-Transport
 
@@ -61,7 +79,7 @@ lange halten.
 Dazu kommt Laden und Speichern der Backup-Dateien `.e2sallpat` (siehe [Glossar](glossary.md#e2sallpat)) ganz ohne Gerät.
 Patterns und Globals gehen über Korgs eigene Nachrichten und brauchen weder
 Hacktribe noch eine Firmware-Datei. RAM- und Firmware-Funktionen gibt es nur, wenn
-das Gerät eigene Befehle dafür kennt: BLECHTRIBEs (`0x60` bis `0x67` und `0x6F`, auch auf Korgs
+das Gerät eigene Befehle dafür kennt: BLECHTRIBEs (`0x60` bis `0x67`, `0x6F` und `0x71` bis `0x77`, auch auf Korgs
 Original, `BLECH` in `src/protocol.mjs`) oder Hacktribes (`0x52` bis `0x57`). Ohne beide kommt Schweigen, darum wird
 bei der Gerätesuche zuerst BLECHTRIBEs INFO gefragt, dann Hacktribes Lesen, und die
 Funktionen werden sonst ausgeblendet. Mit BLECHTRIBE gehen auch Flash lesen (`0x64`) und Code
@@ -335,12 +353,12 @@ ausgelieferte Seite.
 ## Oberfläche und Design
 
 Die Oberfläche entsteht aus der Karte (`site/app/fields.mjs`): Auswahl bis fünf
-Werte als `ui-segmented`, mehr als `ui-select`, An/Aus als `ui-switch`, Zahlen als
+Werte als `ui-segmented`, mehr als `select`, An/Aus als `ui-switch`, Zahlen als
 `ui-range`, der Klartext im `output` und in `aria-valuetext`. Ein Gerätewert
 außerhalb des bearbeitbaren Bereichs wird angezeigt, wie er ist, und erst ersetzt,
 wenn jemand den Regler bewegt.
 
-Das Design liegt in `site/design/` (Tokens, Komponenten, Schriften). Regeln:
+GELUMPEs Design-System liegt in `site/design/` (Tokens, Komponenten, Schriften). Regeln:
 
 - Tokens statt roher Farben oder Pixelwerte.
 - Standard-Klassen (`ui-*`) werden nicht umdefiniert, eigene Klassen tragen das

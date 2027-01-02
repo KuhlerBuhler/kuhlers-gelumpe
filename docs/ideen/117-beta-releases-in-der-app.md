@@ -3,7 +3,8 @@
 Wer will, schaltet in der App Beta-Versionen frei und bekommt Vorabstände der Firmware vor dem Release. Zur Beta gehört
 die passende Gerätetest-Liste ([Idee 118](118-geraetetest-assistent.md)), damit Tester wissen, was sie prüfen sollen.
 
-Status: Idee. Zurück zu den [Ideen](../ideen.md).
+Status: teilweise gebaut. Der Schalter "Beta-Versionen installieren" in den Einstellungen holt die Betas der App, und der
+Firmware Patcher baut dann BLECHTRIBE als Beta. Offen ist die Testliste zur Beta. Zurück zu den [Ideen](../ideen.md).
 
 ## Warum
 
@@ -12,6 +13,5 @@ Status: Idee. Zurück zu den [Ideen](../ideen.md).
 
 ## Offen
 
-- Wo Beta-Stände herkommen (eigene Pre-Releases auf GitHub) und wie die App sie von stabilen unterscheidet.
+- Welche Testliste zu welcher Beta gehört.
 - Rückweg auf die stabile Version mit einem Klick.
-- Deutlicher Hinweis, dass Betas Fehler haben können.

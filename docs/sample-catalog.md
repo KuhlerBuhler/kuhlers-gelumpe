@@ -32,7 +32,11 @@ In der App stehen dort auch die Sounds aus dem Sample Generator und die Spuren a
 
 Name, Platz, Kategorie, Tune, +12 dB und One Shot änderst du direkt in der Liste. Die Suche findet Namen, Platz, Tempo und Tonart, zum
 Beispiel "kick" oder "125 bpm". Hinter den drei Punkten eines Samples ersetzt du es oder speicherst es als WAV. Für mehrere Samples
-zugleich setzt du die Haken, auf dem Handy mit langem Druck. "Speichern" übernimmt die Änderungen in den Katalog.
+zugleich setzt du die Haken, auf dem Handy mit langem Druck. "Speichern" übernimmt die Änderungen in den Katalog. Der Filter "Nur neue"
+zeigt, was zuletzt dazukam.
+
+"Nach Kategorie ordnen" gibt den Samples neue Plätze, eine Kategorie nach der anderen. Die Patterns im Katalog ziehen mit und spielen weiter
+ihre Samples. Liegt keine Pattern-Datei im Katalog, fragt die App vorher, denn deine Patterns spielen danach andere Samples.
 
 Der Editor, der Stem Extractor und der Sample Generator speichern in einen Katalog deiner Wahl.
 
@@ -49,7 +53,7 @@ Samples ab Platz 501. Die Wellenform bleibt oben stehen, darunter sind vier Reit
 | Details | Name, Platz, Kategorie, Tune und +12 dB |
 
 Für ein Stück ziehst du über die Wellenform. Ohne Auswahl wirkt alles auf das ganze Sample. Der Magnet oben rechts setzt die Auswahl auf
-den nächsten Schlag.
+den nächsten Schlag. Hinter den drei Punkten zerlegst du das Sample in der App im [Stem Extractor](ki-werkzeuge.md#stem-extractor).
 
 Mit "Loop-Punkt" wiederholt die Electribe das Sample, solange die Note klingt. Zieh die Fahne in der Wellenform dahin, wo die Wiederholung
 beginnt. Sie läuft von dort bis zum Ende des Samples. Ohne Loop-Punkt ist One Shot an, das Sample spielt

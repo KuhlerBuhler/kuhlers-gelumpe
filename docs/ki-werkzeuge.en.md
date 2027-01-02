@@ -23,7 +23,8 @@ at the bottom of the page.
 | Large | sounds and music | 4.8 GB, otherwise 6.4 GB | from 16 GB |
 
 For the Sample Generator the first size is for Macs with an Apple chip from macOS 15, the second for all other computers.
-A phone has "Effects". With the first sound the Sample Generator adds 1 GB of working files there. The first model of each page
+A phone has "Effects". With the first sound the Sample Generator adds working files: 1 GB on a phone, 1.7 GB on a computer of the second
+size, 5.4 GB with "Large". The first model of each page
 brings another 50 to 80 MB on a computer for Python and the programs that run it, and 3 to 14 MB on a phone.
 
 | System | Stem Extractor | Sample Generator |
@@ -57,8 +58,9 @@ the English description the model reads. "Write it yourself" shows you that desc
 
 "Generate" makes four sounds, each one different. Silence at the start and the end is cut off, so a sound can be shorter than the length
 you chose. The newest ones stand below on the last page, "Show all" opens the page "Generated samples" with all of them and a search. There you
-listen, save them as WAV, make four more with "More like this", take over their description or delete them. Add the WAV to your samples
-on the page "Files".
+listen to them or delete them. The scissors open a sound in the [editor](sample-editor.en.md), from there you put it on the Electribe. Behind
+the three dots you put it into a [catalogue](sample-catalog.en.md), save it as a WAV, make four more with "More like this" or take over its
+description.
 
 The model "Effects" makes one-shots, the model "Music" makes loops, "Large" makes both. The phone only runs "Effects", so it has no
 loops.
