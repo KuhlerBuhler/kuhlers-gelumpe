@@ -4,8 +4,8 @@
 Korg's looper unit (0x3F) can play the last moments backwards (loop_type 1), but it starts where the finger comes down. While the
 sequencer runs, this patch gives the touch to the effect on the grid instead: the time is cut into slots, the even ones play
 normally, the odd ones start the loop at their first tick and end it at their last. So every second slot is the one before it,
-backwards. A slot is two steps long, wherever the finger is, and one step below 60 BPM. The slots count from the start of the bar.
-Letting go ends the effect at once, and with the sequencer standing the touch goes through as it is.
+backwards. Wherever the finger is, a slot is one kick beat long: four steps from 120 BPM on, two steps from 60 BPM on (a 170 BPM
+track written at 85 has its kick every two steps), one step below. The slots count from the start of the bar. Letting go ends the effect at once, and with the sequencer standing the touch goes through as it is.
 
 It acts on a master preset whose unit is 0x3F with loop_type 1 stored (the factory Looper stores 0), every other effect gets the
 touch untouched.
@@ -124,7 +124,7 @@ rev_active:
 
 ; r0 = the length of a slot in half steps, no longer than the loop. Clobbers r2 and r3.
 rev_length:
-    mov r0, #4
+    mov r0, #8
     ldr r2, =TEMPO
     ldr r2, [r2]
 rl_fit:
