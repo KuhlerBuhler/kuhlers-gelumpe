@@ -61,7 +61,7 @@ nichts geschrieben. Aufbau, 24 bis 280 Byte:
   es gesetzt ist).
 - Version 3 ist die Grundform. Version 4 wird geschrieben, wenn LOAD METER ON, IDLE SAVE OFF oder BATTERY % OFF gesetzt ist
   (Byte 7 ist dann ein zweites Byte mit Schaltern, die Anzahl steht allein in Byte 6), Version 5, wenn TUBE ASYM von seiner Vorgabe
-  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE vor 1.5 liest sie nicht, 1.4.10 liest bis Version 5). Eine Version über 6 (bis 31) liest BLECHTRIBE wie Version 6 und übergeht, was sie mehr enthält; Länge und CRC müssen stimmen. Ein BLECHTRIBE, das die Version nicht liest, nimmt die andere Kopie oder die Standardwerte.
+  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE vor 1.5 liest sie nicht, 1.4.10 liest bis Version 5). Die Versionen 7 bis 19 haben die Form von Version 6, die Nummer selbst trägt TOUCH BPM SYNC und USB AUDIO (Tabelle unten). Eine Version über 19 (bis 31) liest BLECHTRIBE wie Version 6 und übergeht, was sie mehr enthält; Länge und CRC müssen stimmen. Ein BLECHTRIBE, das die Version nicht liest, nimmt die andere Kopie oder die Standardwerte.
 - Die Liste der Prüfsummen hat höchstens 64 Einträge. Für jedes ausgeschaltete Plugin steht seine Prüfsumme invertiert darin, ein
   älteres BLECHTRIBE liest sie als Prüfsumme, die nie passt ([Messung](../messungen/2026-10-18-plugin-bleibt-aus.md)). Ist die Liste
   voll, fliegt zuerst der älteste Eintrag raus, der zu keinem geladenen Plugin gehört (ein Plugin, das nicht mehr auf der Karte
@@ -91,6 +91,7 @@ Ohne Datei oder Karte und bei beschädigter Datei gelten die Vorgaben. Gemeldet 
 | IDLE SAVE OFF, BATTERY ONLY | Byte 7 ab Version 4, Byte 6 Bit 7 ab Version 6 | [Messung](../messungen/2026-11-14-energie-befunde.md) |
 | TUBE, TUBE DRIVE | Byte 7, Bits 5 bis 7: 0 OFF, 1 bis 7 ON mit dieser TUBE DRIVE | [Messung](../messungen/2026-11-20-roehrenkurve.md) |
 | TUBE ASYM | Byte 4, Bits 5 bis 7: TUBE ASYM xor 4, ab Version 5 | [Messung](../messungen/2026-11-20-roehrenkurve.md) |
+| TOUCH BPM SYNC, USB AUDIO ON | die Version: 7 nur USB AUDIO, 8 bis 13 TOUCH BPM SYNC 1/1 bis 1/16, 14 bis 19 beides | [Effekte](effekte.md#touch-im-takt) |
 | SET INIT PATTERN | Global-Byte 247, nicht in dieser Datei | [Messung](../messungen/2026-10-28-init-pattern.md) |
 
 `e2sCustom.all` ist derselbe Satz ohne die Liste der Prüfsummen.

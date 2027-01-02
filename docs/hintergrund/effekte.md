@@ -137,6 +137,27 @@ Baut auf [TAP Motion](../messungen/2026-10-15-tap-motion-patch.md) auf. Gemessen
 
 Quelle: Messung 2026-10-17/tap-motion-einmal
 
+## Touch im Takt
+
+Der Patch `touch-sync` (`tools/patch/touch_sync.py`) hält die Berührung des Touchpads auf ihrem Weg zum Master-Effekt fest und gibt sie am
+nächsten Punkt des Rasters weiter. X und Y gehen ohne Warten durch.
+
+- **Stelle:** der Sprung `0xC0097F8C` nach `0xC003EF2C` (r0 Quelle: 0 Berührung, 1 X, 2 Y; r1 Wert). Beide Wege der Berührung laufen hier durch,
+  das Pad und die Motion Sequence.
+- **Takt:** die zwei Aufrufe des Sequencer-Ticks in der SeqTask (`0xC005F354`, `0xC005F518`), alle 2 ms. Die Stelle im Takt kommt aus den Zählern
+  für Schlag (`0xC0690DCC`), Step (`0xC068FC6E`) und Rest des Steps (`0xC068FC80`), 2304 Ticks je Viertel.
+- **Raster:** 9216, 4608, 2304, 1152, 768 und 576 Ticks für 1/1, 1/2, 1/4, 1/8, 1/12 und 1/16. Es ist bei jedem BEAT gleich, auch bei Triolen,
+  und SWING verschiebt es nicht.
+- **Sofort** wirken: Loslassen, jede Berührung bei gestopptem oder pausiertem Pattern und bei OFF. Wartet eine Berührung noch, wenn das
+  Pattern stoppt oder die Einstellung auf OFF geht, kommt sie in dem Moment an.
+- **Reverse** (Effekt-Katalog) hat ein eigenes Raster, auch bei OFF: ein Schlag ist 4 Steps lang ab 120 BPM, 2 Steps ab 60 BPM, darunter 1 Step,
+  weil Korgs Looper höchstens 0,5 s rückwärts spielt. Jeder Schlag läuft rückwärts: er spielt den davor.
+
+Mit einer kürzeren `loop_length` beginnt Korgs Looper eine Schleife zu früh, auch im Werkspreset. Reverse lässt sie deshalb auf 127, und der
+Patch bestimmt die Länge. Im Emulator gemessen, am Gerät offen.
+
+Quelle: Messung 2027-01-02/touch-im-takt (`tools/emu/touch_sync_cases.py`)
+
 ## CUTOFF und Glide: Hauptbyte und Kopie auf allen Parts
 
 CUTOFF (Encoder-Index 2) und Glide (SHIFT `0x0A` gehalten plus Regler OSC PITCH, Index 2, Eingabewert `200 + 2 * Part`, die Firmware setzt
@@ -171,7 +192,7 @@ Quelle: Idee 81
 
 Gebaut für rot und blau, im Emulator geprüft ([Messung](../messungen/2026-10-30-touch-scale-null.md)). Am Gerät offen, in dieser Reihenfolge:
 
-1. Global > TOUCH SCALE RANGE bis 0 drehen, SHIFT + TOUCH SCALE gedrückt halten und X an mehreren Stellen berühren: immer C4.
+1. Global > TOUCH SCALE RANGE bis 0 drehen, GATE ARP zweimal drücken und X an mehreren Stellen berühren: immer C4.
 2. KEYBOARD + 4 drücken: C5. KEYBOARD + 1: tiefer.
 3. Tonart im Pattern auf D stellen: D4.
 4. GATE ARP, ein Pad halten, Touchpad berühren: Arp mit Pad-Note und Grundton, Y ändert die Länge.

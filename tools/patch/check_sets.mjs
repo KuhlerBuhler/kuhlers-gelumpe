@@ -95,7 +95,7 @@ export function footprint(original, spans, patches, runs) {
 
 function requiredGroups(patches, build) {
   const byId = { "splash-editor": "splash_cases", "mfx-switch": "mfx_cases", "script-runtime": "menu_cases", "pattern-switch": "pswitch_cases",
-    "tap-motion": "tap_motion_cases", "note-assistant": "note_assist_cases", dice: "dice_cases", "ifx-idle": "ifx_idle_cases", "load-bar": "loadbar_cases",
+    "tap-motion": "tap_motion_cases", "touch-sync": "touch_sync_cases","note-assistant": "note_assist_cases", dice: "dice_cases", "ifx-idle": "ifx_idle_cases", "load-bar": "loadbar_cases",
     "sample-errors": "sample_error_cases", "synth-filters": "synth_filter_cases", "power-off": "power_off_cases", "blech-sysex": "sysex_cases", "preset-tables": "preset_cases",
     "last-pattern": "last_pattern_cases", "init-pattern": "init_pattern_cases",
     "stereo-pad": "stereo_pad_cases", "tube-curve": "tube_cases", "ht-osc": "ht_osc_cases", "touch-scale-zero": "touch_scale_zero_cases", "import-slots": "import_slots_cases",

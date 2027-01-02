@@ -321,7 +321,7 @@ korg.onEvent("play", () => { korg.touchpad.mode = 2; });
 
 Reading: allowed everywhere. Setting: allowed in every event, not in the body and not in `save`. From API 27.
 
-With MFX 2 on, GATE ARP gives 3, TOUCH SCALE 4, MASTER FX 2 and SHIFT + TOUCH SCALE 1, 0 cannot be reached then. A mode no press can reach
+With MFX 2 on, GATE ARP gives 3, pressed again 1, TOUCH SCALE 4 and MASTER FX 2, 0 cannot be reached then. A mode no press can reach
 leaves everything as it is.
 
 ### `korg.pads.mode`

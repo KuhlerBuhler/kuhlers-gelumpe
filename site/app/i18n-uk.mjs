@@ -2036,6 +2036,7 @@ export default {
   "patcher.patch.ifxQuiet": "Відпочинок DSP для тихих партій і вимкненого IFX",
   "patcher.patch.version": "Версія BLECHTRIBE у меню (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE відхиляє неповний SYSTEM.VSB",
+  "patcher.patch.touchSync": "Сенсорна панель у ритм (TOUCH BPM SYNC)",
   "patcher.patch.usbInterrupts": "Стабільне USB-з’єднання під час передавання",
   "patcher.patch.eventQueue": "Надійний запуск",
   "patcher.usbName": "Назва пристрою: Electribe 3",

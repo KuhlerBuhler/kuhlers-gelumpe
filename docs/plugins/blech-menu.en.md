@@ -59,6 +59,7 @@ its pages:
 | STEREO 1 PAD | ON, OFF | A stereo sample takes only its own pad (red only) |
 | GLIDE CHAIN | ON, OFF | In a chain the tempo glides to the tempo of the next pattern |
 | GLIDE SWITCH | ON, OFF | The tempo glides to the pattern you confirmed with MENU |
+| TOUCH BPM SYNC | OFF, 1/1 to 1/16 | The master effect starts on the next part of the bar, see below |
 | TUBE | ON, OFF | Tube sound at the output, also in the recording |
 | TUBE DRIVE | 1 to 7 | How hard the tube is driven, the highs get softer with it |
 | TUBE ASYM | 0 to 7 | How unevenly the tube distorts, 0 is symmetric |
@@ -91,6 +92,21 @@ Electribe switches at the end of the pattern.
 
 In KEYBOARD mode the pads of the fitting notes light up pink after a note, the better they fit the brighter. While playing they fade out, when stopped
 they stay. In CHORD mode the pads show in the same way which chords follow well, for scales with seven notes.
+
+### TOUCH BPM SYNC
+
+Touch the pad while the pattern plays and the master effect waits for the next part of the bar and starts exactly there. It sits in time even
+when you press a little early.
+
+| Value | The effect starts |
+|---|---|
+| OFF | at once, the default |
+| 1/1, 1/2, 1/4 | every 16, 8 or 4 steps |
+| 1/8, 1/16 | every 2 steps or on every step |
+| 1/12 | on eighth triplets, three a beat |
+
+Letting go always acts at once. With the pattern stopped or paused the effect starts without waiting. The effect Reverse from the effect
+catalog runs in time with OFF as well. Checked in the emulator, not on a device.
 
 ### KEY PADS
 

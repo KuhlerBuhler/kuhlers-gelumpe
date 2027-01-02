@@ -28,7 +28,7 @@ Moduswechsel als Ereignis bekommen, ohne einen zweiten Schreiber neben dem Patch
 - Gelesen wird das Wort `[[0xC06912E0]] + 0x334` (blau über `data/synth-map/mfx-switch.json`, 0xC056B58C), 0 Gate Arp,
   1 Touch Scale, 2 Master FX, 3 beides. 4 heißt MFX 2: Modus 2 und `S_MODE == 1`.
 - Gesetzt wird mit genau einem Tastendruck über die Panel-Queue (`script_press_key_glue`), also so, wie es die Hand
-  macht. Mit dem Patch: 1 ist SHIFT + TOUCH SCALE, 2 MASTER FX, 3 GATE ARP, 4 TOUCH SCALE; 0 ist mit dem Patch nicht
+  macht. Mit dem Patch: 1 ist GATE ARP mit dem Merker `S_SCALE`, mit dem ein Druck reicht, 2 MASTER FX, 3 GATE ARP, 4 TOUCH SCALE; 0 ist mit dem Patch nicht
   erreichbar und wird ignoriert. Ohne den Patch (oder MFX 2 aus) gilt die Tabelle der Firmware aus
   `2026-10-10-mfx-umschalter.md`; ein Ziel, das von dort mit einem Druck nicht erreichbar ist, bleibt ohne Wirkung.
 
@@ -49,7 +49,7 @@ Hand oder vom Plugin.
 | Modus setzen mit MFX 2 aus: Ergebnisse gleich der Firmware-Tabelle (0 von 3, 3 von 2 nicht erreichbar, bleibt 2) | gemessen |
 | `touchpadMode` meldet GATE ARP (3) und `korg.touchpad.mode = 4` (4), je einmal | gemessen |
 | Typ 25 überlebt WRITE und einen Neustart mit dem geschriebenen Flash | gemessen |
-| SHIFT + TOUCH SCALE im selben Frame ergibt Modus 1 | gemessen (Schritt von 3 nach 1) |
+| GATE ARP mit `S_SCALE` ergibt Modus 1 | gemessen (Schritte von 3, 2 und 4 nach 1) |
 | Ohne den Patch mfx-switch liest ein Plugin -1 und Setzen bleibt ohne Wirkung | hergeleitet (Kennungsprüfung in `mfx2_on`, kein Fall ohne Patch) |
 
 ## Offen

@@ -37,6 +37,7 @@ const SHAPES = {
   comp: ["I_mkp2_comp", "I_cheap_comp", "M_sr1_comp", "I_limiter", "M_limiter"],
   pulse: ["I_level_mod", "M_level_mod"],
   tremolo: ["M_tremolo"],
+  reverse: ["M_kpq_looper"],
 };
 export const shapeOf = unitName => Object.keys(SHAPES).find(shape => SHAPES[shape].includes(unitName)) ?? null;
 
@@ -62,6 +63,8 @@ const DRAW = {
   // lfo_sync_note: 8 sixteenths, 7 eighths, 6 quarters
   pulse: ({ lfo_sync_note: note = 7 }) => { const beat = note > 7 ? 6 : note > 6 ? 10 : 20; return { bars: i => Math.exp(-3 * (i % beat) / beat), step: 3, width: 2 }; },
   tremolo: () => ({ bars: i => 0.55 + 0.45 * Math.cos(i / 10 * Math.PI * 2), step: 3, width: 2 }),
+  // four beats, each backwards
+  reverse: () => ({ bars: i => Math.exp(-0.3 * (9 - i % 10)), step: 3, width: 2 }),
 };
 
 /** The 1024 display bytes of a catalog effect's picture. */

@@ -21,10 +21,9 @@ import menu_cases  # noqa: E402
 import plugin_edit_cases as edit  # noqa: E402
 from firmware import identify  # noqa: E402
 from machine import load_flash  # noqa: E402
-from plugin_api15_cases import COMMAND, MFX_TOUCH, SCALE_MODE, SHIFT, TOUCH_KEY, TOUCH_SCALE, command
+from plugin_api15_cases import COMMAND, GATE_ARP, MFX_TOUCH, SCALE_MODE, TOUCH_KEY, command
 import lifetime  # noqa: E402
 
-GATE_ARP = 4
 RAW_X, RAW_Y = 400, 500
 LOCKS = {1: 64, 2: 127, 3: 33}     # the command byte and the y it locks; 4 lets go
 
@@ -83,11 +82,7 @@ def touch_cases(dev, build, program, at):
         if mode == "gate_arp":
             edit.tap_key(dev, GATE_ARP, 0.3)
         if mode == "touch_scale":
-            dev.m.send([0, SHIFT, 1, 0, 0])
-            dev.run(0.2)
-            edit.tap_key(dev, TOUCH_SCALE, 0.4)
-            dev.m.send([0, SHIFT, 0, 0, 0])
-            dev.run(0.2)
+            edit.tap_key(dev, GATE_ARP, 0.4)      # pressed again: Touch Scale alone
         free = finger(mode)
         locked = {}
         for go, y in LOCKS.items():

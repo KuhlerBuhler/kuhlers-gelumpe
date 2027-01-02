@@ -2035,6 +2035,7 @@ export default {
   "patcher.patch.ifxQuiet": "Descanso del DSP para parts en silencio e IFX apagado",
   "patcher.patch.version": "Versión de BLECHTRIBE en el menú (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE rechaza un SYSTEM.VSB incompleto",
+  "patcher.patch.touchSync": "Panel táctil a tempo (TOUCH BPM SYNC)",
   "patcher.patch.usbInterrupts": "Conexión USB estable durante las transferencias",
   "patcher.patch.eventQueue": "Arranque fiable",
   "patcher.usbName": "Nombre del dispositivo: Electribe 3",

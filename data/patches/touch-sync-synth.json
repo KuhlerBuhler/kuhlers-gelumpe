@@ -1,0 +1,91 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "touch-sync",
+ "name": "Touchpad im Takt",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 1968640,
+   "bytes": "13402de930429fe5000051e30300000a050000eb000050e31380bd180110a0e3001084e51340bde88764f9ea10402de90010a0e304029fe5000090e5010050e3040050130000a0131080bd18140000eb000050e30900000a090ca0e34b1ea0e3dc219fe5002092e5020051e1a110a081a000a081fbffff8a0110a0e31080bde8b4219fe50c2092e5012042e2060052e3b0319f35020193370000a0230010a0e31080bde800402de99c019fe5000090e5000050e30080bd084100d0e57f0000e2ff61f9ebbe11d0e53f0051e3cd11d005010051030000a0e30100a0030080bde868019fe50000d0e5010040e26010a0e3900102e058019fe5000090e5020080e050119fe5001091e5900102e0092c72e20020a03340019fe50000d0e5040060e2091ca0e3900103e0030082e01eff2fe10020a0e3001051e001208222fcffff2a1eff2fe1f0412de961d2f9ebe8409fe5b804f9eb010980e22050d0e5e8009fe5000090e5000050e32c00000a4100d0e5081094e5010050e10800841500508415d6ffffeb0070a0e1046094e5047084e5000055e32100000aa3ffffeb0180a0e10150a0e3000050e31400000a001094e5000058e3000051130700000a066057e00060a033076086e088109fe5001091e5016086e00050a0e3010000ea060057e10600003a0710a0e1d0ffffeb0270a0e10610a0e1cdffffeb020057e10700000a000094e5050050e10400000a005084e50000a0e30510b0e140109f150a64f9ebf081bde8002400000012000000090000800400000003000040020000000c1ec0983c58c080b756c0240b1ec0a4e633c04e9f56c0609f56c080a356c0acb056c000803f00",
+   "expect": "c50b6ab6fb89d1d9a360cf03e8dda0cd5454d3d8ed43a5225f99827e285b7060",
+   "note": "TOUCH BPM SYNC and the master effect Reverse: gives the touch to the effect on the grid of the bar"
+  },
+  {
+   "file": 546436,
+   "bytes": "dd6c05ea",
+   "expect": "4a5981a29791a6e2316586a9d7534ce575c42a20c7f5a583c2e93ee361b50df5",
+   "note": "with TOUCH BPM SYNC on or Reverse as the master effect the touch waits for the grid while the sequencer runs"
+  },
+  {
+   "file": 352024,
+   "bytes": "092b06eb",
+   "expect": "b786aecb36f6716c1889694f02e45a38ed0c5c442d032653e2c88b22feac7cb6",
+   "note": "makes the original call, then gives the effect the touch on the grid"
+  },
+  {
+   "file": 352476,
+   "bytes": "982a06eb",
+   "expect": "2c552a82c6d629b4b552e072598efe13a562f2e43f782c3b2e12f3731e573c41",
+   "note": "makes the original call, then gives the effect the touch on the grid"
+  }
+ ],
+ "hooks": [
+  {
+   "site": "0xC0085584",
+   "kind": "instruction",
+   "chain": "mfx-source",
+   "position": "before",
+   "swallow": true,
+   "note": "with TOUCH BPM SYNC on or Reverse as the master effect the touch waits for the grid while the sequencer runs"
+  },
+  {
+   "site": "0xC0055E18",
+   "kind": "call",
+   "chain": "seq-tick",
+   "position": "after",
+   "swallow": false,
+   "note": "makes the original call, then gives the effect the touch on the grid"
+  },
+  {
+   "site": "0xC0055FDC",
+   "kind": "call",
+   "chain": "seq-tick",
+   "position": "after",
+   "swallow": false,
+   "note": "makes the original call, then gives the effect the touch on the grid"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 546436,
+   "length": 4,
+   "why": "the firmware sets up the master effect when it loads the first pattern"
+  },
+  {
+   "file": 352024,
+   "length": 4,
+   "why": "the SeqTask calls the sequencer tick from its first pass on"
+  },
+  {
+   "file": 352476,
+   "length": 4,
+   "why": "the SeqTask calls the sequencer tick from its first pass on"
+  },
+  {
+   "file": 1968640,
+   "length": 612,
+   "why": "at start the code makes the firmware's own calls and keeps its state words"
+  }
+ ],
+ "ram": [
+  {
+   "at": "0xC01E0C00",
+   "length": 16,
+   "what": "whether the effect has the touch, the place in the bar, the effect last seen and TS_SETTING at +12 for the BLECH menu",
+   "source": "tools/patch/touch_sync.py:STATE"
+  }
+ ]
+}
