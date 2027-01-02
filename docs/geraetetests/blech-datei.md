@@ -392,7 +392,7 @@ Melden: ok, sonst was die Seite zeigt, wie lange das Winken dauert und ob der Bl
 | Flimmern der Software-PWM des Display-Lichts (125 Hz, 7.10); ob am Prozessor ein PWM-Baustein an diese Pins führt, ist nicht nachgeschlagen | offen |
 | Nimmt der Display-Baustein den Befehl `0xA7` an (DISPLAY INVERT, 7.11) | offen |
 | Darstellung langer Dateinamen und Zeit der Dateiliste bei vielen Dateien (höchstens 8 Namen werden gemerkt) | offen |
-| FatFs Lesen, Schreiben und Verzeichnis lesen in eigenem Code | offen ([karte.md](karte.md)) |
+| FatFs Lesen, Schreiben und Verzeichnis lesen in eigenem Code | offen (Werkzeug: `tools/device/fatfs_probe.py`) |
 | Zeit je Rahmen am Gerät, Hörtest, Hintergrundlicht auf Batterie, LED-Sperre, das Menü in der Hand | offen |
 | Blechy (7.19) und ob sein Block bei `0xC0184000` im RAM unverändert bleibt | offen |
 | Schalter für das Startbild | gibt es nicht: das Startbild wird rund 290 ms vor dem Kartenzugriff gezeichnet |
