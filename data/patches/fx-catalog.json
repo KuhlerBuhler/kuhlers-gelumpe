@@ -2603,13 +2603,6 @@
      "param": 0,
      "low": 0,
      "high": 127
-    },
-    {
-     "source": 71,
-     "chain": 10,
-     "param": 0,
-     "low": 127,
-     "high": 20
     }
    ],
    "creator": "Kuhler Buhler"

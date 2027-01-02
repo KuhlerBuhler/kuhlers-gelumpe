@@ -2604,7 +2604,7 @@ export const FX_CATALOG = Object.freeze([
   "id": "mfx-reverse",
   "kind": "mfx",
   "name": "Reverse",
-  "description": "Spielt jeden zweiten Schlag rückwärts, immer im Takt, egal wann du das Pad berührst. X stellt die Länge von vier Steps (links) bis zu einem halben (rechts), Y nach unten macht den Effekt leiser. Wirkt auf alle Parts mit MFX SEND.",
+  "description": "Solange du das Pad berührst, läuft jeder zweite Schlag rückwärts, immer im Takt, egal wann und wo du drückst. Wirkt auf alle Parts mit MFX SEND.",
   "stages": [
    {
     "stage": "mfx",
@@ -2643,13 +2643,6 @@ export const FX_CATALOG = Object.freeze([
     "param": 0,
     "low": 0,
     "high": 127
-   },
-   {
-    "source": 71,
-    "chain": 10,
-    "param": 0,
-    "low": 127,
-    "high": 20
    }
   ],
   "creator": "Kuhler Buhler"

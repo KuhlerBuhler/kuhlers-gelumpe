@@ -4,8 +4,8 @@
 Korg's looper unit (0x3F) can play the last moments backwards (loop_type 1), but it starts where the finger comes down. While the
 sequencer runs, this patch gives the touch to the effect on the grid instead: the time is cut into slots, the even ones play
 normally, the odd ones start the loop at their first tick and end it at their last. So every second slot is the one before it,
-backwards. X sets the length of a slot: 4, 2, 1 or half a step. The slots count from the start of the bar. Letting go ends the
-effect at once, and with the sequencer standing the touch goes through as it is.
+backwards. A slot is two steps long, wherever the finger is, and one step below 60 BPM. The slots count from the start of the bar.
+Letting go ends the effect at once, and with the sequencer standing the touch goes through as it is.
 
 It acts on a master preset whose unit is 0x3F with loop_type 1 stored (the factory Looper stores 0), every other effect gets the
 touch untouched.
@@ -13,9 +13,9 @@ touch untouched.
     python3 tools/patch/reverse_time.py --vsb SYSTEM.VSB [--out data/patches/reverse-time.json]
     python3 tools/patch/reverse_time.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/reverse-time-synth.json]
 
-Four hooks:
-  touch and Y      0xC0097F8C and 0xC0097F64, the jumps to 0xC003EF2C (source, value), which puts a source of the preset's map (0 the
-                   touch, 1 X, 2 Y) into the effect; the finger, the motion playback and the plugins all end there
+Three hooks:
+  touch            0xC0097F8C, the jump to 0xC003EF2C (source, value), which puts a source of the preset's map (0 the touch) into the
+                   effect; the finger, the motion playback and the plugins all end there
   sequencer tick   0xC005F354 and 0xC005F518, the two calls of 0xC005E914 in the SeqTask (every 2 ms)
 
 The loop itself stays at loop_length 127: the unit takes 8 steps and halves them until they are no longer than half a second, and a
@@ -44,12 +44,11 @@ STATE = 0xC01E0C00              # RAM only, FF at power-on
 STATE_END = 0xC01E0C0C
 
 TOUCH_JUMP = 0xC0097F8C
-Y_JUMP = 0xC0097F64
 FX_SOURCE = 0xC003EF2C
 TICK_CALL_A = 0xC005F354
 TICK_CALL_B = 0xC005F518
 SEQ_TICK = 0xC005E914
-FIRMWARE_PLACES = ["TOUCH_JUMP", "Y_JUMP", "FX_SOURCE", "TICK_CALL_A", "TICK_CALL_B", "SEQ_TICK"]
+FIRMWARE_PLACES = ["TOUCH_JUMP", "FX_SOURCE", "TICK_CALL_A", "TICK_CALL_B", "SEQ_TICK"]
 BUILD = "hacktribe"
 
 SOURCE = """
@@ -58,8 +57,6 @@ SOURCE = """
 .equ CONTROLS, 0xC00263E0       ; () -> the object that holds what the effect's controls are set to
 .equ CONTROLS_MFX, 0x4000       ; added to it:
 .equ C_TOUCH, 0x20              ; 1 while the pad is touched, held or played by a motion
-.equ C_X, 0x22                  ; 0 to 126
-.equ C_Y, 0x23
 .equ GETTER_MFX, 0xC003E750     ; (number): the record of a master preset
 .equ REC_UNIT, 446              ; in a record: the unit, and the stored value of the looper's loop_type
 .equ REC_LOOP_TYPE, 461
@@ -74,7 +71,6 @@ SOURCE = """
 .equ HALF_STEP, 288
 .equ FX_SOURCE, @FX_SOURCE@
 .equ SOURCE_TOUCH, 0
-.equ SOURCE_Y, 2
 .equ TOUCHED, 0x3F8000          ; 127 << 15
 .equ STATE, @STATE@
 .equ S_OUT, 0                   ; 1 while the effect has the touch
@@ -95,19 +91,6 @@ rev_touch:
     mov r1, #1
 rev_touch_now:
     str r1, [r4, #S_OUT]
-    pop {r0, r1, r4, lr}
-    b FX_SOURCE
-
-; r0 = SOURCE_Y, r1 = the value. Y is the loudness of the loop: in a normal slot it would let the loop be heard.
-rev_y:
-    push {r0, r1, r4, lr}
-    ldr r4, =STATE
-    ldr r0, [r4, #S_OUT]
-    cmp r0, #1
-    beq rev_y_now
-    bl rev_waits
-    popeq {r0, r1, r4, pc}
-rev_y_now:
     pop {r0, r1, r4, lr}
     b FX_SOURCE
 
@@ -139,15 +122,9 @@ rev_active:
     moveq r0, #1
     pop {pc}
 
-; r1 = X -> r0 = the length of a slot in half steps, no longer than the loop. Clobbers r2 and r3.
+; r0 = the length of a slot in half steps, no longer than the loop. Clobbers r2 and r3.
 rev_length:
-    mov r0, #8
-    cmp r1, #32
-    movhs r0, #4
-    cmp r1, #80
-    movhs r0, #2
-    cmp r1, #104
-    movhs r0, #1
+    mov r0, #4
     ldr r2, =TEMPO
     ldr r2, [r2]
 rl_fit:
@@ -220,7 +197,6 @@ rev_tick:
     bl rev_active
     cmp r0, #0
     beq rt_out
-    ldrb r1, [r7, #C_X]
     bl rev_length
     sub r1, r0, #1
     tst r5, r1
@@ -234,12 +210,6 @@ rev_tick:
     mov r0, #SOURCE_TOUCH
     movs r1, r4
     ldrne r1, =TOUCHED
-    bl FX_SOURCE
-    cmp r4, #0
-    beq rt_out
-    ldrb r1, [r7, #C_Y]         ; the touch has set the loop to full loudness, Y turns it down
-    mov r1, r1, lsl #15
-    mov r0, #SOURCE_Y
     bl FX_SOURCE
 rt_out:
     add sp, sp, #4
@@ -299,7 +269,6 @@ def build_patch(vsb, build="hacktribe"):
     ticks = "the SeqTask calls the sequencer tick from its first pass on"
     sites = [
         (TOUCH_JUMP, FX_SOURCE, "rev_touch", False, "before", True, "the touch waits for the grid while a reversed looper is the master effect and the sequencer runs", sets_up),
-        (Y_JUMP, FX_SOURCE, "rev_y", False, "before", True, "Y of the reversed looper reaches the effect only while the loop plays", sets_up),
         (TICK_CALL_A, SEQ_TICK, "rev_tick", True, "after", False, "makes the original call, then switches the effect at the slots", ticks),
         (TICK_CALL_B, SEQ_TICK, "rev_tick", True, "after", False, "makes the original call, then switches the effect at the slots", ticks),
     ]

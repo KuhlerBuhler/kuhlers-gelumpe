@@ -10,8 +10,8 @@
  "changes": [
   {
    "file": 1968640,
-   "bytes": "13402de910429fe5000051e30200000a0d0000eb1380bd080110a0e3001084e51340bde88079f9ea13402de9e8419fe5000094e5010050e30100000a020000eb1380bd081340bde87779f9ea00402de9c8019fe5000090e5000050e30100001b010050e30080bde800402de9b0019fe5000090e5000050e30080bd084100d0e57f0000e27177f9ebbe11d0e53f0051e3cd11d005010051030000a0e30100a0030080bde80800a0e3200051e30400a023500051e30200a023680051e30100a02360219fe5002092e59630a0e3900303e0020053e11eff2f91a000b0e1f9ffff1a0100a0e31eff2fe13c019fe50000d0e5010040e26010a0e3900102e02c019fe5000090e5020080e024119fe5001091e5900102e0092c72e20020a03314019fe50000d0e5040060e28001a0e1122e52e201008022fcffff8a1f0000e21eff2fe1f0402de904d04de2b1f7f9ebc8609fe56216f9eb017980e2c4009fe5000090e5000050e32a00000a4100d0e5081096e5010050e1080086152000d7150000861598009fe5000090e5000050e32000000ad4ffffeb041096e5040086e5010050e11b00000a0050a0e12000d7e5000050e31700000aabffffeb000050e31400000a2210d7e5b6ffffeb011040e2010015e10f00001a004015e00140a013000096e5040050e10a00000a004086e50000a0e30410b0e140109f150b79f9eb000054e30300000a2310d7e58117a0e10200a0e30579f9eb04d08de2f080bde8000c1ec018c36bc0a4e633c0181569c06efc68c080fc68c0a00069c0cc0d69c000803f00",
-   "expect": "a240facb7a0d5897b5826bfa52dee1963929a424e1e2d78dd2f72cd5a85cbcdf",
+   "bytes": "13402de9b8419fe5000051e30200000a040000eb1380bd080110a0e3001084e51340bde88079f9ea00402de994019fe5000090e5000050e30100001b010050e30080bde800402de97c019fe5000090e5000050e30080bd084100d0e57f0000e27a77f9ebbe11d0e53f0051e3cd11d005010051030000a0e30100a0030080bde80400a0e344219fe5002092e59630a0e3900303e0020053e11eff2f91a000b0e1f9ffff1a0100a0e31eff2fe120019fe50000d0e5010040e26010a0e3900102e010019fe5000090e5020080e008119fe5001091e5900102e0092c72e20020a033f8009fe50000d0e5040060e28001a0e1122e52e201008022fcffff8a1f0000e21eff2fe1f0402de904d04de2c0f7f9ebac609fe57116f9eb017980e2a8009fe5000090e5000050e32300000a4100d0e5081096e5010050e1080086152000d715000086157c009fe5000090e5000050e31900000ad4ffffeb041096e5040086e5010050e11400000a0050a0e12000d7e5000050e31000000ab1ffffeb000050e30d00000abdffffeb011040e2010015e10900001a004015e00140a013000096e5040050e10400000a004086e50000a0e30410b0e128109f151b79f9eb04d08de2f080bde8000c1ec018c36bc0a4e633c0181569c06efc68c080fc68c0a00069c0cc0d69c000803f00",
+   "expect": "3832cbd77b14dad756b4023ff2d1c056c45c5402bb2682353f45de66cb5278a7",
    "note": "the master effect Reverse: gives the touch to the effect on the grid of the bar"
   },
   {
@@ -21,20 +21,14 @@
    "note": "the touch waits for the grid while a reversed looper is the master effect and the sequencer runs"
   },
   {
-   "file": 622692,
-   "bytes": "6f2205ea",
-   "expect": "9a5eba6e2bae755ecf7baf28df1382a489f80bb3f0c1aa83c223c7d71ea5282d",
-   "note": "Y of the reversed looper reaches the effect only while the loop plays"
-  },
-  {
    "file": 390228,
-   "bytes": "b90506eb",
+   "bytes": "aa0506eb",
    "expect": "1a0f5abc891e6811ae78eb62b10a9353546cf59fe4a1b66f21e0c89a9e2eb823",
    "note": "makes the original call, then switches the effect at the slots"
   },
   {
    "file": 390680,
-   "bytes": "480506eb",
+   "bytes": "390506eb",
    "expect": "ced96db65947de8805382f393ce8e21591687c9cbe9bc006304ad776821bf7e6",
    "note": "makes the original call, then switches the effect at the slots"
   }
@@ -47,14 +41,6 @@
    "position": "before",
    "swallow": true,
    "note": "the touch waits for the grid while a reversed looper is the master effect and the sequencer runs"
-  },
-  {
-   "site": "0xC0097F64",
-   "kind": "instruction",
-   "chain": "mfx-source",
-   "position": "before",
-   "swallow": true,
-   "note": "Y of the reversed looper reaches the effect only while the loop plays"
   },
   {
    "site": "0xC005F354",
@@ -80,11 +66,6 @@
    "why": "the firmware sets up the master effect when it loads the first pattern"
   },
   {
-   "file": 622692,
-   "length": 4,
-   "why": "the firmware sets up the master effect when it loads the first pattern"
-  },
-  {
    "file": 390228,
    "length": 4,
    "why": "the SeqTask calls the sequencer tick from its first pass on"
@@ -96,7 +77,7 @@
   },
   {
    "file": 1968640,
-   "length": 576,
+   "length": 488,
    "why": "at start the code makes the firmware's own calls and keeps its state words"
   }
  ],
