@@ -3590,7 +3590,7 @@ export default {
   "rescue.help.updates.2": "If a newer BLECHTRIBE already runs, it also works over USB: connect the Electribe and take the USB way in the patcher. If it says your BLECHTRIBE is too old, do this one update with the SD card.",
   "rescue.help.updates.3": "The app itself shows \"New version available\" in the sidebar. What changed is under Changelogs.",
   "rescue.help.write.1": "What you change on the device in the BLECH menu applies at once, but only sits in memory. To keep it after switching off, press WRITE on the page.",
-  "rescue.help.write.2": "BLECHTRIBE writes the settings to the SD card, so it has to be in the Electribe.",
+  "rescue.help.write.2": "WRITE saves the settings in the Electribe. With an SD card inserted, they are on the card too.",
   "rescue.help.splash.1": "Under {splash} you draw a start screen or turn a picture into one: 128 by 64 pixels, black and white. Write it straight to the card there, or download the file and put it in this folder:",
   "rescue.help.splash.2": "To make it the start screen, go to Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT on the device; you see it from the next start. The loading animation goes in the same folder as loading.blla.",
   "rescue.help.done.1": "Great. Just come back if something sticks.",

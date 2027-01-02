@@ -8,7 +8,7 @@ import { icon } from "./icons.mjs";
 import { BUTTONS, ENCODERS, KNOBS, KNOB_OFF_ANGLE, LED_ON_OFF, PADS, TOUCHPAD_MAX } from "../../data/panel.mjs";
 import {
   Accumulator, WheelGovernor, DETENT_DEG, DRAG_PX_PER_DETENT, DRAG_PX_FULL_RANGE, WHEEL_PX_PER_DETENT, WHEEL_PX_FULL_RANGE,
-  FREE_MAX, FREE_CENTER, CATCH_UNITS, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, withCatch, angleOfValue,
+  FREE_MAX, FREE_CENTER, CATCH_UNITS, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, rawOfSigned, signedOf, SIGNED_MAX, withCatch, angleOfValue,
 } from "./dials.mjs";
 import { t } from "./i18n.mjs";
 
@@ -169,7 +169,7 @@ export function labelled(dial, text, cls = "cee-e2") {
   return el("div", { className: `${cls}-control` }, [el("span", { className: `${cls}-label`, textContent: text, ariaHidden: "true" }), dial]);
 }
 
-/** A small panel next to a knob to type or drag its value (0 to 127). */
+/** A small panel next to a knob to type or drag its value, in the numbers the device shows. */
 export function valuePopup(pre, cls = "cee-e2") {
   const number = el("input", { type: "number", className: `input ${cls}-pop-number`, id: `${pre}-pop-number`, min: 0, max: FREE_MAX, step: 1, inputMode: "numeric" });
   const range = el("input", { type: "range", className: "ui-range", id: `${pre}-pop-range`, min: 0, max: FREE_MAX, step: 1 });
@@ -340,8 +340,11 @@ export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c,
   return labelled(dial, c.label, cls);
 }
 
-/** `prefix` starts the ids of the controls, so a second drawing on the page does not repeat them. */
-export function devicePanel(send, { prefix = "cee-e2" } = {}) {
+/**
+ * `prefix` starts the ids of the controls, so a second drawing on the page does not repeat them. With `volume`,
+ * `{ value, onChange }` from 0 to FREE_MAX, the Volume knob turns: the firmware never hears of it, on the device either.
+ */
+export function devicePanel(send, { prefix = "cee-e2", volume = null } = {}) {
   const pre = prefix;
   let frontNode = null;
   let settled = null;
@@ -410,10 +413,10 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
   /** By knob number: puts the drawing's knob where the real device's stands. */
   const followKnob = new Map();
   /** A potentiometer: the panel message carries the position itself. */
-  const knob = (c, { center = null } = {}) => freeDial(c, {
-    center,
-    follow: place => followKnob.set(c.index, place),
-    emit: value => send({ kind: "knob", index: c.index, value: rawOf(value) }, `knob-${c.index}`),
+  const knob = (c, { signed = false } = {}) => freeDial(c, {
+    ...(signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX, start: 0 } : {}),
+    follow: place => followKnob.set(c.index, { ...place, putRaw: raw => place.put(signed ? signedOf(raw) : raw >> 1) }),
+    emit: value => send({ kind: "knob", index: c.index, value: signed ? rawOfSigned(value) : rawOf(value) }, `knob-${c.index}`),
   });
 
   /** CUTOFF turns like an encoder but runs free from 0 to 127: it sends the change since the last value. */
@@ -533,13 +536,18 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
     node.style.cssText += `--x:${x};--y:${y};--w:${w};--h:${h}`;
     return node;
   };
-  // Volume and Input Level are not wired to the firmware; they rest at 0.
+  // Volume and Input Level are not wired to the firmware; without a sound to turn they rest at 0.
   const dummy = (x, y, w, h, label, id) => at(set(el("span", { className: "cee-e2-control" }, [
     el("span", { className: "cee-e2-label", textContent: label }),
     el("span", { className: "cee-e2-dial cee-e2-fixed", style: `--cee-e2-angle:${KNOB_OFF_ANGLE[id]}` }, [el("span", { className: "cee-e2-mark" })]),
   ]), { "aria-hidden": "true" }), x, y, w, h);
   // `end`: the title ends at the frame's right edge instead of being centred, for the frame next to the case edge.
   const section = (name, x, w, end = false) => at(set(el("span", { className: "cee-e2-section" }, name ? [el("span", { className: end ? "cee-e2-section-name cee-e2-section-name-end" : "cee-e2-section-name", textContent: name })] : []), { "aria-hidden": "true" }), x, 146, w, 230);
+  const volumeKnob = () => {
+    const control = freeDial({ id: "volume", label: "Volume" }, { start: volume.value, follow: ({ put }) => put(volume.value), emit: volume.onChange });
+    control.id = `${pre}-volume-control`;
+    return control;
+  };
   const PAD_SLOTS = [378, 465, 551, 637, 733, 819, 905, 992];
 
   return {
@@ -550,7 +558,7 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
       const body = el("div", { className: "cee-e2-body" }, [
         at(power, 135, 115, 44, 44),
         at(set(el("span", { className: "cee-e2-label cee-e2-power-label" }, [icon("power")]), { "aria-hidden": "true" }), 135, 101, 44, 12),
-        dummy(216, 113, 46, 49, "Volume", "volume"),
+        volume ? at(volumeKnob(), 216, 113, 46, 49) : dummy(216, 113, 46, 49, "Volume", "volume"),
         dummy(285, 113, 47, 49, "Input Level", "inputLevel"),
         at(el("div", { className: "cee-e2-screen" }, [lcd]), 135, 175, 210, 125),
         section("Sample", 488, 96), section("Filter", 586, 160), section("Modulation", 748, 90), section("", 840, 154), section("Insert Fx", 996, 88, true),
@@ -559,11 +567,11 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
         at(cutoff(E.cutoff), 633, 178, 58, 60),
         at(encoder(E.modType), 764, 178, 59, 60),
         at(knob(K.level), 852, 185, 48, 48),
-        at(knob(K.pan, { center: FREE_CENTER }), 934, 185, 48, 48),
+        at(knob(K.pan, { signed: true }), 934, 185, 48, 48),
         at(encoder(E.ifxType), 1010, 178, 61, 60),
-        at(knob(K.pitch, { center: FREE_CENTER }), 511, 257, 48, 48),
+        at(knob(K.pitch, { signed: true }), 511, 257, 48, 48),
         at(knob(K.resonance), 597, 257, 48, 48),
-        at(knob(K.egInt, { center: FREE_CENTER }), 681, 257, 48, 48),
+        at(knob(K.egInt, { signed: true }), 681, 257, 48, 48),
         at(knob(K.modDepth), 768, 257, 48, 48),
         at(knob(K.attack), 853, 257, 48, 48),
         at(knob(K.decay), 934, 257, 48, 48),
@@ -608,7 +616,7 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
     },
     /** The knobs of a real device, number to raw value; the ones not listed stay. */
     turnKnobs(knobs) {
-      for (const [index, raw] of Object.entries(knobs)) followKnob.get(Number(index))?.put(raw >> 1);
+      for (const [index, raw] of Object.entries(knobs)) followKnob.get(Number(index))?.putRaw(raw);
     },
     /** Where every knob stands and whether it was turned, for putKnobs. */
     knobs: () => new Map([...followKnob].map(([index, place]) => [index, place.get()])),

@@ -3590,7 +3590,7 @@ export default {
   "rescue.help.updates.2": "Jeśli działa już nowsze BLECHTRIBE, można też przez USB: podłącz Electribe i wybierz w patcherze drogę USB. Jeśli pisze, że twoje BLECHTRIBE jest za stare, zrób tę jedną aktualizację kartą SD.",
   "rescue.help.updates.3": "Sama aplikacja pokazuje na pasku bocznym „Dostępna nowa wersja”. Co się zmieniło, jest w Changelogs.",
   "rescue.help.write.1": "To, co zmienisz w urządzeniu w menu BLECH, działa od razu, ale jest tylko w pamięci. Żeby zostało po wyłączeniu, naciśnij na stronie WRITE.",
-  "rescue.help.write.2": "BLECHTRIBE zapisuje ustawienia na karcie SD, więc musi być w Electribe.",
+  "rescue.help.write.2": "WRITE zapisuje ustawienia w Electribe. Jeśli włożona jest karta SD, trafiają też na nią.",
   "rescue.help.splash.1": "W {splash} rysujesz ekran startowy albo robisz go z obrazu: 128 na 64 piksele, czarno-biały. Zapisz go tam prosto na kartę albo pobierz plik i włóż go do tego folderu:",
   "rescue.help.splash.2": "Aby był ekranem startowym, wejdź na urządzeniu w Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; zobaczysz go od następnego startu. Animacja ładowania trafia do tego samego folderu jako loading.blla.",
   "rescue.help.done.1": "Super. Wróć, gdy coś będzie nie tak.",

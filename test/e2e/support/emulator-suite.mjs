@@ -587,6 +587,13 @@ export function emulatorSuite(index, parts) {
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#cee-e2-pop").isHidden(), true);
     assert.equal(await page.evaluate(() => document.activeElement.id), "cee-e2-level");
+
+    fake.seen.inputs.length = 0;
+    await page.locator("#cee-e2-pan").click();
+    assert.deepEqual([await page.inputValue("#cee-e2-pop-number"), await page.getAttribute("#cee-e2-pop-number", "min")], ["0", "-63"], "as the display shows it");
+    await page.fill("#cee-e2-pop-number", "-20");
+    await settle(200);
+    assert.deepEqual(fake.seen.inputs, [{ kind: "knob", index: 1, value: 88 }]);
     assert.deepEqual(page.errors, []);
   });
 

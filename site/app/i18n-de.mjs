@@ -3645,7 +3645,7 @@ export default {
   "rescue.help.updates.2": "Läuft schon ein neueres BLECHTRIBE, geht es auch per USB: Electribe verbinden, im Patcher den USB-Weg nehmen. Steht dort, dein BLECHTRIBE sei zu alt, mach dieses eine Update noch mit der SD-Karte.",
   "rescue.help.updates.3": "Die App selbst meldet in der Seitenleiste „Neue Version verfügbar“. Was sich geändert hat, steht unter Changelogs.",
   "rescue.help.write.1": "Was du am Gerät im Menü BLECH änderst, gilt sofort, liegt aber erst im Arbeitsspeicher. Damit es nach dem Ausschalten bleibt, drück auf der Seite WRITE.",
-  "rescue.help.write.2": "Die Einstellungen schreibt BLECHTRIBE auf die SD-Karte, sie muss dafür in der Electribe stecken.",
+  "rescue.help.write.2": "WRITE speichert die Einstellungen in der Electribe. Steckt eine SD-Karte, liegen sie danach auch dort.",
   "rescue.help.splash.1": "Unter {splash} malst du ein Startbild oder machst eins aus einem Bild: 128 mal 64 Pixel, schwarz und weiß. Schreib es dort direkt auf die Karte, oder lade die Datei herunter und leg sie in diesen Ordner:",
   "rescue.help.splash.2": "Zum Startbild machst du es am Gerät unter Menü -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT, zu sehen ist es ab dem nächsten Start. Die Ladeanimation liegt als loading.blla im selben Ordner.",
   "rescue.help.done.1": "Super. Meld dich einfach nochmal, wenn was hakt.",

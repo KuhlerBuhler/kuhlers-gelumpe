@@ -826,6 +826,7 @@ pub fn main() {
             kuhlers_gelumpe::open_file::file_open_read,
             kuhlers_gelumpe::sound::sound_state,
             kuhlers_gelumpe::sound::sound_listen,
+            kuhlers_gelumpe::sound::sound_volume,
             kuhlers_gelumpe::sound::sound_record,
             kuhlers_gelumpe::sound::sound_record_stop,
             kuhlers_gelumpe::sound::recordings_list,
