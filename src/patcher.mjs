@@ -128,6 +128,7 @@ const PATCH_LABELS = {
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
   "blue-resampling-dsp": "patcher.patch.blueResampling",
+  "blue-long-samples": "patcher.patch.blueLongSamples",
   "usb-name": "patcher.usbName",
   "lang-de": "patcher.langDe",
 };

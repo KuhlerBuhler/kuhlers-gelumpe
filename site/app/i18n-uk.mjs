@@ -2027,6 +2027,7 @@ export default {
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: читання RAM і flash",
   "patcher.patch.ifxIdle": "Insert-ефект у спокої",
   "patcher.patch.blueResampling": "Ресемплінг на синій Electribe",
+  "patcher.patch.blueLongSamples": "Власні семпли до 10 секунд на синій Electribe",
   "patcher.patch.valuePopup": "Кнопки закривають вікно значення",
   "patcher.patch.stage2Memory": "Власна пам’ять для ступеня 2 insert-ефектів",
   "patcher.patch.voiceRefresh": "Менше навантаження на процесор, коли звучить багато партій",

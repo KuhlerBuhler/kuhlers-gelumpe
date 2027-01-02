@@ -2027,6 +2027,7 @@ export default {
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: ler RAM e flash",
   "patcher.patch.ifxIdle": "Efeito de inserção em repouso",
   "patcher.patch.blueResampling": "Resampling na Electribe azul",
+  "patcher.patch.blueLongSamples": "Samples próprios de até 10 segundos na Electribe azul",
   "patcher.patch.valuePopup": "As teclas fecham a janela de valor",
   "patcher.patch.stage2Memory": "Memória própria para o estágio 2 dos efeitos de inserção",
   "patcher.patch.voiceRefresh": "Menos carga do processador quando muitas partes soam",

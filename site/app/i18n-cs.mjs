@@ -2027,6 +2027,7 @@ export default {
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: čtení RAM a flash",
   "patcher.patch.ifxIdle": "Klidový insert efekt",
   "patcher.patch.blueResampling": "Resampling na modré Electribe",
+  "patcher.patch.blueLongSamples": "Vlastní samply do 10 sekund na modré Electribe",
   "patcher.patch.valuePopup": "Tlačítka zavřou okno hodnoty",
   "patcher.patch.stage2Memory": "Paměť pro 2. stupeň insert efektu",
   "patcher.patch.voiceRefresh": "Menší zátěž procesoru, když zní hodně partů",

@@ -27,13 +27,12 @@ const WAV_FORMATS = new Set([16, 24]);
 
 /**
  * The blue Electribe 2 with the user samples patch (tools/patch/user_samples.py) loads at most 64 samples of the same file at
- * every start, slots 501 to 999 in their order, as 16-bit mono at their own rate, into the DSP's PCM window behind the factory waves. It takes
+ * every start, slots 501 to 999 in their order, as 16-bit mono at their own rate, into a part of the DSP's memory of their own. It takes
  * 16 bit only (24 is skipped), averages stereo, and skips one that does not fit and goes on with the next.
  */
 export const BLUE_MAX = 64;
-/** The room behind the factory waves: the window's end 0x1365AE0 minus 0xE03E60, where the waves end in the emulator's
- * rebuild (docs/messungen/2026-11-12-blau-sample-import.md). The device computes it from its own tables, so it is an estimate. */
-export const BLUE_ROOM = 0x1365ae0 - 0xe03e60;
+/** The DSP memory of the [User] samples: USER_PCM to PCM_END in tools/patch/user_samples.py. */
+export const BLUE_ROOM = 0x1d00000 - 0x1382000;
 /** What one sample of `bytes` 16-bit mono bytes takes in the window: the values and 64 bytes of zeros, on 32 bytes. */
 export const blueCost = bytes => (bytes + 0x5f) & ~0x1f;
 

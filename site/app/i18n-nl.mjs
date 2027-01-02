@@ -2027,6 +2027,7 @@ export default {
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: RAM en flash lezen",
   "patcher.patch.ifxIdle": "Rustend inserteffect",
   "patcher.patch.blueResampling": "Resampling op de blauwe Electribe",
+  "patcher.patch.blueLongSamples": "Eigen samples tot 10 seconden op de blauwe Electribe",
   "patcher.patch.valuePopup": "Toetsen sluiten het waardevenster",
   "patcher.patch.stage2Memory": "Eigen geheugen voor trap 2 van de inserteffecten",
   "patcher.patch.voiceRefresh": "Minder processorbelasting als veel parts klinken",
