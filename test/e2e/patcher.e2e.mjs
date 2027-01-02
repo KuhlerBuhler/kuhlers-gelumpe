@@ -1115,9 +1115,9 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until an own file is chosen");
 
   await page.click("#cee-patch-back");
+  await page.click("#cee-patch-wiz-blechHt");
   await acceptHt(page);
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
-  await acceptHt(page);
   assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "Hacktribe is made from Korg's red file, also for the blue");
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "the target needs Hacktribe: its patch is loaded too");
   await page.click("#cee-patch-back");
