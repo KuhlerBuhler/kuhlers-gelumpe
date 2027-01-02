@@ -79,7 +79,7 @@ Own samples, imports and recordings share `0x01382000` to `0x01D00000` in the DS
 | `0x365AE0` to `0x1301DA0` | Korg's factory bank | measured: the flash of a blue, started in the emulator |
 | `0x1301DA0` to `0x1365AE0` | rest of Korg's 16 MiB window, 408,896 bytes or 4.26 s | measured, likewise |
 | `0x1365AE0` to `0x1381354` | effect buffers and effect code | read: [DSP SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) (German) |
-| `0x1382000` to `0x1D00000` | own samples | test pattern unchanged, [DSP SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) |
+| `0x1382000` to `0x1D00000` | own samples | measured (emulator): all 74 insert and 45 master effects with up to 24 voices never access it, a test pattern stays unchanged |
 | from `0x1D00000` | the DSP's two heaps, then its program | read, same page |
 
 The factory bank fills Korg's window except for 4.26 s, so own samples have an area of their own. The DSP caches no data there, as in
@@ -126,12 +126,18 @@ sample is a 32-bit number of 1/8192 frames. Korg's DSP code reads it as signed, 
 The patch `blue-long-samples` reads it as unsigned in five places, which reaches 0x100000 bytes. The gap of 4096 bytes takes
 up the largest step of a voice (3251 bytes, derived).
 
+The limit counts values, not time: a sample at 24 kHz may be twice as long (21.7 s) and takes half the room per second. Korg's
+factory sounds stay far below it. The longest has 265,932 bytes, source: measurement (the flash of a blue, the `SMPR` table after the
+start, 522 entries). They sound longer through their loop or a low note.
+
 - The place keeps its 13 bits behind the point, so the pitch is as exact as in Korg's code (read).
 - The instructions sit in Korg's place with the same length and need no extra DSP time (read).
 - The four places in the playing code give the same sound as Korg's code, bit for bit. The fifth holds a voice's step under the
   length of its loop; for loops under 0x80000 bytes it gives the same value as Korg's code (measured on 306 pairs of values, emulator).
 
 A sample of almost 10.88 s sounds as stored at its start, across 5.46 s and at its end, as a one-shot and with a loop, source:
-measurement (emulator with Korg's DSP code, cases `blueresampling:long_*`). A recording ends at 10.88 s
+measurement (emulator with Korg's DSP code, cases `blueresampling:long_*`). An 8 s sample plays to its end without a break, at its own
+pitch, an octave lower, a fifth higher and an octave higher (measured, emulator). Without the patch it ends after 5.46 s of the sample at
+all four pitches. A recording ends at 10.88 s
 (`blueresampling:take_ends_at_voice_max`), IMPORT SAMPLE refuses longer WAVs with "memory full". A longer sample in
 `e2sSample.all` plays its first 10.88 s (`usersamples:full_room_long_sample`).

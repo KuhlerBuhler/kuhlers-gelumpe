@@ -257,8 +257,10 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
     bleibt wie sie war.
 16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB, ganz ist
     `9.4`. PLAY: PLAY und REC leuchten, die Aufnahme hört bei 10,8 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
-17. Langes Sample: eine WAV von 10 s importieren, Oszillator darauf stellen, AMP EG lang, Pad halten. Sie spielt ohne Knacken und
-    in der richtigen Tonhöhe bis zum Ende. Dasselbe mit ONE SHOT ON, kurz angetippt, und mit einer Schleife über das ganze Sample.
+17. Langes Sample: eine WAV von 10 s mit zehn steigenden Tönen von je 1 s (mono, 48 kHz, 16 Bit) auf einen freien Platz importieren,
+    Oszillator darauf stellen, ONE SHOT ON, Pad kurz antippen und mitzählen. Richtig: zehn Töne, ohne Knacken, jeder höher als der
+    davor. Endet es im sechsten Ton, zählt die Stimme nur bis 5,46 s. Dann eine Oktave tiefer: zehn Töne von je 2 s. Zuletzt ONE SHOT
+    OFF, LOOP START am Anfang, Pad halten: nach dem zehnten Ton beginnt wieder der erste.
 18. Voller Speicher: in der App zehn Samples von je 10 s in die Datei legen, aus und an. Zeit bis zum Hauptbildschirm notieren
     (erwartet: rund 18 s länger als ohne Samples). Das erste und das zehnte klingen wie am Rechner.
 19. Mit diesem vollen Speicher ein Pattern mit 16 Parts, Insert-Effekten und Master-Effekt mehrere Minuten laufen lassen, dabei

@@ -78,7 +78,7 @@ Eigene Samples, Importe und Aufnahmen teilen sich `0x01382000` bis `0x01D00000` 
 | `0x365AE0` bis `0x1301DA0` | Korgs Werksbank | gemessen: Flash einer blauen, im Emulator gestartet |
 | `0x1301DA0` bis `0x1365AE0` | Rest von Korgs 16-MiB-Fenster, 408 896 Byte oder 4,26 s | gemessen, ebenso |
 | `0x1365AE0` bis `0x1381354` | Effektpuffer und Effekt-Code | gelesen: [DSP-SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) |
-| `0x1382000` bis `0x1D00000` | eigene Samples | Testmuster unverändert, [DSP-SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) |
+| `0x1382000` bis `0x1D00000` | eigene Samples | gemessen (Emulator): alle 74 Insert- und 45 Master-Effekte mit bis zu 24 Stimmen greifen nie darauf zu, ein Testmuster bleibt unverändert |
 | ab `0x1D00000` | die zwei Heaps des DSP, dann sein Programm | gelesen, ebenda |
 
 Die Werksbank füllt Korgs Fenster bis auf 4,26 s. Darum liegen die eigenen Samples in einem eigenen Bereich. Der DSP cacht dort keine
@@ -125,12 +125,18 @@ Sample ist eine 32-Bit-Zahl in 1/8192 Frames. Korgs DSP-Code liest sie mit Vorze
 (5,46 s). Der Patch `blue-long-samples` liest sie an fünf Stellen ohne Vorzeichen, das reicht bis 0x100000 Bytes. Die 4096 Bytes
 Abstand fängt der größte Schritt einer Stimme auf (3251 Bytes, hergeleitet).
 
+Die Grenze zählt Werte, nicht Zeit: Ein Sample mit 24 kHz darf doppelt so lang sein (21,7 s) und belegt je Sekunde halb so viel
+Platz. Korgs Werksklänge bleiben weit darunter. Der längste hat 265 932 Bytes, Quelle: Messung (Flash einer blauen, `SMPR`-Tabelle nach
+dem Start, 522 Einträge). Länger klingen sie durch ihre Schleife oder eine tiefe Note.
+
 - Die Stelle behält ihre 13 Bit hinter dem Komma, die Tonhöhe ist so genau wie in Korgs Code (gelesen).
 - Die Befehle stehen in gleicher Länge an Korgs Platz, zusätzliche DSP-Zeit braucht es nicht (gelesen).
 - Die vier Stellen im Abspielcode geben denselben Ton wie Korgs Code, Bit für Bit. Die fünfte begrenzt den Schritt einer Stimme auf
   die Länge ihrer Schleife; sie gibt für Schleifen unter 0x80000 Bytes denselben Wert wie Korgs Code (gemessen an 306 Wertepaaren, Emulator).
 
 Ein Sample von fast 10,88 s klingt am Anfang, über 5,46 s hinweg und am Ende wie gespeichert, als One-Shot und mit Schleife, Quelle:
-Messung (Emulator mit Korgs DSP-Code, Fälle `blueresampling:long_*`). Eine Aufnahme endet bei 10,88 s
+Messung (Emulator mit Korgs DSP-Code, Fälle `blueresampling:long_*`). Ein 8-s-Sample spielt am Stück bis zum Ende, in Originaltonhöhe, eine
+Oktave tiefer, eine Quinte höher und eine Oktave höher (gemessen, Emulator). Ohne den Patch endet es in allen vier Tonhöhen nach 5,46 s des
+Samples. Eine Aufnahme endet bei 10,88 s
 (`blueresampling:take_ends_at_voice_max`), IMPORT SAMPLE lehnt längere WAVs mit "memory full" ab. Ein längeres Sample in
 `e2sSample.all` spielt seine ersten 10,88 s (`usersamples:full_room_long_sample`).
