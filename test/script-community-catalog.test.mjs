@@ -112,11 +112,49 @@ test("Better Accent plays steps above velocity 96 with the accent values of all 
   assert.deepEqual([...seen[0]].sort((a, b) => a - b), [0, 36], "the accent step opens EG INT, the others stay normal");
   assert.deepEqual([...seen[15]], [0], "part 16 keeps its normal values");
   p.api["korg.seq.setPartValue"](15, field("egInt"), 20);
-  assert.equal(egInt(15), 20);
   for (let i = 0; i < 300; i++) p.run(1);
-  assert.equal(egInt(15), 0, "part 16 is within maxParts = 15: a normal step writes its normal EG INT back");
+  assert.equal(egInt(15), 20, "a part without an accent value is never written");
+  p.device.hardware.part = 15;
+  p.device.post("buttonPress", key("SHIFT"));
+  p.device.post("knob", 4, 255);
+  p.run(1);
+  p.device.post("buttonRelease", key("SHIFT"));
+  seen[15].clear();
+  for (let i = 0; i < 300; i++) { p.run(1); seen[15].add(egInt(15)); }
+  assert.deepEqual([...seen[15]].sort((a, b) => a - b), [20, 63], "part 16 plays its accent and goes back to what it had");
+  while (egInt(0) !== 36) p.run(1);
   p.press("STOP");
-  assert.equal(egInt(0), 0);
+  assert.deepEqual([egInt(0), egInt(15)], [0, 20]);
+  assert.deepEqual(p.faults, []);
+});
+
+test("Better Accent leaves the values of a pattern alone that loads while an accent plays", () => {
+  const p = plugin("betteraccent");
+  const names = ["egInt", "decay", "level"];
+  const values = () => names.map(name => p.api["korg.read.patternValue"](-1, 0, field(name)));
+  const load = list => names.forEach((name, i) => p.api["korg.seq.setPartValue"](0, field(name), list[i]));
+  fill(p.api, 0, s => (s === 8 ? 120 : 90), () => 60);
+  load([0, 50, 100]);
+  p.run(2);
+  p.device.post("buttonPress", key("SHIFT"));
+  p.device.post("knob", 4, 200);
+  p.run(1);
+  p.device.post("buttonRelease", key("SHIFT"));
+  p.press("PLAY");
+  // The event comes with the choice, the pattern loads later: once between two accents, once during one.
+  p.device.hardware.emit("patternChange", 5);
+  p.run(1);
+  load([10, 20, 30]);
+  for (let i = 0; i < 300; i++) { p.run(1); assert.deepEqual(values(), [10, 20, 30]); }
+  p.device.post("buttonPress", key("SHIFT"));
+  p.device.post("knob", 4, 200);
+  p.run(1);
+  p.device.post("buttonRelease", key("SHIFT"));
+  for (let i = 0; i < 800 && values()[0] !== 36; i++) p.run(1);
+  assert.deepEqual(values(), [36, 20, 30]);
+  load([-5, 21, 31]);
+  p.press("STOP");
+  assert.deepEqual(values(), [-5, 21, 31]);
   assert.deepEqual(p.faults, []);
 });
 
