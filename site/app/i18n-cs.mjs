@@ -1857,7 +1857,7 @@ export default {
   "nearby.steer.host.off": "{peer} už neovládá.",
   "nearby.steer.on": "Ovládáš: {peer}.",
   "nearby.steer.nothing": "{peer}: teď tam neběží Electribe ani emulátor.",
-  "nearby.steer.end": "Ukončit",
+  "nearby.steer.end": "Ukončit ovládání",
   "nearby.why.off": "Bluetooth je vypnutý nebo ho GELUMPE nemá povolený. Zapni ho v nastavení zařízení.",
   "nearby.why.gone": "Druhé zařízení už není poblízku.",
   "nearby.why.radio": "Spojení přes Bluetooth se nepovedlo. Zkus to znovu.",

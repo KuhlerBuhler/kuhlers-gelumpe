@@ -1021,21 +1021,19 @@ function boot() {
     if (!nearby) return;
     $("#cee-midi").before(nearbySection(nearby));
     const control = steerControl(nearby, { phone: !!window.__GELUMPE_MOBILE });
-    $("#cee-steer-row").replaceChildren(control);
+    $("#cee-steer-row").replaceChildren(control.node);
     // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
-    const where = el("span", { className: "ui-break", role: "status" });
-    const bar = el("div", { className: "actions", id: "cee-steer", hidden: true }, [where, el("button", { type: "button", className: "btn", id: "cee-steer-end", textContent: t("nearby.steer.end"), onclick: () => nearby.leave() })]);
-    $("#cee-emu").before(bar);
     endSteering = () => nearby.leave();
     nearby.start(emulator, async now => {
-      bar.hidden = !now;
-      control.disabled = !!now;
+      control.steering(!!now);
       if (!now) return null;
       await device.leaveReal();
       areas?.select("emu", { focus: false });
-      const power = on => { where.textContent = t(on ? "nearby.steer.on" : "nearby.steer.nothing", { peer: now.peer }); };
-      power(true);
-      return { power };
+      let runs = null;
+      return { power(on) {
+        if (on !== runs) toast(t(on ? "nearby.steer.on" : "nearby.steer.nothing", { peer: now.peer }), "info");
+        runs = on;
+      } };
     });
   });
   if (usbSound()) {

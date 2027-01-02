@@ -1856,7 +1856,7 @@ export default {
   "nearby.steer.host.off": "{peer} ya no tiene el control.",
   "nearby.steer.on": "Estás controlando {peer}.",
   "nearby.steer.nothing": "En {peer} no hay ninguna Electribe ni el emulador en marcha.",
-  "nearby.steer.end": "Terminar",
+  "nearby.steer.end": "Dejar de controlar",
   "nearby.why.off": "El Bluetooth está apagado o GELUMPE no tiene permiso. Actívalo en los ajustes de tu dispositivo.",
   "nearby.why.gone": "El otro dispositivo ya no está cerca.",
   "nearby.why.radio": "La conexión Bluetooth no ha funcionado. Inténtalo otra vez.",

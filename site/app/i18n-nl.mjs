@@ -1857,7 +1857,7 @@ export default {
   "nearby.steer.host.off": "{peer} bedient niet meer.",
   "nearby.steer.on": "Je bedient {peer}.",
   "nearby.steer.nothing": "Op {peer} draait nu geen Electribe en ook de emulator niet.",
-  "nearby.steer.end": "Stoppen",
+  "nearby.steer.end": "Bedienen stoppen",
   "nearby.why.off": "Bluetooth staat uit of is niet toegestaan voor GELUMPE. Zet het aan in de instellingen van je apparaat.",
   "nearby.why.gone": "Het andere apparaat is niet meer in de buurt.",
   "nearby.why.radio": "De Bluetooth-verbinding is niet gelukt. Probeer het nog eens.",

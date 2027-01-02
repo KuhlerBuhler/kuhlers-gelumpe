@@ -287,10 +287,14 @@ function nearbySwitch(api, what, id, text, className = "") {
   return el("label", { className: `ui-switch ${className}`.trim() }, [toggle, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]);
 }
 
-/** The row for the emulator page's settings: a phone picks the computer to steer, a computer lets a phone steer. */
-export const steerControl = (api, { phone }) => (phone
-  ? el("button", { type: "button", className: "cee-mode-item", id: "cee-nearby-steer", onclick: () => api.steer() }, [icon("bluetooth"), t("nearby.steer")])
-  : nearbySwitch(api, "host", "cee-nearby-host", el("span", { textContent: t("nearby.steer.host") }), "cee-emu-row cee-mode-switch"));
+/** The row for the emulator page's settings: a phone picks the computer to steer and ends it there, a computer lets a phone steer. */
+export function steerControl(api, { phone }) {
+  if (!phone) return { node: nearbySwitch(api, "host", "cee-nearby-host", el("span", { textContent: t("nearby.steer.host") }), "cee-emu-row cee-mode-switch"), steering() {} };
+  let steers = false;
+  const text = el("span", { textContent: t("nearby.steer") });
+  const node = el("button", { type: "button", className: "cee-mode-item", id: "cee-nearby-steer", onclick: () => (steers ? api.leave() : api.steer()) }, [icon("bluetooth"), text]);
+  return { node, steering(on) { steers = on; text.textContent = t(on ? "nearby.steer.end" : "nearby.steer"); } };
+}
 
 /** The button that sends what `file()` gives, `{ bytes, name }`, for the row next to saving it; it stays hidden where the app cannot. */
 export function sendButton(id, file) {
