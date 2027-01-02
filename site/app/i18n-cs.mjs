@@ -2030,6 +2030,7 @@ export default {
   "patcher.patch.ifxQuiet": "Odpočinek DSP pro tiché party a vypnutý IFX",
   "patcher.patch.version": "Verze BLECHTRIBE v menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE odmítne neúplný SYSTEM.VSB",
+  "patcher.patch.touchSync": "Touchpad v rytmu (TOUCH BPM SYNC)",
   "patcher.patch.usbInterrupts": "Stabilní připojení USB při přenosu",
   "patcher.patch.eventQueue": "Spolehlivý start",
   "patcher.usbName": "Název zařízení: Electribe 3",

@@ -59,6 +59,7 @@ Plugin mit seinen Seiten:
 | STEREO 1 PAD | ON, OFF | Ein Stereo-Sample belegt nur sein eigenes Pad (nur rot) |
 | GLIDE CHAIN | ON, OFF | Das Tempo gleitet in einer Kette zum Tempo des nächsten Patterns |
 | GLIDE SWITCH | ON, OFF | Das Tempo gleitet zum Pattern, das du mit MENU bestätigt hast |
+| TOUCH BPM SYNC | OFF, 1/1 bis 1/16 | Der Master-Effekt startet erst auf dem nächsten Teil des Takts, siehe unten |
 | TUBE | ON, OFF | Röhrenklang am Ausgang, auch auf der Aufnahme |
 | TUBE DRIVE | 1 bis 7 | Wie kräftig die Röhre angetrieben wird, die Höhen werden dabei weicher |
 | TUBE ASYM | 0 bis 7 | Wie ungleich die Röhre verzerrt, 0 ist symmetrisch |
@@ -91,6 +92,21 @@ Beim Spielen zeigt das Rad ein anderes Pattern erst nur an: unten steht `VIEW:`,
 
 Im Modus KEYBOARD leuchten nach einer Note die Pads der passenden Noten rosa, je besser sie passen, desto heller. Beim Spielen blenden sie aus,
 gestoppt bleiben sie stehen. Im Modus CHORD zeigen die Pads ebenso, welche Akkorde gut folgen, bei Skalen mit sieben Tönen.
+
+### TOUCH BPM SYNC
+
+Berührst du das Touchpad, während das Pattern läuft, wartet der Master-Effekt auf den nächsten Teil des Takts und startet genau dort. So sitzt
+er, auch wenn du etwas zu früh drückst.
+
+| Wert | Der Effekt startet |
+|---|---|
+| OFF | sofort, ab Werk |
+| 1/1, 1/2, 1/4 | alle 16, 8 oder 4 Steps |
+| 1/8, 1/16 | alle 2 Steps oder auf jedem Step |
+| 1/12 | auf Achteltriolen, drei je Schlag |
+
+Loslassen wirkt immer sofort. Bei gestopptem oder pausiertem Pattern startet der Effekt ohne Warten. Der Effekt Reverse aus dem
+Effekt-Katalog läuft auch bei OFF im Takt. Im Emulator geprüft, am Gerät nicht.
 
 ### KEY PADS
 

@@ -1,0 +1,12 @@
+{
+ "entries": [
+  {"from": "0xC0097F8C", "to": "0xC0085584", "kind": "code", "why": "the jump that puts the touch into the master effect: 16 masked words equal, once in the image"},
+  {"from": "0xC003EF2C", "to": "0xC0039B4C", "kind": "code", "why": "what it jumps to (source, value): 12 masked words equal, once in the image"},
+  {"from": "0xC005F354", "to": "0xC0055E18", "kind": "code", "why": "the SeqTask's first call of the sequencer tick: 16 masked words equal, once in the image"},
+  {"from": "0xC005F518", "to": "0xC0055FDC", "kind": "code", "why": "its second call: 16 masked words equal, once in the image"},
+  {"from": "0xC00263E0", "to": "0xC0021D38", "kind": "code", "why": "what the call in front of the jump to the master effect leads to (0xC0097F6C, 0xC0085564 on the synth): the object with the effect's controls"},
+  {"from": "0xC0690DCC", "to": "0xC056B0AC", "kind": "ram", "why": "quarters left in the bar: three places that read it have equal masked words (0xC005E614, 0xC00550D4 on the synth)"},
+  {"from": "0xC068FC6E", "to": "0xC0569F4E", "kind": "ram", "why": "steps left in the quarter: five places that read it have equal masked words (0xC005C6A8, 0xC00531AC on the synth)"},
+  {"from": "0xC068FC80", "to": "0xC0569F60", "kind": "ram", "why": "what is left of the step: five places that read it have equal masked words (0xC005C6A0, 0xC00531A4 on the synth)"}
+ ]
+}

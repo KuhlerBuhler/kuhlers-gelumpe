@@ -695,6 +695,8 @@ class BuiltHooks:
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
                 'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                share(self.symbols['TS_SETTING'],4,'touch-sync',
+                'the TOUCH BPM SYNC setting word the BLECH menu writes, in the state of the patch touch-sync','tools/patch/script_menu.s:TS_SETTING'),
                 share(self.symbols['OFF_ACTIVE'],8,'power-off',
                 "whether the power-off draws, and whether the user's power-off animation is in RAM",'tools/patch/script_poweroff.s:OFF_FILE'),
                 share(self.symbols['OFF_SLOT'],self.symbols['OFF_SLOT_BYTES'],load_bar,

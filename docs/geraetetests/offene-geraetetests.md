@@ -618,3 +618,17 @@ Rote Electribe, Spettro aus dem Katalog auf der Karte, ein Pattern mit mindesten
 5. EXIT, dann sofort eine Aufnahme mit RESAMPLING: Sie klingt wie sonst.
 
 Quelle: Emulator 2026-12-26 mit ausgeführtem DSP-Code, Klang am Gerät hergeleitet
+
+## 14. Reverse und TOUCH BPM SYNC
+
+Ein Pattern mit durchgehender Kick läuft, bei Kick und Bass ist MFX SEND an, Reverse liegt auf einem Platz der Master-Effekte:
+
+1. Reverse wählen und das Touchpad irgendwann berühren und halten: Jeder zweite Kick-Schlag läuft rückwärts, genau im Takt. Loslassen: sofort
+   wieder normal. An mehreren Stellen des Pads und bei einem langsamen Pattern (unter 120 BPM) wiederholen.
+2. `Menü -> BLECH -> FEATURES -> TOUCH BPM SYNC` auf 1/4, einen anderen Master-Effekt wählen (Looper oder Filter) und etwas vor dem Schlag
+   drücken: Der Effekt beginnt auf dem Schlag. Loslassen wirkt sofort.
+3. Dasselbe mit 1/1 und 1/16. Mit gestopptem Pattern wirkt der Effekt ohne Warten.
+4. WRITE, aus- und einschalten: Der Wert steht noch da.
+5. OFF: Der Effekt kommt sofort beim Drücken.
+
+Quelle: Emulator 2027-01-02 mit ausgeführtem DSP-Code, Klang am Gerät offen

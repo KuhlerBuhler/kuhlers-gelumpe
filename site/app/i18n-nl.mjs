@@ -2030,6 +2030,7 @@ export default {
   "patcher.patch.ifxQuiet": "DSP-rust voor stille parts en IFX uit",
   "patcher.patch.version": "BLECHTRIBE-versie in het menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE weigert een onvolledige SYSTEM.VSB",
+  "patcher.patch.touchSync": "Touchpad in de maat (TOUCH BPM SYNC)",
   "patcher.patch.usbInterrupts": "Stabiele USB-verbinding tijdens het overzetten",
   "patcher.patch.eventQueue": "Betrouwbaar opstarten",
   "patcher.usbName": "Apparaatnaam: Electribe 3",

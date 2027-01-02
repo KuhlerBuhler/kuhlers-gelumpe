@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Builds the reverse-time patch: the master effect Reverse plays in time, whenever the pad is touched (docs/effekt-katalog.md).
+"""Builds the touch-sync patch: a touch on the pad reaches the master effect on the grid of the bar (FEATURES > TOUCH BPM SYNC and
+the master effect Reverse, docs/patcher.md).
 
-Korg's looper unit (0x3F) can play the last moments backwards (loop_type 1), but it starts where the finger comes down. While the
-sequencer runs, this patch gives the touch to the effect on the grid instead: the time is cut into slots, the even ones play
-normally, the odd ones start the loop at their first tick and end it at their last. So every second slot is the one before it,
-backwards. Wherever the finger is, a slot is one kick beat long: four steps from 120 BPM on, two steps from 60 BPM on (a 170 BPM
-track written at 85 has its kick every two steps), one step below. The slots count from the start of the bar. Letting go ends the effect at once, and with the sequencer standing the touch goes through as it is.
+With TOUCH BPM SYNC on 1/1, 1/2, 1/4, 1/8, 1/12 or 1/16 (OFF by default) a touch waits for the next such part of the bar while the
+sequencer runs. Letting go acts at once, and with the sequencer standing the touch goes through as it is.
 
-It acts on a master preset whose unit is 0x3F with loop_type 1 stored (the factory Looper stores 0), every other effect gets the
-touch untouched.
+The effect Reverse is always on the grid, whatever the setting. It is Korg's looper unit (0x3F) with loop_type 1 stored, which plays
+the last moments backwards from the touch on (the factory Looper stores 0). The time is cut into slots: the even ones play normally,
+the odd ones start the loop at their first tick and end it at their last, so every second slot is the one before it, backwards. A
+slot is one kick beat long: four steps from 120 BPM on, two steps from 60 BPM on (a 170 BPM track written at 85 has its kick every two
+steps), one step below. The loop itself stays at loop_length 127: the unit takes 8 steps and halves them until they are no longer than
+half a second, and a slot is at most that long. With a shorter loop_length the unit starts one loop too early (both measured
+2027-01-02).
 
-    python3 tools/patch/reverse_time.py --vsb SYSTEM.VSB [--out data/patches/reverse-time.json]
-    python3 tools/patch/reverse_time.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/reverse-time-synth.json]
+    python3 tools/patch/touch_sync.py --vsb SYSTEM.VSB [--out data/patches/touch-sync.json]
+    python3 tools/patch/touch_sync.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/touch-sync-synth.json]
 
 Three hooks:
   touch            0xC0097F8C, the jump to 0xC003EF2C (source, value), which puts a source of the preset's map (0 the touch) into the
                    effect; the finger, the motion playback and the plugins all end there
   sequencer tick   0xC005F354 and 0xC005F518, the two calls of 0xC005E914 in the SeqTask (every 2 ms)
-
-The loop itself stays at loop_length 127: the unit takes 8 steps and halves them until they are no longer than half a second, and a
-slot is at most that long. With a shorter loop_length the unit starts one loop too early (both measured 2027-01-02).
 """
 
 import argparse
@@ -41,7 +41,8 @@ RAM = 0xC0000000
 CODE_AT = 0xC01E0900            # free (FF) in all three images, behind the chain recording (tools/patch/rec_chain.py)
 CODE_END = 0xC01E0C00
 STATE = 0xC01E0C00              # RAM only, FF at power-on
-STATE_END = 0xC01E0C0C
+STATE_END = 0xC01E0C10
+TS_SETTING = STATE + 12         # the setting word the BLECH menu writes: 1 to 6 (1/1 to 1/16), anything else is off
 
 TOUCH_JUMP = 0xC0097F8C
 FX_SOURCE = 0xC003EF2C
@@ -61,51 +62,79 @@ SOURCE = """
 .equ REC_UNIT, 446              ; in a record: the unit, and the stored value of the looper's loop_type
 .equ REC_LOOP_TYPE, 461
 .equ UNIT_LOOPER, 0x3F
-.equ TRANSPORT, 0xC06BC318      ; 0 while the sequencer stands
+.equ TRANSPORT, 0xC06BC318      ; 0 stopped, 1 playing, 2 paused, 3 ready to record, 4 recording
 .equ TEMPO, 0xC0691518          ; in tenths of a BPM
 .equ BEATS_LEFT, 0xC0690DCC     ; byte: quarters left in the bar, 4 to 1
 .equ STEPS_LEFT, 0xC068FC6E     ; byte: steps left in the quarter, with the running one
 .equ STEP_LEFT, 0xC068FC80      ; 96 to 1, what is left of the step
 .equ TICK_DIV, 0xC06900A0       ; ticks for each of those 96
 .equ QUARTER, 2304              ; ticks
-.equ HALF_STEP, 288
 .equ FX_SOURCE, @FX_SOURCE@
 .equ SOURCE_TOUCH, 0
 .equ TOUCHED, 0x3F8000          ; 127 << 15
 .equ STATE, @STATE@
 .equ S_OUT, 0                   ; 1 while the effect has the touch
-.equ S_BLOCK, 4                 ; the half step of the bar last seen, 0 to 31
+.equ S_POS, 4                   ; the place in the bar at the tick before, in ticks
 .equ S_TYPE, 8                  ; the master effect last seen
+.equ S_SETTING, 12              ; TS_SETTING
+.equ GRIDS, 6
 .equ SEQ_TICK, @SEQ_TICK@
 
 .org @CODE_AT@
 
 ; r0 = SOURCE_TOUCH, r1 = TOUCHED or 0, on the way to the effect.
-rev_touch:
+ts_touch:
     push {r0, r1, r4, lr}
     ldr r4, =STATE
     cmp r1, #0
-    beq rev_touch_now
-    bl rev_waits
-    popeq {r0, r1, r4, pc}      ; rev_tick starts it on the grid
+    beq ts_touch_now
+    bl ts_grid
+    cmp r0, #0
+    popne {r0, r1, r4, pc}      ; ts_tick gives it to the effect on the grid
     mov r1, #1
-rev_touch_now:
+ts_touch_now:
     str r1, [r4, #S_OUT]
     pop {r0, r1, r4, lr}
     b FX_SOURCE
 
-; eq while the sequencer runs and the master effect is the reversed looper. Clobbers r0 to r3 and r12.
-rev_waits:
-    push {lr}
+; -> r0 = the length of a slot in ticks, 0 where a touch acts at once; r1 = 1 when the effect gets the touch in the odd slots only.
+; Clobbers r2, r3 and r12.
+ts_grid:
+    push {r4, lr}
+    mov r1, #0
     ldr r0, =TRANSPORT
     ldr r0, [r0]
-    cmp r0, #0
-    blne rev_active
     cmp r0, #1
-    pop {pc}
+    cmpne r0, #4
+    movne r0, #0
+    popne {r4, pc}
+    bl ts_reverse
+    cmp r0, #0
+    beq ts_grid_setting
+    mov r0, #2304               ; four steps, which last half a second at 120 BPM
+    mov r1, #1200
+    ldr r2, =TEMPO
+    ldr r2, [r2]
+ts_grid_fit:
+    cmp r1, r2
+    movhi r1, r1, lsr #1
+    movhi r0, r0, lsr #1
+    bhi ts_grid_fit
+    mov r1, #1
+    pop {r4, pc}
+ts_grid_setting:
+    ldr r2, =STATE
+    ldr r2, [r2, #S_SETTING]
+    sub r2, r2, #1
+    cmp r2, #GRIDS
+    ldrlo r3, =ts_grids
+    ldrlo r0, [r3, r2, lsl #2]
+    movhs r0, #0
+    mov r1, #0
+    pop {r4, pc}
 
 ; r0 = 1 while the master effect is a looper stored as reversed. Clobbers r1 to r3 and r12.
-rev_active:
+ts_reverse:
     push {lr}
     ldr r0, =PATPTR
     ldr r0, [r0]
@@ -122,23 +151,8 @@ rev_active:
     moveq r0, #1
     pop {pc}
 
-; r0 = the length of a slot in half steps, no longer than the loop. Clobbers r2 and r3.
-rev_length:
-    mov r0, #8
-    ldr r2, =TEMPO
-    ldr r2, [r2]
-rl_fit:
-    mov r3, #150                ; tenths of a BPM for each half step: half a second
-    mul r3, r0, r3
-    cmp r3, r2
-    bxls lr
-    movs r0, r0, lsr #1
-    bne rl_fit
-    mov r0, #1
-    bx lr
-
-; r0 = the half step of the bar the sequencer is in, 0 to 31. Clobbers r1 to r3.
-rev_position:
+; r0 = the place in the bar in ticks. Clobbers r1 to r3.
+ts_position:
     ldr r0, =STEPS_LEFT
     ldrb r0, [r0]
     sub r0, r0, #1
@@ -155,67 +169,76 @@ rev_position:
     ldr r0, =BEATS_LEFT
     ldrb r0, [r0]
     rsb r0, r0, #4
-    mov r0, r0, lsl #3
-rp_half:
-    subs r2, r2, #HALF_STEP
-    addhs r0, r0, #1
-    bhi rp_half
-    and r0, r0, #31
+    mov r1, #QUARTER
+    mul r3, r0, r1
+    add r0, r2, r3
+    bx lr
+
+; r1 / r0 -> r2. Clobbers r1.
+ts_slot:
+    mov r2, #0
+ts_slot_next:
+    subs r1, r1, r0
+    addhs r2, r2, #1
+    bhs ts_slot_next
     bx lr
 
 ; In place of the sequencer tick.
-rev_tick:
-    push {r4, r5, r6, r7, lr}
-    sub sp, sp, #4
+ts_tick:
+    push {r4, r5, r6, r7, r8, lr}
     bl SEQ_TICK
-    ldr r6, =STATE
+    ldr r4, =STATE
     bl CONTROLS
-    add r7, r0, #CONTROLS_MFX
+    add r0, r0, #CONTROLS_MFX
+    ldrb r5, [r0, #C_TOUCH]
     ldr r0, =PATPTR
     ldr r0, [r0]
     cmp r0, #0
-    beq rt_out
+    beq ts_tick_out
     ldrb r0, [r0, #MFX_TYPE]
-    ldr r1, [r6, #S_TYPE]
+    ldr r1, [r4, #S_TYPE]
     cmp r0, r1
-    strne r0, [r6, #S_TYPE]
-    ldrbne r0, [r7, #C_TOUCH]   ; the firmware has set up the new effect with the touch as it is
-    strne r0, [r6, #S_OUT]
-    ldr r0, =TRANSPORT
-    ldr r0, [r0]
+    strne r0, [r4, #S_TYPE]
+    strne r5, [r4, #S_OUT]      ; the firmware has set up the new effect with the touch as it is
+    bl ts_position              ; also without a touch, so that one in the middle of a slot waits for the next
+    mov r7, r0
+    ldr r6, [r4, #S_POS]
+    str r7, [r4, #S_POS]
+    cmp r5, #0
+    beq ts_tick_out
+    bl ts_grid
+    mov r8, r1
+    mov r5, #1                  ; what the effect is to have from here on
     cmp r0, #0
-    beq rt_out
-    bl rev_position             ; also without a touch, so that one in the middle of a slot waits for the next
-    ldr r1, [r6, #S_BLOCK]
-    str r0, [r6, #S_BLOCK]
-    cmp r0, r1
-    beq rt_out
-    mov r5, r0
-    ldrb r0, [r7, #C_TOUCH]
-    cmp r0, #0
-    beq rt_out
-    bl rev_active
-    cmp r0, #0
-    beq rt_out
-    bl rev_length
-    sub r1, r0, #1
-    tst r5, r1
-    bne rt_out                  ; inside a slot
-    ands r4, r5, r0
-    movne r4, #1
-    ldr r0, [r6, #S_OUT]
-    cmp r0, r4
-    beq rt_out
-    str r4, [r6, #S_OUT]
+    beq ts_tick_give            ; the sequencer was stopped or the setting went OFF while a touch waited
+    mov r1, r7
+    bl ts_slot
+    cmp r7, r6                  ; the bar starts again, a slot as well when it is the whole bar
+    blo ts_tick_slot
+    mov r7, r2
+    mov r1, r6
+    bl ts_slot
+    cmp r7, r2
+    beq ts_tick_out             ; inside a slot
+    mov r2, r7
+ts_tick_slot:
+    cmp r8, #0
+    andne r5, r2, #1
+ts_tick_give:
+    ldr r0, [r4, #S_OUT]
+    cmp r0, r5
+    beq ts_tick_out
+    str r5, [r4, #S_OUT]
     mov r0, #SOURCE_TOUCH
-    movs r1, r4
+    movs r1, r5
     ldrne r1, =TOUCHED
     bl FX_SOURCE
-rt_out:
-    add sp, sp, #4
-    pop {r4, r5, r6, r7, pc}
+ts_tick_out:
+    pop {r4, r5, r6, r7, r8, pc}
 
 .align 4
+ts_grids:                       ; 1/1, 1/2, 1/4, 1/8, 1/12, 1/16 of a bar of four quarters
+    .word 9216, 4608, 2304, 1152, 768, 576
 .pool
 """
 
@@ -265,24 +288,25 @@ def build_patch(vsb, build="hacktribe"):
         if was(start, end - start) != b"\xff" * (end - start):
             raise SystemExit(f"{start:#x}..{end:#x} is not free in this VSB")
     # (place, what it leads to now, what it leads to then, a call, chain, position, swallows, note, why in the start phase)
-    sets_up = "the firmware sets up the master effect when it loads the first pattern"
     ticks = "the SeqTask calls the sequencer tick from its first pass on"
     sites = [
-        (TOUCH_JUMP, FX_SOURCE, "rev_touch", False, "before", True, "the touch waits for the grid while a reversed looper is the master effect and the sequencer runs", sets_up),
-        (TICK_CALL_A, SEQ_TICK, "rev_tick", True, "after", False, "makes the original call, then switches the effect at the slots", ticks),
-        (TICK_CALL_B, SEQ_TICK, "rev_tick", True, "after", False, "makes the original call, then switches the effect at the slots", ticks),
+        (TOUCH_JUMP, FX_SOURCE, "ts_touch", False, "before", True,
+         "with TOUCH BPM SYNC on or Reverse as the master effect the touch waits for the grid while the sequencer runs",
+         "the firmware sets up the master effect when it loads the first pattern"),
+        (TICK_CALL_A, SEQ_TICK, "ts_tick", True, "after", False, "makes the original call, then gives the effect the touch on the grid", ticks),
+        (TICK_CALL_B, SEQ_TICK, "ts_tick", True, "after", False, "makes the original call, then gives the effect the touch on the grid", ticks),
     ]
     for place, target, _, link, *_ in sites:
         if was(place, 4) != branch(place, target, link):
             raise SystemExit(f"{place:#x} does not lead to {target:#x} in this VSB")
 
     return {
-        "format": "gelumpe-patch", "version": 1, "id": "reverse-time",
-        "name": "Reverse spielt im Takt",
+        "format": "gelumpe-patch", "version": 1, "id": "touch-sync",
+        "name": "Touchpad im Takt",
         "builds": ["synth"] if build == "synth" else ["hacktribe", "stock"],
         "changes": [
             {"file": file_offset(CODE_AT), "bytes": code.hex(), "expect": sha(CODE_AT, len(code)),
-             "note": "the master effect Reverse: gives the touch to the effect on the grid of the bar"},
+             "note": "TOUCH BPM SYNC and the master effect Reverse: gives the touch to the effect on the grid of the bar"},
             *({"file": file_offset(place), "bytes": branch(place, symbols[to], link).hex(), "expect": sha(place, 4), "note": note}
               for place, _, to, link, _, _, note, _ in sites),
         ],
@@ -295,12 +319,13 @@ def build_patch(vsb, build="hacktribe"):
             *({"file": file_offset(place), "length": 4, "why": why} for place, *_, why in sites),
             {"file": file_offset(CODE_AT), "length": len(code), "why": "at start the code makes the firmware's own calls and keeps its state words"},
         ],
-        "ram": [ramdecl.area(STATE, STATE_END - STATE, "whether the effect has the touch, the half step of the bar and the effect last seen", "tools/patch/reverse_time.py:STATE")],
+        "ram": [ramdecl.area(STATE, STATE_END - STATE, "whether the effect has the touch, the place in the bar, the effect last seen and TS_SETTING at +12 for the BLECH menu",
+                             "tools/patch/touch_sync.py:STATE")],
     }
 
 
 def main():
-    p = argparse.ArgumentParser(description="Builds the reverse-time patch")
+    p = argparse.ArgumentParser(description="Builds the touch-sync patch")
     p.add_argument("--vsb", required=True, type=Path)
     p.add_argument("--build", choices=["hacktribe", "synth"], default="hacktribe", help="synth: the blue Electribe 2's file, with the places of data/synth-map/")
     p.add_argument("--out", type=Path)

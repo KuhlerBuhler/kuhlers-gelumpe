@@ -92,6 +92,7 @@ const PATCH_LABELS = {
   "mfx-switch": "features.mfx2.title",
   "pattern-switch": "features.patternSwitch.title",
   "tap-motion": "features.tapMotion.title",
+  "touch-sync": "patcher.patch.touchSync",
   "note-assistant": "features.noteAssist.title",
   "dice": "features.dice.title",
   "pad-colors": "features.colors.title",
