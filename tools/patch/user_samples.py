@@ -4,8 +4,8 @@
 
 The blue has no IMPORT SAMPLE. Its PCM waves come from the flash at every start and are written into the DSP's memory, and a
 voice only gets a start address, a loop and a pitch word. This patch loads the samples of the card's sample file, the same
-`KORG/<folder>/Sample/e2sSample.all` the red Electribe and the app write, right after the factory waves, into the DSP's PCM
-window behind them, and lists them as oscillators of a new group `[User]` behind `[Audio In]`.
+`KORG/<folder>/Sample/e2sSample.all` the red Electribe and the app write, right after the factory waves, into a free window of
+the DSP's SDRAM, and lists them as oscillators of a new group `[User]` behind `[Audio In]`.
 
 The idea that the blue's DSP has room for samples of one's own came from the Omnitribe project; nothing of it is used here
 (its source was gone, 12.11.2026), the numbers are our own measurements.
@@ -28,8 +28,8 @@ What changes in the firmware:
 
 A sample needs: RIFF/WAVE with fmt (PCM, 16 bit, mono or stereo, which is averaged), data, and the sampler's `esli` record
 in the `korg` chunk for name, start, loop, end and one-shot (without it: the whole sample, one-shot, named USER). It is
-written as 16-bit mono at its own rate (the pitch word carries the rate, root key C4), behind the factory waves, 64 bytes
-of zeros behind each, never beyond the window's end (0x1365AE0). One that does not fit or is not readable is left out
+written as 16-bit mono at its own rate (the pitch word carries the rate, root key C4), into the samples' own window of the DSP's
+SDRAM (USER_PCM to PCM_END), 64 bytes of zeros behind each. One that does not fit or is not readable is left out
 and counted; the others go on and keep their numbers. At most USER_MAX samples, from the slots 501 to 999.
 At the end of a load that left one out, the firmware's error window opens as on the red (sample_errors.py): "Sample <n>" of
 the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and line our text for our code 0x40.
@@ -41,7 +41,7 @@ app writes the file again. The load still finishes a copy through the swap file 
 when a power cut interrupted it (del_recover).
 
 A voice of the blue plays at most VOICE_MAX bytes of a sample (docs/hintergrund/blau-resampling.md): IMPORT SAMPLE refuses a
-longer WAV with E_ROOM (memory full), a take of RESAMPLING stops there. The pads of IMPORT SAMPLE's browser play a WAV through
+longer WAV with E_ROOM (memory full), a take of RESAMPLING stops there, a longer sample of the file plays up to there. The pads of IMPORT SAMPLE's browser play a WAV through
 us_preview (the vector's +48): its values go into the DSP like a take, us_rec_write 0 throws it away.
 
     python3 tools/patch/user_samples.py --vsb SYSTEM.VSB [--out data/patches/user-samples-synth.json]
@@ -109,7 +109,8 @@ MSVS, MSPR, MSRL, SMPR = 0xC034DE68, 0xC0351E68, 0xC0348664, 0xC0353E74
 COUNT_INST, COUNT_MSPR, COUNT_MSRL, COUNT_SMPR = 0xC0353E68, 0xC0353E6C, 0xC0359E74, 0xC034DE64
 LIMIT_INST, LIMIT_MSRL = 0x200, 0x600   # what the arrays hold (MSVS and MSPR 512, MSRL and SMPR 1536)
 DSP_BASE = 0x365AE0             # the first PCM byte in the DSP
-PCM_END = 0x1365AE0             # end of the DSP's PCM window: its effect buffers follow
+USER_PCM = 0x01382000           # the samples' own window: free SDRAM behind the DSP's effect buffers and code (data/dsp-ram.mjs)
+PCM_END = 0x01D00000            # its end: the DSP's first SDRAM heap
 ONE_SHOT = 0x10000
 SMPR_FLAGS = 0x34               # what the probe's appended instrument plays with (synth_probe.py demo)
 ROOT_KEY = 60
@@ -200,7 +201,9 @@ REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next samp
 RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
 RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, TAKE_K (0: none)
 RT_CNT = 0xD0                   # u16 each: COUNT_SMPR, COUNT_MSRL, COUNT_MSPR and COUNT_INST before the kept take's records
-VOICE_MAX = 0x80000             # the bytes of a sample a voice plays at most: 5.46 s of 16-bit mono at 48 kHz (measured, emulator)
+# the bytes of a sample a voice plays at most: 10.88 s of 16-bit mono at 48 kHz. With blue_long_samples.py the DSP counts a place up
+# to 0x100000; the largest step (key 128 of the lowest pitch word, 3250 bytes) still fits below it
+VOICE_MAX = 0xFF000
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
 # ---- DELETE SAMPLE marks the slot empty in the head (us_delete); del_recover finishes a swap file of an older BLECH
 FA_READ, FA_CREATE_WRITE, FA_CREATE_RW = 0x01, 0x0A, 0x0B   # FA_CREATE_ALWAYS makes a file anew: the FatFs's only way to shorten one
@@ -547,27 +550,9 @@ ra_fail:
     mov r0, #1
     pop {{r4, r5, pc}}
 
-; S_NEXT = behind the last factory wave: the largest start + end + 2 of the SMPR records, on 32 bytes
+; S_NEXT = the start of the samples' own window
 free_start:
-    ldr r0, =COUNT_SMPR
-    ldr r0, [r0]
-    ldr r1, =SMPR
-    ldr r2, ={DSP_BASE:#x}
-fs_loop:
-    cmp r0, #0
-    beq fs_done
-    ldr r3, [r1]
-    ldr ip, [r1, #8]
-    add r3, r3, ip
-    add r3, r3, #2
-    cmp r3, r2
-    movhi r2, r3
-    add r1, r1, #16
-    sub r0, r0, #1
-    b fs_loop
-fs_done:
-    add r2, r2, #0x1F
-    bic r2, r2, #0x1F
+    ldr r2, ={USER_PCM:#x}
     str r2, [r11, #{S_NEXT}]
     bx lr
 
@@ -906,6 +891,10 @@ add_tables:
     sub r2, r2, r0
     ldr r3, [r11, #{S_NEXT}]
     add r0, r3, r0              ; the start in the DSP
+    cmp r2, #{VOICE_MAX:#x}     ; a longer sample of the file plays its first VOICE_MAX bytes
+    movhi r2, #{VOICE_MAX:#x}
+    cmp r1, r2
+    movhi r1, r2
     cmp r1, r2
     ldr r3, ={SMPR_FLAGS:#x}
     orreq r3, r3, #{ONE_SHOT:#x}
@@ -1599,7 +1588,7 @@ ui_ready:
     movne r0, #{E_OFF}
     bxne lr
     push {{lr}}
-    bl free_start               ; the load stopped before it found where the factory waves end
+    bl free_start               ; the load stopped before it set where the samples start
     mov r0, #{ST_OK}
     str r0, [r11, #{S_STATUS}]
     mov r0, #0
@@ -2286,6 +2275,10 @@ smpr_put:
     ldr r3, [r4, #{U_BASE}]
     add r0, r3, r0
     ldr r3, ={SMPR_FLAGS:#x}
+    cmp r2, #{VOICE_MAX:#x}     ; as add_tables
+    movhi r2, #{VOICE_MAX:#x}
+    cmp r1, r2
+    movhi r1, r2
     cmp r1, r2
     orreq r3, r3, #{ONE_SHOT:#x}
     moveq ip, r5
@@ -2470,7 +2463,7 @@ us_store:
 
 ; -> r0 = the room left in the window (S_NEXT up to REC_END), 0 when that is not known or nothing is left; one take gets at most
 ; VOICE_MAX of it. A start without a
-; sample file has not looked where the factory waves end yet (S_NEXT FF): this does, as a take or an import would. Keeps r4 to r11.
+; sample file has not set where the samples start yet (S_NEXT FF): this does, as a take or an import would. Keeps r4 to r11.
 us_free:
     push {{r11, lr}}
     ldr r11, =STATE

@@ -200,7 +200,7 @@ export const TABLE = [
   [/^tools\/patch\/update_guard\.py$|^data\/patches\/update-guard[^/]*\.json$|^data\/synth-map\/update-guard\.json$/, ["update_guard_cases"]],
   [/^tools\/patch\/power_off\.py$|^tools\/patch\/script_poweroff\.s$|^data\/patches\/power-off[^/]*\.json$|^data\/synth-map\/power-off\.json$/, ["power_off_cases"]],
   [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases", "loadbar_synth_cases"]],
-  [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
+  [/^tools\/patch\/(blue_resampling_dsp\.(py|s)|blue_long_samples\.py)$|^data\/patches\/blue-(resampling|long-samples)[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/preset_tables\.py$|^data\/patches\/preset-tables[^/]*\.json$/, ["preset_cases"]],
   [/^data\/patches\/fx-catalog\.json$/, ["preset_cases", "fx_card_cases"]],   // the catalog's effects behind the presets, and the card loader that reads the same records
 

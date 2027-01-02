@@ -15,6 +15,9 @@ length (0xFFA071E8), so a loop of 0 bytes ends the voice at once. The synthetic 
 That length is Korg's own minimum loop of the red, the step of a voice at key 128: a mono and a stereo one-shot from the card play
 key 127 at its full step (high_key_*), the loop does not hold the pitch back.
 
+A sample of almost spec.VOICE_MAX bytes sounds as stored at its start, across 0x80000 bytes and at its end, as a one-shot that ends
+there and with a loop that goes round (long_*, tools/patch/blue_long_samples.py).
+
     PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
 """
 import argparse
@@ -22,6 +25,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import struct
 import sys
 import tempfile
@@ -39,7 +43,7 @@ import machine
 import parallel
 import synth_probe as sp
 import user_samples as spec
-from blackfin_backend import BlackfinPort, BackendError
+from blackfin_backend import REGISTER_NAMES, BlackfinBackend, BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
 from menu_cases import counter, page_overlap, texts_of
@@ -572,6 +576,116 @@ def high_key_cases(payload, worker):
     return out
 
 
+LONG_LOOP_AT = 24000
+
+
+def long_noise(frames):
+    """Mono values of a smoothed noise that never repeats, so a place in the sample can be told from the sound."""
+    rng = random.Random(1)
+    raw = [rng.randint(-12000, 12000) for _ in range(frames + 16)]
+    out, total = [], sum(raw[:16])
+    for i in range(frames):
+        out.append(total // 8)
+        total += raw[i + 16] - raw[i]
+    return out
+
+
+def alike(heard, values, place, loop_at=None):
+    """The least correlation of the output with the sample from frame `place` on, looked at every 50 ms, and the lag of the first look.
+    Behind its end a sample with a loop goes on at `loop_at`."""
+    span, low, lag, turn = 1000, 1.0, None, len(values) - 1    # a loop ends at the last value, which it does not play twice
+    for at in range(200, len(heard) - 2400 - span, 2400):
+        want = place + at
+        if want > turn and loop_at is not None:
+            want = loop_at + (want - turn) % (turn - loop_at)
+        if want + span > len(values):
+            continue
+        part = values[want:want + span]
+        if lag is None:
+            lag = max(range(0, 2400), key=lambda k: abs(correlation(part, heard[at + k:at + k + span])))
+        low = min(low, abs(correlation(part, heard[at + lag:at + lag + span])))
+    return low, lag
+
+
+def long_sample_case(payload, worker, name, loop_at):
+    """A sample of almost VOICE_MAX bytes from the card, moved to the end of the window and played at its root key: its start, the
+    place where a signed count would turn negative (0x80000 bytes) and its end. Between them the case moves the voice's place on."""
+    frames = spec.VOICE_MAX // 2 - 2000
+    values, last = long_noise(frames), frames * 2 - 2
+    pcm = struct.pack(f"<{frames}h", *values)
+    esli = ("LONG", 0, last if loop_at is None else loop_at * 2, last, 1 if loop_at is None else 0)
+    out = []
+    with tempfile.TemporaryDirectory(prefix="blue-long-") as work:
+        r = Rig(payload, worker, work, card(sample_file([wav(values, 48000, 1, esli)])))
+        try:
+            be, u = r.port.backend, user(r.dev, 1)
+            read = lambda base: b"".join(be.read(base + at, min(0x10000, len(pcm) - at)) for at in range(0, len(pcm), 0x10000))
+            stored = u["bytes"] == len(pcm) and read(u["base"]) == pcm
+            top = spec.PCM_END - 64 - len(pcm) & ~31
+            for at in range(0, len(pcm), 0x10000):
+                be.write(top + at, pcm[at:at + 0x10000])
+            smpr = spec.SMPR + 16 * struct.unpack("<H", bytes(r.m.uc.mem_read(spec.UT + spec.U_IX, 2)))[0]
+            r.m.uc.mem_write(smpr, struct.pack("<I", top + r.u32(smpr) - u["base"]))
+            if loop_at is None:
+                out.append(step_limit_case(worker, be.read(STEP_LIMIT, STEP_LIMIT_END - STEP_LIMIT)))
+            out.append(entry(f"long_{name}_loaded", stored, f"[User] 1 at {u['base']:#x}, {u['bytes']} bytes as in the file: {stored}; played from {top:#x}"))
+            r.encoder(fx.SAMPLE_ENCODER, spec.OSC_COUNT - engine_oscs(r)[0])
+            r.run(0.3)
+            before = set(voices(be))
+            first = r.frame()
+            r.m.midi(bytes([0x90, spec.ROOT_KEY, 127]))
+            looks = []
+            for place, seconds in ((0, 0.5), (0x40000 - 9600, 0.5), (frames - 14400, 0.6)):
+                if place:
+                    for v in set(voices(be)) - before:
+                        be.write(VOICES + VOICE_STRIDE * v + 0x18, struct.pack("<I", place << 13))
+                    first = r.frame()
+                r.run(seconds)
+                looks.append((place, *alike([a + b for a, b in r.frames(first, r.frame())], values, place, loop_at)))
+            out.append(entry(f"long_{name}_sounds_as_stored", min(x[1] for x in looks) > 0.99,
+                             "; ".join(f"from {p / 48000:.2f} s: {low:.4f}" for p, low, _ in looks) + f" (frame {0x40000 / 48000:.2f} s is 0x80000 bytes)"))
+            playing = set(voices(be)) - before
+            first = r.frame()
+            r.run(0.1)
+            level = rms(r.frames(first, r.frame()))
+            out.append(entry(f"long_{name}_ends" if loop_at is None else f"long_{name}_goes_round",
+                             (not playing and level < 1e-4) if loop_at is None else (len(playing) == 1 and level > 0.01),
+                             f"behind the end at {frames / 48000:.2f} s: {len(playing)} voices, output rms {level:.5f}"))
+            r.m.midi(bytes([0x80, spec.ROOT_KEY, 0]))
+        finally:
+            r.close()
+    return out
+
+
+STEP_LIMIT, STEP_LIMIT_END = 0xFFA071E2, 0xFFA071F4   # blue_long_samples.py's last site: R7 step, R2 loop length, P4 where the step goes
+
+
+def step_limit_case(worker, code):
+    """The instructions `code` of STEP_LIMIT in a DSP of their own: the limit of a voice's step, min(loop - 1, max(step, 0)) in bytes << 12, for loops up to 1 MiB; a loop of 0 gives -1."""
+    rng, reg, line = random.Random(3), REGISTER_NAMES.index, 0x03000100   # a word of SDRAM nothing in the DSP uses
+    pairs = [(0x2000, 0), (0x2000, 1), (0, 0x2000), (-5, 0x10000), (0x1000000, 0x66000), (0x2000, 0xE0000000), (0x7FFFFFFF, 0xFF000000)]
+    pairs += [(rng.randrange(-2 ** 20, 2 ** rng.choice((14, 24, 31))), rng.randrange(2 ** rng.choice((12, 20, 32)))) for _ in range(200)]
+    wrong = []
+    with BlackfinBackend(worker) as be:
+        be.write(STEP_LIMIT, code)
+        for step, loop in pairs:
+            for name, value in (("R7", step & 0xFFFFFFFF), ("R2", loop), ("P4", line), ("PC", STEP_LIMIT)):
+                be.set_register(reg(name), value)
+            reached = be.run(100, until=STEP_LIMIT_END)["reached"]
+            got, want = struct.unpack("<i", be.read(line, 4))[0], min(loop - 1, max(step, 0))
+            if not reached or got != want:
+                wrong.append((hex(step), hex(loop), got, want))
+    return entry("step_limit", not wrong, f"{len(pairs)} steps and loops, wrong {wrong[:3]}")
+
+
+def long_one_shot_cases(payload, worker):
+    return long_sample_case(payload, worker, "one_shot", None)
+
+
+def long_loop_cases(payload, worker):
+    return long_sample_case(payload, worker, "loop", LONG_LOOP_AT)
+
+
 REQUIRED = "GELUMPE_DSP_REQUIRED"   # set in CI: a missing worker fails the case instead of leaving it out
 
 
@@ -586,7 +700,7 @@ def has_resampling(payload):
     return bool(blackfin_worker.find() or os.environ.get(REQUIRED))
 
 
-GROUPS = (take_cases, end_cases, view_cases, high_key_cases)
+GROUPS = (take_cases, end_cases, view_cases, high_key_cases, long_one_shot_cases, long_loop_cases)
 
 
 def group_entries(payload, worker, i):

@@ -38,4 +38,6 @@ export const DSP_PATCH_RAM = {
   "tube-curve": [tube],
   "tube-curve-synth": [tube],
   "stage2-memory": stage2,
+  // free on the synth only: the red's sample memory reaches to 0x01C65EC0
+  "user-samples": [{ start: 0x01382000, end: 0x01D00000, what: "PCM of the [User] samples", source: "tools/patch/user_samples.py:USER_PCM" }],
 };
