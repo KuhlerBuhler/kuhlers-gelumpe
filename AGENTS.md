@@ -43,6 +43,20 @@ gitignored; never commit them or a symlink to them.
 
 In VS Code, F5 runs `npm start` and opens the editor at `http://127.0.0.1:8737` (`.vscode/launch.json`, `.vscode/tasks.json`).
 
+## Short commands
+
+Use these instead of writing the steps out again. A step you write out for the third time belongs in `tools/gel.mjs`.
+
+```bash
+node tools/gel.mjs pr 1232                         # state of a pull request and every check that is not green
+node tools/gel.mjs log 1232                        # the errors of its red checks, without the rest of the log
+node tools/gel.mjs search "who lets the pad go"    # where or how something works, asks the grepai index
+node tools/gel.mjs worktree feat/new-effect        # worktree from origin/develop with node_modules, venv and runtime patches
+node tools/gel.mjs build SYSTEM.VSB BLECH.VSB      # runtime patches plus the BLECH set; --blue, --beta X.Y.Z
+```
+
+`pr` and `log` need `gh`, `search` needs [grepai](https://github.com/yoanbernabeu/grepai) with an index of this repository.
+
 ## Build and test
 
 ```bash
