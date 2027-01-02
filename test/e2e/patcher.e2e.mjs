@@ -174,6 +174,11 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.equal((await page.evaluate(() => window.__opened)).length, 1, "with a file of the user's own Weiter loads nothing from Korg");
   assert.equal(await page.locator("#cee-patch-file-info").textContent(), "SYSTEM.VSB: Hacktribe 2.02 erkannt", "the own file stays");
   assert.equal(await page.locator("#cee-patch-way [aria-current=step]").textContent(), "2Patches anwenden");
+  assert.equal(await page.locator("#cee-patch-way button").count(), 1, "only the steps behind take a click");
+  await page.locator("#cee-patch-way button").first().click();
+  assert.equal(await page.isVisible("#cee-patch-step-1"), true, "a click on a step that is done goes back to it");
+  await page.click("#cee-patch-next");
+  await page.waitForSelector("#cee-patch-step-2:not([hidden])");
   assert.ok(await page.locator("#cee-patch-plan li").count() > 0, "the patches that go on are listed");
   assert.equal(await page.locator("#cee-patch-blech h2").textContent(), "Welchen Patch willst du anwenden?");
   assert.deepEqual(await page.locator("#cee-patch-patch [role=radio]").evaluateAll(list => list.map(c => [c.querySelector("strong").textContent, c.getAttribute("aria-checked")])), [["Neuste Version", "true"], ["Eigene blech.patch", "false"]], "the newest version is the default");

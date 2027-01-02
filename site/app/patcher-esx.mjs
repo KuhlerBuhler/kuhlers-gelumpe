@@ -20,7 +20,7 @@ import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { number, text as messageText } from "../../src/text.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { wayOf, classify, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, goalsFor, goalMismatch, patchLabel, VERIFIED_URL, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE, KORG_DOWNLOADS } from "../../src/patcher.mjs";
-import { mark, choiceItem, choiceGroup, choiceCard, markChoices, cardText } from "./patcher-cards.mjs";
+import { mark, choiceItem, choiceGroup, choiceCard, markChoices, cardText, drawWay } from "./patcher-cards.mjs";
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
@@ -434,14 +434,11 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     markChoices(goalGroup, goal);
     way.hidden = inGoal;
     const shown = views();
-    way.replaceChildren(...wayOf(flow).flatMap((s, i) => {
-      if (!shown.includes(i)) return [];
-      const state = s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo";
-      const li = el("li", { className: "cee-patch-way-step" }, [el("span", { className: "cee-patch-way-n", textContent: state === "done" ? "✓" : String(shown.indexOf(i) + 1) }), el("span", { textContent: t(s.label) })]);
-      li.dataset.state = state;
-      if (state === "current") li.setAttribute("aria-current", "step");
-      return [li];
-    }));
+    drawWay(way, wayOf(flow).flatMap((s, i) => (shown.includes(i) ? [{
+      label: s.label,
+      state: s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo",
+      open: i < view && !can.busy ? () => goTo(i) : null,
+    }] : [])));
     panels.forEach((p, i) => { p.hidden = inGoal || i !== view; });
 
     markChoices(sourceGroup, source);

@@ -123,6 +123,8 @@
   list-style: none;
 }
 
+.cee-patch-way li { display: grid; }
+
 .cee-patch-way-step {
   display: flex;
   align-items: center;
@@ -130,9 +132,19 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-muted);
   border-radius: var(--radius-sm);
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-target-min);
+  background: none;
   color: var(--color-text-muted);
+  font: inherit;
   font-size: var(--text-sm);
+  text-align: start;
 }
+
+button.cee-patch-way-step { cursor: pointer; }
+button.cee-patch-way-step:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
 
 .cee-patch-way-n {
   display: inline-flex;

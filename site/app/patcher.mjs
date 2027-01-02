@@ -2,7 +2,7 @@
 import { e2Outline } from "./e2-art.mjs";
 import { esxOutline } from "./esx-art.mjs";
 import { esxPatcher } from "./patcher-esx.mjs";
-import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText } from "./patcher-cards.mjs";
+import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText, drawWay } from "./patcher-cards.mjs";
 import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
@@ -705,14 +705,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     view = Math.min(view, reach());
     // the way shows the steps this goal goes, numbered as they come
     const shown = views();
-    way.replaceChildren(...wayOf(flow).flatMap((s, i) => {
-      if (!shown.includes(i)) return [];
-      const state = s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo";
-      const li = el("li", { className: "cee-patch-way-step" }, [el("span", { className: "cee-patch-way-n", textContent: state === "done" ? "✓" : String(shown.indexOf(i) + 1) }), el("span", { textContent: t(s.label) })]);
-      li.dataset.state = state;
-      if (state === "current") li.setAttribute("aria-current", "step");
-      return [li];
-    }));
+    drawWay(way, wayOf(flow).flatMap((s, i) => (shown.includes(i) ? [{
+      label: s.label,
+      state: s.state === "error" ? "error" : i === view ? "current" : i < reach() || s.state === "done" ? "done" : "todo",
+      open: i < view && !can.busy ? () => go(i) : null,
+    }] : [])));
     const inWiz = wiz.step < WAY;
     wizPanels.forEach((p, i) => { p.hidden = wiz.step !== i; });
     markChoices(wizModels, wiz.model);

@@ -2,6 +2,7 @@
 import { el } from "./fields.mjs";
 import { locale, t } from "./i18n.mjs";
 import { fill, growing, iconButton, twoClickDelete } from "./controls.mjs";
+import { openMenu } from "./menu.mjs";
 import { saveFile } from "./save-file.mjs";
 import { aiError } from "./ai-client.mjs";
 import { soundPlayer } from "./playback.mjs";
@@ -24,17 +25,20 @@ export function soundCards(host, { client, toast, again, more, remove, toEditor,
     const title = titleOf(sound);
     const read = () => client.read("ai_result_read", { tool: "samples", id: sound.id, name: "sound" });
     const attempt = work => async () => { try { await work(); } catch (code) { toast(aiError(code), "error"); } };
-    const save = iconButton("", "download", t("loop.save"));
-    save.addEventListener("click", attempt(async () => saveFile(new Uint8Array(await read()), fileName(title), { type: "audio/wav", analytics: { feature: "samples" } })));
     const cut = iconButton("", "scissors", t("editor.open"));
     cut.addEventListener("click", attempt(async () => { const file = new File([await read()], fileName(title), { type: "audio/wav" }); player.stop(); toEditor(file); }));
-    const keep = iconButton("", "archive", t("catalog.put", { name: t("soundai.sound") }));
-    keep.addEventListener("click", attempt(async () => toCatalog({ name: title, wav: new Uint8Array(await read()) })));
-    const edit = iconButton("", "pencil", t("soundai.again"));
-    edit.addEventListener("click", () => again(sound));
-    const others = iconButton("", "sparkles", t("soundai.more"));
-    others.addEventListener("click", () => more(sound));
     const name = t("soundai.sound");
+    const actions = iconButton("", "more", t("sampleset.actions"));
+    actions.setAttribute("aria-haspopup", "menu");
+    actions.addEventListener("click", () => {
+      const box = actions.getBoundingClientRect();
+      openMenu(box.left, box.bottom, [
+        [t("catalog.put", { name }), attempt(async () => toCatalog({ name: title, wav: new Uint8Array(await read()) }))],
+        [t("loop.save"), attempt(async () => saveFile(new Uint8Array(await read()), fileName(title), { type: "audio/wav", analytics: { feature: "samples" } }))],
+        [t("soundai.more"), () => more(sound)],
+        [t("soundai.again"), () => again(sound)],
+      ], actions);
+    });
     const drop = twoClickDelete(t("ai.delete", { name }), t("ai.delete.sure", { name }), attempt(async () => {
       const at = [...host.children].indexOf(node);
       hold();
@@ -44,7 +48,7 @@ export function soundCards(host, { client, toast, again, more, remove, toEditor,
       target.focus({ preventScroll: true });
       await removal;
     }));
-    const player = soundPlayer({ name: title, title, meta: when(sound.created), actions: [cut, keep, save, others, edit, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
+    const player = soundPlayer({ name: title, title, meta: when(sound.created), actions: [cut, actions, drop], seconds: sound.seconds, load: read, onError: code => toast(aiError(code), "error") });
     const node = el("li", { className: "ui-card ui-card--static cee-sound" }, player.node);
     return { node, drop, stop: player.stop };
   }
