@@ -2599,6 +2599,60 @@ export const FX_CATALOG = Object.freeze([
    }
   ],
   "creator": "Kuhler Buhler"
+ },
+ {
+  "id": "mfx-reverse",
+  "kind": "mfx",
+  "name": "Reverse",
+  "description": "Spielt jeden zweiten Schlag rückwärts, immer im Takt, egal wann du das Pad berührst. X stellt die Länge von vier Steps (links) bis zu einem halben (rechts), Y nach unten macht den Effekt leiser. Wirkt auf alle Parts mit MFX SEND.",
+  "stages": [
+   {
+    "stage": "mfx",
+    "unit": 63,
+    "unitName": "M_kpq_looper",
+    "params": {
+     "loopswitch": 0,
+     "loop_length": 127,
+     "loop_type": 1,
+     "loop_trigger": 0,
+     "reset": 0,
+     "step": 13,
+     "fine": 64,
+     "pitch_lag": 100
+    }
+   }
+  ],
+  "map": [
+   {
+    "source": 65,
+    "chain": 2,
+    "param": 0,
+    "low": 0,
+    "high": 1
+   },
+   {
+    "source": 65,
+    "chain": 10,
+    "param": 4,
+    "low": 127,
+    "high": 0
+   },
+   {
+    "source": 65,
+    "chain": 10,
+    "param": 0,
+    "low": 0,
+    "high": 127
+   },
+   {
+    "source": 71,
+    "chain": 10,
+    "param": 0,
+    "low": 127,
+    "high": 20
+   }
+  ],
+  "creator": "Kuhler Buhler"
  }
 ]);
 

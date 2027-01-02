@@ -230,7 +230,11 @@ export const CHAINS = {
   "save": [{ id: "entry", sites: [0xC004C1B4] }],
   "seq-step": [{ id: "step", sites: [0xC00589EC] }],
   "seq-beat": [{ id: "beat", sites: [0xC005BD7C] }],
-  "seq-tick": [{ id: "tick", sites: [0xC005E918] }],
+  "seq-tick": [
+    { id: "call", sites: [0xC005F354, 0xC005F518] },                // reverse-time (tools/patch/reverse_time.py): the SeqTask's two calls of the tick
+    { id: "tick", sites: [0xC005E918] },
+  ],
+  "mfx-source": [{ id: "to-effect", sites: [0xC0097F8C, 0xC0097F64] }],   // reverse-time: the touch and Y on their way to the master effect
   "play": [{ id: "state-machine", sites: [0xC0083000] }],
   "stop": [{ id: "transport-stop", sites: [0xC0082D40] }],
   "rec": [{ id: "rec-ready", sites: [0xC0082944] }],
