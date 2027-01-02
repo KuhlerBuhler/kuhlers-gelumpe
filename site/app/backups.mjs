@@ -6,6 +6,7 @@ import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { sendButton } from "./nearby.mjs";
 import { showJob, size } from "./job.mjs";
 import { findCards } from "./target.mjs";
 import { addPhoneCard, onPhone } from "./phone-card.mjs";
@@ -71,7 +72,6 @@ export function backupsPage(root, { session }) {
     const { name, bytes } = result;
     const outcome = await saveFile(bytes, name, { type: "application/zip", analytics: { feature: "backup" } });
     result.saved = outcome?.saved ?? true;
-    if (result.saved) result.bytes = null;
     draw();
   }
 
@@ -145,7 +145,10 @@ export function backupsPage(root, { session }) {
       el("p", { className: "ui-break", id: "cee-backups-where", textContent: result.saved && !globalThis.__GELUMPE_MOBILE ? t("backups.where", { name: result.name }) : result.name }),
       ...lines.map(textContent => el("p", { className: "cee-backups-line", textContent })),
       ...result.notes.map(note => el("p", { className: "cee-note", textContent: render(note) })),
-      ...(result.saved ? [] : [el("div", { className: "actions" }, el("button", { type: "button", className: "btn", id: "cee-backups-save", textContent: t("common.save"), onclick: save }))]),
+      el("div", { className: "actions" }, [
+        ...(result.saved ? [] : [el("button", { type: "button", className: "btn", id: "cee-backups-save", textContent: t("common.save"), onclick: save })]),
+        sendButton("cee-backups-send", () => ({ bytes: result.bytes, name: result.name })),
+      ]),
     );
   }
 

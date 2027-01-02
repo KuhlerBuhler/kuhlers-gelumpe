@@ -79,6 +79,7 @@ pub fn run() {
             Arc::new(NativeDriver),
             MidiConfig::default(),
         ))
+        .manage(crate::nearby::commands::Nearby::default())
         .manage(crate::ai::Ai::default())
         .invoke_handler(tauri::generate_handler![
             crate::account::account_session_read,
@@ -125,6 +126,16 @@ pub fn run() {
             crate::emulator::emulator_ended,
             crate::emulator::emulator_card,
             crate::emulator::emulator_log,
+            crate::nearby::commands::nearby_state,
+            crate::nearby::commands::nearby_look,
+            crate::nearby::commands::nearby_receive,
+            crate::nearby::commands::nearby_host,
+            crate::nearby::commands::nearby_steer,
+            crate::nearby::commands::nearby_listen,
+            crate::nearby::commands::nearby_pass,
+            crate::nearby::commands::nearby_send,
+            crate::nearby::commands::nearby_answer,
+            crate::nearby::commands::nearby_close,
             crate::ai::ai_status,
             crate::ai::ai_install,
             crate::ai::ai_install_stop,
@@ -140,6 +151,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(crate::emulator::init())
+        .plugin(crate::nearby::radio::android::init())
         .plugin(crate::card_android::init())
         .plugin(sound::android::init())
         .setup(|app| {

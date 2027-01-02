@@ -30,6 +30,7 @@
       }
     },
     "macOS": {
+      "files": { "Resources/de.lproj/InfoPlist.strings": "macos/de.lproj/InfoPlist.strings" },
       "dmg": {
         "background": "../assets/dmg/background.tiff",
         "windowSize": { "width": 660, "height": 400 },

@@ -2,15 +2,18 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::inbox::{clean_label, clean_name, sweep, Incoming};
+use super::lan::{self, Bond, End as Way, Lan, LAN};
 use super::secure::{self, Identity, Link};
 use super::session::*;
+use super::steer::{steer, Pages};
 
 /// One direction: the bytes on their way, and whether the line is cut.
 #[derive(Default)]
@@ -101,7 +104,9 @@ fn names(dir: &Path) -> Vec<String> {
 const QUICK: Patience = Patience {
     step: Duration::from_millis(1500),
     person: Duration::from_millis(1500),
+    lane: Duration::from_millis(600),
     farewell: Duration::from_millis(200),
+    alive: Duration::from_millis(100),
 };
 
 /// For a question nobody answers.
@@ -127,6 +132,8 @@ struct Screen {
     remote: Remote,
     act: Do,
     seen: Arc<Mutex<Vec<String>>>,
+    /// What the receiver has written, for both screens.
+    written: Arc<AtomicU64>,
 }
 
 impl Screen {
@@ -161,6 +168,8 @@ impl SenderScreen for Screen {
     }
 
     fn progress(&self, done: u64, _: u64) {
+        let written = self.written.load(Ordering::SeqCst);
+        assert!(done <= written, "the bar is ahead of the file");
         self.moved(done);
     }
 }
@@ -175,7 +184,13 @@ impl ReceiverScreen for Screen {
         self.asked();
     }
 
+    fn steer(&self, peer: &Peer) {
+        self.note(format!("{} wants to steer", peer.name));
+        self.asked();
+    }
+
     fn progress(&self, done: u64, _: u64) {
+        self.written.store(done, Ordering::SeqCst);
         self.moved(done);
     }
 }
@@ -184,6 +199,8 @@ struct App {
     identity: Identity,
     book: Book,
     name: &'static str,
+    platform: &'static str,
+    lan: Option<Lan>,
 }
 
 impl App {
@@ -192,6 +209,16 @@ impl App {
             identity: Identity::new().unwrap(),
             book: Book::load(None),
             name,
+            platform: "test",
+            lan: None,
+        }
+    }
+
+    fn on(platform: &'static str, lan: Lan) -> Self {
+        Self {
+            platform,
+            lan: Some(lan),
+            ..Self::new(platform)
         }
     }
 
@@ -199,8 +226,9 @@ impl App {
         Me {
             identity: &self.identity,
             name: self.name,
-            platform: "test",
+            platform: self.platform,
             book: &self.book,
+            lan: self.lan,
             patience,
         }
     }
@@ -247,19 +275,23 @@ impl<'a> Run<'a> {
         let (line_a, remote_a) = Line::new(self.links.0, &self.patience);
         let (line_b, remote_b) = Line::new(self.links.1, &self.patience);
         let (seen_a, seen_b) = (Arc::default(), Arc::default());
+        let written = Arc::new(AtomicU64::new(0));
         let left = Screen {
             remote: remote_a,
             act: self.acts.0,
             seen: Arc::clone(&seen_a),
+            written: written.clone(),
         };
         let right = Screen {
             remote: remote_b,
             act: self.acts.1,
             seen: Arc::clone(&seen_b),
+            written,
         };
         let (first, dir, patience) = (self.sender_opens, self.dir, self.patience);
         let (sent, got) = thread::scope(|scope| {
-            let get = scope.spawn(move || receive(line_b, &to.me(patience), !first, dir, &right));
+            let get = scope
+                .spawn(move || receive(line_b, &to.me(patience), !first, only_files(dir), &right));
             let mut source = self.file.1;
             let file = Outgoing {
                 name: self.file.0,
@@ -281,6 +313,13 @@ impl<'a> Run<'a> {
 }
 
 const NONE: [String; 0] = [];
+
+fn only_files(dir: &Path) -> Allowed<'_> {
+    Allowed {
+        files: Some(dir),
+        steering: None,
+    }
+}
 
 #[test]
 fn a_file_arrives_whole_and_the_second_one_needs_no_code() {
@@ -425,8 +464,15 @@ fn a_stranger_who_says_nothing_is_dropped() {
         remote,
         act: Do::Yes,
         seen: Arc::default(),
+        written: Arc::default(),
     };
-    let end = receive(line, &App::new("a").me(QUICK), false, &folder(), &screen);
+    let end = receive(
+        line,
+        &App::new("a").me(QUICK),
+        false,
+        only_files(&folder()),
+        &screen,
+    );
     assert_eq!(end.err(), Some(Error::Silent));
 }
 
@@ -494,6 +540,114 @@ fn the_line_shows_nothing_of_the_file() {
     }
 }
 
+const LOOPBACK: Lan = Lan {
+    mine: || vec![Ipv4Addr::LOCALHOST],
+    allowed: Ipv4Addr::is_loopback,
+};
+
+/// Like two networks: the other side's address leads nowhere.
+const APART: Lan = Lan {
+    mine: || vec![Ipv4Addr::LOCALHOST],
+    allowed: |_| false,
+};
+
+/// Counts what a side writes to the line.
+struct Count(Box<dyn Write + Send>, Arc<AtomicU64>);
+
+impl Write for Count {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.1.fetch_add(buf.len() as u64, Ordering::SeqCst);
+        self.0.write_all(buf)?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn in_one_network_the_bytes_take_the_lane_and_otherwise_the_line() {
+    let data = bytes(3_000_000);
+    for (from, to) in [
+        ("macos", "android"),
+        ("android", "macos"),
+        ("macos", "macos"),
+    ] {
+        for (lan, small) in [(LOOPBACK, true), (APART, false)] {
+            let (a, b, dir) = (App::on(from, lan), App::on(to, lan), folder());
+            let mut run = Run::new(("x.bin", &data), (Do::Yes, Do::Yes), &dir);
+            let line = Arc::new(AtomicU64::new(0));
+            run.links.0.writer = Box::new(Count(run.links.0.writer, line.clone()));
+            let end = run.go(&a, &b);
+            assert_eq!(end.sent.err(), None, "{from} to {to}");
+            assert_eq!(fs::read(end.got.unwrap().path).unwrap(), data);
+            let line = line.load(Ordering::SeqCst);
+            assert_eq!(line < 10_000, small, "{from} to {to}: {line} on the line");
+        }
+    }
+}
+
+#[test]
+fn a_cancel_on_the_lane_leaves_no_file() {
+    let data = bytes(30_000_000);
+    let half = Do::CancelAt(3_000_000);
+    for (acts, sent, got) in [
+        ((half, Do::Yes), Error::Cancelled, Error::PeerCancelled),
+        ((Do::Yes, half), Error::PeerCancelled, Error::Cancelled),
+    ] {
+        let (a, b) = (App::on("macos", LOOPBACK), App::on("android", LOOPBACK));
+        let dir = folder();
+        let end = Run::new(("x.bin", &data), acts, &dir).go(&a, &b);
+        assert_eq!((end.sent.err(), end.got.err()), (Some(sent), Some(got)));
+        assert_eq!(names(&dir), NONE);
+    }
+}
+
+#[test]
+fn a_stranger_in_the_network_does_not_get_the_lane() {
+    let (mac, phone, other) = (App::new("Mac"), App::new("Handy"), App::new("x"));
+    let key = |app: &App| {
+        let (a, b) = pair();
+        thread::scope(|s| {
+            s.spawn(|| secure::handshake(a.reader, a.writer, &app.identity, &[], true));
+            let seen = secure::handshake(b.reader, b.writer, &mac.identity, &[], false);
+            seen.unwrap().peer
+        })
+    };
+    let bond = |me: &App, peer, hash: &[u8], sends| Bond {
+        identity: me.identity.clone(),
+        peer,
+        hash: hash.to_vec(),
+        sends,
+    };
+    let (phone_key, mac_key) = (key(&phone), key(&mac));
+    let (listener, at) = LOOPBACK.listen().unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let go = AtomicBool::new(false);
+    thread::scope(|s| {
+        let mine = bond(&phone, mac_key, b"session", false);
+        let lane = s
+            .spawn(move || lan::join(Way::Listen(listener), &mine, until, &AtomicBool::new(false)));
+        let dial = |bond: Bond| lan::join(LOOPBACK.dial(&at).unwrap(), &bond, until, &go);
+        assert!(dial(bond(&other, phone_key, b"session", true)).is_none());
+        assert!(dial(bond(&mac, phone_key, b"another session", true)).is_none());
+        assert!(dial(bond(&mac, phone_key, b"session", true)).is_some());
+        assert!(lane.join().unwrap().is_some());
+    });
+}
+
+#[test]
+fn only_addresses_of_a_local_network_are_dialled() {
+    let at = |ip: [u8; 4]| [SocketAddrV4::new(ip.into(), 80)];
+    for ip in [[8, 8, 8, 8], [127, 0, 0, 1], [0, 0, 0, 0], [224, 0, 0, 1]] {
+        assert!(LAN.dial(&at(ip)).is_none(), "{ip:?}");
+    }
+    for ip in [[192, 168, 1, 2], [10, 0, 0, 7], [172, 20, 0, 1]] {
+        assert!(LAN.dial(&at(ip)).is_some(), "{ip:?}");
+    }
+}
+
 #[test]
 fn a_name_from_outside_stays_a_plain_name() {
     for (raw, clean) in [
@@ -551,6 +705,7 @@ fn the_book_outlives_the_app() {
         key: [7; 32],
         name: "Handy".into(),
         platform: "android".into(),
+        steers: true,
     };
     Book::load(Some(path.clone())).remember(&peer).unwrap();
     let book = Book::load(Some(path.clone()));
@@ -567,4 +722,246 @@ fn the_digits_depend_on_the_connection_and_both_shares() {
     assert_eq!(code.len(), 6);
     assert_ne!(code, secure::code(b"g", &one, &two));
     assert_ne!(code, secure::code(b"h", &two, &one));
+}
+
+/// One side of a steering session in the test.
+struct Seat {
+    remote: Remote,
+    heard: Mutex<Vec<String>>,
+    started: AtomicBool,
+}
+
+impl Seat {
+    fn new(remote: Remote) -> Self {
+        Self {
+            remote,
+            heard: Mutex::default(),
+            started: AtomicBool::new(false),
+        }
+    }
+
+    fn has_heard(&self, text: &str) -> bool {
+        self.heard.lock().unwrap().iter().any(|t| t == text)
+    }
+}
+
+fn soon(what: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        if what() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+struct Steered {
+    phone: Error,
+    mac: Error,
+    phone_saw: Vec<String>,
+    mac_saw: Vec<String>,
+}
+
+/// The phone asks to steer; `play` runs once both sides have started.
+fn steering(
+    links: (Link, Link),
+    (phone, mac): (&App, &App),
+    acts: (Do, Do),
+    open: bool,
+    play: impl Fn(&Seat, &Seat) + Sync,
+) -> Steered {
+    let (line_a, remote_a) = Line::new(links.0, &QUICK);
+    let (line_b, remote_b) = Line::new(links.1, &QUICK);
+    let screen = |remote: &Remote, act| Screen {
+        remote: remote.clone(),
+        act,
+        seen: Arc::default(),
+        written: Arc::default(),
+    };
+    let (left, right) = (screen(&remote_a, acts.0), screen(&remote_b, acts.1));
+    let (seen_a, seen_b) = (left.seen.clone(), right.seen.clone());
+    let (a, b) = (Seat::new(remote_a), Seat::new(remote_b));
+    let over = AtomicBool::new(false);
+    let (phone_end, mac_end) = thread::scope(|scope| {
+        let (a, b, play, over) = (&a, &b, &play, &over);
+        scope.spawn(move || {
+            let on = |s: &Seat| s.started.load(Ordering::SeqCst);
+            if soon(|| over.load(Ordering::SeqCst) || (on(a) && on(b))) && on(a) && on(b) {
+                play(a, b);
+            }
+        });
+        let host = scope.spawn(move || {
+            let started = |_: &Peer| b.started.store(true, Ordering::SeqCst);
+            let deliver = |text| b.heard.lock().unwrap().push(text);
+            let pages = Pages {
+                started: &started,
+                deliver: &deliver,
+            };
+            let allowed = Allowed {
+                files: None,
+                steering: open.then_some(&pages),
+            };
+            receive(line_b, &mac.me(QUICK), false, allowed, &right).unwrap_err()
+        });
+        let started = |_: &Peer| a.started.store(true, Ordering::SeqCst);
+        let deliver = |text| a.heard.lock().unwrap().push(text);
+        let pages = Pages {
+            started: &started,
+            deliver: &deliver,
+        };
+        let phone_end = steer(line_a, &phone.me(QUICK), true, &left, &pages);
+        let mac_end = host.join().unwrap();
+        over.store(true, Ordering::SeqCst);
+        (phone_end, mac_end)
+    });
+    let (phone_saw, mac_saw) = (
+        seen_a.lock().unwrap().clone(),
+        seen_b.lock().unwrap().clone(),
+    );
+    Steered {
+        phone: phone_end,
+        mac: mac_end,
+        phone_saw,
+        mac_saw,
+    }
+}
+
+const YES: (Do, Do) = (Do::Yes, Do::Yes);
+
+#[test]
+fn a_phone_steers_and_is_asked_about_only_once() {
+    let (phone, mac) = (App::new("Handy"), App::new("Mac"));
+    let first = steering(pair(), (&phone, &mac), YES, true, |a, b| {
+        assert!(a.remote.pass("press".into()));
+        assert!(soon(|| b.has_heard("press")));
+        assert!(b.remote.pass("picture".into()));
+        assert!(soon(|| a.has_heard("picture")));
+        a.remote.cancel();
+    });
+    assert_eq!(
+        (first.phone, first.mac),
+        (Error::Cancelled, Error::PeerCancelled)
+    );
+    assert!(first.phone_saw[0].starts_with("code "));
+    assert_eq!(first.phone_saw[0], first.mac_saw[0]);
+    assert_eq!(first.mac_saw[1], "Handy wants to steer");
+
+    let again = steering(pair(), (&phone, &mac), YES, true, |_, b| b.remote.cancel());
+    assert_eq!(
+        (again.phone, again.mac),
+        (Error::PeerCancelled, Error::Cancelled)
+    );
+    assert_eq!(again.mac_saw, ["known"]);
+}
+
+#[test]
+fn a_known_app_that_only_sent_files_has_to_be_allowed_and_a_file_later_keeps_that() {
+    let (phone, mac, dir) = (App::new("Handy"), App::new("Mac"), folder());
+    let file = || {
+        Run::new(("1", b"1"), YES, &dir)
+            .go(&phone, &mac)
+            .got
+            .unwrap()
+    };
+    file();
+    let first = steering(pair(), (&phone, &mac), YES, true, |a, _| a.remote.cancel());
+    assert_eq!(first.mac_saw, ["known", "Handy wants to steer"]);
+    file();
+    let again = steering(pair(), (&phone, &mac), YES, true, |a, _| a.remote.cancel());
+    assert_eq!(again.mac_saw, ["known"]);
+}
+
+#[test]
+fn nobody_steers_without_a_yes_or_with_the_switch_off() {
+    let (phone, mac) = (App::new("Handy"), App::new("Mac"));
+    let never = |_: &Seat, _: &Seat| panic!("started");
+    let no = steering(pair(), (&phone, &mac), (Do::Yes, Do::No), true, never);
+    assert_eq!((no.phone, no.mac), (Error::Declined, Error::Declined));
+    let off = steering(pair(), (&phone, &mac), YES, false, never);
+    assert_eq!((off.phone, off.mac), (Error::Declined, Error::Declined));
+    assert_eq!(off.mac_saw.len(), 1, "nobody is asked");
+    assert!(mac.book.list().is_empty() && phone.book.list().is_empty());
+}
+
+#[test]
+fn a_file_is_declined_where_only_steering_is_open() {
+    let (phone, mac) = (App::new("Handy"), App::new("Mac"));
+    let (link_a, link_b) = pair();
+    let (line_a, remote_a) = Line::new(link_a, &QUICK);
+    let (line_b, remote_b) = Line::new(link_b, &QUICK);
+    let screen = |remote| Screen {
+        remote,
+        act: Do::Yes,
+        seen: Arc::default(),
+        written: Arc::default(),
+    };
+    let (left, right) = (screen(remote_a), screen(remote_b));
+    let (sent, got) = thread::scope(|scope| {
+        let get = scope.spawn(|| {
+            let nothing = Allowed {
+                files: None,
+                steering: None,
+            };
+            receive(line_b, &mac.me(QUICK), false, nothing, &right).err()
+        });
+        let file = Outgoing {
+            name: "1",
+            size: 1,
+            bytes: &mut &b"1"[..],
+        };
+        let sent = send(line_a, &phone.me(QUICK), true, file, &left).err();
+        (sent, get.join().unwrap())
+    });
+    assert_eq!((sent, got), (Some(Error::Declined), Some(Error::Declined)));
+}
+
+#[test]
+fn a_quiet_session_stays_up_and_a_text_that_is_too_long_is_refused() {
+    let (phone, mac) = (App::new("Handy"), App::new("Mac"));
+    let end = steering(pair(), (&phone, &mac), YES, true, |a, b| {
+        thread::sleep(QUICK.step + QUICK.alive * 3);
+        assert!(!a.remote.pass("x".repeat(secure::FRAME)));
+        assert!(a.remote.pass("x".repeat(secure::FRAME - 1)));
+        assert!(a.remote.pass("press".into()));
+        assert!(soon(|| b.has_heard("press")));
+        a.remote.cancel();
+    });
+    assert_eq!(
+        (end.phone, end.mac),
+        (Error::Cancelled, Error::PeerCancelled)
+    );
+}
+
+/// Swallows everything once the flag is up, like a phone that has walked out of reach.
+struct OutOfReach(Box<dyn Write + Send>, Arc<AtomicBool>);
+
+impl Write for OutOfReach {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.1.load(Ordering::SeqCst) {
+            return Ok(buf.len());
+        }
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[test]
+fn a_phone_out_of_reach_ends_the_session_soon() {
+    let (phone, mac) = (App::new("Handy"), App::new("Mac"));
+    let (mut left, right) = pair();
+    let away = Arc::new(AtomicBool::new(false));
+    left.writer = Box::new(OutOfReach(left.writer, away.clone()));
+    let gone = Mutex::new(None);
+    let end = steering((left, right), (&phone, &mac), YES, true, |_, _| {
+        away.store(true, Ordering::SeqCst);
+        *gone.lock().unwrap() = Some(Instant::now());
+    });
+    assert_eq!(end.mac, Error::Silent);
+    assert_eq!(end.phone, Error::Lost);
+    let took = gone.lock().unwrap().unwrap().elapsed();
+    assert!(took < QUICK.step, "{took:?}");
 }

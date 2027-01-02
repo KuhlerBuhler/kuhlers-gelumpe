@@ -56,6 +56,7 @@ import { featuresPage } from "./features.mjs";
 import { accessoriesPage } from "./accessories.mjs";
 import { cardFilesPage } from "./card-files.mjs";
 import { backupsPage } from "./backups.mjs";
+import { nearbySection, openNearby, steerControl } from "./nearby.mjs";
 import { recordingsPage } from "./recordings.mjs";
 import { usbSound } from "./usb-sound.mjs";
 import { baukastenPage } from "./baukasten.mjs";
@@ -650,7 +651,9 @@ function boot() {
     device.leaveReal();
   };
   /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
+  let endSteering = () => {};
   const onReal = on => {
+    if (on) endSteering();
     const next = on ? "device" : "emu";
     if (mode === next) return;
     mode = next;
@@ -1031,6 +1034,25 @@ function boot() {
   card.select(areas?.current === "card");
   backups = backupsPage($("#cee-backups"), { session: cabled });
   backups.select(areas?.current === "backups");
+  openNearby().then(nearby => {
+    if (!nearby) return;
+    $("#cee-midi").before(nearbySection(nearby));
+    const control = steerControl(nearby, { phone: !!window.__GELUMPE_MOBILE });
+    $("#cee-steer-row").replaceChildren(control.node);
+    // While this phone steers a computer the drawing stands for the device there, not for one on the phone's own cable.
+    endSteering = () => nearby.leave();
+    nearby.start(emulator, async now => {
+      control.steering(!!now);
+      if (!now) return null;
+      await device.leaveReal();
+      areas?.select("emu", { focus: false });
+      let runs = null;
+      return { power(on) {
+        if (on !== runs) toast(t(on ? "nearby.steer.on" : "nearby.steer.nothing", { peer: now.peer }), "info");
+        runs = on;
+      } };
+    });
+  });
   if (usbSound()) {
     recordings = recordingsPage($("#cee-recordings"), { openPage: () => areas?.select("recordings") });
     nav.usbSound(recordings.listenSwitch);

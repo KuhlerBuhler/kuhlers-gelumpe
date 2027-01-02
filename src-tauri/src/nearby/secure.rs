@@ -4,7 +4,7 @@
 //! one guess in a million: each side fixes its share of the code before it knows the other's (commitment).
 
 use std::io::{self, Read, Write};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
 use snow::{Builder, StatelessTransportState};
@@ -25,6 +25,29 @@ pub struct Link {
 }
 
 pub type Closer = Arc<dyn Fn() + Send + Sync>;
+
+/// Cuts all connections of a session, also one that joins after the cut.
+#[derive(Clone, Default)]
+pub struct Cut(Arc<Mutex<(bool, Vec<Closer>)>>);
+
+impl Cut {
+    pub fn add(&self, close: Closer) {
+        let mut all = self.0.lock().expect("cut");
+        if all.0 {
+            close();
+        }
+        all.1.push(close);
+    }
+
+    pub fn closer(&self) -> Closer {
+        let all = self.0.clone();
+        Arc::new(move || {
+            let mut all = all.lock().expect("cut");
+            all.0 = true;
+            all.1.iter().for_each(|close| close());
+        })
+    }
+}
 
 fn broken(what: impl ToString) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.to_string())
@@ -124,18 +147,20 @@ pub struct Secured {
     pub hash: Vec<u8>,
 }
 
-/// `first`: this side opened the connection.
+/// `first`: this side opened the connection. `bond`: both sides have to name the same, or it fails.
 pub fn handshake(
     reader: Box<dyn Read + Send>,
     writer: Box<dyn Write + Send>,
     me: &Identity,
+    bond: &[u8],
     first: bool,
 ) -> io::Result<Secured> {
     let (mut reader, mut writer) = (reader, writer);
+    let prologue = [PROLOGUE, bond].concat();
     let builder = Builder::new(PATTERN.parse().map_err(broken)?)
         .local_private_key(&me.private)
         .map_err(broken)?
-        .prologue(PROLOGUE)
+        .prologue(&prologue)
         .map_err(broken)?;
     let mut noise = if first {
         builder.build_initiator()
