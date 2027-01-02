@@ -108,3 +108,11 @@ test("what the Rettung page says to a report: Korg's jack names first, then the 
   assert.equal(midiVerdict(report({ access: "unsupported" }), "device"), "unsupported");
   assert.equal(midiVerdict(report({ access: "prompt" }), "device"), null, "nothing read: Blechy asks instead");
 });
+
+test("the Android app lists its ports at once, without a permission lookup", async () => {
+  const made = access([port("i", "electribe2 sampler")], [port("o", "electribe2 sampler")]);
+  const report = await collectMidi({ transport: { ...web(made), granted: true }, app: { version: "1.4.2" }, agent: "Android 17; Chrome/159" });
+  assert.equal(report.access, "granted");
+  assert.equal(report.pairs.length, 1);
+  assert.match(midiReport(report), /^App-Version 1\.4\.2\nSystem: Android 17; Chrome\/159$/m);
+});

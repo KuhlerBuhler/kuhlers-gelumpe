@@ -12,10 +12,11 @@ has the same content: a change to pswitch_cases.py runs the pattern switch cases
 A changed firmware or flash is another input, so all of its tasks run. The list is exact when each task has a process
 of its own (parallel.py does that while it keeps results); tasks that share a process list what all of them used, more
 than each needs, which only means a task runs again more often than it would have to. Files of Python itself and of
-its packages are not listed: the Python and Unicorn versions are part of the key instead. So are the variables E2_*
-and GELUMPE_* of the environment that can change what a task does.
+its packages are not listed: the Python and Unicorn versions are part of the key instead. So are the variables E2_*,
+ESX_* and GELUMPE_* of the environment that can change what a task does (the ESX-1's check, tools/esx/emu/check.py,
+keeps its tasks here too; its firmware is in the shared data as on the Electribe 2, and ESX_FW_DIR counts like E2_VSB).
 
-The files live in $GELUMPE_CACHE_DIR/task (bootcache.py). They hold results only, no firmware: check entries, hashes,
+The files live in $GELUMPE_CACHE_DIR/task (cachefiles.py). They hold results only, no firmware: check entries, hashes,
 and for the start scenarios (bootmap.scenario_task) the addresses of the code that ran and a 0/1 mask of the bytes read.
 That is why .github/workflows/verify-patches.yml may keep this folder between the runs of a pull request, unlike the
 boot snapshots, which hold the firmware's RAM. A result that holds firmware bytes must not go into a task's result.
@@ -23,13 +24,17 @@ GELUMPE_CACHE=off runs every task.
 """
 
 import hashlib
+import json
 import os
 import pickle
+import platform
 import sys
 import sysconfig
+import tempfile
+from importlib.metadata import version
 from pathlib import Path
 
-import bootcache
+import cachefiles
 
 ROOT = Path(__file__).resolve().parents[2]
 _opened = set()
@@ -42,7 +47,7 @@ QUIET = frozenset(("GELUMPE_JOBS", "GELUMPE_PARENT_PID", "GELUMPE_CACHE_DIR", "G
 
 def enabled():
     # A frozen build (the app's service) has no source files to list, so nothing would make its results stale
-    return bootcache.enabled() and not getattr(sys, "frozen", False)
+    return cachefiles.enabled() and not getattr(sys, "frozen", False)
 
 
 def watch():
@@ -51,6 +56,9 @@ def watch():
     global _watching
     if not _watching:
         _watching = True
+        # The first gettempdir() of a process tries the folder with a file it deletes at once (the ESX-1's core finds
+        # its library there, native.library_path); listed, that file would be gone and no result kept
+        tempfile.gettempdir()
         sys.addaudithook(_audit)
 
 
@@ -61,8 +69,14 @@ def _audit(event, args):
 
 def _outside():
     """Folders whose files are not listed: Python, its packages (the version is in the key) and the cache itself."""
-    paths = {sys.prefix, sys.base_prefix, sys.exec_prefix, *sysconfig.get_paths().values(), str(bootcache.cache_dir())}
+    paths = {sys.prefix, sys.base_prefix, sys.exec_prefix, *sysconfig.get_paths().values(), str(cachefiles.cache_dir())}
     return tuple(os.path.realpath(p) + os.sep for p in paths if p)
+
+
+def _skipped(real, outside, temp):
+    """Whether a file lies in one of the folders `outside`. Termux has its temp folder below Python's prefix: a file in
+    it is no part of Python."""
+    return any(real.startswith(p) and not (temp.startswith(p) and real.startswith(temp)) for p in outside)
 
 
 def _name(real):
@@ -93,8 +107,11 @@ def file_hash(path):
 
 def used():
     """{file: sha256} of everything this process has loaded or opened so far, or None when a file it opened is
-    gone (a file a task read and deleted cannot be checked later)."""
+    gone (a file a task read and deleted cannot be checked later). A file that is gone from the temp directory is left
+    out instead: the run made it, so it is no input. tempfile.gettempdir() alone opens and deletes a probe file there on
+    its first call (every Machine does that through native_build.py), and returning None for it kept no result at all."""
     outside = _outside()
+    temp = os.path.realpath(tempfile.gettempdir()) + os.sep
     files = set()
     for module in list(sys.modules.values()):
         f = getattr(module, "__file__", None)
@@ -108,9 +125,11 @@ def used():
     deps = {}
     for real in files:
         # __pycache__: an import writes its .pyc through a temporary file that is renamed at once
-        if real.startswith(outside) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
+        if _skipped(real, outside, temp) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
             continue
         sha = file_hash(real)
+        if sha is None and real.startswith(temp):
+            continue
         if sha is None:
             return None
         deps[_name(real)] = sha
@@ -119,30 +138,29 @@ def used():
 
 def _unicorn():
     try:
-        from importlib.metadata import version
         return version("unicorn")
     except Exception:
         return None
 
 
 def inputs(kind, data):
-    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn
-    and the environment."""
-    env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "GELUMPE_")) and k not in QUIET)
-    parts = ["task-v1", kind, sys.version, _unicorn(), env]
+    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn,
+    the CPU architecture of the host and the environment."""
+    env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "ESX_", "GELUMPE_")) and k not in QUIET)
+    parts = ["task-v1", kind, sys.version, platform.machine(), _unicorn(), env]
     for name in sorted(data):
         value = data[name]
         parts += [name, hashlib.sha256(value).hexdigest() if isinstance(value, (bytes, bytearray, memoryview)) else repr(value)]
-    return bootcache.digest(*parts)
+    return cachefiles.digest(*parts)
 
 
 def key(base, task):
-    return bootcache.digest(base, *task)
+    return cachefiles.digest(base, *task)
 
 
 def lookup(k):
     """(True, result) when a kept result for `k` holds, else (False, None)."""
-    blob = bootcache.read("task", k)
+    blob = cachefiles.read("task", k)
     if blob is None:
         return False, None
     try:
@@ -158,8 +176,7 @@ def lookup(k):
 def durations():
     """Seconds each task took when it last ran, by task: parallel.run_tasks starts the longest first, so that the
     longest does not start last and keep everyone waiting."""
-    import json
-    blob = bootcache.read("task-time", "times")
+    blob = cachefiles.read("task-time", "times")
     try:
         return json.loads(blob) if blob else {}
     except ValueError:
@@ -167,11 +184,10 @@ def durations():
 
 
 def note_durations(seconds):
-    import json
     if seconds:
-        bootcache.write("task-time", "times", json.dumps({**durations(), **seconds}, sort_keys=True).encode())
+        cachefiles.write("task-time", "times", json.dumps({**durations(), **seconds}, sort_keys=True).encode())
 
 
 def store(k, deps, result):
     if deps is not None:
-        bootcache.write("task", k, pickle.dumps((deps, result), pickle.HIGHEST_PROTOCOL))
+        cachefiles.write("task", k, pickle.dumps((deps, result), pickle.HIGHEST_PROTOCOL))

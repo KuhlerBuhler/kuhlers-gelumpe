@@ -1,8 +1,8 @@
-# Hacktribe-Oszillatoren auf den freien Plätzen (08.11.)
+# Hacktribe-Oszillatoren auf den freien Plätzen
 
-Stand 08.11.2026, Emulator mit Korgs Original 2.02 (rot), Hacktribe 2.02 und Korgs blauer 2.02. Wunsch: auf der roten
-Firmware die leeren Plätze zwischen den Werks-Samples und den eigenen Samples mit Hacktribes Oszillatoren füllen, in
-Hacktribes Reihenfolge und Schreibweise. Patch `data/patches/ht-osc.json`, gebaut von `tools/patch/ht_osc.py`. Am Gerät
+[Emulator](../glossary.md#emulator) mit Korgs Original 2.02 (rot), [Hacktribe](../glossary.md#hacktribe) 2.02 und Korgs blauer 2.02. Auf der roten
+Firmware stehen die Oszillatoren von Hacktribe auf den leeren Plätzen zwischen den Werks-Samples und den eigenen Samples, in
+Hacktribes Reihenfolge und Schreibweise. [Patch](../glossary.md#patch) `data/patches/ht-osc.json`, gebaut von `tools/patch/ht_osc.py`. Am Gerät
 nicht geprüft.
 
 Zählweise: "Platz" ist nullbasiert wie in der Firmware, "Anzeige" ist Platz plus 1. Platz 421 bis 499 ist Anzeige 422 bis 500.
@@ -22,7 +22,7 @@ geschlossen), **offen**.
 | Stufen-Bytes X: -24 `c1`, -12 `d4`, -7 `e4`, 0 `00`, +7 `1c`, +12 `30`, +24 `3f`; VPM: 0.5 ergibt 0, 1, 2, 3, 4, 8, 16, 32 sich selbst | gemessen | Hacktribes Tabelle `0xC00D9AB0`, Vergleich mit `--hacktribe` |
 | Anzeige 498 bis 500 (Platz 497 bis 499) bleiben leere Sample-Plätze | Urteil | 79 Plätze, 76 Einträge; drei Stufen mehr hätten eine Familie ungleich gemacht |
 | Platz im Code: 2708 Byte (276 Byte Code, 2432 Byte Tabelle) bei `0xC014F000`; `0xC014F000` bis `0xC014FC00` ist `FF` in Korg rot, Korg blau und Hacktribe 2.02 | gemessen | `ht_osc.py` prüft das Gebiet vor dem Bauen; Bytevergleich der drei VSB |
-| Fünf Stellen rufen den Code: `0xC004F5A8` und `0xC004E354` (`ldr r4, =0x1A5`, Werksstart und Start aus `e2sSample.all`), `0xC0040D64` (`cmp r4, #0x1A4` im OSC-Auswähler `0xC0040D50`), `0xC00997A4` (`cmp r0, #0x1A4` in der Platzsuche der Stimme `0xC0099788`), `0xC00362A4` (`moveq r3, #0x24` im Import eines Samples) | gemessen (Wörter in der VSB), hergeleitet (Rolle aus dem Code) | `ht_osc.py` prüft jedes Wort vor dem Bauen |
+| Fünf Stellen rufen den Code: `0xC004F5A8` und `0xC004E354` (`ldr r4, =0x1A5`, Werksstart und Start aus `e2sSample.all`), `0xC0040D64` (`cmp r4, #0x1A4` im OSC-Auswähler `0xC0040D50`), `0xC00997A4` (`cmp r0, #0x1A4` in der Platzsuche der Stimme `0xC0099788`), `0xC00362A4` (`moveq r3, #0x24` im Import eines Samples); dazu drei für OSC EDIT (Zeile weiter unten) | gemessen (Wörter in der VSB), hergeleitet (Rolle aus dem Code) | `ht_osc.py` prüft jedes Wort vor dem Bauen |
 | Ohne Patch überspringt der Auswähler einen DSP-Eintrag über Platz 420, und die Stimme bekommt für Platz 421 bis 499 keinen Eintrag | gemessen | Probe mit DUAL-SAW auf 421 ohne die zwei Stellen: Auswähler überspringt, `0xC0099788(421)` gibt 0 |
 | OSC-Rad über den Panel-Weg: von 420 aufwärts 421, 422, ... 496, dann 500, 501; von 501 abwärts 500, 496, 495 | gemessen | Fälle `regler-hoch`, `regler-runter` |
 | Die Stimme bekommt für Platz 421 den Eintrag DUAL-SAW | gemessen | Fälle `stimme-findet-421`, `note-wie-oszillator-0` |
@@ -40,6 +40,9 @@ geschlossen), **offen**.
 | Ein älteres BLECH (bis 1.4) liest eine Einstellungsdatei mit Bit 6 nicht und nimmt dann alle Voreinstellungen; das jetzige BLECH schreibt Bit 6 nie | hergeleitet | `menu_file_read`: dort war die Maske `0x3F`; `menu_settings_save` setzt Bit 6 nicht |
 | Der Hacktribe-Satz und der blaue Satz sind mit und ohne ht-osc Byte für Byte gleich | gemessen | Satz aus `blech.json` mit und ohne den Patch gebaut, `cmp` |
 | Auf dem Hacktribe- und dem blauen Satz ruft keine der fünf Stellen in den Code, das Gebiet bleibt `FF`, der Start läuft ohne Assertion | gemessen | `ht_osc_cases.py --vsb` auf beiden Sätzen (Fall `ohne-patch-unberuehrt`) |
+| OSC EDIT entscheidet Oszillator oder Sample nach dem Platz: `cmp r0, #0x11` nach dem Platz des Parts (`0xC0048D74`) im Titel (`0xC00787DC`) und in beiden Werttexten (`0xC0078AB8`, `0xC00802E0`); ab Platz 18 kommt SAMPLE START mit Start/Reverse. Hacktribe vergleicht dort mit `0x110` | gemessen (Wörter beider VSB verglichen), hergeleitet (Rolle aus dem Code) | `cmp`-Vergleich Korg rot gegen Hacktribe 2.02 |
+| Ohne `ho_edit` zeigt OSC EDIT auf Platz 421 SAMPLE START "96% [REV]", Platz 0 SAMPLE/OSC EDIT "\65" (gleicher Reglerwert); die Stimme nimmt OSC EDIT schon wie beim Oszillator (Byte +0x3E 1, wie Hacktribes DUAL-SAW auf 18) | gemessen | Fall `osc-edit-wie-oszillator` auf dem Satz vor dem Fix, Probe auf dem Hacktribe-Satz |
+| Mit `ho_edit` zeigt OSC EDIT auf 421 bis 496 SAMPLE/OSC EDIT und den Wert wie auf Platz 0 und wie Hacktribe; ein Werks-Sample (Platz 100) bleibt SAMPLE START | gemessen | Fälle `osc-edit-wie-oszillator`, `osc-edit-stimme-oszillator`, `osc-edit-sample-bleibt` |
 | Der Sample-Editor der App schreibt nur Plätze ab 500, und die App hat keine Namensliste der Oszillatoren; dort war nichts zu ändern | hergeleitet | `src/sample-file.mjs` (`FIRST_USER`) |
 
 ## Der Patch
@@ -53,6 +56,7 @@ Der Code liegt bei `0xC014F000`, vor dem Code von beat-eighth (`0xC014FC00`). Da
 | `0xC0040D64` OSC-Auswähler | `cmp r4, #0x1A4` | `ho_sel`: DSP-Einträge bis 496 |
 | `0xC00997A4` Platzsuche der Stimme | `cmp r0, #0x1A4` | `ho_voice`: Einträge bis 496 |
 | `0xC00362A4` Import eines Samples | `moveq r3, #0x24`, Abbruch der Datei | `bleq ho_skip`: 421 bis 496 übersprungen, sonst wie vorher |
+| `0xC00787DC`, `0xC0078AB8`, `0xC00802E0` OSC EDIT | `cmp r0, #0x11`: ab Platz 18 ein Sample | `ho_edit`: 421 bis 496 wie ein Oszillator |
 
 War EXIT beim Einschalten gehalten, tut jede Stelle, was die Firmware tut. Nur für Korgs Build
 (rot); Hacktribe hat die Oszillatoren schon (`notNeededOn`), die blaue Firmware ist ein anderer Build.
@@ -68,22 +72,16 @@ War EXIT beim Einschalten gehalten, tut jede Stelle, was die Firmware tut. Nur f
 | `case_card` | echte Datei (18 bis 420, 449, 500 bis 998): Oszillatoren bleiben, 449 abgelehnt, Rest geladen |
 | `case_knob` | OSC-Rad auf- und abwärts über 421 bis 496 |
 | `case_voice` | Platzsuche der Stimme für 421 |
+| `case_osc_edit` | OSC EDIT auf 421 wie auf Platz 0, Werks-Sample bleibt Sample |
 | `case_pattern` | Part auf 430, WRITE, Neustart |
 | `case_export` | EXPORT ALL SAMPLE ohne 421 bis 499 |
 | `case_exit` | EXIT beim Einschalten wie Firmware |
 | `case_old_setting` | Einstellungsdatei mit Bit 6 von Byte 5: Oszillatoren da, Datei gelesen |
 
-## Nachtrag 09.11.: kein Schalter mehr
-
-Die Seite HT OSC unter BLECH > FEATURES, das Einstellungswort `0xC014FBFC` und `ho_apply` sind entfernt. Die Plätze
-waren immer leer, die Oszillatoren stören nichts, ein Schalter ist nicht nötig. Bit 6 von Byte 5 der Einstellungsdatei
-ist frei: eine Datei, in der es gesetzt ist, lädt wie jede andere, das Bit wirkt nicht. Notschalter bleibt EXIT beim
-Einschalten.
-
 ## Offen am Gerät
 
 - Klang jedes Oszillators auf 422 bis 497, Vergleich mit Hacktribe.
-- Osc Edit auf diesen Plätzen.
+- Osc Edit auf diesen Plätzen (im Emulator gemessen, am Gerät offen).
 - Ein Pattern mit einem Oszillator auf 422 bis 497 spielt nach dem Neustart gleich.
 - Laden einer echten `e2sSample.all` mit einem Eintrag auf diesen Plätzen am Gerät.
 

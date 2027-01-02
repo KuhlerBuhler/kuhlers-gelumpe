@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Native macro messages, musical phase and the GMAC interchange contract."""
 import struct
 import re

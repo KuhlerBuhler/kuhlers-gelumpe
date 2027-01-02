@@ -1,16 +1,26 @@
 /**
  * The emulator service (tools/emu/server.py) with the user's own VSB, as the
  * port pair DeviceSession expects. For local tests only: it needs the VSB,
- * Unicorn and tools/emu/.venv.
+ * Unicorn and tools/emu/.venv. `startService` also starts the ESX-1's service
+ * (tools/esx/emu/server.py).
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { release, tempDir, track } from "./lifetime.mjs";
 
-const server = fileURLToPath(new URL("../../tools/emu/server.py", import.meta.url));
+// The service of each device: its script, the option that names its card folder, the variable for its token and the
+// options that keep the rest of its storage inside the card folder (the ESX-1's NAND), so a test never reaches
+// GELUMPE_NAND_DIR or a folder next to the card folder.
+const SERVICES = {
+  e2: { server: fileURLToPath(new URL("../../tools/emu/server.py", import.meta.url)), cardDir: "--sd-dir", tokenEnv: "E2_EMU_TOKEN",
+    inside: () => [] },
+  esx: { server: fileURLToPath(new URL("../../tools/esx/emu/server.py", import.meta.url)), cardDir: "--sm-dir", tokenEnv: "ESX_EMU_TOKEN",
+    inside: cards => ["--nand-dir", join(cards, "nand")] },
+};
 const venv = fileURLToPath(new URL(process.platform === "win32"
   ? "../../tools/emu/.venv/Scripts/python.exe"
   : "../../tools/emu/.venv/bin/python", import.meta.url));
@@ -31,23 +41,35 @@ export function asciiDisplay(bytes) {
 
 export const emuPython = () => process.env.E2_EMU_PYTHON || (existsSync(venv) ? venv : "python3");
 
+/** A port nothing uses, picked by the system. */
+export const freePort = () => new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+
 const STOP_GRACE_MS = 5_000;       // the service saves the card on SIGTERM; one that does not leave in time is killed
 
 /**
  * Starts the service and waits until it listens, without firmware. It ends with this process
  * (`--parent-pid`, so also after a SIGKILL) and, when it made its own folder, takes that folder along
  * (`--ephemeral`); `allowOrigin` lets a page on another origin use it. Without `sdDir` the card and the flash live in a fresh temporary folder, so a test
- * never touches ~/.gelumpe/sd and nothing is left behind.
+ * never touches ~/.gelumpe/sd and nothing is left behind. `device: "esx"` starts the ESX-1's service instead, whose
+ * SmartMedia folder `sdDir` is; its NAND always lives in nand/ inside that folder. `env` adds to its environment.
  */
-export async function startService({ sdDir = null, unthrottled = true, allowOrigin = [] } = {}) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
+export async function startService({ sdDir = null, unthrottled = true, allowOrigin = [], device = "e2", env = {} } = {}) {
+  const { server, cardDir, tokenEnv, inside } = SERVICES[device];
+  const port = await freePort();
   const token = randomBytes(12).toString("base64url");
   const ownDir = sdDir ? null : tempDir("gelumpe-sd-");
   const cards = sdDir || ownDir;
   const child = track(spawn(emuPython(), [
-    server, "--port", String(port), "--sd-dir", cards, "--parent-pid", String(process.pid),
+    server, "--port", String(port), cardDir, cards, ...inside(cards), "--parent-pid", String(process.pid),
     ...(ownDir ? ["--ephemeral"] : []), ...(unthrottled ? ["--unthrottled"] : []), ...allowOrigin.flatMap(o => ["--allow-origin", o]),
-  ], { env: { ...process.env, E2_EMU_TOKEN: token }, stdio: ["ignore", "pipe", "pipe"] }));
+  ], { env: { ...process.env, ...env, [tokenEnv]: token }, stdio: ["ignore", "pipe", "pipe"] }));
   const exited = new Promise(resolve => child.once("exit", resolve));
   const stop = async () => {
     if (child.exitCode === null && child.signalCode === null) {

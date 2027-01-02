@@ -4,15 +4,18 @@ parallel.run_tasks with `cache`). Runs without firmware and without Unicorn."""
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fat32  # noqa: E402
 import parallel  # noqa: E402
+import taskcache  # noqa: E402
 
 TOY_A = '''
 import uuid
@@ -46,6 +49,28 @@ class Stubborn(Exception):
 def raise_task():
     raise Stubborn(7)
 '''
+TOY_D = '''
+import os
+import tempfile
+import uuid
+
+def cases_task():
+    tempfile.tempdir = None             # the first gettempdir() of a process opens and deletes a probe file
+    tempfile.gettempdir()
+    fd, path = tempfile.mkstemp()       # and a file the task makes and deletes itself
+    os.close(fd)
+    with open(path, "w") as f:
+        f.write("scratch")
+    os.remove(path)
+    return [{"id": "d", "ok": True, "nonce": uuid.uuid4().hex}]
+'''
+TOY_E = '''
+import uuid
+import blackfin_worker
+
+def cases_task(i):
+    return [{"id": f"e{i}", "ok": blackfin_worker.find() is not None, "nonce": uuid.uuid4().hex}]
+'''
 
 
 class TaskCacheTest(unittest.TestCase):
@@ -53,7 +78,7 @@ class TaskCacheTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.code = self.folder / "code"
         self.code.mkdir()
-        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C)):
+        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C), ("toy_d", TOY_D), ("toy_e", TOY_E)):
             (self.code / f"{name}.py").write_text(textwrap.dedent(text))
         (self.code / "toy_data.txt").write_text("one")
         sys.path.insert(0, str(self.code))
@@ -66,7 +91,7 @@ class TaskCacheTest(unittest.TestCase):
 
     def tearDown(self):
         sys.path.remove(str(self.code))
-        for name in ("toy_a", "toy_b", "toy_c"):
+        for name in ("toy_a", "toy_b", "toy_c", "toy_d", "toy_e"):
             sys.modules.pop(name, None)
         for k, v in self.env.items():
             if v is None:
@@ -85,6 +110,13 @@ class TaskCacheTest(unittest.TestCase):
         self.assertEqual(self.nonces()[0], first)
         self.assertEqual(self.nonces(jobs=1)[0], first, "the same with the tasks in this process")
 
+    def test_a_task_that_asks_for_the_temp_folder_is_kept(self):
+        # The first tempfile.gettempdir() of a worker tries the folder with a file it deletes at once; that file is
+        # no file the task used
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
+
     def test_a_changed_file_runs_only_the_task_that_used_it(self):
         first, _ = self.nonces()
         (self.code / "toy_data.txt").write_text("two")
@@ -97,6 +129,24 @@ class TaskCacheTest(unittest.TestCase):
         self.assertEqual(third[0], again[0])
         self.assertNotEqual(third[1], again[1], "a change to its own module runs toy_b again")
 
+    def test_a_result_holds_only_for_the_blackfin_worker_it_ran_with(self):
+        tasks = [("toy_e", "cases_task", (1,)), ("toy_e", "cases_task", (2,))]      # two, so that each gets a process of its own
+        # A missing file in the temp folder counts as a file of the run, so the folder of the worker lies in the repository
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as home, mock.patch.dict(os.environ, {"GELUMPE_DSP": home}):
+            os.environ.pop("BFIN_WORKER", None)
+            without, out = self.nonces(tasks=tasks)
+            self.assertFalse(out[0][0]["ok"])
+            self.assertFalse(set(self.nonces(tasks=tasks)[0]) & set(without), "a result without a worker is not kept")
+            worker = Path(home) / "worker/qemu-bfin-worker"
+            worker.parent.mkdir()
+            worker.write_text("one")
+            worker.chmod(0o755)
+            first, out = self.nonces(tasks=tasks)
+            self.assertTrue(out[0][0]["ok"])
+            self.assertEqual(self.nonces(tasks=tasks)[0], first)
+            worker.write_text("another build")
+            self.assertFalse(set(self.nonces(tasks=tasks)[0]) & set(first), "another build of the worker runs the tasks again")
+
     def test_other_inputs_and_the_switch_run_everything(self):
         first, _ = self.nonces()
         other, _ = self.nonces(data={**self.data, "payload": b"another firmware"})
@@ -107,9 +157,16 @@ class TaskCacheTest(unittest.TestCase):
         os.environ.pop("GELUMPE_CACHE")
         self.assertEqual(self.nonces()[0], first, "with the cache back on the kept results are there again")
 
+    def test_the_variables_of_both_devices_are_in_the_key_and_quiet_ones_are_not(self):
+        base = taskcache.inputs("test", self.data)
+        for name in ("E2_VSB", "ESX_FW_DIR"):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "/somewhere/else"}):
+                self.assertNotEqual(taskcache.inputs("test", self.data), base)
+        with mock.patch.dict(os.environ, {"GELUMPE_JOBS": "7"}):
+            self.assertEqual(taskcache.inputs("test", self.data), base)
+
     def test_what_the_main_script_imports_is_not_what_a_worker_used(self):
         # check.py imports every case module; a worker started by spawn would run it again and list them all
-        import subprocess
         here = Path(__file__).resolve().parent
         (self.code / "main.py").write_text(textwrap.dedent(f'''
             import sys
@@ -129,6 +186,20 @@ class TaskCacheTest(unittest.TestCase):
         first = nonce()
         (self.code / "toy_b.py").write_text(textwrap.dedent(TOY_B) + "\n# changed\n")
         self.assertEqual(nonce(), first, "toy_a never imported toy_b")
+
+    def test_a_file_gone_from_the_temp_directory_still_keeps_the_result(self):
+        # Every Machine calls tempfile.gettempdir() (native_build.py); its probe file made every result unkept.
+        # Two tasks, so each runs in a worker of its own, as on CI.
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
+
+    def test_a_temp_folder_inside_the_python_prefix_is_no_part_of_python(self):
+        outside, temp = ("/usr/", "/usr/tmp/run/cache/"), "/usr/tmp/"
+        self.assertTrue(taskcache._skipped("/usr/lib/python3/os.py", outside, temp))
+        self.assertFalse(taskcache._skipped("/usr/tmp/run/toy_data.txt", outside, temp))
+        self.assertTrue(taskcache._skipped("/usr/tmp/run/cache/task/x", outside, temp), "the cache in the temp folder")
+        self.assertTrue(taskcache._skipped("/tmp/copy/venv/lib/x.py", ("/tmp/copy/venv/",), "/tmp/"), "a venv in the temp folder")
 
     def test_a_task_that_stopped_with_an_exception_is_not_kept(self):
         tasks = [("toy_c", "cases_task", ())]

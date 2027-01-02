@@ -1,0 +1,52 @@
+{
+ "entries": [
+  {
+   "from": "0xC003FC64",
+   "to": "0xC003A89C",
+   "kind": "code",
+   "why": "Korg's card read and write (tools/patch/script_card_lock.s CL_RW): push {r4, r5, lr}, the SD driver object from the literal 0xC03487E0 (synth 0xC03484F4), the request posted, wup_tsk (Sampler 0xC0000928, synth 0xC0000750) and wai_flg (Sampler 0xC00011F8, synth 0xC0001020) at entry + 0x98; the same code read in both images, one of the two bl to wup_tsk in each firmware"
+  },
+  {
+   "from": "0xC003FD38",
+   "to": "0xC003A970",
+   "kind": "code",
+   "why": "Korg's card init (tools/patch/script_card_lock.s CL_INIT): push {r4, r5, lr}, the request 8 posted, wup_tsk and wai_flg at entry + 0x98; the same code read in both images, the other bl to wup_tsk in each firmware"
+  },
+  {
+   "from": "0xC06A289C",
+   "to": "0xC0573C58",
+   "kind": "ram",
+   "why": "the running task's control block: the third word of the literal pool in front of wup_tsk (Sampler 0xC0000924, synth 0xC000074C), behind the interrupt depth and the scheduler word; the kernel code around it is the same in both images"
+  },
+  {
+   "from": "0xC06A2928",
+   "to": "0xC0573CE4",
+   "kind": "ram",
+   "why": "nonzero once the scheduler runs (sample_swap_io.py STARTED): the second word of the literal pool in front of wup_tsk (Sampler 0xC0000920, synth 0xC0000748)"
+  },
+  {
+   "from": "0xC0018368",
+   "to": "0xC0013C24",
+   "kind": "code",
+   "why": "Korg's delay in the card driver (tools/patch/script_card_lock.s CB_DELAY): (controller, us), passes the us to the timer's delay; the same code read in both images, three callers in each firmware at the same places"
+  },
+  {
+   "from": "0xC0018310",
+   "to": "0xC0013BCC",
+   "kind": "code",
+   "why": "the bl to the delay in the wait for DATDNE (Sampler 0xC00182C8, synth 0xC0013B84), entry + 0x48 in both, the round count at [fp, #-8]"
+  },
+  {
+   "from": "0xC00178E0",
+   "to": "0xC001319C",
+   "kind": "code",
+   "why": "the bl to the delay in the command send's wait for MMCST1 BUSY, the same loop read in both images, the round count at [fp, #-8]"
+  },
+  {
+   "from": "0xC06A25E4",
+   "to": "0xC05739A0",
+   "kind": "ram",
+   "why": "VoiceTask's control block (tools/emu/recording_cases.py VOICE_TASK): 32 bytes per task in task order, the kernel's variables from 0xC06A2474 to 0xC06A2A94 all sit 0x12EC44 lower in the synth"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 import { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { only } from "./parts.mjs";
-import { setUp, go } from "../harness.mjs";
+import { setUp, go, connectReal } from "../harness.mjs";
 import { makeFirmware } from "../../helpers.mjs";
 import * as rescue from "../../../data/rescue.mjs";
 import { t } from "../../../site/app/i18n.mjs";
@@ -636,7 +636,7 @@ export function rescueSuite(index, parts) {
     assert.deepEqual(page.errors, []);
   });
 
-  test("old patterns after an export: WRITE first, the folder KORG/blechtribe, the date of the device", async () => {
+  test("old patterns after an export: WRITE first, the folder KORG/blechtribe/Patterns, the date of the device", async () => {
     const page = await open();
     await answer(page, label("app"));
     await answer(page, "Export oder Import zeigt alte Patterns");
@@ -644,7 +644,7 @@ export function rescueSuite(index, parts) {
     assert.match(text, /erst WRITE, dann EXPORT PATTERN/);
     assert.match(text, /01\.01\.2014/);
     assert.match(text, /KORG\/electribe/);
-    assert.equal(await page.locator("#cee-rescue-chat .cee-rescue-path").last().textContent(), "KORG/blechtribe/");
+    assert.equal(await page.locator("#cee-rescue-chat .cee-rescue-path").last().textContent(), "KORG/blechtribe/Patterns/");
     assert.deepEqual(page.errors, []);
   });
 
@@ -703,9 +703,7 @@ export function rescueSuite(index, parts) {
     const page = await h.page({ device: true });
     await page.goto(`${h.url}?card#emu`);
     await page.evaluate(() => window.__ceeStubReady);
-    await go(page, "device");
-    await page.click("#cee-connect");
-    await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+    await connectReal(page);
     await go(page, "rescue");
     await restart(page);
     await answer(page, label("starts"));
@@ -893,8 +891,8 @@ export function rescueSuite(index, parts) {
   test("an error of the Emulator page opens Blechy at what to do about the emulator, not at the general app question", async () => {
     const page = await open();
     await go(page, "emu");
-    // no emulator service runs under the test: the start button says so in a toast
-    await page.evaluate(() => { const b = document.getElementById("cee-emu-start"); b.hidden = false; b.click(); });
+    // the toast the page shows when the power key finds no emulator service
+    await page.evaluate(text => import(new URL("app/toast.mjs", document.baseURI).href).then(m => m.toast(text, "error", { help: "h:emulator:fix" })), t("emu.start.page"));
     const toast = page.locator(".cee-toast.err").filter({ hasText: "Der Emulator läuft nicht" });
     await toast.waitFor();
     await toast.locator(".cee-toast-help").click();

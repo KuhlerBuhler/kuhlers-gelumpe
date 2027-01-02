@@ -1,6 +1,6 @@
 # KEY PADS: Pads 13 bis 16 transponieren um Oktaven (15.11.)
 
-Stand 15.11.2026, Emulator mit Hacktribe 2.02 (163d1d8d), Korgs rotem 2.02 und Korgs blauem 2.02, jeweils mit BLECH
+Stand 15.11.2026, [Emulator](../glossary.md#emulator) mit [Hacktribe](../glossary.md#hacktribe) 2.02 (163d1d8d), Korgs rotem 2.02 und Korgs blauem 2.02, jeweils mit BLECH
 (release/1.4.6). Anlass: Gerätetest 1.4.6, Punkt 5.3. Pads 13 bis 16 setzten seit
 [2026-11-12](2026-11-12-key-pads-oktave.md) nur die Oktave der Tastatur, das können die Takt-Tasten schon. Gewünscht war, dass
 die Oktave die gespielte Melodie und die Sequenz verschiebt. Entschieden: Weg A, Verschiebung dort, wo die Firmware den KEY
@@ -18,7 +18,7 @@ heißt offen, vor allem am Gerät.
 | Der KEY ist Byte 39 des Patterns (0 bis 11), Getter `0xC004A388` (`ldrb r0, [r0, #0x2B]`), blau `0xC0044488` | gemessen |
 | Der KEY verschiebt die Sequenz nur bei Parts mit SCALE MODE ON: Wiedergabe = Skalen-Abbildung der gespeicherten Note (`0xC0054494`) + KEY, nur wenn `0xC0048D4C` SCALE MODE meldet. Zwei Parts mit Note 60/62: KEY C spielt 59/61, KEY E 63/65, der Part mit SCALE MODE OFF bleibt | gemessen, Hacktribe |
 | Die Oktave der Tastatur (Setter `0xC00818E0`) ändert die Sequenz nicht, nur die Pads im Modus KEYBOARD | gemessen |
-| Osc Pitch je Part ist +-63 Cent, der KEY hat keine Oktave, eine globale Transponierung gibt es nicht | hergeleitet aus dem Code |
+| Osc Pitch je Part reicht über ±2 Oktaven (Werte -63 bis +63, [Messung](2026-09-17-osc-pitch.md)), der KEY hat keine Oktave, eine globale Transponierung gibt es nicht | hergeleitet aus dem Code |
 
 ## Die vier Rechenstellen des KEY
 

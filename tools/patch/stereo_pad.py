@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the stereo-pad patch (Stereo on one pad, docs/messungen/2026-10-29-stereo-ein-pad.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 The firmware pairs the parts 1+2, 3+4 and so on for a stereo sample: on an odd part (1, 3, ...) it plays the sample on two

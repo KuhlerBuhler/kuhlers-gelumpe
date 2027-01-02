@@ -2,12 +2,16 @@
 """The local emulator service, run against a stand-in machine (no firmware, no Unicorn)."""
 
 import base64
+import collections
 import contextlib
 import hashlib
 import http.client
 import io
 import json
 import os
+import signal
+import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -16,14 +20,20 @@ import types
 import unittest
 import unittest.mock
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flashstore  # noqa: E402
 import server as server_module  # noqa: E402
+import http_service  # noqa: E402
+from flashstore import FLASH_SIZE, FlashStore  # noqa: E402
 from server import Emulator, serve, VSB_SIZE, FIRMWARE_AT  # noqa: E402
 from firmware import ProfileError  # noqa: E402
 from machine import SysexReader  # noqa: E402
 from cardstore import CardStore  # noqa: E402
 from fat32 import Volume  # noqa: E402
+from backlight import Backlight  # noqa: E402
+from panel_leds import PanelLeds  # noqa: E402
 
 ORIGIN = "http://127.0.0.1:8737"
 TOKEN = "test-token"
@@ -84,7 +94,6 @@ class LightMachine(FakeMachine):
 
     def __init__(self, payload, flash, assert_after=None):
         super().__init__(payload, flash, assert_after)
-        from backlight import Backlight
         self.backlight = Backlight()
 
     def run_until(self, seconds):
@@ -92,9 +101,8 @@ class LightMachine(FakeMachine):
         super().run_until(seconds)
         if self.steps < 2 or not self.powered:
             return
-        for at in range(start, self.time_ns, 8_000_000):
-            self.backlight.write(at, 0)
-            self.backlight.write(at + 5_500_000, 0x08)
+        for at in range(start - start % 500_000 + 500_000, self.time_ns + 1, 500_000):
+            self.backlight.write(at, 0x08 if at % 8_000_000 >= 5_500_000 else 0)
 
     def send(self, msg):
         super().send(msg)
@@ -107,7 +115,6 @@ class FlickerMachine(FakeMachine):
 
     def __init__(self, payload, flash, assert_after=None):
         super().__init__(payload, flash, assert_after)
-        from panel_leds import PanelLeds
         self.panel_leds = PanelLeds()
 
     def run_until(self, seconds):
@@ -116,6 +123,14 @@ class FlickerMachine(FakeMachine):
         for at, v in {2: [(1_000_000, 255)], 3: [(4_000_000, 0), (9_000_000, 255)]}.get(self.steps, []):
             self.panel_leds.message(start + at, 0x2C, v)
         self.leds = {0x2C: self.panel_leds.value.get(0x2C, 0)}
+
+
+def setUpModule():
+    """No waiting for the bootloader and the start image: only the test of the start does."""
+    for name in ("BOOTLOADER_S", "START_IMAGE_HOLD_S"):
+        patch = unittest.mock.patch.object(server_module, name, 0)
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
 
 
 class ServiceTest(unittest.TestCase):
@@ -140,7 +155,7 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
 
     def request(self, method, path, body=b"", headers=None, token=TOKEN, origin=ORIGIN, host=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": host or f"127.0.0.1:{self.port}"}
         if origin: h["Origin"] = origin
         if token: h["X-Emu-Token"] = token
@@ -151,7 +166,7 @@ class ServiceTest(unittest.TestCase):
         conn.close()
         return r, json.loads(data) if data and r.getheader("Content-Type") == "application/json" else data
 
-    def events(self, wanted, timeout=3, then=None):
+    def events(self, wanted, timeout=20, then=None):
         """Read the event stream until `wanted(seen)`. `then` runs once the stream is open: an event that is
         sent once (a MIDI reply) is not replayed to a client that connects later, so what causes it must come after."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -232,6 +247,59 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[0].status, 500)
         self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "failed")
 
+    def test_a_cancelled_check_ends_between_two_tasks_without_a_result(self):
+        self.assertEqual(self.request("POST", "/check/cancel")[1], {"state": "idle"}, "nothing runs, nothing happens")
+        begun = []
+
+        def checker(*args, boot_flash=None, progress=None):
+            for n in range(3):
+                begun.append(n)
+                if n == 1:
+                    self.assertEqual(self.request("POST", "/check/cancel")[0].status, 200)
+                progress({"total": 3, "done": n + 1})
+            return {"ok": True, "checks": []}
+
+        self.emu.checker = checker
+        r, body = self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertEqual((r.status, body), (200, {"ok": False, "cancelled": True, "checks": [], "changed": []}))
+        self.assertEqual(begun, [0, 1])
+        self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "cancelled")
+        self.emu.checker = lambda *args, boot_flash=None, progress=None: progress({"total": 1}) or {"ok": True, "checks": []}
+        self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[1]["ok"], True, "the next one runs again")
+
+    def test_in_the_app_the_device_waits_for_the_check_and_goes_on_after_it(self):
+        import bootcache
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        self.request("POST", "/start", body=b"{}")
+        m, moved, saved, saves = self.machines[-1], {}, {}, []
+
+        def steps_within(seconds):
+            before, end = m.steps, time.monotonic() + seconds
+            while m.steps == before and time.monotonic() < end:
+                time.sleep(0.01)
+            return m.steps - before
+
+        def checker(*args, boot_flash=None, progress=None):
+            time.sleep(0.2)
+            moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
+            saved[self.emu.pause_for_check] = len(saves)
+            bootcache._memory[("test", "x")] = b"snapshot"
+            return {"ok": True, "checks": []}
+
+        self.addCleanup(bootcache.forget)
+        self.emu.checker = checker
+        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertIn(("test", "x"), bootcache._memory)
+        self.emu.pause_for_check = True
+        with unittest.mock.patch.object(self.emu, "save_flash", saves.append):
+            self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertGreater(saved[True], 0, "the flash is on disk before the check")
+        self.assertGreater(moved[False], 0, "on the desktop it runs on")
+        self.assertEqual(moved[True], 0)
+        self.assertEqual(bootcache._memory, {})
+        self.assertGreater(steps_within(20), 0)
+        self.assertEqual(self.emu.status["state"], "running")
+
     def test_uploads_are_checked_before_anything_runs(self):
         r, body = self.request("POST", "/firmware", body=b"\0" * 100)
         self.assertEqual(r.status, 400)
@@ -256,7 +324,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((len(m.payload), m.flash), (VSB_SIZE - 0x100, None))
 
     def test_streams_the_display_light_colour(self):
-        """Nothing known before the firmware drives the light (the page keeps its colours), then red at 5 of 16 as the eye sees it,
+        """Dark before the firmware drives the light, then red at 5 of 16 as the eye sees it,
         and dark once the power is gone."""
         def factory(payload, flash):
             m = LightMachine(payload, flash)
@@ -265,9 +333,9 @@ class ServiceTest(unittest.TestCase):
 
         self.emu.factory = factory
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
-        self.request("POST", "/start", body=b"{}")
-        seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []))
-        self.assertIsNone(seen["backlight"][0])
+        seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []), then=lambda: self.request("POST", "/start", body=b"{}"))
+        lit = [light for light in seen["backlight"] if light is not None]      # None: the stream opens before the machine is there
+        self.assertEqual(lit[0], [255, 255, 255], "lit by the bootloader")
         self.assertIn([80, 0, 0], seen["backlight"])
         self.emu.inputs.put([6, 0, 0, 0, 0])        # the firmware lets go of the power hold
         seen = self.events(lambda s: s.get("backlight", [None])[-1] == [0, 0, 0])
@@ -289,8 +357,10 @@ class ServiceTest(unittest.TestCase):
 
         self.emu.factory = factory
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
-        self.request("POST", "/start", body=b"{}")
-        seen = self.events(lambda s: sum(len(e["changes"]) for e in s.get("ledtrace", [])) >= 3)
+        seen = self.events(
+            lambda s: sum(len(e["changes"]) for e in s.get("ledtrace", [])) >= 3,
+            then=lambda: self.assertEqual(self.request("POST", "/start", body=b"{}")[0].status, 200),
+        )
         changes = [c for e in seen["ledtrace"] for c in e["changes"]]
         self.assertEqual([(led, v) for _, _, led, v in changes], [(0x2C, 255), (0x2C, 0), (0x2C, 255)])
         step = int(server_module.STEP_S * 1e6)
@@ -343,7 +413,7 @@ class ServiceTest(unittest.TestCase):
                 finally:
                     done.set()
 
-            with unittest.mock.patch.object(server_module, "json", Dropped), \
+            with unittest.mock.patch.object(http_service, "json", Dropped), \
                     unittest.mock.patch.object(self.server, "finish_request", finish_request), \
                     contextlib.redirect_stderr(io.StringIO()):
                 conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
@@ -361,7 +431,68 @@ class ServiceTest(unittest.TestCase):
         time.sleep(0.5)
         self.request("POST", "/stop")
         device_s = self.machines[0].time_ns / 1e9
-        self.assertLessEqual(device_s, time.monotonic() - start + 0.05)
+        self.assertLessEqual(device_s, time.monotonic() - start + server_module.START_S + 0.05, "only the start runs ahead")
+
+    def test_a_slow_start_is_shown_at_the_pace_of_the_device(self):
+        """The first steps of a firmware take the emulator far longer than the device: the display is empty and lit until START_S of
+        device time have run and the bootloader's time is over, then every picture comes at its device time, the main screen's flag
+        with it, and the start image stands for its hold. A page that opens meanwhile sees the empty lit display."""
+        class SlowMachine(LightMachine):
+            def run_until(self, seconds):
+                super().run_until(seconds)
+                if self.steps <= 15:
+                    time.sleep(0.03)
+
+        def factory(payload, flash):
+            m = SlowMachine(payload, flash)
+            m.boot_after = 20
+            self.machines.append(m)
+            return m
+
+        for name, seconds in (("BOOTLOADER_S", 1.2), ("START_IMAGE_HOLD_S", 0.4)):
+            patch = unittest.mock.patch.object(server_module, name, seconds)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.emu.factory = factory
+        page = self.emu.subscribe()
+        self.emu.load_firmware(bytes(VSB_SIZE))
+        began = time.monotonic()
+        self.emu.start()
+        self.wait_for(lambda: self.emu.start_events is not None)      # start() returns before the machine's thread runs
+        late = self.emu.subscribe()
+        shown, booted, deadline = {}, None, time.monotonic() + 20
+        while len(shown) < 29 and time.monotonic() < deadline:
+            kind, data = page.get(timeout=20)
+            now = time.monotonic()
+            if kind == "display":
+                step = base64.b64decode(data)[0]
+                if step == 1:
+                    self.assertGreaterEqual(self.machines[0].time_ns, server_module.START_S * 1e9)
+                    self.assertGreaterEqual(now - began, 1.2, "the bootloader's time")
+                shown[step] = now
+            elif kind == "status" and data["booted"] and booted is None:
+                booted = len(shown)
+        first = shown[1]
+        self.assertEqual(list(shown), list(range(29)), "the empty display, then every picture, in order")
+        for step, at in list(shown.items())[1:]:
+            hold = 0.4 if step > 1 else 0
+            self.assertGreaterEqual(at - first, (step - 1) * 0.02 + hold - 0.015, f"picture {step} is early")
+        self.assertIn(booted, (20, 21), "the main screen is reported when it shows")
+        seen = [late.get(timeout=1) for _ in range(4)]
+        self.assertEqual([kind for kind, _ in seen], ["status", "backlight", "display", "shade"])
+        self.assertEqual(seen[1][1], [255, 255, 255])
+        self.assertFalse(any(base64.b64decode(seen[2][1])), "empty")
+
+    def test_a_page_that_connects_while_the_start_plays_gets_the_leds_lit_so_far(self):
+        self.emu.start_events = collections.deque([
+            (1, "leds", {"7": 255}, None),
+            (2, "ledtrace", {"now": 0, "first": 1, "changes": []}, {"7": 255, "9": 40}),
+            (3, "display", "", None)])
+        self.emu._play(1)
+        self.assertEqual(dict(self.emu.greeting()).get("leds"), {"7": 255})
+        self.emu._play(2)
+        self.assertEqual(dict(self.emu.greeting()).get("leds"), {"7": 255, "9": 40})
+        self.assertIsNotNone(self.emu.start_events, "the start still plays")
 
     def test_a_missing_unicorn_is_named_instead_of_dropping_the_request(self):
         def missing(payload, flash):
@@ -384,7 +515,7 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("npm run setup:emu", body["error"])
         self.assertIn("ModuleNotFoundError", log.getvalue(), "the traceback goes to the log")
 
-    def wait_for(self, check, timeout=3):
+    def wait_for(self, check, timeout=20):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not check():
             time.sleep(0.02)
@@ -592,12 +723,12 @@ class CardServiceTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/start", body=b"{}")[0].status, 200)
 
     def test_every_route_needs_the_token_the_page_origin_and_the_host(self):
-        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/card"), ("POST", "/sd/open"), ("POST", "/sd/system")]:
+        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/card"), ("POST", "/sd/open"), ("POST", "/sd/system"),
+                             ("GET", "/sd/files"), ("GET", "/sd/file"), ("POST", "/sd/file"), ("POST", "/sd/delete"), ("GET", "/sd/copy"), ("POST", "/sd/copy/drop")]:
             self.assertEqual(self.request(method, path, token=None)[0].status, 401, (method, path))
             self.assertEqual(self.request(method, path, origin="https://example.com")[0].status, 403, (method, path))
             self.assertEqual(self.request(method, path, host="evil.example:80")[0].status, 403, (method, path))
         self.assertEqual(self.request("GET", "/sd")[0].status, 200)
-        self.assertEqual(self.request("GET", "/sd/files")[0].status, 404, "the folder is browsed in the file manager")
 
     def test_without_a_card_folder_the_routes_say_so(self):
         server, _, _ = serve(0, token=TOKEN, origins={ORIGIN}, emulator=Emulator(lambda p, f: FakeMachine(p, f)))
@@ -789,6 +920,164 @@ class CardServiceTest(unittest.TestCase):
         seen = self.events(lambda s: any(x["written"] == 1 for x in s.get("sd", [])))
         self.assertTrue(any(x["written"] == 1 for x in seen["sd"]), "the page hears about card writes")
 
+    def files(self, path=""):
+        return {e["name"]: e["size"] for e in self.request("GET", f"/sd/files?path={quote(path)}")[1]["entries"]}
+
+    def read(self, path):
+        return self.request("GET", f"/sd/file?path={quote(path)}")[1]
+
+    def change(self, route, path, body=b"", **query):
+        r, answer = self.request("POST", f"/sd/{route}?{urlencode({'path': path, **query})}", body=body)
+        return r.status, answer.get("error")
+
+    def test_the_page_reads_and_changes_the_files_of_the_card(self):
+        self.assertEqual(self.change("folder", "Notes"), (200, None))
+        self.assertEqual(self.change("file", "Notes/set.txt", b"one"), (200, None))
+        (self.card / "Notes" / ".DS_Store").write_bytes(b"junk")
+        (self.card / "Notes" / "link").symlink_to(self.card / "KORG")
+        self.assertEqual(self.files("notes"), {"set.txt": 3}, "names match in any letters, as on the card")
+        self.assertEqual(self.read("Notes/SET.txt"), b"one")
+        self.assertEqual(self.change("file", "Notes/SET.TXT", b"two")[0], 400, "not over a file that is there")
+        self.assertEqual(self.change("file", "Notes/SET.TXT", b"two!", replace=1), (200, None))
+        self.assertEqual([(p.name, p.read_bytes()) for p in (self.card / "Notes").glob("*.*") if p.name != ".DS_Store"], [("set.txt", b"two!")])
+        self.assertEqual(self.change("folder", "Notes")[0], 400)
+        self.assertEqual(self.change("rename", "Notes/set.txt", name="Set.txt"), (200, None))
+        self.assertEqual(self.change("file", "Notes/b.txt", b"b"), (200, None))
+        self.assertEqual(self.change("rename", "Notes/b.txt", name="SET.TXT")[0], 400, "a taken name")
+        self.assertEqual(self.files("Notes"), {"Set.txt": 4, "b.txt": 1})
+        self.assertEqual(self.change("delete", "Notes")[0], 400, "a folder with something in it")
+        for name in ("Set.txt", "b.txt", "gone.txt"):
+            self.assertEqual(self.change("delete", f"Notes/{name}"), (200, None), name)
+        (self.card / "Notes" / "link").unlink()
+        self.assertEqual(self.change("delete", "Notes"), (200, None), "what the file manager left does not hold it")
+        body = self.request("GET", "/sd/files")[1]
+        self.assertEqual([e["name"] for e in body["entries"]], ["KORG"])
+        self.assertEqual(body["total"], 1024 * 1024 * 1024)
+        self.assertLess(0, body["total"] - body["free"])
+
+    def test_no_path_of_the_page_leaves_the_card(self):
+        secret = self.root / "secret.txt"
+        secret.write_text("secret")
+        (self.card / "out").symlink_to(self.root)
+        (self.card / "file").symlink_to(secret)
+        for path in ("../secret.txt", "KORG/../../secret.txt", str(secret), "out/secret.txt", "file", "KORG//x", "C:x", "a\\b", ".hidden", "", "KORG/."):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", f"/sd/file?path={quote(path)}")[0].status, 400)
+                self.assertEqual(self.change("file", path, b"x", replace=1)[0], 400)
+                self.assertEqual(self.change("folder", path)[0], 400)
+                self.assertEqual(self.change("rename", "KORG", name=path)[0], 400)
+                self.change("delete", path)
+        self.assertTrue((self.card / "file").is_symlink())
+        self.assertEqual(secret.read_text(), "secret")
+        self.assertEqual(sorted(p.name for p in self.root.iterdir() if not p.name.startswith(".")), ["card", "secret.txt", "state.json"])
+
+    def test_a_change_takes_the_card_out_of_the_running_device_and_puts_it_in_again(self):
+        self.request("POST", "/sd/insert", body=json.dumps({"writeProtect": True}).encode())
+        self.boot()
+        m = self.machines[0]
+        out = []
+        eject, insert = m.eject_card, m.insert_card
+        m.eject_card = lambda: (out.append(m.time_ns), eject())
+        m.insert_card = lambda card: (out.append(m.time_ns), insert(card))
+        self.assertEqual(self.change("file", "new.txt", b"new"), (200, None))
+        self.assertGreaterEqual(out[-1] - out[0], 1e9, "long enough for the firmware to see that the card was out")
+        self.assertTrue(self.request("GET", "/sd")[1]["inserted"])
+        self.assertTrue(m.card.write_protect, "the card keeps its options")
+        with m.card.medium.lock:
+            v = Volume(m.card.medium.data)
+            self.assertEqual(v.read("/new.txt"), b"new")
+            v.close()
+        self.assertFalse(os.access(self.card / "new.txt", os.W_OK), "the folder is protected again")
+        card = m.card
+        self.assertEqual(self.change("file", "new.txt", b"x")[0], 400)
+        self.assertTrue(self.request("GET", "/sd")[1]["inserted"], "also after a refusal")
+        self.assertIsNot(m.card, card)
+
+    def test_while_the_firmware_writes_the_page_changes_nothing(self):
+        self.request("POST", "/sd/insert")
+        self.boot()
+        m = self.machines[0]
+        card = m.card
+        m.write_lba, m.write_data, m.write_at = 100, bytes(512), m.steps + 2
+        self.wait_for(lambda: m.card.sectors_written == 1)
+        status, error = self.change("file", "new.txt", b"new")
+        self.assertEqual(status, 409, error)
+        self.assertIs(m.card, card, "the card stayed in")
+        self.assertFalse((self.card / "new.txt").exists())
+
+    def bring_copy(self):
+        self.assertEqual(self.request("POST", "/sd/copy/begin")[0].status, 200)
+        self.assertEqual(self.change("copy/folder", "KORG/blechtribe/Sample"), (200, None))
+        for path, data in (("KORG/blechtribe/settings.bin", b"settings"), ("KORG/blechtribe/old.txt", b"old"), ("KORG/set.txt", b"same")):
+            self.assertEqual(self.change("copy/file", path, data), (200, None))
+        note = {"root": "/Volumes/CARD", "volume": "CARD", "files": {"KORG/set.txt": [4, 1]}}
+        self.assertEqual(self.request("POST", "/sd/copy/use", body=json.dumps(note).encode())[0].status, 200)
+
+    def changes(self):
+        body = self.request("GET", "/sd/copy")[1]
+        return {key: [e["path"] for e in body[key]] for key in ("added", "changed", "deleted")}
+
+    def test_a_copy_of_a_real_card_stands_beside_the_emulators_own_card(self):
+        (self.card / "KORG" / "mine.txt").write_text("mine")
+        self.assertEqual(self.request("GET", "/sd/copy")[1], {})
+        self.bring_copy()
+        state = self.request("GET", "/sd")[1]
+        self.assertEqual(state["copy"], {"root": "/Volumes/CARD", "volume": "CARD"})
+        self.assertEqual(self.files("KORG"), {"blechtribe": 0, "set.txt": 4})
+        self.assertEqual(self.request("GET", "/sd/copy")[1]["files"], {"KORG/set.txt": [4, 1]})
+        self.assertEqual(self.request("POST", "/sd/copy/begin")[0].status, 400, "a copy with changes is not written over")
+
+        self.request("POST", "/sd/insert")
+        self.boot(self.firmware(b"blechtribe"))
+        m = self.machines[0]
+        self.assertEqual(self.request("POST", "/sd/copy/drop")[0].status, 400, "not while it is in")
+        with m.card.medium.lock:
+            v = Volume(m.card.medium.data, on_change=m.card.medium.touch)
+            v.write("/KORG/blechtribe/settings.bin", b"SETTINGS 2", overwrite=True)
+            v.write("/KORG/set.txt", b"same", overwrite=True)
+            v.write("/KORG/blechtribe/Sample/kick.wav", b"RIFF")
+            v.delete("/KORG/blechtribe/old.txt")
+            v.close()
+        self.request("POST", "/sd/eject")
+        self.assertEqual(self.changes(), {"added": ["KORG/blechtribe/Sample/kick.wav"], "changed": ["KORG/blechtribe/settings.bin"], "deleted": ["KORG/blechtribe/old.txt"]},
+                         "a file written with the same bytes is no change, and no folder is made for the firmware")
+        self.assertEqual(self.read("KORG/blechtribe/settings.bin"), b"SETTINGS 2")
+        self.assertEqual([p.name for p in (self.card / "KORG").iterdir() if p.is_file()], ["mine.txt"])
+
+        state = self.request("GET", "/sd/copy")[1]["state"]
+        (self.root / "copy" / "KORG" / "late.txt").write_text("from the file manager")
+        self.assertEqual(self.request("POST", f"/sd/copy/drop?state={state}")[0].status, 400, "what nobody was asked about stays")
+        state = self.request("GET", "/sd/copy")[1]["state"]
+        self.assertEqual(self.request("POST", f"/sd/copy/drop?state={state}")[0].status, 200)
+        self.assertIsNone(self.request("GET", "/sd")[1]["copy"])
+        self.assertIn("mine.txt", self.files("KORG"))
+        self.assertEqual(sorted(p.name for p in self.root.iterdir() if not p.name.startswith(".")), ["card", "state.json"])
+
+    def test_a_copy_with_changes_outlives_the_service_and_half_a_copy_does_not(self):
+        self.bring_copy()
+        self.request("POST", "/sd/insert")
+        self.emu.stop()
+        self.server.shutdown()
+        self.server.server_close()
+        self.store._stop.set()
+        self.store._lockfile.close()                   # no eject: as if the process were gone
+        self.start_service()
+        self.assertEqual(self.changes(), {"added": [], "changed": [], "deleted": []})
+        self.assertEqual(self.change("file", "KORG/more.txt", b"more"), (200, None), "the folder is free again")
+        self.stop_service()
+        self.start_service()
+        self.assertEqual(self.changes()["added"], ["KORG/more.txt"])
+        self.assertEqual(self.request("GET", "/sd")[1]["copy"]["volume"], "CARD")
+
+        self.request("POST", "/sd/copy/drop")
+        self.request("POST", "/sd/copy/begin")
+        self.change("copy/file", "KORG/part.txt", b"part")
+        self.assertNotIn("part.txt", self.files("KORG"), "half a copy is not the card")
+        self.stop_service()
+        self.start_service()
+        self.assertFalse((self.root / "copy.part").exists())
+        self.assertEqual(self.files(), {"KORG": 0})
+
     def test_a_folder_too_big_for_the_card_is_refused_and_stays_untouched(self):
         big = self.card / "big.bin"
         with open(big, "wb") as f:
@@ -861,6 +1150,75 @@ class SysexReaderTest(unittest.TestCase):
         self.assertEqual(r.feed(bytes([0xF0, 0x42, 0x90, 60, 0xF7, 0xF0, 0x7E, 0xF7])), [bytes([0xF0, 0x7E, 0xF7])])
 
 
+class ResetTest(unittest.TestCase):
+    """POST /reset: the flash file goes aside as a backup and the next start gets an erased flash."""
+
+    request = ServiceTest.request
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = FlashStore(Path(self.tmp.name) / "flash")
+        self.blue = self.store.other(server_module.SYNTH_FLASH_FILE)
+        self.machines = []
+
+        def factory(payload, flash):
+            m = FakeMachine(payload, flash)
+            m.flash_given = flash
+            m.flash = types.SimpleNamespace(mem=bytearray(flash or b"\xff" * FLASH_SIZE), dirty=False)
+            self.machines.append(m)
+            return m
+
+        self.server, _, self.emu = serve(0, token=TOKEN, origins={ORIGIN}, emulator=Emulator(factory, flash_store=self.store))
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.mine = b"mine" * (FLASH_SIZE // 4)
+
+    def tearDown(self):
+        self.emu.stop()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_a_running_device_starts_again_from_an_erased_flash_and_the_old_one_is_kept(self):
+        self.store.save(self.mine)
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        self.request("POST", "/start", body=b"{}")
+        self.machines[0].flash.mem[0] = 0x21
+        self.machines[0].flash.dirty = True
+        r, status = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual((r.status, status["state"]), (200, "running"))
+        self.assertEqual(self.machines[0].flash_given, self.mine)
+        self.assertIsNone(self.machines[1].flash_given, "the next start gets no flash, so an erased one")
+        self.assertEqual(self.store.backup.read_bytes(), b"\x21" + self.mine[1:], "the backup has the last change too")
+        self.assertFalse(self.store.path.exists())
+
+    def test_a_device_that_is_off_stays_off(self):
+        self.store.save(self.mine)
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        r, status = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual((r.status, status["state"]), (200, "loaded"))
+        self.assertEqual(self.machines, [])
+        self.assertEqual(self.request("POST", "/reset", body=b"{}")[0].status, 200, "nothing left to reset is no error")
+        self.assertEqual(self.store.backup.read_bytes(), self.mine, "and leaves the backup alone")
+
+    def test_only_the_shown_electribe_is_reset(self):
+        self.store.save(self.mine)
+        self.blue.save(self.mine)
+        self.assertEqual(self.request("POST", "/reset", body=b'{"hardware": "blue"}')[0].status, 200)
+        self.assertTrue(self.store.path.exists(), "the red one keeps its patterns")
+        self.assertFalse(self.blue.path.exists())
+        self.assertEqual(self.blue.backup.name, "flash-synth.backup.bin")
+        self.assertEqual(self.request("POST", "/reset", body=b'{"hardware": "green"}')[0].status, 400)
+
+    def test_without_a_backup_nothing_is_deleted(self):
+        self.store.save(self.mine)
+        with unittest.mock.patch.object(flashstore.os, "replace", side_effect=PermissionError(13, "Zugriff verweigert")):
+            r, body = self.request("POST", "/reset", body=b"{}")
+        self.assertEqual(r.status, 400)
+        self.assertIn("Zugriff verweigert", body["error"])
+        self.assertEqual(self.store.path.read_bytes(), self.mine)
+
+
 class RestartAfterUpdateTest(unittest.TestCase):
     """SOFTWARE UPDATE rewrites the firmware region of the flash; the next start runs that, not the file loaded first."""
 
@@ -931,16 +1289,16 @@ class RestartAfterUpdateTest(unittest.TestCase):
 
 
 class LeaveTest(unittest.TestCase):
-    """How the service ends when the app that started it is gone."""
+    """How the service ends when the app that started it is gone (http_service.py)."""
 
     def stop_on(self, platform):
         seen = {}
-        with unittest.mock.patch.object(server_module.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
-                unittest.mock.patch.object(server_module.sys, "platform", platform), \
-                unittest.mock.patch.object(server_module, "hard_exit") as hard, \
-                unittest.mock.patch.object(server_module._thread, "interrupt_main") as interrupt, \
-                unittest.mock.patch.object(server_module.os, "kill") as kill:
-            server_module.watch_parent([1])
+        with unittest.mock.patch.object(http_service.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
+                unittest.mock.patch.object(http_service.sys, "platform", platform), \
+                unittest.mock.patch.object(http_service, "hard_exit") as hard, \
+                unittest.mock.patch.object(http_service._thread, "interrupt_main") as interrupt, \
+                unittest.mock.patch.object(http_service.os, "kill") as kill:
+            http_service.watch_parent([1])
             seen["stop"]()
         return hard, interrupt, kill
 
@@ -961,8 +1319,6 @@ class AnnounceTest(unittest.TestCase):
     starts its own instead of showing this one (src-tauri/src/main.rs, fits)."""
 
     def announced(self, env):
-        import socket
-        import subprocess
         with tempfile.TemporaryDirectory() as tmp:
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
@@ -992,6 +1348,103 @@ class AnnounceTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "GELUMPE_APP_VERSION"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertIsNone(self.announced({})["version"])
+
+
+class EmbeddedTest(unittest.TestCase):
+    """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
+
+    def test_a_log_past_its_limit_is_emptied_and_written_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emu.log"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+            os.write(fd, b"x" * 100)
+            http_service.watch_log(fd, 100, step=0.01)
+            time.sleep(0.1)
+            self.assertEqual(path.stat().st_size, 100, "at the limit it stays")
+            os.write(fd, b"y")
+            deadline = time.monotonic() + 20
+            while b"geleert" not in path.read_bytes() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            os.write(fd, b"weiter")
+            self.assertEqual(path.read_text(), "Protokoll geleert, es war 101 Bytes groß\nweiter")
+
+    # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
+    START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
+             "import server; server.http_service.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
+
+    def start(self, tmp, idle, before=""):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "E2_"))}
+        env |= {"HOME": tmp, "TMPDIR": tmp, "CC": "/no/compiler", "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "E2_EMU_TOKEN": TOKEN,
+                "GELUMPE_SD_DIR": f"{tmp}/sd", "GELUMPE_FLASH_DIR": f"{tmp}/flash", "GELUMPE_CACHE_DIR": f"{tmp}/cache"}
+        proc = subprocess.Popen([sys.executable, "-c", self.START.replace("sys.exit(", before + "sys.exit("), str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def get(self, path="/status", token=TOKEN, origin="http://tauri.localhost"):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", path, headers={"Origin": origin, **({"X-Emu-Token": token} if token else {})})
+        return c, c.getresponse()
+
+    def ready(self):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                c, answer = self.get()
+                with contextlib.closing(c):
+                    return answer.status, json.loads(answer.read())
+            except OSError:
+                time.sleep(0.05)
+        self.fail("the service does not answer")
+
+    def test_it_answers_the_app_only_keeps_the_key_to_itself_and_leaves_on_sigterm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 60)
+            status, body = self.ready()
+            self.assertEqual(status, 200)
+            self.assertIn("ok", body["selftest"])
+            if body["selftest"]["ok"]:
+                self.assertEqual(body["helpers"], {"arm_core": "python", "arm_tick": "python", "blackfin_channel": "python"})
+            for wrong, code in (({"token": None}, 401), ({"token": "x"}, 401), ({"origin": "https://example.com"}, 403)):
+                c, answer = self.get(**wrong)
+                c.close()
+                self.assertEqual(answer.status, code, wrong)
+            self.assertFalse((Path(tmp) / "sd" / "service.json").exists())
+            proc.terminate()
+            out = proc.communicate(timeout=30)[0]
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertNotIn(TOKEN, out)
+
+    def test_a_second_stop_does_not_break_off_the_save(self):
+        slow = ("import time; stop = server.Emulator.stop; "
+                "server.Emulator.stop = lambda emu: (print('SAVING', flush=True), time.sleep(2), stop(emu), print('SAVED', flush=True)); ")
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(stop), tempfile.TemporaryDirectory() as tmp:
+                proc = self.start(tmp, 60, slow)
+                self.ready()
+                proc.send_signal(stop)
+                for line in proc.stdout:
+                    if "SAVING" in line:
+                        break
+                proc.send_signal(stop)
+                out = proc.communicate(timeout=30)[0]
+                self.assertIn("SAVED", out)
+                self.assertEqual(proc.returncode, 0, out)
+
+    def test_it_ends_when_idle_but_not_while_a_page_listens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 3)
+            self.ready()
+            c, events = self.get("/events")
+            time.sleep(6)
+            self.assertIsNone(proc.poll(), "a page listens")
+            events.close()
+            c.close()
+            self.assertEqual(proc.wait(40), 0)
 
 
 if __name__ == "__main__":

@@ -59,3 +59,44 @@ test("other screens carry no effect", async () => {
   const c = await readContext(ram({ ...base, [MANAGER + 0x2c]: 3, [SCREEN + 0x2c]: 4 }));
   assert.equal(c.fx, null);
 });
+
+// The blue Electribe 2 (synth 2.02 with BLECH): the same objects behind its own pointers (measure:2026-10-09/menuezustand).
+const BLUE_MANAGER = 0xc0593360;
+const BLUE_EDIT = 0xc0595310;
+const blue = { 0xc03406b0: BLUE_MANAGER, [BLUE_MANAGER + 0x20]: SCREEN, 0xc0348584: BLUE_EDIT, 0xc033e6a4: PATTERN };
+
+test("on the blue Electribe 2 the screen, the part and the master effect come through its own pointers", async () => {
+  const words = { ...blue, [BLUE_MANAGER + 0x2c]: 3, [SCREEN + 0x2c]: 5, [BLUE_EDIT + 0x14]: 3 };
+  words[PATTERN + 4 + 60] = 4 << 8;
+  const c = await readContext(ram(words), { build: "synth" });
+  assert.deepEqual([c.mode, c.pageName, c.part, c.fx], [3, "MFX TYPE", 3, { kind: "mfx", slot: 5 }]);
+  await assert.rejects(readContext(ram(words)), /outside RAM/, "the red's pointers lead nowhere there");
+});
+
+test("on the blue Electribe 2 the IFX TYPE window names the selected part's insert", async () => {
+  const words = { ...blue, [BLUE_MANAGER + 0x2c]: 1, [BLUE_MANAGER + 0x24]: 0xc05a0000, [BLUE_MANAGER + 0x30]: 23, [BLUE_EDIT + 0x14]: 1 };
+  const at = PATTERN + 4 + 0x800 + 33 + 0x330;
+  words[at - (at % 4)] = 2 * 2 ** (8 * (at % 4));
+  const c = await readContext(ram(words), { build: "synth" });
+  assert.deepEqual([c.overlay?.kind, c.fx], [23, { kind: "ifx", slot: 3 }]);
+});
+
+test("screen 37 is the Sample menu on the red only: the blue has none and numbers another screen so", async () => {
+  const red = await readScreen(ram({ ...base, [MANAGER + 0x2c]: 37 }));
+  assert.equal(red.name?.en, "Sample menu");
+  const s = await readScreen(ram({ ...blue, [BLUE_MANAGER + 0x2c]: 37 }), { build: "synth" });
+  assert.deepEqual([s.mode, s.name], [37, null]);
+});
+
+test("the blue pointers are the ones data/synth-map gives for the red's", async () => {
+  const { BLOCKS } = await import("../src/map/index.mjs");
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../data/synth-map/", import.meta.url);
+  const to = new Map(readdirSync(dir).filter(n => n.endsWith(".json")).flatMap(n => JSON.parse(readFileSync(new URL(n, dir), "utf8")).entries)
+    .filter(e => !e.rejected).map(e => [Number(e.from), Number(e.to)]));
+  for (const name of ["screenManager", "screen", "editState", "ledState"]) {
+    const { pointer, synth } = BLOCKS.get(name).meta;
+    assert.equal(synth.pointer.at, to.get(pointer.at), `${name}: 0x${pointer.at.toString(16)}`);
+    assert.deepEqual(synth.pointer.then, pointer.then, `${name}: the same way behind the pointer`);
+  }
+});

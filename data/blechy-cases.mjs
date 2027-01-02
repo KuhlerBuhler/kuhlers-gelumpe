@@ -693,47 +693,47 @@ export const CASE_TEXTS = {
   "effects": {
     "de": [
       "Wie bekomme ich eigene Effekte und Modulationen aufs Gerät?",
-      "Im Baukasten bauen, als Datei exportieren, auf die Karte legen."
+      "Im Studio bauen, als Datei exportieren, auf die Karte legen."
     ],
     "en": [
       "How do I get my own effects and modulations onto the device?",
-      "Build in the Baukasten, export as a file, put it on the card."
+      "Build in the Studio, export as a file, put it on the card."
     ],
     "fr": [
       "Comment mettre mes propres effets et modulations sur l'appareil ?",
-      "Créer dans le Baukasten, exporter en fichier, mettre sur la carte."
+      "Créer dans le Studio, exporter en fichier, mettre sur la carte."
     ],
     "it": [
       "Come porto i miei effetti e modulazioni sul dispositivo?",
-      "Creare nel Baukasten, esportare come file, metterlo sulla scheda."
+      "Creare nel Studio, esportare come file, metterlo sulla scheda."
     ],
     "es": [
       "¿Cómo paso mis propios efectos y modulaciones al aparato?",
-      "Crear en el Baukasten, exportar como archivo, ponerlo en la tarjeta."
+      "Crear en el Studio, exportar como archivo, ponerlo en la tarjeta."
     ],
     "nl": [
       "Hoe krijg ik eigen effecten en modulaties op het apparaat?",
-      "Bouwen in de Baukasten, als bestand exporteren, op de kaart zetten."
+      "Bouwen in Studio, als bestand exporteren, op de kaart zetten."
     ],
     "pt": [
       "Como passo os meus efeitos e modulações para o aparelho?",
-      "Criar no Baukasten, exportar como ficheiro, pôr no cartão."
+      "Criar no Studio, exportar como ficheiro, pôr no cartão."
     ],
     "pl": [
       "Jak wgrać własne efekty i modulacje na urządzenie?",
-      "Zbudować w Baukasten, wyeksportować do pliku, wrzucić na kartę."
+      "Zbudować w Studio, wyeksportować do pliku, wrzucić na kartę."
     ],
     "cs": [
       "Jak dostanu vlastní efekty a modulace do přístroje?",
-      "Vytvořit v Baukasten, exportovat do souboru, dát na kartu."
+      "Vytvořit v Studio, exportovat do souboru, dát na kartu."
     ],
     "ru": [
       "Как загрузить свои эффекты и модуляции на устройство?",
-      "Собрать в Baukasten, экспортировать в файл, положить на карту."
+      "Собрать в Studio, экспортировать в файл, положить на карту."
     ],
     "uk": [
       "Як завантажити свої ефекти й модуляції на пристрій?",
-      "Зібрати в Baukasten, експортувати у файл, покласти на карту."
+      "Зібрати в Studio, експортувати у файл, покласти на карту."
     ]
   },
   "emulator": {

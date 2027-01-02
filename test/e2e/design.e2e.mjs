@@ -4,7 +4,12 @@ import { setUp, go } from "./harness.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { LEVELS, COMPONENTS, ELEMENTS, STRUCTURES, MOBILE, designTokens, resolve } from "./support/design-map.mjs";
 import { matchComponentTree, serializeSubtree } from "./support/structure.mjs";
+import { aiApp } from "./support/ai-app.mjs";
+import { aiStatus } from "../support/ai-status.mjs";
+import { wav } from "../support/sample-file.mjs";
 import { makeFirmware, makeRecord } from "../helpers.mjs";
+import { drumTrack } from "../loop-audio.mjs";
+import { toWav16 } from "../../src/loop-cut.mjs";
 
 // Every page against DESIGN.md: the gap of each spacing level, no margins that add to a gap,
 // nothing in the flow overlapping, no horizontal scroll, and each component as the frontmatter
@@ -13,27 +18,57 @@ const VIEWPORTS = [{ width: 1280, height: 900 }, { width: 860, height: 900 }, { 
 
 /** How a person reaches each page; the scripts entry has five pages of its own. */
 const PAGES = [
-  ["start", page => page.click("#cee-tab-start")],
+  // a firmware is in the emulator, so the start page is the hub
+  ["start", async page => { await page.click("#cee-tab-start"); await page.waitForFunction(() => document.querySelector("#cee-start-page").dataset.view === "hub"); }],
+  ["start guide", page => page.click("#cee-start-guide > summary")],
+  // the welcome as a first visit sees it, its install steps back in place
+  ["start welcome", page => page.evaluate(() => {
+    document.querySelector("#cee-start-hub").hidden = true;
+    document.querySelector("#cee-start-welcome").hidden = false;
+    document.querySelector("#cee-start-trouble").before(document.querySelector("#cee-start-entry"));
+  })],
   ["emu", page => page.click("#cee-tab-emu")],
   ["device", page => go(page, "device")],
-  ["console", page => page.click("#cee-tab-console")],
+  ["console", page => go(page, "console")],
   ["features", page => page.click("#cee-tab-features")],
+  ["card", page => page.click("#cee-tab-card")],
+  ["backups", page => page.click("#cee-tab-backups")],
+  ["accessories", page => page.click("#cee-tab-accessories")],
   ["rescue", page => page.click("#cee-tab-rescue")],
   ["patcher", page => page.click("#cee-tab-patcher")],
-  ["splash", page => page.click("#cee-tab-splash")],
-  ["baukasten", async page => { await page.click("#cee-tab-baukasten"); await page.locator("#cee-bk-fx-catalog .cee-catalog-open").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
+  ["splash", page => go(page, "splash")],
+  ["studio", page => page.click("#cee-tab-baukasten")],
+  ["creator", page => go(page, "own-ifx")],
+  ["baukasten", async page => { await go(page, "ifx-presets"); await page.locator("#cee-bk-ifx-catalog .ui-card-link").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
   ["fx", async page => { await page.evaluate(() => { location.hash = "fx"; }); await page.locator("#cee-fx-slot").waitFor({ timeout: 15_000 }); }],
   ["mod", page => page.evaluate(() => { location.hash = "mod"; })],
-  ["doom", page => page.click("#cee-tab-doom")],
   ["ptools", page => page.click("#cee-tab-ptools")],
   ["samples", page => page.click("#cee-tab-samples")],
   ["scripts catalog", async page => { await page.click("#cee-tab-scripts"); await page.click("#cee-scripts-page-catalog"); }],
   ["scripts editor", page => page.click("#cee-scripts-page-editor")],
-  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .cee-catalog-open"); }],
-  ["scripts docs", page => page.click("#cee-scripts-page-docs")],
-  ["changelog", page => page.click("#cee-tab-changelog")],
-  ["settings", page => page.click("#cee-settings-button")],
-  ["support", page => page.click("#cee-donate")],
+  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .ui-card-link"); }],
+  ["scripts docs", page => go(page, "plugin-docs")],
+  ["changelog", page => go(page, "changelog")],
+  ["settings", page => go(page, "settings")],
+  ["support", async page => { await page.click("#cee-tab-start"); await page.click("#cee-tab-support"); }],
+  ["about", page => page.evaluate(() => { location.hash = "about"; })],
+];
+
+const track = () => h.file("Mein Track.wav", toWav16(drumTrack(125, 8, 1)));
+/** The pages around samples, empty and with something in them; the app's side is played by support/ai-app.mjs. */
+const SAMPLE_PAGES = [
+  ["catalogs", page => page.click("#cee-tab-sample-catalog")],
+  ["catalog", async page => { await page.click("#cee-cat-new"); await page.setInputFiles("#cee-add-files", [h.file("Kick.wav", wav({ frames: 9000 }))]); await page.locator("#cee-sampleset .cee-sf-row").first().waitFor(); }],
+  ["editor", page => page.click("#cee-tab-sample-editor")],
+  ["editor with a track", async page => { await page.setInputFiles("#cee-edit-file", track()); await page.locator("#cee-edit-result").waitFor(); }],
+  ["stems", page => page.click("#cee-tab-stems")],
+  ["stems of a song", async page => { await page.setInputFiles("#cee-stems-file", track()); await page.click("#cee-stems-go"); await page.locator("#cee-stems-play:enabled").waitFor(); }],
+  ["generator", page => page.click("#cee-tab-sample-ai")],
+  ["generator, what", page => page.click("#cee-sample-ai-shot-card")],
+  ["generator, style", page => page.locator("#cee-sample-ai-shot .ui-chip").first().click()],
+  ["generator, sound", page => page.click("#cee-sample-ai-next")],
+  ["generator, made", async page => { await page.click("#cee-sample-ai-next"); await page.click("#cee-sample-ai-go"); await page.locator("#cee-sample-ai-new .cee-sound").first().waitFor(); }],
+  ["generated", page => page.click("#cee-sample-ai-all")],
 ];
 
 let h;
@@ -210,14 +245,19 @@ function againstSpec(component, style, wide) {
   return out.map(f => `${component} (${style.element}): ${f}`);
 }
 
-test("every page keeps DESIGN.md: spacing levels, no overlap, components as specified and alike on every page", async () => {
-  const page = await open();
+/** Shows the pages one after the other and fails with what they break of DESIGN.md. */
+async function keepsDesign(page, pages) {
   const findings = [];
   const looks = {};
-  for (const [id, show] of PAGES) {
+  for (const [id, show] of pages) {
     await page.setViewportSize(VIEWPORTS[0]);
     await show(page);
+    // An intro still moving (the welcome's title) would count as an overlap: measure once it has settled. One that is
+    // cancelled meanwhile (its element redrawn) rejects with an AbortError, and it has stopped moving all the same.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     for (const f of await structure(page)) findings.push(`${id}: ${f}`);
+    // A card under the pointer is lifted and lighter: measure every card at rest.
+    await page.mouse.move(0, 0);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -244,4 +284,28 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   const unique = [...new Set(findings)];
   assert.deepEqual(unique, [], `${unique.length} findings against DESIGN.md:\n${unique.join("\n")}`);
   assert.deepEqual(page.errors, []);
+}
+
+test("every page keeps DESIGN.md: spacing levels, no overlap, components as specified and alike on every page", async () => {
+  await keepsDesign(await open(), PAGES);
+});
+
+test("the sample pages of the app keep DESIGN.md too", async () => {
+  const page = await h.page();
+  await aiApp(page, aiStatus({ ram: 32, installed: ["stems-4", "sound-sfx"] }));
+  await page.goto(`${h.url}#sample-catalog`);
+  await page.locator("#cee-cat-new").waitFor();
+  await keepsDesign(page, SAMPLE_PAGES);
+});
+
+test("two buttons of a row share a line on a phone", async () => {
+  const page = await open();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [a, b] = await page.evaluate(() => {
+    const row = Object.assign(document.createElement("div"), { className: "actions" });
+    row.innerHTML = '<button class="btn">Auf die Karte legen</button><button class="btn">Firmware auf der Karte zeigen</button>';
+    document.querySelector("main").prepend(row);
+    return [...row.children].map(x => { const { top, width, height } = x.getBoundingClientRect(); return { top, width, height }; });
+  });
+  assert.deepEqual(a, b, "same line, width and height");
 });

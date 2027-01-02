@@ -87,6 +87,7 @@ reads each sample back with 0xA9 (shortcut_cases.case_sample_dsp). Every other r
 """
 
 from collections import Counter
+from machine import DSP_CTRL, DSP_DATA, DSP_SYNC
 
 MAILBOX = 0xFF900A34
 FIFO = (0xFF900018, 0xFF900098)
@@ -95,11 +96,14 @@ SET_PARAMS = 0                  # command: set DSP parameters
 COMMANDS = {"sampler": 0x3C, "synth": 0x3A}     # mailbox commands the DSP's jump table takes (0xFFA04F0A, blue 0xFFA04E6A)
 PART_ON = {"sampler": 0x2C2, "synth": 0x2A8}   # the part's switch at the DSP, parameter of part 0
 PART_STRIDE = 0x6D              # parameters per part
+SAMPLE_END = 0x1C65EC0          # end of the sample memory (tools/patch/sample_swap_io.py DSP_END); patch state lies above
+IFX_QUIET_ARM = 0x01F1A030      # 1 once the runtime verified its uploaded IFX quiet code (tools/patch/ifx_quiet_dsp.s, STATE + 0x30)
 PARTS = 16
 READ, WRITE, CTRL_WORDS = 0xA9, 0xAB, 7
 L1 = 0xFF800000                 # below: the DSP's SDRAM (sample memory), what the CPU uploaded reads back as written
 PEAK = 0xFF9030F4               # output peak, left at +0, right at +4
 FULL_SCALE = 0x7FFFFFFF
+UNITS = 0xFF9007CC              # one byte a field: the unit it holds, two fields a part
 FIFO_END, FIFO_TEMPO, FIFO_CHANNELS = 62, 0x20, 33
 VOICE, VOICE_WORDS, VOICES = 0x43AB, 0x1A, 24     # voice v is the block VOICE + VOICE_WORDS * v, word 0 its gate
 TEMPLATE = 0x18                 # part p's voice template is the block TEMPLATE + VOICE_WORDS * p
@@ -123,7 +127,8 @@ class DspModel:
     """What the CPU told the DSP over the host port, and the DSP's answer to the reads the model knows."""
 
     def __init__(self, machine):
-        from machine import DSP_CTRL, DSP_DATA, DSP_SYNC
+        if getattr(machine, 'dsp_backend', None) is not None:
+            raise ValueError('a DSP model cannot replace Blackfin backend responses')
         self.m = machine
         self.synth = machine.profile.build == "synth"
         self.part_base = PART_ON["synth" if self.synth else "sampler"]
@@ -221,12 +226,13 @@ class DspModel:
         return [w - 0x10000 if w & 0x8000 else w for w in (self.mem.get(addr + 2 * i, 0) for i in range(count))]
 
     def uploaded(self, since=0):
-        """(start, end) byte span of the uploads after index `since` into `uploads`, or None."""
-        spans = [(a, a + 2 * n) for _, a, n in self.uploads[since:]]
+        """(start, end) byte span of the sample memory uploads after index `since` into `uploads`, or None."""
+        spans = [(a, a + 2 * n) for _, a, n in self.uploads[since:] if a < SAMPLE_END]
         return (min(a for a, _ in spans), max(b for _, b in spans)) if spans else None
 
     def answers(self, addr):
-        return PEAK <= addr < PEAK + 8 or (addr < L1 and addr in self.mem)
+        return (PEAK <= addr < PEAK + 8 or UNITS <= addr < UNITS + 32 or slot(VOICE) <= addr < slot(VOICE + VOICE_WORDS * VOICES)
+                or (addr < L1 and addr in self.mem))
 
     def read(self, addr):
         """The 16-bit word the DSP hands back at `addr`."""
@@ -234,6 +240,9 @@ class DspModel:
         if PEAK <= base < PEAK + 8:
             value = max(self.word(base), min(self.level[(base - PEAK) // 4], FULL_SCALE))
             return value >> 16 if addr & 2 else value & 0xFFFF
+        if UNITS <= addr < UNITS + 32:
+            first, second = (self.effects.get(addr - UNITS + i, {}).get("unit") or 0 for i in (0, 1))
+            return first | second << 8
         return self.mem.get(addr, 0)
 
     def output(self, left, right=None):
@@ -284,6 +293,7 @@ class DspModel:
             voice, j = divmod(dst - VOICE, VOICE_WORDS)
             if k == j == 0 and 0 <= part < PARTS and 0 <= voice < VOICES:
                 self.voice_part[voice] = part
+                self.put(slot(dst + VOICE_WORDS - 1), 2 * part)
         elif cmd == 0x16:
             for i in range(n):
                 if 3 + 3 * i < len(d):
@@ -426,6 +436,15 @@ class DspModel:
         """True or False: the part's IFX ON at the DSP; None when the firmware never sent it."""
         value = self.part_value(part, IFX_ON)
         return None if value is None else value != 0
+
+    def ifx_computes(self, part):
+        """True or False: the DSP runs the part's insert effect calls; None when the firmware never sent IFX ON.
+        The original program runs them with IFX ON at 0 too. Once the BLECH runtime armed its IFX quiet code
+        (IFX_QUIET_ARM), IFX ON at 0 skips them as soon as the DSP's own ramp of the IFX gain reached 0."""
+        on = self.ifx_on(part)
+        if on is None:
+            return None
+        return on or self.mem.get(IFX_QUIET_ARM) != 1
 
     def notes(self, part=None, since=0):
         """Device times (ms) at which a voice opened its gate after `since` (an index into `gates`), for one part or all."""

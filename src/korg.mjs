@@ -247,3 +247,65 @@ export function makeKorg({ session, emulator }, { hooks = {}, print = null } = {
     fx: { mfx: n => slotName("mfx", n), ifx: n => slotName("ifx", n) },
   };
 }
+
+/**
+ * KORG for a session on the real Electribe, used when no emulator is there to rehearse in. Only what the device takes the
+ * way its own panel does goes through: keys, the dial, knobs, pads, the touchpad (DeviceSession.panel, the same route as the
+ * emulator drawing's controls) and reading the display and the screen. Everything that writes or runs code is refused in
+ * words, since that always goes through a test in the emulator first.
+ */
+export function makeDeviceKorg(session, { refusal = () => localize("Dieser Befehl schreibt ins Gerät oder führt Code aus. Das geht nur nach einer Probe im Emulator, und der Emulator läuft nicht, solange die Electribe verbunden ist.") } = {}) {
+  const buttons = Object.fromEntries(BUTTONS.map(b => [b.id, b.index]));
+  const encoders = Object.fromEntries(ENCODERS.map(e => [e.id, e.index]));
+  const knobs = Object.fromEntries(KNOBS.map(k => [k.id, k.index]));
+  const named = (table, name, what) => {
+    const index = typeof name === "number" ? name : table[name];
+    if (index === undefined || !Object.values(table).includes(index)) throw new Error(localize("Kein {what} „{name}“. Namen: {names}", { what: localize(what), name, names: Object.keys(table).join(", ") }));
+    return index;
+  };
+  const needsEmulator = () => { throw new Error(refusal()); };
+  const cmd = c => session().panel(c);
+  return {
+    help: () => HELP.map(x => localize(x)).join("\n"),
+    buttons: Object.keys(buttons),
+    screen: {
+      set: needsEmulator,
+      async get() { return toRows(await session().readDisplay()); },
+      state() { return session().screen(); },
+    },
+    exec: needsEmulator,
+    async press(name) {
+      const index = named(buttons, name, "Taste");
+      await cmd({ kind: "button", index, down: true });
+      await cmd({ kind: "button", index, down: false });
+      return `${name} gedrückt`;
+    },
+    async hold(name, down = true) {
+      await cmd({ kind: "button", index: named(buttons, name, "Taste"), down });
+      return `${name} ${down ? "gedrückt" : "losgelassen"}`;
+    },
+    async release() { await cmd({ kind: "release" }); return "alles losgelassen"; },
+    async turn(delta, encoder = 0) {
+      await cmd({ kind: "encoder", index: named(encoders, encoder, "Drehgeber"), delta });
+      return `um ${delta} gedreht`;
+    },
+    async knob(name, value) {
+      await cmd({ kind: "knob", index: named(knobs, name, "Regler"), value });
+      return `${name} auf ${value}`;
+    },
+    async pad(n, { velocity = 100, hold = false } = {}) {
+      if (!Number.isInteger(n) || n < 1 || n > PADS.length) throw new RangeError(localize("Pad 1 bis {max}", { max: PADS.length }));
+      await cmd({ kind: "pad", index: n - 1, down: velocity > 0, velocity });
+      if (velocity && !hold) await cmd({ kind: "pad", index: n - 1, down: false });
+      return velocity ? `Pad ${n} ${hold ? "gedrückt" : "angeschlagen"}` : `Pad ${n} losgelassen`;
+    },
+    async touch(x, y) {
+      await cmd({ kind: "touch", x, y, down: true });
+      await cmd({ kind: "touch", x, y, down: false });
+      return `Touchpad bei ${x}, ${y} berührt`;
+    },
+    testMode: needsEmulator,
+    ram: new Proxy({}, { get: () => needsEmulator }),
+    fx: { mfx: needsEmulator, ifx: needsEmulator },
+  };
+}

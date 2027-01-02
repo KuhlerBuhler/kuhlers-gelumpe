@@ -34,6 +34,7 @@
     "test:all": "node tools/test-all.mjs",
     "test:emu": "node tools/test-runner.mjs emu",
     "emu": "node tools/emu/start.mjs",
+    "emu:esx": "node tools/emu/start.mjs --esx",
     "setup:emu": "node tools/emu/setup.mjs",
     "build:sidecar": "node tools/emu/build-sidecar.mjs",
     "release": "node tools/release.mjs",
@@ -45,15 +46,15 @@
   },
   "license": "AGPL-3.0-only",
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
-    "@codemirror/autocomplete": "^6.20.3",
+    "@axe-core/playwright": "^4.14.0",
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/language": "^6.13.1",
-    "@codemirror/lint": "^6.9.7",
+    "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.14",
+    "@codemirror/view": "^6.43.15",
     "@lezer/highlight": "^1.2.5",
     "esbuild": "^0.28.2",
-    "playwright": "^1.63.0"
+    "playwright": "^1.65.1"
   }
 }

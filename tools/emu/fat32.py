@@ -161,12 +161,12 @@ def geometry(size):
         fatsz = need
 
 
-def format_image(size, label="GELUMPE", volume_id=None):
-    """A freshly formatted card: MBR, one FAT32 partition, an empty root directory."""
+def format_image(size, label="GELUMPE", volume_id=None, img=None):
+    """A freshly formatted card: MBR, one FAT32 partition, an empty root directory. `img`: the zeroed buffer to use."""
     spc, fatsz, clusters = geometry(size)
     if clusters < MIN_CLUSTERS:
         raise FatError("Zu wenige Cluster für FAT32.")
-    img = bytearray(size)
+    img = bytearray(size) if img is None else img
     total = size // SECTOR
     part = total - PARTITION_START
     entry = bytearray(16)
@@ -241,6 +241,7 @@ class Volume:
         for f in self.fats:
             f.release()
         self.fats = []
+        self.img = None             # a closed volume that something still names must not hold a whole card in memory
 
     # ---- FAT ---------------------------------------------------------------------
     def next(self, c):

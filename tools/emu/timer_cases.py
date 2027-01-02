@@ -23,6 +23,7 @@ import script_cases  # noqa: E402
 from firmware import identify  # noqa: E402
 from machine import load_flash  # noqa: E402
 from splash_cases import Dev  # noqa: E402
+import lifetime  # noqa: E402
 
 # state: 1 once the timer is set, 2 once it ran; armed and fired are the plugin's own clock (korg.millis) at both moments
 AFTER = """let state = 0; let armed = 0; let fired = 0;
@@ -96,10 +97,10 @@ class Watch:
     def var(self, name):
         entry = self.word(script_hooks.RUNTIME)
         for _ in range(16):
-            if not script_hooks.POOL <= entry < script_hooks.CARD:
+            if not script_hooks.POOL <= entry < script_hooks.POOL_END:
                 return None
             blob = self.word(entry + 4)
-            if script_hooks.POOL <= blob < script_hooks.CARD and bytes(self.dev.m.uc.mem_read(blob + 36, 16)).split(b"\0")[0] == self.name:
+            if script_hooks.POOL <= blob < script_hooks.POOL_END and bytes(self.dev.m.uc.mem_read(blob + 36, 16)).split(b"\0")[0] == self.name:
                 return signed(self.word(self.word(entry + 8) + 4 * self.symbols[name]["slot"]))
             entry = self.word(entry)
         return None
@@ -257,7 +258,6 @@ def playtakt_cases(payload, flash):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

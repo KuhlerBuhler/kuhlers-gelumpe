@@ -1,23 +1,43 @@
 # Architektur
 
-Wie der Editor Änderungen prüft und zum Gerät bringt. Die Karte der Felder steht
+Wie der Editor Änderungen prüft und zum Gerät bringt. Die Karte der Felder (die [Gerätekarte](glossary.md#geraetekarte)) steht
 in [geraetekarte.md](geraetekarte.md), der Linter in [linter.md](linter.md), die
 Grundlagen der Patches in [patcher.md](patcher.md).
 
 ## Bauweise
 
-Eine statische Seite ohne Server, verteilt nur als App (Tauri). Die App lädt die Seite
-und startet den Emulator-Dienst selbst.
+Eine statische Seite ohne eigenen Server. Es gibt sie als App (Tauri) für Windows, macOS, Linux und Android und als Website.
+Die App lädt die Seite und startet die Emulator-Dienste selbst, den der Electribe 2 und den der [ESX-1](glossary.md#esx-1).
+Der Website fehlt alles, was den Rust-Teil oder einen Emulator-Dienst braucht.
 
 - Die Electribe hängt am Rechner. Auf macOS und Linux sendet und empfängt die Desktop-App
   MIDI nativ über den Rust-Teil von Tauri: CoreMIDI auf macOS und ALSA unter Linux.
   Die Oberfläche benutzt dafür eine interne Schnittstelle.
-  Beim Start mit `npm start` bleibt es bei Web MIDI mit SysEx in Chrome oder Edge. Safari
-  kann das nicht. Unter Windows bleibt die App vorerst auf dem bisherigen Web-MIDI-Weg.
-- Die Firmware kommt von der eigenen Platte und verlässt den Rechner nie. Es
-  liegt nirgends Korg-Firmware auf einem Server.
+  Beim Start mit `npm start` bleibt es bei Web MIDI mit [SysEx](glossary.md#sysex) in Chrome oder Edge. Safari
+  kann das nicht. Unter Windows läuft die App über Web MIDI (`nativeMidi` ist dort aus, `src-tauri/src/desktop.rs`),
+  auf Android über das Web MIDI der WebView (`src-tauri/src/mobile.rs`).
+- Den Ton der Electribe über USB liest, spielt und speichert ebenfalls der Rust-Teil (`src-tauri/src/sound.rs`),
+  auf Android öffnet `UsbSound.kt` das Gerät für ihn ([usb.md](hintergrund/usb.md#usb-audio-app)).
+- Die Firmware kommt von der eigenen Platte oder, nach Zustimmung zu Korgs Lizenz, direkt von Korgs Server
+  (`src-tauri/src/korg.rs`), und verlässt den Rechner nie. Auf einem Server des Projekts liegt keine Korg-Firmware.
 - Der Kern in `src/` läuft ohne Node-Bibliotheken im Browser, mit Ausnahme von
   `src/node.mjs`. Die Simulation kann sich als MIDI-Port ausgeben.
+
+### Wo was liegt
+
+| Bereich | Seite | Kern und Rust |
+|---|---|---|
+| Kataloge und Samples am Gerät oder auf der Karte | `sampleset.mjs`, `catalogs.mjs`, `catalog-write.mjs` | `src/sample-file.mjs`, `src/sample-catalog.mjs`, `src/sample-edits.mjs`, `src/usb-sample-file.mjs` |
+| Sample Editor | `sample-editor-page.mjs`, `sound-editor.mjs`, `sound-save.mjs` | `src/sound-edit.mjs`, `src/loop-cut.mjs`, `src/time-stretch.mjs`, `src/bpm-detect.mjs`, `src/key-detect.mjs` |
+| Sample Generator und Stem Extractor ([KI-Werkzeuge](ki-werkzeuge.md)) | `sample-ai-page.mjs`, `sample-sounds.mjs`, `stems-page.mjs`, `ai-client.mjs` | `src/sound-words.mjs`, `src/ai-fit.mjs`, `src-tauri/src/ai/`, `tools/ai/` |
+| SD-Karte | `card-files.mjs`, `mounted-card.mjs`, `sdcard.mjs` | `src/card-files.mjs`, `src-tauri/src/card_folder.rs`, `src-tauri/src/blech_card.rs` |
+| Aufnahmen und USB-Ton | `recordings.mjs`, `usb-sound.mjs` | `src-tauri/src/sound/` |
+| Animationen und Startbild | `animations.mjs`, `splash.mjs`, `media-usb.mjs` | `src/loading-anim.mjs`, `src/splash-bmp.mjs`, `src/usb-update.mjs` |
+| ESX-1 ([Patcher](esx-patcher.md)) | `patcher-esx.mjs`, `panel-esx.mjs` | `src/esx-file.mjs`, `tools/esx/` |
+| [Konto](konto.md) und [Nutzungsanalyse](analytics.md) | `account.mjs`, `account-client.mjs`, `analytics.mjs` | `src/account-config.mjs`, `src/analytics-config.mjs`, `src-tauri/src/account.rs` |
+| Datei an ein anderes GELUMPE in der Nähe | | `src-tauri/src/nearby/` |
+
+Die Dateien der Spalte "Seite" liegen in `site/app/`.
 
 ### MIDI-Transport
 
@@ -56,11 +76,11 @@ lange halten.
 | Pattern senden | bis zum nächsten Pattern-Wechsel, dauerhaft erst mit Write am Gerät oder über die Backup-Datei | Patterns, Expertenmodus für Pattern-Felder |
 | Firmware schreiben | dauerhaft | alles, was in der Firmware liegt |
 
-Dazu kommt Laden und Speichern der Backup-Dateien `.e2sallpat` ganz ohne Gerät.
+Dazu kommt Laden und Speichern der Backup-Dateien `.e2sallpat` (siehe [Glossar](glossary.md#e2sallpat)) ganz ohne Gerät.
 Patterns und Globals gehen über Korgs eigene Nachrichten und brauchen weder
 Hacktribe noch eine Firmware-Datei. RAM- und Firmware-Funktionen gibt es nur, wenn
-das Gerät eigene Befehle dafür kennt: BLECHTRIBEs (`0x60` bis `0x63`, auch auf Korgs
-Original) oder Hacktribes (`0x52` bis `0x57`). Ohne beide kommt Schweigen, darum wird
+das Gerät eigene Befehle dafür kennt: BLECHTRIBEs (`0x60` bis `0x67`, `0x6F` und `0x71` bis `0x77`, auch auf Korgs
+Original, `BLECH` in `src/protocol.mjs`) oder Hacktribes (`0x52` bis `0x57`). Ohne beide kommt Schweigen, darum wird
 bei der Gerätesuche zuerst BLECHTRIBEs INFO gefragt, dann Hacktribes Lesen, und die
 Funktionen werden sonst ausgeblendet. Mit BLECHTRIBE gehen auch Flash lesen (`0x64`) und Code
 ausführen (`0x6F`) über BLECHTRIBE; die Firmware mit BLECHTRIBE verwirft Hacktribes Befehle, außer nach
@@ -85,7 +105,7 @@ ist eine Auswahl der sieben gemessenen Wellenformen. Alles ist im Emulator an En
 nicht gehört. Die Regeln in `src/modtable-rules.mjs` warnen, wo ein Wert die gemessenen Bereiche
 verlässt ([Linter](linter.md)).
 
-**Samples (Seite Samples).** Die Seite liest die Namenstabelle aus dem RAM des Emulators oder des
+**Samples (Seite Samples, nicht in der Navigation, nur mit `?labs`, siehe [Entscheidungen](entscheidungen.md)).** Die Seite liest die Namenstabelle aus dem RAM des Emulators oder des
 verbundenen Geräts, öffnet ein Sample mit den gelesenen Werten und ändert Name und Tune. Mehr
 schreibt sie nicht: das Namensfeld (16 Byte) und das Tune-Byte je Sample sind die zwei Felder der
 Karte, die am Gerät geschrieben wurden ([Namen](messungen/2026-10-07-sample-name-ram.md),
@@ -100,12 +120,12 @@ Karte schreibt, ist nicht gemessen; die Seite sagt das und rät, mit einem Verlu
 
 ## Der Türsteher
 
-Jede Änderung läuft vor dem Senden durch zwei Stufen.
+Der [Türsteher](glossary.md#tuersteher) prüft jede Änderung, bevor sie ans Gerät geht. Jede Änderung läuft vor dem Senden durch zwei Stufen.
 
 **1. Linter.** Die Regeln aus [linter.md](linter.md), erweitert von FX auf alle
 Bereiche. Jede Regel stammt aus einem Fehler, der schon etwas gekostet hat.
 
-**2. Probelauf.** Die Simulation bekommt exakt den Byte-Strom, der gleich ans
+**2. Probelauf.** Die Simulation (der [Emulator](emulator.md)) bekommt exakt den Byte-Strom, der gleich ans
 Gerät ginge, und spielt ihn gegen eine Kopie durch. Das fängt, was der Linter
 nicht sehen kann: falscher Kanal, eine Schreibnachricht ohne Adresse davor, der
 Kodierfehler bei Längen mit Rest sechs.
@@ -247,11 +267,11 @@ Entscheidungen dabei:
   wiederholt. Am Gerät lesen nur die Teile, die zu einem Schreiben gehören: die
   Sicherung davor, das Zurücklesen danach, die Prüfung von Firmware-Code vor dem
   Ausführen.
-  Das gilt auch für `ram.snapshot`, `ram.diff` und `ram.search` (Idee 11): ein Skript, das nur liest, ist
+  Das gilt auch für `ram.snapshot`, `ram.diff` und `ram.search`: ein Skript, das nur liest, ist
   probierbar und nicht sendbar.
 - **Tastendrücke** (`KORG.press`, `KORG.turn`) gehen mit dem BLECHTRIBE-Satz über `KORG.exec` und damit auch ans
   Gerät ([Messung](messungen/2026-10-22-tasten-vom-rechner.md)); ohne ihn drückt `KORG.press` nur im Emulator.
-  Ab 1.3.8 gehen so auch Regler, Pads, Touchpad, gehaltene Tasten und der Test-Modus (`KORG.knob`, `KORG.pad`,
+  Mit BLECHTRIBE gehen so auch Regler, Pads, Touchpad, gehaltene Tasten und der Test-Modus (`KORG.knob`, `KORG.pad`,
   `KORG.touch`, `KORG.hold`, `KORG.testMode`, [Test-Modus](test-modus.md)).
 - **Zurückschreiben** nach Code nimmt die Bytes, die das Gerät vorher hatte, nicht
   die des Emulators.
@@ -333,19 +353,20 @@ ausgelieferte Seite.
 ## Oberfläche und Design
 
 Die Oberfläche entsteht aus der Karte (`site/app/fields.mjs`): Auswahl bis fünf
-Werte als `ui-segmented`, mehr als `ui-select`, An/Aus als `ui-switch`, Zahlen als
+Werte als `ui-segmented`, mehr als `select`, An/Aus als `ui-switch`, Zahlen als
 `ui-range`, der Klartext im `output` und in `aria-valuetext`. Ein Gerätewert
 außerhalb des bearbeitbaren Bereichs wird angezeigt, wie er ist, und erst ersetzt,
 wenn jemand den Regler bewegt.
 
-Das Design liegt in `site/design/` (Tokens, Komponenten, Schriften). Regeln:
+GELUMPEs Design-System liegt in `site/design/` (Tokens, Komponenten, Schriften). Regeln:
 
 - Tokens statt roher Farben oder Pixelwerte.
 - Standard-Klassen (`ui-*`) werden nicht umdefiniert, eigene Klassen tragen das
   Präfix `cee-`.
 - Keine Farbverläufe, Status nie nur über Farbe (der Türsteher sagt immer das Wort
   dazu), Tippflächen mindestens 44 px.
-- Der Editor bekommt keine Design-System-Seite, keine Übersicht aller Komponenten.
+- Die Design-System-Seite in `tools/designsystem/` zeigt Tokens und Bausteine. Es gibt sie nur auf dem
+  lokalen Server unter `/designsystem/`, nicht auf der Website und nicht in der App;
   `test/design.test.mjs` hält das fest.
 - Das Gerät im Emulator ist eine flache Zeichnung aus Tokenfarben (`site/app/panel.mjs`),
   ohne Foto, Logo oder Markennamen; auch das prüft ein Test.

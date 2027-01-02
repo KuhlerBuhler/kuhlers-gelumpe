@@ -100,6 +100,35 @@ describe("a session on the emulator with BLECH", { concurrency: 2 }, () => {
         await assert.rejects(s.sender.blechWrite(0xc0100000, new Uint8Array(16)), e => e.kind === "protected" && /verweigert/.test(e.message));
         await assert.rejects(s.sender.blechRead(0xc7fffff0, 32), e => e.kind === "protected");
       });
+
+      test("the drawing's controls reach the firmware through the runtime's remote, as on a real device (DeviceSession.panel)", async () => {
+        const { s } = await connect();
+        const press = async index => {
+          await s.panel({ kind: "button", index, down: true });
+          await emu.settle(150);
+          await s.panel({ kind: "button", index, down: false });
+          await emu.settle(400);
+        };
+        const stubBuffer = () => s.readRamBlock(0xc1000000, 56).then(b => Array.from(b));
+        const before = await stubBuffer();
+        assert.equal((await s.screen()).mode, 1, "main screen");
+        await press(0x09);                               // MENU
+        for (let i = 0; i < 5; i++) await press(0x0c);   // Edit ►
+        assert.equal((await s.screen()).pageName, "MFX TYPE");
+        await press(0x0d);                               // EXIT
+        assert.equal((await s.screen()).mode, 1, "back on the main screen");
+        await s.panel({ kind: "encoder", index: 4, delta: 1 });
+        await emu.settle(300);
+        assert.equal((await s.screen()).overlay?.kind, 23, "IFX TYPE turned: its window");
+        await press(0x0d);
+        // A pad held and let go, a knob and the touchpad: each taken by the runtime (panel() resolves only then).
+        await s.panel({ kind: "pad", index: 4, down: true, velocity: 100 });
+        await s.panel({ kind: "pad", index: 4, down: false });
+        await s.panel({ kind: "knob", index: 0, value: 200 });
+        await s.panel({ kind: "touch", x: 600, y: 300, down: true });
+        await s.panel({ kind: "touch", down: false });
+        assert.deepEqual(await stubBuffer(), before, "the stub buffer has its bytes back");
+      });
     });
   }
 });

@@ -6,7 +6,7 @@ import { plan, sampleWrites, allowedRegions } from "../src/plan.mjs";
 import { regionCheck } from "../src/gate.mjs";
 import { describeMessage, writeRamAddress } from "../src/protocol.mjs";
 import { lintSample, TUNE_SEEN } from "../src/sample-rules.mjs";
-import { readSample, readSampleNames, SAMPLE_COUNT } from "../src/samples.mjs";
+import { readSample, readSampleNames, categoryName, SAMPLE_COUNT } from "../src/samples.mjs";
 import { DeviceSession, electribePorts } from "../src/session.mjs";
 import { installWebMidiStub } from "../src/webmidi.mjs";
 import { sha256 } from "../src/firmware.mjs";
@@ -222,4 +222,17 @@ test("live: a failed write is reported with the sample it hit and what the read-
   assert.equal((await session.resolve("restore")).ok, true);
   assert.equal((await session.readSample(652)).name, "Blech");
   assert.deepEqual(sim.faults, []);
+});
+
+test("the category shows as the firmware's text, the number when it has none, dashes on an oscillator", () => {
+  const sample = (category, importNumber = 500) => ({ category, importNumber });
+  assert.equal(categoryName(sample(2)), "Kick");
+  assert.equal(categoryName(sample(13), "hacktribe"), "Perc.");
+  assert.equal(categoryName(sample(17)), "Wave", "Hacktribe's text");
+  assert.equal(categoryName(sample(17), "stock"), "User", "Korg's text");
+  assert.equal(categoryName(sample(8), "stock"), "Shots");
+  assert.equal(categoryName(sample(8)), "Instr");
+  assert.equal(categoryName(sample(18)), "18", "no text: the number");
+  assert.equal(categoryName(sample(2, 49)), "---", "an oscillator slot");
+  assert.equal(categoryName(sample(2, 50)), "Kick");
 });

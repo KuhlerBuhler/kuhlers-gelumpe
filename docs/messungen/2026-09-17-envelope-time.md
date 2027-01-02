@@ -1,6 +1,7 @@
 # Hüllkurve (Part-Byte 20 Attack, 21 Decay)
 
-Gemessen 2026-09-17. Beide benutzen dieselbe Zeitkurve, ab Byte 16
+Gemessen 2026-09-17. Überholt: Decay läuft halb so schnell wie Attack, die Zeiten stehen in
+[Hüllkurve](../hintergrund/huellkurve.md). Beide benutzen dieselbe Zeitkurve, ab Byte 16
 deckungsgleich.
 
 | Byte | Zeit |

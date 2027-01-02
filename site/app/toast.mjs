@@ -1,14 +1,18 @@
 /**
- * The one toast of the app: a small bubble bottom right. Success and info go away by themselves, an error stays until
- * it is closed. Success and info are announced politely, errors at once (two live regions in one popover layer).
+ * The one toast of the app: a small bubble bottom right. Every toast goes away by itself, success and info after a few
+ * seconds, an error or a warning later; only one for a running step stays until that step closes it. A toast says what
+ * the page does not show already. Success and info are announced politely, errors at once (two live regions in one popover layer).
  * Infos, warnings and errors never stand in the page itself, they all come here; a screen-reader line may keep them too.
  * Every error carries "Frag Blechy": it opens the Blechy page, where Blechy quotes the error and walks through it.
  */
+import { isText } from "../../src/text.mjs";
+import { track } from "./analytics.mjs";
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
 import { t } from "./i18n.mjs";
 
-const AUTO_MS = 5000;
+const SHORT_MS = 5000;
+const LONG_MS = 30_000;
 /** The event site/app/rescue.mjs listens for (RESCUE_EVENT there; not imported, so the toast stays without the page). */
 const RESCUE_EVENT = "cee-rescue";
 /** Where an error's "Frag Blechy" goes when the caller names no topic: Blechy asks what in the app sticks. */
@@ -28,6 +32,13 @@ function mount() {
   layer.append(polite, assertive);
   document.body.append(layer);
   raise();
+  // --toast-room: the height the toasts take from the bottom of the window, for controls that must stay clear of them.
+  const room = () => {
+    const box = layer.getBoundingClientRect();
+    document.documentElement.style.setProperty("--toast-room", box.height ? `${Math.ceil(innerHeight - box.top)}px` : "0px");
+  };
+  new ResizeObserver(room).observe(layer);
+  addEventListener("resize", room);
   // A dialog opened later lies above the layer and its backdrop blurs the toasts: put the layer back on top.
   new MutationObserver(changes => { if (changes.some(c => c.target.localName === "dialog")) raise(); }).observe(document.body, { subtree: true, attributeFilter: ["open"] });
 }
@@ -42,15 +53,19 @@ function raise() {
 }
 
 /**
- * @param {string} message
- * @param {"ok"|"info"|"error"} [kind]
- * @param {{stay?: boolean, action?: {label: string, run: () => void}, help?: string, helpLabel?: string}} [options] stay: an info or ok toast
- *   that waits to be closed, like an error; action: a button in the toast that runs and closes it; help: the node of the
+ * @param {string|{key: string, vars?: object}} message
+ * @param {"ok"|"info"|"warn"|"error"} [kind]
+ * @param {{stay?: boolean, long?: boolean, action?: {label: string, run: () => void}, help?: string, helpLabel?: string, errorCode?: string}} [options] stay: for a
+ *   running step, the caller closes the toast; long: an ok or info toast with steps to read, shown as long as an error; action: a button in the toast that runs and closes it; help: the node of the
  *   Blechy page (FLOW in data/rescue.mjs) an error's "Frag Blechy" opens after the quote, default the app question;
  *   helpLabel: another label for that button, where the way to the Blechy page is the point (the patcher)
  * @returns {() => void} closes the toast
  */
-export function toast(message, kind = "info", { stay = false, action = null, help = HELP_DEFAULT, helpLabel = null } = {}) {
+export function toast(message, kind = "info", { stay = false, long = false, action = null, help = HELP_DEFAULT, helpLabel = null, errorCode } = {}) {
+  if (isText(message)) {
+    errorCode = message.key;
+    message = t(message);
+  }
   if (!message) return () => {};
   mount();
   // The same words again (a background check that fails every few seconds): the open toast stays, its time starts anew.
@@ -82,13 +97,17 @@ export function toast(message, kind = "info", { stay = false, action = null, hel
     location.hash = "rescue";
   });
   host.append(node);
+  if (kind === "error") track("toast_error", { error_code: errorCode, topic: help });
   raise();
-  const open = [...polite.children];
+  const open = [...host.children];
   for (const old of open.slice(0, Math.max(0, open.length - MAX))) old.remove();
   requestAnimationFrame(() => node.classList.add("visible"));
-  if (kind !== "error" && !stay) {
+  if (!stay) {
     let kept = false;
-    const arm = () => { clearTimeout(timer); if (!kept) timer = setTimeout(remove, AUTO_MS); };
+    const time = long || kind === "error" || kind === "warn" ? LONG_MS : SHORT_MS;
+    // Nobody reads a toast in a hidden window: its time starts anew when the window is back.
+    const over = () => { if (document.hidden) document.addEventListener("visibilitychange", arm, { once: true }); else remove(); };
+    const arm = () => { clearTimeout(timer); if (!kept) timer = setTimeout(over, time); };
     arm();
     node.restart = () => { if (!node.matches(":hover, :focus-within")) arm(); };
     node.keep = () => { kept = true; clearTimeout(timer); };

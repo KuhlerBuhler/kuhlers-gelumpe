@@ -6,37 +6,39 @@ the firmware and receives the display as a stream of server-sent events.
 Only the Python standard library is used. The service listens on 127.0.0.1
 (GELUMPE_HOST or --host, a container needs 0.0.0.0) and answers only requests
 that carry the token printed at start and come from an allowed origin, because
-any web page in the browser can reach 127.0.0.1.
+any web page in the browser can reach 127.0.0.1. That guard, the answers and the
+way out are http_service.py.
 """
 
-import _thread
 import argparse
 import base64
+import collections
 import hashlib
-import hmac
 import json
 import os
 import queue
-import secrets
 import shutil
 import signal
 import sys
-import tempfile
 import threading
 import time
 import traceback
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cardstore  # noqa: E402
 from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E402
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
-import lifetime  # noqa: E402
+import check_stop  # noqa: E402
+import http_service  # noqa: E402
+from http_service import Conflict  # noqa: E402
+import native_build  # noqa: E402
 from lcd import LcdResponse, taus  # noqa: E402
 from sdcard import SDCard  # noqa: E402
+from machine import Machine, hardware_flash  # noqa: E402
 
 MISSING_UNICORN = "Unicorn fehlt in diesem Python. Einmal npm run setup:emu ausführen, dann npm start neu starten."
 
@@ -56,6 +58,16 @@ FIRMWARE_AT = 0x20000       # where the flash holds the firmware image (machine.
 STEP_S = 0.02               # device time run between display checks
 UNPACED_STATUS_NS = 20_000_000   # without pacing the status carries the device time this often
 TOUCH_BUTTON = 0x22
+START_S = 0.6               # device time run before the page sees any of a start: cold code, about ten times slower than the device
+START_WAIT_S = 10.0         # but after this long the start is shown, as far as it is
+# Seen on the red device, 2026-12-23: about 2 s of white, empty display after the switch, then the start image for 1 to 2 s, then the
+# loading animation. The bootloader does not run here, and the emulated firmware shows the start image for only 0.3 s; what it waits
+# for on the device is open. The hold begins with the image, before the light dims for the first time: on the device that comes later.
+BOOTLOADER_S = 2.0
+START_IMAGE_HOLD_S = 1.2
+CARD_GAP_S = 1.0            # device time a card stays out while its files change (change_files)
+CARD_GAP_LIMIT_S = 15.0     # and the most the page waits for that
+COPY_NOTE_MAX = 16 << 20    # the list of files of a real card (POST /sd/copy/use)
 POWER_HOLD_S = 2.0          # the device switches off only after the switch is held this long
 MIDI_LIMIT = 0x10000        # a pattern dump is 18733 bytes, the whole MFX table in one write 59894
 # A running firmware refreshes the panel LEDs about 265 times a second; a hang
@@ -73,17 +85,12 @@ def blank_for(hardware, payload):
     except for Sampler code on the blue, which needs the blue's user-data mark (docs/ideen/65-blech-hacktribe-blau.md)."""
     if hardware != "blue" or payload is None or is_synth(payload):
         return None
-    from machine import hardware_flash
     return bytes(hardware_flash("blue"))
 
 
 def folder_of(vsb):
     """The folder below KORG/ the firmware in this VSB (header and payload) keeps its files in."""
     return card_folder(vsb)
-
-
-class Conflict(Exception):
-    """Fine request, wrong moment: the answer is 409 and the message says what to do first."""
 
 
 def panel_message(cmd):
@@ -125,19 +132,23 @@ def panel_message(cmd):
 
 
 def real_machine(payload, flash):
-    from machine import Machine
-    return Machine(payload, flash)
+    m = Machine(payload, flash)
+    by_block = getattr(m, "slices_by_block", None)      # only with the loop in C (native_core.py)
+    if by_block:
+        by_block()
+    return m
 
 
 def real_check(base, patched, flash, allow, allow_code=(), boot_flash=None, progress=None, quick=False, foreign=False):
-    from check import check
+    from check import check   # lazy: loads every case module, 0.5 s more on each service start
     return check(base, patched, flash, allow, allow_code, progress=progress, quick=quick, boot_flash=boot_flash, foreign=foreign)
 
 
-class Emulator:
+class Emulator(http_service.Events):
     """One emulated device, run on its own thread, paced to device time."""
 
     def __init__(self, factory=real_machine, power_hold=POWER_HOLD_S, checker=real_check, hang_s=HANG_S, cards=None, lcd_tau=(None, None), flash_store=None, pace=True):
+        super().__init__()
         self.factory = factory
         self.pace = pace                    # False: as fast as the CPU goes (tests), device time is then what a client waits on
         self.lcd_tau = taus(*lcd_tau)         # seconds a pixel takes to follow, dark and clear (lcd.py)
@@ -150,6 +161,8 @@ class Emulator:
         self.hang_s = hang_s
         self.checker = checker
         self.checking = threading.Lock()
+        self.pause_for_check = False        # the Android app: the check runs in this process, so the device waits meanwhile
+        self.held = False
         self.check_progress = {"state": "idle"}     # GET /check/progress: the last snapshot of check.py's progress, see progress.py
         self.power_hold = power_hold
         self.power_timer = None
@@ -159,56 +172,72 @@ class Emulator:
         self.ran = None                     # (machine, payload) of the last run, to see whether SOFTWARE UPDATE rewrote the firmware
         self.thread = None
         self.running = False
-        self.lock = threading.Lock()
         self.card_lock = threading.RLock()  # starting the device and changing a card exclude each other
-        self.clients = []
-        self.lagging = set()                # clients that lost an LED change: they get the whole table before the next one
+        self.start_events = None            # what a start shows, held with its device time until it is played (_play)
+        self.start_shift = 0                # ns the start image has stood longer than in the machine (_hold_start_image)
+        self.sent = {}                      # while it is held: the last of each kind the pages did get
         self.shade = None                   # the display levels last published, as the page gets them
         self.inputs = queue.Queue()
         self.midi_in = queue.Queue()
         self.card_ops = queue.Queue()       # card changes for the running machine
         self.adapter = True                 # on mains power, as a device on the desk; on battery SOFTWARE UPDATE refuses ("Battery Low")
         self.midi_dropped = 0               # SysEx that came before the device had reached the main screen
+        self.selftest = None                # what selftest() found, in the Android app only
         self.status = {"state": "empty", "booted": False, "speed": None, "device_ms": 0, "error": None, "card": self.card_summary(), "firmware": None}
 
     # ---- events --------------------------------------------------------------
-    def subscribe(self):
-        q = queue.Queue(maxsize=256)
-        with self.lock:
-            self.clients.append(q)
-        q.put(("status", self.status))
+    def greeting(self):
+        events = super().greeting()
         m = self.machine
-        if m is not None:
-            q.put(("display", self._display(m)))
+        if self.start_events is not None:
+            events.extend(list(self.sent.items()))
+        elif m is not None:
+            events.append(("display", self._display(m)))
             if self.shade is not None:
-                q.put(("shade", self.shade))
-            q.put(("leds", dict(m.leds)))
-            q.put(("backlight", self.light(m)))
-        return q
+                events.append(("shade", self.shade))
+            events.append(("leds", dict(m.leds)))
+            events.append(("backlight", self.light(m)))
+        return events
 
-    def unsubscribe(self, q):
-        with self.lock:
-            if q in self.clients:
-                self.clients.remove(q)
-            self.lagging.discard(q)
+    def report(self):
+        return {**self.status, "helpers": native_build.ways(), **({"selftest": self.selftest} if self.selftest else {})}
 
     def publish(self, kind, data, table=None):
-        """An event to every page. A slow page skips frames; one that missed LED changes gets `table`, the whole LED table,
-        before the next ones, so it never shows a state the firmware did not send."""
-        with self.lock:
-            for q in self.clients:
-                try:
-                    if table is not None and q in self.lagging:
-                        q.put_nowait(("leds", table))
-                        self.lagging.discard(q)
-                    q.put_nowait((kind, data))
-                except queue.Full:
-                    if table is not None:
-                        self.lagging.add(q)
+        """An event to every page. While a start runs ahead, what the machine's thread shows waits for its device time; the
+        status never waits."""
+        if self.start_events is not None and kind != "status" and threading.current_thread() is self.thread:
+            self.start_events.append((self.machine.time_ns + self.start_shift, kind, data, table))
+            return
+        super().publish(kind, data, table)
 
-    def set_status(self, **changes):
-        self.status = {**self.status, **changes}
-        self.publish("status", self.status)
+    def _play(self, until_ns=None):
+        """Send the held events up to a device time, None: all that are left."""
+        while self.start_events and (until_ns is None or self.start_events[0][0] <= until_ns):
+            kind, data, table = self.start_events.popleft()[1:]
+            if kind == "booted":
+                self.set_status(booted=True)
+                continue
+            if kind in ("display", "shade", "backlight"):
+                self.sent[kind] = data
+            elif kind in ("leds", "ledtrace"):
+                self.sent["leds"] = data if kind == "leds" else table
+            super().publish(kind, data, table)
+        if not self.start_events:
+            self.start_events = None
+
+    def _hold_start_image(self, m, lcd):
+        """The start image stands START_IMAGE_HOLD_S longer than the emulated firmware shows it: everything after it moves back by
+        that, and the LCD follows meanwhile."""
+        end = self.start_shift + round(START_IMAGE_HOLD_S * 1e9)
+        while self.start_shift < end:
+            self.start_shift = min(end, self.start_shift + round(STEP_S * 1e9))
+            if lcd.update(m.fb, m.time_ns + self.start_shift, getattr(m, "lcd_reverse", False)):
+                self.publish_shade(lcd)
+
+    @property
+    def in_use(self):
+        """The firmware runs, a check runs or a page listens."""
+        return self.live or self.checking.locked() or bool(self.clients)
 
     # ---- card ----------------------------------------------------------------
     def card_summary(self):
@@ -242,6 +271,40 @@ class Emulator:
                 self._card_change(lambda m: self._plug(m, None))
                 self.cards.eject()
         self.set_status(card=self.card_summary())
+
+    def change_files(self, change):
+        """`change()` on the files of the card, with the card out: one that is in comes out for it and goes in again. Not while
+        the firmware writes. The firmware looks at the card-detect input now and then, so the card stays out for CARD_GAP_S of
+        device time; swapped faster, it goes on with what it remembers of the old card (measured, docs/emulator.md)."""
+        with self.card_lock:
+            if not self.cards.inserted:
+                return change()
+            options, refused = self.card_raw, []
+
+            def out(m):
+                if refused or (self.card is not None and self.card.medium.busy()):
+                    refused.append(True)
+                else:
+                    self._plug(m, None)
+            try:
+                self._card_change(out)
+            except Conflict:
+                refused.append(True)        # a machine that takes it up later leaves the card in
+                raise
+            if refused:
+                raise Conflict("Die Electribe schreibt gerade auf die Karte. Versuch es gleich noch einmal.")
+            m = self.machine if self.live else None
+            since = m.time_ns if m else 0
+            self.insert_card(False)
+            try:
+                return change()
+            finally:
+                limit = time.monotonic() + CARD_GAP_LIMIT_S
+                while self.live and self.machine is m and m.time_ns - since < CARD_GAP_S * 1e9:
+                    if time.monotonic() > limit:
+                        raise Conflict("Die Karte ist jetzt draußen. Leg sie wieder ein.")
+                    time.sleep(0.01)
+                self.insert_card(True, options)
 
     def _plug(self, m, card):
         self.card = card
@@ -298,7 +361,9 @@ class Emulator:
         return {"available": True, "folder": str(c.dir), "korg": self.card_folder or "hacktribe",
                 "inserted": c.inserted, "running": self.live, "busy": self.card_busy(), "error": c.sync_error,
                 "card": (card or SDCard(c.image, **SDCard.options(self.card_raw))).describe() if c.inserted else None,
-                "stats": {"read": card.sectors_read, "written": card.sectors_written} if card else None}
+                "stats": {"read": card.sectors_read, "written": card.sectors_written} if card else None,
+                "size": cardstore.CARD_MB * cardstore.MIB, "cluster": cardstore.fat32.geometry(cardstore.CARD_MB * cardstore.MIB)[0] * 512,
+                "copy": {key: c.source[key] for key in ("root", "volume")} if c.source else None}
 
     def save_cards(self):
         if self.cards is not None:
@@ -309,7 +374,7 @@ class Emulator:
 
     @staticmethod
     def _display(m):
-        shown = m.shown() if hasattr(m, "shown") else bytes(b for row in m.fb for b in row)
+        shown = m.shown() if hasattr(m, "shown") else b"".join(map(bytes, m.fb))
         return base64.b64encode(shown).decode("ascii")
 
     @staticmethod
@@ -377,6 +442,24 @@ class Emulator:
         else:
             self.flash = bytes(data)
         self.publish("flash", {"loaded": True})
+
+    def reset_flash(self, hardware=None):
+        """Start over with an erased flash: patterns and Globals go, the card stays. The file is kept as a backup
+        (FlashStore.set_aside). A running device starts again. `hardware` counts only while no firmware is loaded."""
+        if self.firmware is not None:
+            hardware = self.hardware()
+        running, thread = self.status["state"] in ("running", "hung"), self.thread
+        self.stop()
+        if thread is not None and thread.is_alive():      # it writes its flash back when it ends
+            raise ValueError("Der Emulator hält gerade nicht an. Versuch es gleich nochmal.")
+        if self.flash_store is not None:
+            try:
+                self.flash_file(hardware).set_aside()
+            except FlashError as error:
+                raise ValueError(str(error)) from None
+        self.flash = None
+        if running:
+            self.start()
 
     def current_flash(self, hardware=None, payload=None):
         """What the device boots from: the flash file, else an uploaded image, else None (erased). `hardware` and
@@ -446,12 +529,14 @@ class Emulator:
             self.midi_in = queue.Queue()
             self.card_ops = queue.Queue()
             self.running = True
-            self.thread = threading.Thread(target=self._run, args=(self.machine,), daemon=True)
-            self.thread.start()
             self.midi_dropped = 0
             # booted: the firmware has shown its main screen (machine.py). Until then nothing sends it MIDI,
             # as on the device, where nothing can; the page reads this flag from the status.
+            # Said before the machine runs: what its thread says (a crash) comes after.
             self.set_status(state="running", booted=getattr(self.machine, "booted", True), error=None, device_ms=0, speed=None)
+            lcd = self._show_switched_on(self.machine)
+            self.thread = threading.Thread(target=self._run, args=(self.machine, lcd), daemon=True)
+            self.thread.start()
 
     def stop(self):
         self.running = False
@@ -508,19 +593,41 @@ class Emulator:
         if not self.checking.acquire(blocking=False):
             raise ValueError("Es läuft schon eine Prüfung.")
         self.check_progress = {"state": "running"}
+        check_stop.request(False)
+        self.held = self.pause_for_check
+
+        def progress(snapshot):
+            check_stop.check()
+            self.check_progress = {"state": "running", **snapshot}
+
         try:
             hardware, payload = hardware or hardware_of(pair[:VSB_SIZE]), bytes(pair[0x100:VSB_SIZE])
             result = self.checker(bytes(pair[:VSB_SIZE]), bytes(pair[VSB_SIZE:]), blank_for(hardware, payload), allow, allow_code,
                                   boot_flash=self.current_flash(hardware, payload),
-                                  progress=lambda snapshot: setattr(self, "check_progress", {"state": "running", **snapshot}),
+                                  progress=progress,
                                   **({"quick": True} if quick else {}), **({"foreign": True} if foreign else {}))
             self.check_progress = {**self.check_progress, "state": "done"}
             return result
+        except check_stop.Stopped:
+            self.check_progress = {**self.check_progress, "state": "cancelled"}
+            return {"ok": False, "cancelled": True, "checks": [], "changed": []}
         except BaseException:
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
-            self.checking.release()
+            try:
+                if self.pause_for_check:
+                    import bootcache         # the snapshots of the boots are a lot of memory for a phone
+                    bootcache.forget()
+            finally:
+                self.held = False
+                self.checking.release()
+
+    def cancel_check(self):
+        """End the running check at the next place that looks (check_stop.check); without one nothing happens."""
+        if self.checking.locked():
+            check_stop.request()
+        return self.check_progress
 
     def midi(self, data):
         """One SysEx message into the DIN input of the running device. False when the device has not
@@ -550,17 +657,31 @@ class Emulator:
         self.publish("ledtrace", data, table)
         return changes[-1][0]
 
-    def _run(self, m):
+    def _show_switched_on(self, m):
+        """The light and the picture a start begins with. It runs before the machine's thread, so a page that opens right after
+        start() already gets the held start."""
+        lcd, self.shade = LcdResponse(*self.lcd_tau), None
+        lcd.update(m.fb, m.time_ns, getattr(m, "lcd_reverse", False))
+        light, display = self.light(m), self._display(m)
+        self.publish("backlight", light)           # a page may still hold the light and the picture of the last run
+        self.publish("display", display)
+        self.publish_shade(lcd)
+        self.sent = {"backlight": light, "display": display, "shade": self.shade}
+        self.start_events, self.start_shift = collections.deque() if self.pace else None, 0
+        return lcd
+
+    def _run(self, m, lcd):
         wall0, dev0 = time.monotonic(), m.time_ns
-        last_fb, last_leds, last_report, report_ns = None, None, wall0, dev0
-        last_light = self.light(m)
-        self.publish("backlight", last_light)      # a page may still hold the colour of the last run
+        last_fb, last_leds, last_report, report_ns = self.sent["display"], None, wall0, dev0
+        last_light = self.sent["backlight"]
+        booted = self.status["booted"]
+        starting = self.pace
         trace = getattr(m, "panel_leds", None)     # every LED change with its device time (panel_leds.py); a stand-in has only the table
         led_seen = trace.count if trace is not None else 0
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
-        lcd, self.shade = LcdResponse(*self.lcd_tau), None
+        paused = False
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -571,13 +692,29 @@ class Emulator:
                     change, done = self.card_ops.get_nowait()
                     change(m)
                     done.set()
+                if self.held:                       # the device stands still, its time too
+                    if not paused:                  # Android may end the process during the check
+                        paused = True
+                        self.save_flash(m)
+                    time.sleep(0.05)
+                    wall0, dev0 = time.monotonic(), m.time_ns
+                    last_report, report_ns = wall0, dev0
+                    continue
+                paused = False
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
-                if not self.status["booted"] and getattr(m, "booted", True):
-                    self.set_status(booted=True)
-                if not getattr(m, "powered", True):
+                if not booted and getattr(m, "booted", True):
+                    booted = True
+                    if self.start_events is not None:
+                        self.start_events.append((m.time_ns + self.start_shift, "booted", True, None))
+                    elif not self.status["booted"]:
+                        self.set_status(booted=True)
+                # A watchdog reset (machine.py) ends the run like switching off: whether the device stays on through it is
+                # open (docs/messungen/2026-11-16-watchdog-neustart.md); the power switch starts it again from the flash.
+                if not getattr(m, "powered", True) or getattr(m, "reset", None):
                     self.running = False
+                    self._play()
                     self.publish("display", self._display(m))
                     lcd.settle(m.fb, getattr(m, "lcd_reverse", False))
                     self.publish_shade(lcd)
@@ -589,8 +726,10 @@ class Emulator:
                 if fb != last_fb:
                     self.publish("display", fb)
                     last_fb = fb
-                if lcd.update(m.fb, m.time_ns, getattr(m, "lcd_reverse", False)):
+                if lcd.update(m.fb, m.time_ns + self.start_shift, getattr(m, "lcd_reverse", False)):
                     self.publish_shade(lcd)
+                if starting and not self.start_shift and fb != self.sent["display"]:
+                    self._hold_start_image(m, lcd)
                 if trace is not None:
                     led_seen = self.publish_trace(m, trace, led_seen)
                 else:
@@ -618,9 +757,20 @@ class Emulator:
                 if m.asserts:
                     a = m.asserts[0]
                     self.running = False
+                    self._play()
                     self.set_status(state="crashed", error=f"Firmware-Assertion in {a['file']}, Zeile {a['line']}.")
                     return
-                if self.pace:
+                if starting:
+                    if m.time_ns - dev0 >= START_S * 1e9 or time.monotonic() - wall0 >= START_WAIT_S:
+                        starting = False
+                        while self.running and time.monotonic() - wall0 < BOOTLOADER_S:
+                            time.sleep(0.005)
+                        wall0 = time.monotonic()      # the start is played from here, at the device's pace
+                        while self.running and self.start_events is not None:
+                            self._play(dev0 + (time.monotonic() - wall0) * 1e9)
+                            time.sleep(0.005)
+                        wall0, dev0 = time.monotonic(), m.time_ns
+                elif self.pace:
                     ahead = (m.time_ns - dev0) / 1e9 - (time.monotonic() - wall0)
                     if ahead > 0:
                         time.sleep(ahead)          # never faster than the device
@@ -637,92 +787,30 @@ class Emulator:
                     last_report, report_ns = now, m.time_ns
         except Exception as error:             # the firmware or a model failed
             self.running = False
+            self._play()
             self.set_status(state="crashed", error=f"Emulator angehalten: {error}")
         finally:
+            self.start_events = None
             self.save_cards()                   # a card is written back whenever the device stops
             self.save_flash(m)
 
 
-def make_handler(emu, token, origins):
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-
-        def log_message(self, fmt, *args):
-            pass
-
-        # ---- checks ----------------------------------------------------------
-        def _origin(self):
-            return self.headers.get("Origin")
-
-        def _allowed(self, need_token=True):
-            port = self.server.server_address[1]
-            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-                return self._fail(403, "Falscher Host.")
-            origin = self._origin()
-            if origin is not None and origin not in origins:
-                return self._fail(403, "Diese Seite darf den Emulator nicht steuern.")
-            if need_token:
-                given = parse_qs(urlparse(self.path).query).get("token", [""])[0] or self.headers.get("X-Emu-Token", "")
-                if not hmac.compare_digest(given.encode(), token.encode()):
-                    return self._fail(401, "Schlüssel fehlt oder ist falsch.")
-            return True
-
-        def _cors(self):
-            origin = self._origin()
-            if origin in origins:
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
-
-        def _send(self, code, body, ctype="application/json", headers=None):
-            data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(code)
-            self._cors()
-            for k, v in (headers or {}).items():
-                self.send_header(k, v)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _fail(self, code, message):
-            self._send(code, {"error": message})
-            return False
-
-        def _body(self, limit):
-            try:
-                n = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                n = -1
-            if n < 0 or n > limit:
-                self.close_connection = True       # the unread body would be parsed as the next request
-                self._fail(413, "Die Datei ist zu groß.")
-                return None
-            return self.rfile.read(n)
-
-        # ---- routes ----------------------------------------------------------
-        def do_OPTIONS(self):
-            if not self._allowed(need_token=False):
-                return
-            self.send_response(204)
-            self._cors()
-            self.send_header("Access-Control-Allow-Methods", "GET, POST")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Emu-Token")
-            self.send_header("Access-Control-Allow-Private-Network", "true")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
+def make_handler(emu):
+    """The Electribe's routes, behind the checks of http_service.Handler (host, origin, token)."""
+    class Handler(http_service.Handler):
         # ---- virtual SD card ---------------------------------------------------
         def _sd(self, method, path, query):
             """Everything under /sd. Errors of the card layers become the status codes a page can act on."""
             try:
-                self._sd_route(method, path)
+                self._sd_route(method, path, {key: values[0] for key, values in query.items()})
             except Conflict as error:
                 self._fail(409, str(error))
-            except (CardError, ValueError, json.JSONDecodeError) as error:
+            except (CardError, ValueError, KeyError, TypeError) as error:
                 self._fail(400, str(error))
+            except OSError as error:
+                self._fail(400, f"Die Karte im Emulator: {error.strerror or error}")
 
-        def _sd_route(self, method, path):
+        def _sd_route(self, method, path, query):
             cards = emu.cards
             if cards is None:
                 return self._fail(404, "Dieser Dienst hat keinen Kartenordner.")
@@ -750,26 +838,64 @@ def make_handler(emu, token, origins):
                 if self._body(1024) is None:
                     return
                 return self._send(200, {"folder": cards.open_folder()})
-            self._fail(404, "Unbekannter Pfad.")
+            if path.startswith("/sd/copy"):
+                return self._sd_copy(method, path, query)
+            self._sd_files(method, path, query)
 
-        def do_GET(self):
-            if not self._allowed():
+        def _sd_files(self, method, path, query):
+            """The card's folders and files for the page SD-Karte; `path` in the query is the one on the card."""
+            cards, at = emu.cards, query.get("path", "")
+            if method == "GET" and path == "/sd/files":
+                return self._send(200, {"entries": cardstore.list_folder(cards.dir, at), **cards.space()})
+            if method == "GET" and path == "/sd/file":
+                return self._send(200, cardstore.read_file(cards.dir, at), "application/octet-stream")
+            changes = {
+                "/sd/file": lambda body: cardstore.write_file(cards.dir, at, body, query.get("replace") == "1"),
+                "/sd/folder": lambda body: cardstore.make_folder(cards.dir, at),
+                "/sd/rename": lambda body: cardstore.rename_entry(cards.dir, at, query.get("name", "")),
+                "/sd/delete": lambda body: cardstore.delete_entry(cards.dir, at),
+            }
+            if method != "POST" or path not in changes:
+                return self._fail(404, "Unbekannter Pfad.")
+            body = self._body(cardstore.FILE_MAX if path == "/sd/file" else 1024)
+            if body is None:
                 return
-            path = urlparse(self.path).path
+            emu.change_files(lambda: changes[path](body))
+            self._send(200, {})
+
+        def _sd_copy(self, method, path, query):
+            """The copy of a real card: begin, its folders and files one by one, use; then changes and drop."""
+            cards, at = emu.cards, query.get("path", "")
+            if method == "GET" and path == "/sd/copy":
+                return self._send(200, cards.copy_changes() or {})
+            limit = {"/sd/copy/file": cardstore.FILE_MAX, "/sd/copy/use": COPY_NOTE_MAX}.get(path, 1024)
+            if method != "POST" or path not in ("/sd/copy/begin", "/sd/copy/folder", "/sd/copy/file", "/sd/copy/use", "/sd/copy/drop"):
+                return self._fail(404, "Unbekannter Pfad.")
+            body = self._body(limit)
+            if body is None:
+                return
+            with emu.card_lock:
+                if path == "/sd/copy/begin":
+                    cards.begin_copy()
+                elif path == "/sd/copy/folder":
+                    cardstore.make_folder(cards.copying, at, make=True)
+                elif path == "/sd/copy/file":
+                    cardstore.write_file(cards.copying, at, body, make=True)
+                elif path == "/sd/copy/use":
+                    note = json.loads(body)
+                    cards.use_copy(str(note["root"]), str(note["volume"]), dict(note["files"]))
+                else:
+                    cards.drop_copy(query.get("state"))
+            self._send(200, {})
+
+        def get(self, path):
             if path == "/sd" or path.startswith("/sd/"):
                 return self._sd("GET", path, parse_qs(urlparse(self.path).query))
-            if path == "/status":
-                return self._send(200, emu.status)
-            if path == "/events":
-                return self._events()
             if path == "/check/progress":
                 return self._send(200, emu.check_progress)
             self._fail(404, "Unbekannter Pfad.")
 
-        def do_POST(self):
-            if not self._allowed():
-                return
-            path = urlparse(self.path).path
+        def post(self, path):
             if path.startswith("/sd/"):
                 return self._sd("POST", path, parse_qs(urlparse(self.path).query))
             try:
@@ -781,6 +907,14 @@ def make_handler(emu, token, origins):
                     body = self._body(FLASH_SIZE)
                     if body is None: return
                     emu.load_flash(body)
+                elif path == "/reset":
+                    body = self._body(1024)
+                    if body is None: return
+                    cmd = json.loads(body or b"{}")
+                    hardware = cmd.get("hardware") if isinstance(cmd, dict) else None
+                    if hardware not in (None, "red", "blue"):
+                        raise ValueError("hardware ist red oder blue.")
+                    emu.reset_flash(hardware)
                 elif path == "/start":
                     if self._body(1024) is None: return
                     emu.start()
@@ -804,6 +938,9 @@ def make_handler(emu, token, origins):
                         raise ValueError("hardware ist red oder blue.")
                     return self._send(200, emu.check(body, spans["allow"], spans["allowCode"], quick=query.get("quick", [""])[0] == "1", hardware=hardware,
                                                          foreign=query.get("foreign", [""])[0] == "1"))
+                elif path == "/check/cancel":
+                    if self._body(1024) is None: return
+                    return self._send(200, emu.cancel_check())
                 elif path == "/input":
                     body = self._body(1024)
                     if body is None: return
@@ -821,70 +958,30 @@ def make_handler(emu, token, origins):
                 return self._fail(500, f"Emulator konnte nicht starten: {error}")
             self._send(200, emu.status)
 
-        def _events(self):
-            q = emu.subscribe()                  # before the headers: a client that has them is already on the list and misses no event
-            try:
-                self.send_response(200)
-                self._cors()
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Connection", "keep-alive")
-                self.end_headers()
-                while True:
-                    try:
-                        kind, data = q.get(timeout=15)
-                        chunk = f"event: {kind}\ndata: {json.dumps(data)}\n\n"
-                    except queue.Empty:
-                        chunk = ": keep-alive\n\n"
-                    self.wfile.write(chunk.encode())
-                    self.wfile.flush()
-            except ConnectionError:           # the page went away: a broken pipe, a reset, or on Windows an abort
-                pass
-            finally:
-                emu.unsubscribe(q)
-                self.close_connection = True
-
     return Handler
 
 
 def serve(port=8740, token=None, origins=(), emulator=None, host="127.0.0.1"):
-    token = token or secrets.token_urlsafe(16)
     emu = emulator or Emulator()
-    server = ThreadingHTTPServer((host, port), make_handler(emu, token, set(origins)))
-    server.daemon_threads = True
-    return server, token, emu
+    return http_service.serve(make_handler(emu), emu, port, token, origins, host)
 
 
-def watch_parent(pids):
-    """Stop this service when any of the processes that started it (the desktop app, a test run, the
-    launcher script) is gone, however it ended."""
-    def stop():
-        # Both end in the KeyboardInterrupt path of main(), which saves card and flash. SIGTERM has a
-        # handler of ours; interrupt_main does nothing when the parent started us with SIGINT ignored.
-        # On Windows nothing else ends a way out that hangs, and a service left behind is what the next app
-        # finds in service.json, so the same hard exit as leave() in main().
-        if sys.platform == "win32":
-            hard_exit()
-            _thread.interrupt_main()
-        else:
-            os.kill(os.getpid(), signal.SIGTERM)
-
-    lifetime.watch(pids, stop)
-
-
-HARD_EXIT_S = 10
-
-
-def hard_exit():
-    """Ends the process after HARD_EXIT_S, for when the way out (saving card and flash) hangs."""
-    timer = threading.Timer(HARD_EXIT_S, os._exit, (1,))
-    timer.daemon = True
-    timer.start()
-
-
-def inside_temp(path):
-    """Whether `path` is a folder below the system's temporary folder, not that folder itself."""
-    return Path(tempfile.gettempdir()).resolve() in Path(path).resolve().parents
+def selftest():
+    """Whether Unicorn runs an ARM instruction in this process; also loads the C helpers, so that /status names their way."""
+    try:
+        import unicorn
+        from unicorn import arm_const
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        uc.mem_map(0x1000, 0x1000)
+        uc.mem_write(0x1000, (0xE3A0002A).to_bytes(4, "little"))     # mov r0, #42
+        uc.emu_start(0x1000, 0x1004)
+        ok = uc.reg_read(arm_const.UC_ARM_REG_R0) == 42
+        here = Path(__file__).resolve().parent
+        for source in (here / "arm_core.c", here / "arm_tick.c", here.parent / "dsp/blackfin_channel.c"):
+            native_build.library(source)
+        return {"ok": ok, "unicorn": unicorn.__version__, "error": None if ok else "Der ARM-Befehl lieferte ein falsches Ergebnis."}
+    except Exception as error:             # whatever fails here is what the page has to show
+        return {"ok": False, "unicorn": None, "error": f"{type(error).__name__}: {error}"}
 
 
 def main():
@@ -912,6 +1009,8 @@ def main():
                         help="for tests: delete the card folder and the flash folder when the service ends. "
                              "Needs --sd-dir inside the temporary folder; the flash then lives in <sd-dir>/flash")
     args = parser.parse_args()
+    # The Android app runs this in a process of its own and passes the key itself: it goes into no log and no file.
+    embedded = os.environ.get("GELUMPE_EMBEDDED") == "1"
     try:
         lcd_tau = taus(args.lcd_tau_on, args.lcd_tau_off)
     except ValueError as error:
@@ -921,52 +1020,43 @@ def main():
         import unicorn  # noqa: F401
     except ImportError:
         print(f"Achtung: {MISSING_UNICORN}", file=sys.stderr, flush=True)
-    if args.ephemeral and not (args.sd_dir and inside_temp(args.sd_dir) and (not args.flash_dir or inside_temp(args.flash_dir))):
+    if args.ephemeral and not (args.sd_dir and http_service.inside_temp(args.sd_dir)
+                               and (not args.flash_dir or http_service.inside_temp(args.flash_dir))):
         print("--ephemeral deletes folders, so --sd-dir (and --flash-dir) must be given and lie inside the temporary folder.", file=sys.stderr)
         return 1
     page = args.page.rstrip("/")
-    # The desktop app attaches to a running service (service.json) from its own origin; the token still guards it.
-    origins = {page, page.replace("127.0.0.1", "localhost"), "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", *args.allow_origin}
+    origins = http_service.allowed_origins(page, args.allow_origin)
     try:
         store = CardStore(args.sd_dir or default_dir())
     except (CardError, OSError) as error:
         print(f"Kartenordner: {error}", file=sys.stderr)
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("E2_EMU_TOKEN"), origins=origins, host=args.host, emulator=Emulator(cards=store, lcd_tau=lcd_tau, flash_store=FlashStore(args.flash_dir or (store.root / "flash" if args.ephemeral else default_flash_dir(store.root))), pace=not args.unthrottled))
-
-    def leave(*_):
-        # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.
-        hard_exit()
-        raise KeyboardInterrupt            # unwinds to the save below, also for kill and a closed terminal
-
-    for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), leave)
+    emu.pause_for_check = embedded
+    http_service.leave_on_signals()
     if args.parent_pid:
-        watch_parent(args.parent_pid)
+        http_service.watch_parent(args.parent_pid)
     shown = args.host if args.host not in ("0.0.0.0", "::") else "127.0.0.1"
     print(f"Emulator läuft auf http://{shown}:{args.port}" + (f" (App {os.environ['GELUMPE_APP_VERSION']})" if os.environ.get("GELUMPE_APP_VERSION") else ""))
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Der Flash ist die Datei {emu.flash_store.path}")
     print(f"Display-Trägheit: dunkel {lcd_tau[0]:g} s, hell {lcd_tau[1]:g} s")
-    print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
-    announce = store.root / "service.json"
-    try:                                   # port and token for the desktop app, owner only, gone when we leave
-        fd = os.open(announce, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            # version: the desktop app that started us; another version does not reuse this service.
-            json.dump({"port": args.port, "token": token, "pid": os.getpid(), "version": os.environ.get("GELUMPE_APP_VERSION")}, f)
-    except OSError as error:
-        print(f"service.json: {error}", file=sys.stderr)
+    announce = None
+    if embedded:
+        emu.selftest = selftest()
+        print(f"Selbsttest: {emu.selftest}", flush=True)
+        http_service.watch_idle(emu, http_service.IDLE_S)
+        http_service.watch_log(1, http_service.LOG_MAX)
+    else:
+        print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
+        announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            announce.unlink()
-        except OSError:
-            pass
+        if announce:
+            http_service.withdraw(announce)
         emu.stop()                         # joins the machine thread, which writes the card back
         store.close()
         if args.ephemeral:

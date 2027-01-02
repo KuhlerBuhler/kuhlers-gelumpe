@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the synth filters patch for Korg's original 2.02 (docs/messungen/2026-10-15-synth-filter.md).
 
 Korg's firmware has all sixteen filter types in its tables and in the DSP, but its UI only ever picks

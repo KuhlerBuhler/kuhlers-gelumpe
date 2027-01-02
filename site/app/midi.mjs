@@ -58,6 +58,8 @@ export function createMidiTransport(scope = globalThis, { sendTimeout = bytes =>
   };
   return {
     native,
+    // The Android app uses the Web MIDI of its WebView. wry grants it without a question, so there is no permission to look up.
+    granted: native || !!scope.__GELUMPE_MOBILE,
     get supported() { return native || !!scope.navigator?.requestMIDIAccess; },
     async requestAccess() {
       if (!native) return scope.navigator.requestMIDIAccess({ sysex: true });

@@ -15,10 +15,11 @@ const numbered = bytes => Array.from({ length: count }, (_, i) => bytes[i * stri
 /**
  * @param {(addr: number, length: number) => Promise<Uint8Array>} readRam
  * @param {number|null} at the table address a former call returned, or null to look it up
+ * @param {string|null} [build] "synth": the blue Electribe 2's pointer (the table itself is the same)
  * @returns {Promise<{at: number, leds: Object<number, number>}>} the brightness, 1 to 255, of every lit LED
  */
-export async function readLeds(readRam, at = null) {
-  const lookup = async () => (await pointerBlock("ledState", async a => readU32le(await readRam(a, 4)))) + offset;
+export async function readLeds(readRam, at = null, build = null) {
+  const lookup = async () => (await pointerBlock("ledState", async a => readU32le(await readRam(a, 4)), build)) + offset;
   let here = at ?? await lookup();
   let bytes = await readRam(here, LEDS.size);
   if (!numbered(bytes) && at !== null) {

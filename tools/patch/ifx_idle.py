@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the idle insert effect patch (docs/messungen/2026-10-18-ifx-ruht.md) for firmware 2.02 with Hacktribe and Korg's own 2.02.
 
 The DSP runs the insert effect of every part all the time, also while the part is muted or its IFX is off (measured: IFX off

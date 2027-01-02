@@ -6,13 +6,18 @@ const WORDS = {
   present: ["ok", "usb.present"],
   connected: ["ok", "usb.connected"],
   absent: ["off", "usb.absent"],
+  silent: ["off", "usb.silent"],
   unknown: ["off", "usb.unknown"],
 };
 
-/** The USB icon of the navbar: lit while an Electribe is plugged in, grey while not. Screen readers hear the change. */
-export function usbIndicator(root, watch) {
+/**
+ * The USB state of the navbar: the plug icon, lit while an Electribe is plugged in, its words in the tooltip. A click turns
+ * the switch "Echtes Gerät" on, which connects it. Screen readers hear the change.
+ */
+export function usbIndicator(root, watch, open) {
   const note = el("span", { className: "ui-sr-only", role: "status" });
-  const badge = el("span", { className: "cee-usb", id: "cee-usb" }, [icon("usb"), note]);
+  const button = el("button", { type: "button", className: "cee-usb-button", id: "cee-usb-button", onclick: open }, [icon("usb")]);
+  const badge = el("span", { className: "cee-usb", id: "cee-usb" }, [button, note]);
   root.append(badge);
   watch.subscribe(state => {
     const [tone, key] = WORDS[state];
@@ -20,6 +25,7 @@ export function usbIndicator(root, watch) {
     badge.dataset.tone = tone;
     badge.dataset.state = state;
     badge.title = text;
+    button.setAttribute("aria-label", text);
     note.textContent = text;
   });
   return badge;

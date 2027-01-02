@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the blechtribe patch: the firmware's card folder becomes KORG/blechtribe.
 
 Two strings of the firmware's path table are rewritten in place: the folder name (`hacktribe`, or

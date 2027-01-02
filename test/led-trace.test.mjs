@@ -39,6 +39,15 @@ test("led trace: the steps keep the device's distances, a lagging service is lai
   assert.equal(p.queue[0].at, 2000 + DELAY_MS, "shown a delay after it came, not in the past");
 });
 
+test("led trace: settling takes what still waits and gives the whole table", () => {
+  const p = new LedPlayer();
+  p.table({ [PAD]: 255, 5: 128 });
+  p.trace(step(1000, [[990, PAD, 0], [995, 7, 64]]), 5000);
+  assert.deepEqual(p.settle(), { [PAD]: 0, 5: 128, 7: 64 });
+  assert.equal(p.busy, false);
+  assert.deepEqual(p.frame(6000), {}, "nothing is left to draw");
+});
+
 test("led trace: the order of the firmware holds when the clock is laid again", () => {
   const p = new LedPlayer();
   p.trace(step(1000, [[1000, PAD, 255]]), 0);

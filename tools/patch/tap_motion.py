@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the TAP motion patch (docs/messungen/2026-10-15-tap-motion-patch.md, docs/ideen/39-automationen-tap.md) for firmware 2.02 with Hacktribe.
 
 REC records knob movements and Master FX gestures into the pattern, as always. TAP then switches the recorded

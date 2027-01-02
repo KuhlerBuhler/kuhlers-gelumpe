@@ -80,7 +80,19 @@ test("Gate Hold: Master FX and Touch Scale mode leave the touchpad to the firmwa
   p.release("SHIFT");
   p.down();
   p.move(300);
-  assert.equal(p.hw.touchLock, -1, "SHIFT + TOUCH SCALE is Touch Scale mode");
+  assert.equal(p.hw.touchLock, -1, "SHIFT + TOUCH SCALE is MFX 2");
+  p.up();
+});
+
+test("Gate Hold: a second GATE ARP gives Touch Scale alone, which holds nothing", () => {
+  const p = plugin();
+  p.press("GATE_ARP");
+  p.press("GATE_ARP");
+  p.device.post("touchpadMode", 1);
+  p.device.run(1);
+  p.down();
+  p.move(300);
+  assert.equal(p.hw.touchLock, -1);
   p.up();
 });
 

@@ -45,7 +45,7 @@ script_card_load:
     ldr r1, =card_path
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne card_no_file
     mov r0, #1
@@ -237,7 +237,7 @@ card_read:
     mov r0, r6
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne card_read_fail
     ldr r0, [r5, #CARD_BR]
@@ -263,7 +263,7 @@ card_close:
     str r0, [r5, #CARD_OPEN]
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     pop {pc}
 
 ; r0 file object, r1 path -> r0 the FatFs result of opening it with FA_CREATE_ALWAYS | FA_WRITE. When a folder of the path
@@ -275,7 +275,7 @@ card_create:
     mov r5, r1
     mov r2, #0x0A
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #FR_NO_PATH
     bne card_create_done
     sub sp, sp, #CARD_PATH_MAX
@@ -292,7 +292,7 @@ card_create_next:
     strb r1, [r7]
     mov r0, r6
     ldr r12, =FS_MKDIR
-    blx r12
+    bl card_call
     mov r0, #0x2F
 card_create_keep:
     strb r0, [r7], #1
@@ -305,7 +305,7 @@ card_create_again:
     mov r1, r5
     mov r2, #0x0A
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
 card_create_done:
     pop {r4-r8, pc}
 .pool

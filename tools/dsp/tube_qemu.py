@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Checks the tube curve patch in the QEMU DSP core (BFIN9 worker): loads the DSP boot stream of a SYSTEM.VSB with and
 without data/patches/tube-curve*.json and calls the master output function the way the frame code does (R0 = the
 stereo pair), once per sample pair.

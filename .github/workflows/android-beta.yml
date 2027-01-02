@@ -1,0 +1,95 @@
+# Puts the signed APK of the Android app (android-apk.yml) next to the files of the beta.
+# Starts when the workflow "Beta" has published a beta on develop, or by hand (Actions > Android beta > Run workflow on
+# develop). GitHub starts a workflow_run only from the default branch's copy of this file, so until it is on main it
+# runs by hand after a beta. It builds the commit of the published beta with the beta's version.
+# A pull request that changes one of the two files builds the same signed APK as an artifact and publishes nothing, and
+# so does a run started by hand on any branch but develop.
+# tools/beta-release.mjs deletes the APK of the beta before together with its other files, this workflow then adds the
+# new one. The app offers a beta on Android only once its APK is there (site/app/update.mjs).
+name: Android beta
+
+on:
+  workflow_run:
+    workflows: [Beta]
+    types: [completed]
+    branches: [develop]
+  pull_request:
+    paths:
+      - .github/workflows/android-beta.yml
+      - .github/workflows/android-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-beta-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  beta:
+    # Only a beta that was published: Beta publishes for a start by hand on develop, never for a pull request.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.beta.outputs.version }}
+      sha: ${{ steps.beta.outputs.sha }}
+      publish: ${{ steps.beta.outputs.publish }}
+    steps:
+      - name: Which beta
+        id: beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          PUBLISH: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') }}
+        run: |
+          version=$(gh release view beta --repo "$REPO" --json name --jq .name)
+          if [ -n "$RUN_SHA" ]; then sha=$RUN_SHA
+          elif [ "$PUBLISH" = true ]; then sha=$(gh api "repos/$REPO/git/ref/tags/beta" --jq .object.sha)
+          else sha=$GITHUB_SHA
+          fi
+          {
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "publish=$PUBLISH"
+          } >> "$GITHUB_OUTPUT"
+          echo "Beta $version, commit $sha, publish: $PUBLISH"
+
+  apk:
+    needs: beta
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      version: ${{ needs.beta.outputs.version }}
+      ref: ${{ needs.beta.outputs.sha }}
+      artifact: gelumpe-android-beta
+    secrets: inherit
+
+  publish:
+    needs: [beta, apk]
+    if: needs.beta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: gelumpe-android-beta
+          path: dist-android
+      # A newer beta published meanwhile has a different version; its own run brings its APK.
+      - name: Add the APK to the beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.beta.outputs.version }}
+        run: |
+          now=$(gh release view beta --repo "$REPO" --json name --jq .name)
+          if [ "$now" != "$VERSION" ]; then
+            echo "::warning::The beta is now $now, not $VERSION; the APK is not added"
+            exit 0
+          fi
+          gh release upload beta "dist-android/Kuhlers.GELUMPE_${VERSION}_arm64.apk" --repo "$REPO" --clobber

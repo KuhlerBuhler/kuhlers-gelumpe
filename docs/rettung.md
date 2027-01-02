@@ -1,21 +1,20 @@
 # Rettung
 
-Stand: 9. November 2026. Die Seite "Blechy" im Editor (früher "Rettung", Adresse weiter `#rescue`) führt
+Die Seite [Blechy](glossary.md#blechy) im Editor (Adresse `#rescue`) führt
 durch den Weg zurück, wenn das Gerät nach einem Update oder Patch nicht mehr richtig startet. Blechy fragt in
 Sprechblasen, was los ist. Die erste Antwort schreibst du in ein Feld, die passenden Fälle stehen beim Tippen
 darüber (Stichwörter in allen elf Sprachen, `src/blechy-match.mjs`, ohne Netz); danach sind die Antworten
-Knöpfe. Jeder Fall läuft Schritt für Schritt, das Stoppschild steht
-bei dem Fall, der es braucht. Sie sagt nur, was die Messungen und
-die Dokumentation belegen. Jeder Schritt trägt einen Marker: **gemessen** (am Gerät gesehen),
+Knöpfe. Jeder Fall läuft Schritt für Schritt. Die Seite sagt nur, was die Messungen und
+die Dokumentation belegen. In dieser Doku trägt jeder Schritt einen Marker: **gemessen** (am Gerät gesehen),
 **offline** (Code oder Emulator gelesen), **hergeleitet**, **offen** (nicht geprüft). Der Inhalt steht
-in `data/rescue.mjs`, die Seite in `site/app/rescue.mjs`, der Test in `test/e2e/rescue.e2e.mjs`.
+in `data/rescue.mjs`, die Seite in `site/app/rescue.mjs`, die Tests in `test/rescue.test.mjs` und `test/e2e/rescue*.e2e.mjs`.
 
 ## Stoppschild
 
-Der Bootloader (Flash `[0, 0x20000)`) wird nie angefasst: der Editor sperrt ihn
+Der [Bootloader](glossary.md#bootloader) (Flash `[0, 0x20000)`) wird nie angefasst: der Editor sperrt ihn
 ([Sperrliste](speicherbereiche.md#die-sperrliste-als-maschinenregel)) und kennt keinen Befehl, der
-Flash beschreibt. Hängt das Gerät, bevor eine Update-Abfrage kommt, beschreibt Hacktribe nur
-JTAG/OpenOCD als Weg, ein defekter Secondary Bootloader braucht eine eigene Wiederherstellung
+Flash beschreibt. Hängt das Gerät, bevor eine Update-Abfrage kommt, beschreibt [Hacktribe](glossary.md#hacktribe) nur
+[JTAG](glossary.md#jtag)/OpenOCD als Weg, ein defekter Secondary Bootloader braucht eine eigene Wiederherstellung
 ([Quellenprüfung](messungen/2026-10-08-firmware-rueckweg.md)). Dann wird nichts weiter ausprobiert.
 
 ## Welche Datei in welchen Ordner
@@ -34,8 +33,12 @@ Die Datei heißt immer `SYSTEM.VSB`.
 Bytes ändern: Byte `0x12` auf `0x53`, Byte `0x2E` auf `0x24` (das macht Hacktribes `e2-header.py DATEI sampler`). Die Datei
 als `SYSTEM.VSB` in den Ordner der laufenden Firmware legen (`KORG/hacktribe/System/` oder `KORG/blechtribe/System/`), dort
 nur diese Datei, dann SOFTWARE UPDATE. Unverändert sagt das Gerät "Error / Invalid File" und schreibt nichts. Im Emulator
-gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Korgs BLECHTRIBE-Synth-Satz (ohne Hacktribe)
+gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Der BLECHTRIBE-Synth-Satz (ohne Hacktribe)
 nimmt die unveränderte blaue Datei in `KORG/blechtribe/System/`.
+
+In BLECHTRIBE 1.5 führt MENU auf DATA UTILITY zur Gruppenliste: SYSTEM wählen, ENTER (Taste MENU),
+SOFTWARE UPDATE auf Seite 3/3. Mit Korgs Original, älterer BLECHTRIBE oder EXIT beim Einschalten bleibt die flache
+Liste ohne Gruppen: in DATA UTILITY direkt zu SOFTWARE UPDATE blättern. Die Abfrage beim Einschalten braucht kein Menü.
 
 Diese Tabelle gilt für DATA UTILITY, SOFTWARE UPDATE in einer laufenden Firmware. Die Abfrage beim
 Einschalten (Fall 2) sucht woanders: sie richtet sich nach der Kennung des Geräts im Flash
@@ -57,29 +60,43 @@ Einschalten (Fall 2) sucht woanders: sie richtet sich nach der Kennung des Gerä
   dafür ist leer (`0xC0035720`), und der Typ im Kopf jeder VSB (`0x124` Sampler, `0x123` Synth, Byte
   `0x2C` bis `0x2E`) passt nie zu 0 (Vergleich `0xC003AD80`).
 
-## Doom
+## Ein/Aus, wenn der Start hängt
 
-SHIFT + TAP beim Einschalten startet Doom von der Karte (Patch `doom-loader`, nur mit BLECHTRIBE aus dem Patcher
-und mit `doom.bin` unter `KORG/blechtribe/Doom/`, per Kartenleser oder auf der Seite Doom per USB). Der Rückweg ist kurz und liegt in der Firmware:
+Ist die Karte beim Start nicht lesbar, kann der Start hängen bleiben. Am Gerät gesehen (18.10.): kein "Card error", das
+BLECH-Startbild blieb stehen, aus ging es nur mit Batterien raus. Für diesen Fall schaltet BLECHTRIBE beim Start selbst aus:
 
-- **Ohne SHIFT + TAP** startet der normale Sampler. Das ist im Emulator geprüft, am Gerät nicht.
-- **EXIT beim Einschalten** hält alle Patches heraus, auch den Lader: der Lader springt nur bei genau
-  SHIFT + TAP an. Im Emulator geprüft ([Doom auf BLECHTRIBE v21](messungen/2026-10-15-doom-v21.md)), am Gerät nicht.
-- **Ohne `doom.bin` und `doom.wad` auf der Karte** (oder ohne Karte) startet mit SHIFT + TAP der normale Sampler. Im
-  Emulator geprüft, am Gerät nicht.
-- **`DOOM ERROR` mit Code** (falsche Länge oder Prüfsumme, Karte nicht lesbar), **`DOOM STOP`** nach
-  QUIT DOOM und das laufende Spiel: Ein/Aus schaltet in Doom am Gerät bisher nicht aus (25.10.: 30 s gehalten, sie blieb
-  an). Netzteil ziehen oder Batterien raus, wieder einschalten ohne SHIFT + TAP. Die Karte nicht während des Zugriffs ziehen.
-- Der Bootloader und die Update-Wege bleiben unberührt. Das Update der Firmware geht wie sonst über den
-  Ordner oben, auch mit dem Lader darin.
+- **Während des Starts:** Solange noch kein Bildschirm oder Bildschirm 0 da ist, liest BLECHTRIBE nach der Meldung `06 01`
+  den Pin der Taste (GPIO 7.15) alle 50 ms. Ist Ein/Aus 5 s lang gedrückt, lässt BLECHTRIBE den Haltepin der
+  Stromversorgung los (GPIO 7.11). Vorher losgelassen, verwirft BLECHTRIBE die Meldung, das Gerät bleibt dann auch am Ende
+  des Starts an. Nicht mit EXIT beim Einschalten, nicht auf der blauen (dort ist der Pin nicht gemessen). Gemessen im
+  Emulator (`loadbar:power_key_during_the_start`).
+- **Während der Ladeanimation der Samples:** Dort kommt die Meldung des Bedienfelds am Gerät nicht (25.10.: 30 s gehalten,
+  das Gerät blieb an). Die [Ladeanimation](glossary.md#ladeanimation) liest den Pin darum in jedem Bild selbst: 7 s ohne
+  Unterbrechung gehalten (wie die Firmware: 2 s bis zur Meldung, dann 5 s), geht die Stromhaltung aus, nach 3 s
+  losgelassen bleibt das Gerät an. Gemessen im Emulator auf Hacktribe und Korgs Original
+  (`loadbar_cases.case_power_while_loading`: aus nach 7,1 s), am Gerät **offen**.
+- **Ohne BLECHTRIBE (offline, Emulator):** Die Firmware nimmt die Taste während des Starts an, schaltet aber erst am Ende
+  des Starts aus, auch bei kurzem Druck. Der [Eingangsfilter](glossary.md#eingangsfilter) `0xC002837C` sieht `06 01`, die
+  Ausschaltmeldung `0x18` geht sofort hinaus (`0xC0028C18`), ihr Handler `0xC0038A54` läuft erst nach dem Start. Hängt der
+  Start, kommt er nie dran. Die Taste liest der Power-Manager an GPIO 7.15 (`0xC00172D0`, IN_DATA67 Bit 31, low =
+  gedrückt).
+- **Emulator, Karte ohne Antwort ab 0,5 s:** Der Lader meldet 4 (Card Error) nach 4,5 s, der Hauptbildschirm kommt ohne
+  BLECHTRIBE nach 4,6 s, mit BLECHTRIBE nach 8,6 s. Die 4 s mehr sind die eigenen Kartenzugriffe (Plugins, Einstellungen),
+  die auf die Karte warten; am Gerät dauert dieses Warten länger (hergeleitet: der Emulator antwortet sofort mit "keine
+  Antwort"). Der Ladebalken geht bei einem Fehlercode sofort weg (`loadbar:card_error_ends_the_overlay`).
+  Wie der Start mit einer toten Karte heute weiterläuft: [Tote Karte beim Start](messungen/2026-11-10-tote-karte-beim-start.md).
+
+Quelle: Messung 2026-10-19/kartenfehler-beim-start (gelöscht, `git show 03c7827adc7b:docs/messungen/2026-10-19-kartenfehler-beim-start.md`)
 
 ## Die vier Fälle
 
 1. **Das Gerät startet, aber etwas stimmt nicht.** EXIT, notfalls aus und mit gehaltenem EXIT wieder
-   an (Notschalter, am Gerät nur für den MFX-2-Patch bestätigt). Hilft EXIT, gilt das nur für diesen einen
-   Start. Die Seite fragt dann weiter: einmal ohne Karte normal einschalten (ohne Karte lädt der Plugin-Lader nichts
-   und die Einstellungen stehen auf den Vorgaben, siehe [Plugins](plugins.md)). Läuft sie so, `Plugin/e2sPlugin.all`
-   und `settings.a.bin`/`settings.b.bin` unter `KORG/blechtribe` umbenennen; das hält auch bei normalem Start.
+   an ([Notschalter](glossary.md#notschalter), am Gerät nur für den MFX-2-Patch bestätigt). Hilft EXIT, gilt das nur für diesen einen
+   Start. Die Seite fragt dann weiter: einmal ohne Karte normal einschalten (ohne Karte lädt der Plugin-Lader nichts,
+   siehe [Plugins](plugins/card.md); die Einstellungen kommen dann aus der Kopie im Flash, offline, Code). Läuft sie so,
+   `Plugin/e2sPlugin.all` und `settings.a.bin`/`settings.b.bin` unter `KORG/blechtribe` umbenennen; das hält auch bei
+   normalem Start. Ohne die zwei Einstellungsdateien gilt die Kopie im Flash, nicht die Vorgabe
+   ([Einstellungen](hintergrund/blech-menue.md#die-einstellungsdatei)).
    Spinnt sie auch ohne Karte, oder hilft EXIT nicht: die gesicherte Original-Datei in
    den Ordner oben legen, Prüfsumme auf der Karte nachlesen, DATA UTILITY, SOFTWARE UPDATE (FACTORY
    RESET direkt davor nicht bestätigen), Abschluss abwarten. Das ist am 10.10. am Gerät geübt.
@@ -118,31 +135,9 @@ und mit `doom.bin` unter `KORG/blechtribe/Doom/`, per Kartenleser oder auf der S
 
 ## Welche Themen die Startseite zuerst zeigt
 
-Die Startseite zeigt neun Themen vor dem Rest (`FIRST_CASES` in `data/rescue.mjs`), geordnet nach dem, was im Discord
-am häufigsten gefragt wird. Grundlage: die Nachrichten von 96 Personen aus hilfe, fehler-melden, e2-people, es2-people,
-general, blechy-chat, plugins und effekte-basteln vom 25.10. bis 10.11.2026, nur gelesen. Gezählt sind Personen je
-Thema nach Stichwörtern, nicht von Hand sortiert: **geschätzt**, die Reihenfolge ist belastbarer als die Zahlen.
+Die Startseite zeigt wenige Themen vor dem Rest (`FIRST_CASES` in `data/rescue.mjs`: Hacktribe, "No File", "Invalid File", Installation, Test im Patcher), geordnet nach dem, was im Discord am häufigsten gefragt wird. Fragen zur Bedienung der App stehen darunter und kommen beim Tippen oder unter "Alle Themen zeigen": Installation und Patcher, Hacktribe, Plugins, Spiele wie Tetris, eigene Effekte, Emulator, eigene Samples (WAV), Updates, Einstellungen speichern (WRITE) und das Startbild.
 
-| Thema im Discord | Personen | Thema auf der Startseite |
-|---|---|---|
-| Hacktribe, rot oder blau, Reihenfolge, was geht verloren | 36 | Hacktribe, rot oder blau |
-| Einstieg, Installation, SD-Karte, Ordner | 14 | Wie installiere ich BLECHTRIBE |
-| "No File" beim Update | 11 | Da steht Error und No File |
-| Test im Patcher rot oder abgestürzt | 10 | Der Test im Patcher wird rot |
-| "Invalid File" beim Update | 8 | Da steht Error und Invalid File |
-| Plugins und Effekte aufs Gerät | 8 | Wie funktionieren Plugins |
-| Hängt in der Startphase | 8 | Gar nichts: dunkel oder hängt am Logo |
-| App findet die Electribe nicht, MIDI | 7 | Die App findet meine Electribe nicht |
-| Samples weg nach Hacktribe | 5 | Meine Samples fehlen |
-
-Fragen zur Bedienung der App stehen darunter und kommen beim Tippen oder unter "Alle Themen zeigen": Installation und
-Patcher, Hacktribe, Plugins, Spiele wie Tetris, eigene Effekte, Emulator, eigene Samples (WAV), Updates, Einstellungen
-speichern (WRITE) und das Startbild. Weitere Zahlen derselben Auswertung: Emulator 10 Personen, WAV und Samples laden
-10, Update per USB oder SD 6, Einstellungen speichern 5, Spiele 5.
-
-Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die
-Seiten Plugins, Baukasten, Samples, Design und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates
-(`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
+Ein Fehler der App selbst öffnet Blechy bei dem Thema seiner Seite: der Emulator bei "Der Emulator läuft nicht", die Seiten Plugins, Studio, Katalog (Sample Manager), Splash Screen, Animationen und der Patcher bei ihrem Thema, die Update-Meldung beim Thema Updates (`toastFor` in `site/app/toast.mjs`). Alles andere landet bei der allgemeinen Frage, was in der App hakt.
 
 ## Ablauf der Seite
 
@@ -165,7 +160,7 @@ weil sich eine blaue mit Hacktribe vielleicht als rote meldet (offen).
   Firmware immer in Korgs Ordner der Kennung.
 - **Die Karte prüfen lassen** steht vor "Habe ich selbst geprüft". Ein zweites "Klappt nicht" oder "No File" bietet die
   Prüfung noch einmal an, erst danach folgt die Frage, was das Display zeigt, und der Kontakt. Die Prüfung braucht einen
-  Computer; am Handy steht das dabei, und der Knopf fehlt.
+  Computer oder die App auf einem Android-Handy; im Browser am Handy steht das dabei, und der Knopf fehlt.
 - **Korgs Datei** wird erst genannt, wenn klar ist, welche gebraucht wird, mit der Seite der Datei bei Korg (2.02) und dem
   Namen der ZIP-Datei (`electribe_sampler_system_v202.zip`, `electribe_system_v202.zip`, die Seiten stehen in
   `src-tauri/src/korg.rs`). Eine blaue mit Hacktribe, auch BLECHTRIBE mit Hacktribe, bekommt die Datei mit dem
@@ -177,8 +172,7 @@ weil sich eine blaue mit Hacktribe vielleicht als rote meldet (offen).
   (`e2Keys` in `site/app/e2-art.mjs`, Lage der sechs Tasten aus `panel.mjs` umgerechnet, `test/rescue.test.mjs` prüft beides).
 - **Der Chat folgt.** Jede neue Nachricht von Blechy scrollt mit ihren Antworten ins Bild, so weit beides passt; der Anfang
   einer langen Nachricht bleibt unter der Leiste oben. Mit "Bewegung reduzieren" im System springt die Seite statt zu gleiten. Bei Korgs Datei zeigt ein Bildschirmfoto von Korgs
-  Seite die Zeile "System Updater 2.02" ganz unten, die zur ZIP-Datei führt (`site/img/rescue/`, aufgenommen am 08.11.2026;
-  ändert Korg die Seite, stimmt das Bild nicht mehr).
+  Seite die Zeile "System Updater 2.02" ganz unten, die zur ZIP-Datei führt (`site/img/rescue/`; ändert Korg die Seite, stimmt das Bild nicht mehr).
 - **Patterns und Samples** werden vor jedem Schreiben genannt: das Update schreibt nur die Firmware, Patterns im Gerät
   blieben im Emulator erhalten (am Gerät offen), dazu der Link zur Pattern-Sicherung der App.
 - **Kein Ende ohne Hilfe.** "Gar nichts" nennt zuerst Netzteil und EXIT beim Einschalten (das hält BLECHTRIBEs Patches
@@ -190,28 +184,14 @@ weil sich eine blaue mit Hacktribe vielleicht als rote meldet (offen).
 
 Die Texte zu "No File" und "Invalid File" sagen zuerst, dass das Gerät heil ist und nur auf eine passende Datei wartet.
 
-## Fälle aus dem Hilfekanal nach dem 28.10.
-
-Gelesen bis 8.11., Stand der Meldungen, nichts davon am Gerät nachgestellt.
-
-- **Blau mit Hacktribe will BLECHTRIBE** (30.10., 3. bis 5.11.): erst "No File", dann "Invalid File", teils tagelang offen.
-  Der Weg: Karte, Firmware "Hacktribe" oder "BLECH", Korgs Datei mit dem Sampler-Kopf über das Upload-Feld.
-- **Invalid File war nach dem Neukopieren weg** (30.10.): jetzt der erste Schritt bei Invalid File.
-- **Alle vier Ordner ausprobiert, immer "No File"** (1. bis 7.11.): die Nutzer kennen den Ordner der Startabfrage nicht.
-  Die Seite nennt je Farbe einen Ordner als Baum und erklärt, dass er nach der laufenden Firmware heißt.
-- **EXIT hilft nicht, "Update-Bootloop"** (7.11.): kein Bootloop, "No File" heißt, es liegt keine Datei im Ordner.
-- **Samples nach BLECHTRIBE weg** (30.10., 6.11.): Hacktribe war mit angehakt; der Weg "Samples fehlen" fragt danach.
-- **Ordner `System` fehlt** (26. und 28.10.): steht in jedem Kartenschritt ("fehlende Ordner legst du einfach an").
-- **USB-Update schlägt fehl** (29.10. bis 5.11.): kein Fall der Rettung; der Weg über die Karte bleibt der Normalweg.
-
 ## Hacktribe aus Versehen, Samples weg
 
-Der Fall "Ich hab aus Versehen Hacktribe installiert" der Seite (`samples` in `data/rescue.mjs`) geht drei Schritte. Was
+Der Fall "Meine Samples fehlen oder klingen falsch" der Seite (`samples` in `data/rescue.mjs`) geht drei Schritte. Was
 dahinter belegt ist und was offen bleibt, steht in der [Messung](messungen/2026-11-06-hacktribe-samples.md).
 
 1. Blechy sagt, dass nichts weg ist: die Werksklänge liegen im Flash des Geräts, eigene Samples als `e2sSample.all` im alten
    Ordner der Karte. Hacktribe liest beides nur nicht. Mit einer Firmware ohne Hacktribe ist alles wieder da, solange Flash
-   und Sample-Datei nicht überschrieben wurden. Eine Frage nach einer Sicherung gibt es nicht mehr.
+   und Sample-Datei nicht überschrieben wurden.
 2. Zurück zu BLECHTRIBE ohne Hacktribe: im Patcher bei der laufenden Firmware "Original" wählen (auch wenn Hacktribe drauf
    ist) und als Ziel BLECHTRIBE, dann Korgs Original-Datei. Die fertige `SYSTEM.VSB` kommt in den Ordner der Firmware, die jetzt
    läuft (`KORG/hacktribe/System/` oder `KORG/blechtribe/System/`), danach weiter wie bei "Welche Firmware läuft gerade". Der
@@ -234,13 +214,13 @@ dahinter belegt ist und was offen bleibt, steht in der [Messung](messungen/2026-
 
 Am Gerät ist keine Zeile dieser Tabelle geprüft.
 
-Vor dem Patchen mit Hacktribe zeigt der Patcher die Warnung samt Haken (`cee-patch-ht-ack`); ohne den Haken geht Weiter,
-Patchen und Speichern nicht.
+Beim Klick auf BLECHTRIBE + Hacktribe warnt der Patcher in einem Fenster, dass Samples fehlen können (`askHt` in
+`site/app/patcher.mjs`); ohne die Bestätigung geht es nicht weiter.
 
 ## Meldungen beim Update und Ärger mit der App
 
 Neben den vier Fällen fragt die Seite nach "Error, Invalid File", "Error, No File" und nach Ärger mit der App. Die
-Fälle kommen aus dem Discord (25. bis 28.10.); dort ist auch der erste Gerätefall zu "Invalid File" beschrieben.
+Fälle kommen aus dem Discord; dort ist auch der erste Gerätefall zu "Invalid File" beschrieben.
 
 **Error, Invalid File.** Die Firmware hat eine Datei gefunden, die nicht passt, und schreibt nichts (offline, Emulator,
 siehe oben). Die Seite fragt, wann die Meldung kommt:
@@ -275,8 +255,8 @@ Seite den Weg über die Farbe wie bei "Invalid File". Im Menü nennt sie die Ste
 
 Danach fragt die Seite, welche Firmware läuft, und legt die Datei in deren Ordner.
 
-**Blechy schaut auf die Karte.** Wo die Seite den Zielpfad nennt (`card:*` und `nofile:folder:*`), bietet sie "Schau dir
-meine SD-Karte an" an. Gewählt wird der oberste Ordner der Karte, nicht die Datei. Die Seite sucht jede `.VSB` bis sechs
+**Blechy schaut auf die Karte.** Wo die Seite den Zielpfad nennt (`card:*` und `folder:*`, außer dem Weg über alle drei Ordner), bietet sie "Schau dir
+meine SD-Karte an" an. Gewählt wird der oberste Ordner der Karte, nicht die Datei; am Handy der Ordner `KORG`. Die Seite sucht jede `.VSB` bis sechs
 Ordner tief (ohne `._`-Dateien und Systemordner), liest nur Dateien mit genau 2.097.408 Bytes und erkennt am Kopf
 (`headOf` in `src/card-check.mjs`), ob sie für die rote (Sampler) oder die blaue ist, an der SHA-256, ob Blechy sie
 kennt. Gemeldet werden falscher Name (`SYSTEM (1).VSB`, `SYSTEM.VSB.VSB`), andere Schreibweise, falscher Ordner,
@@ -290,19 +270,20 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 
 - App: der Ordnerdialog und jedes Lesen und Verschieben laufen in der App (`src-tauri/src/card.rs`), nur innerhalb des
   gewählten Ordners, ohne `..` und ohne Links zu folgen; ein belegtes Ziel lehnt sie ab.
+- App auf einem Android-Handy: die Karte steckt im Handy, gewählt wird der Ordner `KORG` (`src-tauri/src/card_android.rs`).
 - Chrome und Edge: `showDirectoryPicker` mit Schreibrecht. Ohne `move()` am Datei-Handle kopiert die Seite, das
   Original bleibt liegen, und Blechy sagt das.
 - Safari und Firefox: nur lesen (`webkitdirectory`). Blechy zeigt dieselben Schritte, die Person führt sie selbst aus.
 
 **Die App findet die Electribe nicht.** Die Seite liest den MIDI-Bericht der App selbst (`midiVerdict` in
-`site/app/midi-report.mjs`, ohne den Browser zu fragen) und den Modus oben in der App:
+`site/app/midi-report.mjs`, ohne den Browser zu fragen) und ob im Bereich Emulator "Echtes Gerät" an ist:
 
 | Bericht | Die Seite sagt | Stand |
 |---|---|---|
 | Ports, die auf ` PAD/KNOB` oder ` SOUND` enden, unter Windows | Korgs USB-MIDI-Treiber entfernen, Windows' eigener reicht (Wortlaut wie `settings.midi.korgDriver`) | gemessen (Windows, 28.10.) |
 | dieselben Ports auf einem anderen System | noch nicht geprüft, MIDI-Bericht ins Discord, keine Ursache genannt | offen (Mac) |
-| eine Electribe erkannt, Modus Emulator | oben "Echtes Gerät" wählen; nur dort verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
-| eine Electribe erkannt, Modus Echtes Gerät | "Mit Electribe verbinden", automatisches Verbinden in den Einstellungen | offline (Code) |
+| eine Electribe erkannt, "Echtes Gerät" aus | im Bereich Emulator oben unter "Einstellungen" "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
+| eine Electribe erkannt, "Echtes Gerät" an | Schalter verbindet, automatisches Verbinden in den Einstellungen | offline (Code) |
 | ein Port mit "electribe", aber kein Paar | MIDI-Bericht ins Discord | offen |
 | kein Port mit "electribe" | einschalten, Datenkabel, anderer USB-Anschluss | hergeleitet |
 | Zugriff abgelehnt oder kein Web MIDI | Zugriff erlauben, bzw. die App oder ein Browser mit Web MIDI | offline (Code) |
@@ -310,9 +291,10 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 Kann die Seite nichts lesen (Web MIDI noch nicht erlaubt), fragt sie nach dem Modus und nach den Namen im Bericht.
 
 **Export oder Import zeigt alte Patterns.** Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md)):
-EXPORT PATTERN schreibt das gespeicherte Pattern, also erst WRITE; Exporte liegen in `KORG/blechtribe/`, der alte Ordner
-bleibt nach der Übernahme mit den alten Kopien stehen, auf der blauen gibt es keine Übernahme und `KORG/electribe/`
-bleibt; Gerätedateien tragen immer den 01.01.2014.
+EXPORT PATTERN schreibt das gespeicherte Pattern, also erst WRITE; Exporte liegen ab 1.5 in `KORG/blechtribe/Patterns/`
+(blau direkt in `KORG/blechtribe/`), der alte Ordner bleibt nach der Übernahme mit den alten Kopien stehen, auf der blauen
+bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Der Start lädt keine Pattern-Datei aus
+`Patterns/`; eine Sicherung spielst du mit DATA UTILITY > PATTERN > IMPORT ALL PATTERN zurück.
 
 **Der Test im Patcher wird rot oder läuft nicht.** Auf das Gerät kommt dann nichts. Blechy fragt, was der Patcher
 meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, die Kennungen aus `tools/emu/check.py`):
@@ -321,14 +303,13 @@ meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, di
 |---|---|---|
 | Patchen | kein Bericht, `patcher.patch.failed` (`src/patch.mjs`) | An einer Patch-Stelle stehen andere Bytes als in Korgs 2.02 oder Hacktribe 2.02 |
 | Start | `header`, `dsp_stream`, `start_phase` | Ein Patch hat etwas geändert, das beim Einschalten läuft |
-| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once` | Der Start oder ein Rettungsweg geht nicht mehr |
+| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once`, `boot_crashed` | Der Start oder ein Rettungsweg geht nicht mehr |
 | Funktion | Kennung mit Präfix eines Fall-Moduls, `menu:`, `pswitch:` usw. (`TEST_AREAS`) | Ein Fall von BLECHTRIBE ist rot |
 | Lauf | der Emulator startet nicht oder antwortet nicht | Die Datei kann nichts dafür |
 
 Bei den ersten vier ist der Rat derselbe: als Eingabe eine normale Firmware nehmen, Korgs Original 2.02 oder Hacktribe
 2.02, und den Test wiederholen. Der Patcher meldet seinen letzten roten Test an die Seite (`onTest`), Blechy markiert
-dann die passende Gruppe mit "Sagt die App". Bleibt eine Funktion mit normaler Firmware rot, geht es weiter wie früher
-bei der vollen Prüfung: Vor App 1.3.7 scheitern die Fälle der Patches an Patterns, die im Emulator gespeichert sind; ab
+dann die passende Gruppe mit "Sagt die App". Bleibt eine Funktion mit normaler Firmware rot: Vor App 1.3.7 scheitern die Fälle der Patches an Patterns, die im Emulator gespeichert sind; ab
 1.3.7 laufen sie auf einem leeren Flash (`tools/emu/check.py`, `test/emulator-check-flash.test.mjs`). Die Seite liest die
 Version der App: darunter, oder im Browser ohne Version, nennt sie `~/.gelumpe/flash/flash.bin` zum Umbenennen; sonst und
 danach bittet sie um `~/.gelumpe/emu.log`.
@@ -349,5 +330,5 @@ in Alltagssprache, nur die Antworten. Belege stehen hier in der Doku, auf der Se
 folgt nach einer Sekunde von selbst; Knöpfe gibt es nur, wo man etwas tun oder beantworten muss.
 
 Alle Rettungswege liegen in der Firmware selbst. Eine Firmware, die vor ihnen hängt, ist ohne JTAG
-nicht zu retten ([Patcher](patcher.md), "Startablauf und warum er tabu ist"). Offen bleibt die
-Rettung am Gerät ([Offene Messungen](ideen/offene-messungen.md)).
+nicht zu retten ([Patcher](patcher.md#startablauf-und-warum-er-tabu-ist)). Offen bleibt die
+Rettung am Gerät.

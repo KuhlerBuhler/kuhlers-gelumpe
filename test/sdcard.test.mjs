@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cardView } from "../site/app/sdcard.mjs";
+import { sameCard } from "../site/app/card-copy.mjs";
 
 // The page's SD card panel needs a browser; what can be checked without one is here.
 
@@ -33,4 +34,14 @@ test("a write of the firmware and a sync error are passed on", () => {
 test("the view carries no folder path, no firmware folder and no copy offer", () => {
   const v = cardView({ available: true, inserted: false, folder: "/f", korg: "blechtribe", migrate: { from: "hacktribe", to: "blechtribe" } });
   assert.deepEqual(Object.keys(v).sort(), ["available", "busy", "canOpen", "checked", "error", "line"]);
+});
+
+test("a real card counts as unchanged when only its dates were rounded to the card's 2 s", () => {
+  const before = { "KORG/a": null, "KORG/a/phone.txt": [14, 1798189631628] };
+  assert.equal(sameCard(before, { "KORG/a": null, "KORG/a/phone.txt": [14, 1798189630000] }), true, "measured on Android");
+  assert.equal(sameCard(before, { "KORG/a": null, "KORG/a/phone.txt": [14, 1798189641000] }), false, "written later");
+  assert.equal(sameCard(before, { "KORG/a": null, "KORG/a/phone.txt": [15, 1798189631628] }), false, "another size");
+  assert.equal(sameCard(before, { "KORG/a": null, "KORG/a/phone.txt": null }), false, "a folder now");
+  assert.equal(sameCard(before, { "KORG/a": null }), false, "a file less");
+  assert.equal(sameCard(before, { ...before, "KORG/b": null }), false, "a folder more");
 });

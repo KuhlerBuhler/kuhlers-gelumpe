@@ -25,6 +25,10 @@ import sampleset  # noqa: E402
 from machine import load_flash  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import Dev  # noqa: E402
+import lifetime  # noqa: E402
+import livepattern  # noqa: E402
+import parallel  # noqa: E402
+import sample_seek_cases  # noqa: E402
 
 IMAGE = 0xC0000000
 HEADER = 0x100
@@ -61,11 +65,14 @@ def card_with(payload, samples):
 
 
 class Boot:
-    """One start of the copy with a card that holds an e2sSample.all of the samples given, run until the load is over."""
+    """One start of the copy with a card that holds an e2sSample.all of the samples given, run until the load is over. The
+    live pattern uses every one of them, so the sample swap's start loads them all."""
 
     def __init__(self, payload, flash, samples, held=0, seconds=10, slow_card=None):
+        slots = sorted(samples)
         samples = {str(k): list(v) for k, v in samples.items()}
         self.dev = Dev(payload, flash, held)
+        livepattern.name(self.dev.m, slots)
         self.dev.m.insert_card(card_with(payload, samples))
         self.dev.m.mmc.slow_card = slow_card
         self.dev.run(seconds)
@@ -163,12 +170,11 @@ def case_factory_slots(payload, flash):
     b = Boot(payload, None, {150: ok(150), 250: ok(250), 350: ok(350), 500: ok(500)})
     if b.dev.m.profile.build != "stock":
         return [entry("werksplaetze-leerer-flash", True, "Hacktribe's build: nicht anwendbar")]
-    active = b.active_all()
+    active = [slot for slot in b.active_all() if slot != 498]     # 498: DRAW WAVE's silent loop, no sample of the card
     return [entry("werksplaetze-leerer-flash", not b.window() and len(active) == 4, dict(window=b.window(), active=active))]
 
 
 def case_seek_anchor(payload, flash):
-    import sample_seek_cases
     return sample_seek_cases.cases(payload, flash, folder(payload))
 
 
@@ -182,7 +188,6 @@ def group_entries(payload, flash, i):
 
 def cases_task(i):
     """group_entries in a worker (parallel.py)."""
-    import parallel
     return group_entries(parallel.shared["payload"], parallel.shared["flash"], i)
 
 
@@ -191,7 +196,6 @@ def cases(payload, flash=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("command", choices=["cases"])

@@ -18,6 +18,8 @@ export const DEVICE_ID = 0x24;
 export const FUNC = {
   PATTERN_REQUEST: 0x10,
   PATTERN_DUMP: 0x40,
+  STORED_PATTERN_REQUEST: 0x1c,
+  STORED_PATTERN_DUMP: 0x4c,
   GLOBAL_REQUEST: 0x0e,
   GLOBAL_DUMP: 0x51,
   READ_RAM: 0x52,
@@ -53,8 +55,69 @@ export const GLOBAL_SIZE = 256;
 export const BLECH = {
   INFO: 0x60, READ: 0x61, BEGIN: 0x62, DATA: 0x63, FLASH: 0x64, FILE_READ: 0x65, FILE_BEGIN: 0x66, PLUGIN_BEGIN: 0x67, EXEC: 0x6f,
   R_INFO: 0x68, R_READ: 0x69, R_BEGIN: 0x6a, R_DATA: 0x6b, R_FLASH: 0x6c, R_FILE_READ: 0x6d, R_FILE_BEGIN: 0x6e, R_EXEC: 0x70,
-  FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
-  STATUS: { OK: 0, BAD_CRC: 1, REFUSED: 2, RANGE: 3, FLASH: 4, VERIFY: 5, FILE: 6 },
+  FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, FILE_READ_STREAM: 0x74, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
+  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d, FX_SLOT: 0x76, R_FX_SLOT: 0x7e, TRANSFER: 0x77, R_TRANSFER: 0x7f,
+  /**
+   * INFO flag: FX SLOT asks for a place of the insert (kind 1) or master effect menu (kind 2) up to FX_SLOTS. The firmware grows that menu
+   * in RAM to the place, never shorter, and says ok or why not; a record is written there afterwards. The next power-on has the
+   * firmware's length again (tools/patch/fx_card.s fx_slot_request).
+   */
+  FLAG_FX_SLOT: 0x4000,
+  /** the last place FX SLOT grows a menu to, as far as the card loader goes (tools/patch/fx_card.s FX_SLOTS) */
+  FX_SLOTS: 100,
+  /**
+   * INFO flag: the firmware files of the boot menu. PLUGIN BEGIN with FILE_OTHER in its offset writes KORG/blechtribe/System/<name>.VSB (never
+   * SYSTEM: the device refuses that name in any case, and up to FILE_LIMIT), with length 0 it deletes the file; FOLDER LIST answers that folder's
+   * entries one by one. Not on the blue Electribe 2, whose boot menu takes no file.
+   */
+  FLAG_BOOT_FILES: 0x2000,
+  /**
+   * INFO flag: start images and loading animations. PLUGIN BEGIN with FILE_MEDIA in its offset writes KORG/blechtribe/Media/<name>.bmp (with
+   * FILE_BLLA as well <name>.blla), up to MEDIA_LIMIT, the folder made when it is missing; with length 0 it deletes the file (on the blue
+   * Electribe 2, whose card code has no delete, it is left empty). FOLDER LIST with LIST_MEDIA lists that folder.
+   */
+  FLAG_MEDIA_FILES: 0x8000,
+  /**
+   * INFO flag: WRITE and EXEC reach the stub buffer of data/exec.mjs, the way of the keys from the computer (src/remote.mjs). Set on
+   * every build; a BLECHTRIBE of the blue Electribe 2 from before it refuses both there, the red one always took them.
+   */
+  FLAG_STUB: 0x10000,
+  /**
+   * INFO flag: TRANSFER takes the number of bytes the coming file writes and copies put onto the card, so that the box on the device's
+   * display (tools/patch/script_transfer.s) shows a percent; 0 takes the box away when the write ends early. Without it the box has the
+   * file's name alone.
+   */
+  FLAG_TRANSFER: 0x20000,
+  /** INFO flag: TRANSFER with TRANSFER_READ in the total announces a file read, which the display then shows like a write. */
+  FLAG_TRANSFER_READ: 0x200000,
+  TRANSFER_READ: 0x80000000,
+  /**
+   * INFO flag: CARD, one command for every folder and file of the card (tools/patch/card_files.py). A request is always CARD_REQUEST bytes:
+   * the operation (CARD_OP), three words and the path from the card's root. A file is written through one upload file and gets its name in
+   * the last step, so a transfer that ends early leaves nothing under it. 0x40000 is taken by the recordings of a later firmware.
+   */
+  FLAG_CARD: 0x80000,
+  CARD: 0x78, R_CARD: 0x7c,
+  CARD_OP: { LIST: 0, READ: 1, SPACE: 2, BEGIN: 3, COMMIT: 4, RENAME: 5, DELETE: 6, MKDIR: 7 },
+  CARD_REQUEST: 512,
+  /** bytes of a path, and of the new name behind it, with their closing zeros */
+  CARD_TEXT: 496,
+  /** the next entry in the answer of the last page of a folder */
+  CARD_LIST_END: 0xffffffff,
+  /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
+  FILE_MEDIA: 0x40000000,
+  /** bit 29 as well: <name>.blla */
+  FILE_BLLA: 0x20000000,
+  /** offset plus length of a Media file: the largest loading animation the firmware reads (src/loading-anim.mjs MAX_BYTES) */
+  MEDIA_LIMIT: 0x4000,
+  /** the second word of FOLDER LIST: 0 lists KORG/blechtribe/System, this lists KORG/blechtribe/Media */
+  LIST_MEDIA: 1,
+  /** bytes of the name in a FOLDER LIST answer, behind its four words */
+  LIST_NAME: 64,
+  /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
+  FLAG_PIPELINE: 0x1000,
+  STREAM_MAX: 8,
+  STATUS: { OK: 0, BAD_CRC: 1, REFUSED: 2, RANGE: 3, FLASH: 4, VERIFY: 5, FILE: 6, BUSY: 7 },
   /** INFO flag: FLASH READ, in pieces of up to FLASH_MAX bytes */
   FLAG_FLASH: 0x08,
   FLASH_MAX: 0x1000,
@@ -68,10 +131,20 @@ export const BLECH = {
   FLAG_SAMPLE: 0x80,
   /** bit 30 of a FILE offset: Sample/e2sSample.all; with bit 31 as well Sample/e2sSample.tmp */
   FILE_SAMPLE: 0x40000000,
-  /** INFO flag: the Doom files KORG/blechtribe/Doom/doom.bin and doom.wad can be read and written; never on the blue Electribe 2, whose set has no Doom loader */
-  FLAG_DOOM: 0x100,
-  /** bit 29 of a FILE offset: KORG/blechtribe/Doom/doom.bin; with bit 31 as well doom.wad. Up to SAMPLE_LIMIT, like the sample file */
-  FILE_DOOM: 0x20000000,
+  /** INFO flag: FILE READ knows bit 29 of an offset, so it can read e2sFx.all (FILE_FX); never on the blue Electribe 2 */
+  FLAG_FX_READ: 0x100,
+  /** INFO flag: the firmware has DEV MODE (the Sampler's BLECH menu), which lets a write into the firmware image pass; never on the blue Electribe 2 */
+  FLAG_DEV: 0x200,
+  /** INFO flag: DEV MODE is on right now (set at run time, off after every power-on) */
+  FLAG_DEV_ON: 0x400,
+  /** bit 29 of a FILE offset: only with bit 30 (FILE_FX); without it the firmware refuses the offset */
+  FILE_FX_BIT: 0x20000000,
+  /** bits 30 and 29 of a FILE offset: KORG/blechtribe/Presets/e2sFx.all. Read up to SAMPLE_LIMIT; written up to FX_LIMIT where INFO has FLAG_FX_WRITE (before, FILE BEGIN says out of range) */
+  FILE_FX: 0x60000000,
+  /** INFO flag: FILE BEGIN takes e2sFx.all (bits 30 and 29), offset 0 makes the file anew and its folder when missing */
+  FLAG_FX_WRITE: 0x800,
+  /** the largest offset + length of a write of e2sFx.all (src/fx-collection.mjs MAX_FILE) */
+  FX_LIMIT: 0x500000,
   /** the largest offset + length on a sample file */
   SAMPLE_LIMIT: 0x10000000,
   /** the most bytes one FILE COPY or FILE CRC works on */
@@ -84,9 +157,9 @@ export const BLECH = {
   FILE_OTHER: 0x80000000,
   VERSION: 1,
 };
-const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card" };
+const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card", 7: "sysex.status.busy" };
 // The code FILE READ and the DATA of a file write carry with status 6: FatFs' result, or 0x80/0x81 of tools/patch/blech_sysex.py.
-const CARD_TEXT = { 1: "sysex.card.disk", 3: "sysex.card.notReady", 4: "sysex.card.noFile", 5: "sysex.card.noPath", 7: "sysex.card.denied", 13: "sysex.card.noFs", 0x80: "sysex.card.never", 0x81: "sysex.card.full" };
+const CARD_TEXT = { 1: "sysex.card.disk", 3: "sysex.card.notReady", 4: "sysex.card.noFile", 5: "sysex.card.noPath", 6: "sysex.card.badName", 7: "sysex.card.denied", 8: "sysex.card.exists", 13: "sysex.card.noFs", 0x80: "sysex.card.never", 0x81: "sysex.card.full" };
 const statusText = (status, code) => {
   if (status === BLECH.STATUS.FILE && code) return text("sysex.status.cardWhy", { why: text(CARD_TEXT[code] ?? "sysex.card.other"), code });
   return STATUS_TEXT[status] ? text(STATUS_TEXT[status]) : text("sysex.status.other", { status });
@@ -148,11 +221,12 @@ export function classify(msg, channel) {
   // the Sampler's model byte, or the blue Electribe 2's for BLECH's own replies (its update file goes the same way)
   const ours = channel != null && [DEVICE_ID, 0x23].some(model => head(channel, model).every((b, i) => d[1 + i] === b));
   if (!ours) return "other";
-  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_DATA, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC].includes(d[6])) return "other";
-  return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
+  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT, BLECH.R_CARD, FUNC.STORED_PATTERN_DUMP, FUNC.GLOBAL_DUMP].includes(d[6])) return "other";
+  return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.STORED_PATTERN_DUMP]: "stored-pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
-    [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc" }[d[6]] ?? "other";
+    [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
+    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot", [BLECH.R_TRANSFER]: "blech-transfer", [BLECH.R_CARD]: "blech-card" }[d[6]] ?? "other";
 }
 
 function checkHead(d, channel, func, model = DEVICE_ID) {
@@ -189,16 +263,28 @@ export function parsePatternDump(msg, channel) {
   return decodeExact(d, 7, PATTERN_SIZE, text("sysex.op.patternDump"));
 }
 
-export const globalRequest = channel => frame([...head(channel), FUNC.GLOBAL_REQUEST]);
+/**
+ * Pattern `n` (0-based) as it is stored in the flash, Korg's own request on every firmware and both colours. Like the request for the
+ * current pattern it gets no answer while the sequencer runs (docs/hintergrund/korg-sysex.md).
+ */
+export const storedPatternRequest = (channel, n, model = DEVICE_ID) => frame([...head(channel, model), FUNC.STORED_PATTERN_REQUEST, n & 0x7f, n >> 7]);
+
+export function parseStoredPattern(msg, channel, model = DEVICE_ID) {
+  const d = checkFrame(msg);
+  checkHead(d, channel, FUNC.STORED_PATTERN_DUMP, model);
+  return { number: d[7] | (d[8] << 7), block: decodeExact(d, 9, PATTERN_SIZE, text("sysex.op.patternDump")) };
+}
+
+export const globalRequest = (channel, model = DEVICE_ID) => frame([...head(channel, model), FUNC.GLOBAL_REQUEST]);
 
 export function globalDump(channel, block) {
   if (block.length !== GLOBAL_SIZE) throw new RangeError(`the global block is ${GLOBAL_SIZE} bytes, got ${block.length}`);
   return frame([...head(channel), FUNC.GLOBAL_DUMP, ...syxEnc(block)]);
 }
 
-export function parseGlobalDump(msg, channel) {
+export function parseGlobalDump(msg, channel, model = DEVICE_ID) {
   const d = checkFrame(msg);
-  checkHead(d, channel, FUNC.GLOBAL_DUMP);
+  checkHead(d, channel, FUNC.GLOBAL_DUMP, model);
   return decodeExact(d, 7, GLOBAL_SIZE, text("sysex.op.globalDump"));
 }
 
@@ -242,13 +328,15 @@ const blechFrame = (channel, func, payload = [], model = DEVICE_ID) => frame([..
 
 export const blechInfo = (channel, model = DEVICE_ID) => blechFrame(channel, BLECH.INFO, [], model);
 export const blechRead = (channel, addr, length, model = DEVICE_ID) => blechFrame(channel, BLECH.READ, words(addr, length), model);
-export const blechBegin = (channel, addr, length, crc) => blechFrame(channel, BLECH.BEGIN, words(addr, length, crc));
+export const blechBegin = (channel, addr, length, crc, model = DEVICE_ID) => blechFrame(channel, BLECH.BEGIN, words(addr, length, crc), model);
 export const blechData = (channel, bytes, model = DEVICE_ID) => blechFrame(channel, BLECH.DATA, bytes, model);
 /** The update file on the card: `length` bytes from `offset`; and the announcement of a write to it (DATA follows as for RAM). */
-export const blechFlash = (channel, addr, length) => blechFrame(channel, BLECH.FLASH, words(addr, length));
-export const blechExec = (channel, addr, arg = 0) => blechFrame(channel, BLECH.EXEC, words(addr, arg));
+export const blechFlash = (channel, addr, length, model = DEVICE_ID) => blechFrame(channel, BLECH.FLASH, words(addr, length), model);
+export const blechExec = (channel, addr, arg = 0, model = DEVICE_ID) => blechFrame(channel, BLECH.EXEC, words(addr, arg), model);
 export const blechFileRead = (channel, offset, length, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_READ, words(offset, length), model);
 export const blechFileBegin = (channel, offset, length, crc, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_BEGIN, words(offset, length, crc), model);
+/** `count` blocks of `length` bytes from `offset`, one FILE READ answer each, one behind the other (needs BLECH.FLAG_PIPELINE). */
+export const blechFileReadStream = (channel, offset, length, count, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_READ_STREAM, words(offset, length, count), model);
 /** The sample file commands: `source` and `target` are FILE offsets with their selector bits (FILE_SAMPLE, and FILE_OTHER for the temp file). */
 export const blechFileCopy = (channel, source, target, length, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_COPY, words(source, target, length), model);
 export const blechFileDelete = (channel, selector, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_DELETE, words(selector), model);
@@ -262,6 +350,26 @@ export function blechPluginBegin(channel, offset, length, crc, name, model = DEV
   return blechFrame(channel, BLECH.PLUGIN_BEGIN, [...words(offset, length, crc), ...raw, ...new Array(BLECH.NAME_MAX - raw.length).fill(0)], model);
 }
 
+/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES), or of KORG/blechtribe/Media with `folder` LIST_MEDIA (FLAG_MEDIA_FILES). */
+export const blechFolderList = (channel, index, model = DEVICE_ID, folder = 0) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, folder), model);
+
+/** The kinds of FX SLOT: 1 the insert effects, 2 the master effects. */
+export const FX_SLOT_KIND = { ifx: 1, mfx: 2 };
+/** A request for place `slot` (1-based) of the `kind` ("ifx" or "mfx") menu (FLAG_FX_SLOT). */
+export function blechFxSlot(channel, kind, slot, model = DEVICE_ID) {
+  if (!FX_SLOT_KIND[kind]) throw new RangeError(`effect kind ${kind}`);
+  return blechFrame(channel, BLECH.FX_SLOT, words(FX_SLOT_KIND[kind], slot), model);
+}
+/** The number of bytes the coming file writes put onto the card (FLAG_TRANSFER), with TRANSFER_READ those of the coming file read (FLAG_TRANSFER_READ), 0 when they end early. */
+export const blechTransfer = (channel, total, model = DEVICE_ID) => blechFrame(channel, BLECH.TRANSFER, words(total), model);
+
+/** A CARD request (FLAG_CARD): `op` of CARD_OP, `path` the bytes of the path from the card's root, `more` the new name of RENAME. */
+export function blechCard(channel, op, path, { a = 0, b = 0, c = 0, more = [], model = DEVICE_ID } = {}) {
+  const body = [...path, 0, ...more, 0];
+  if (body.length > BLECH.CARD_TEXT) throw new RangeError(`card path of ${body.length} bytes`);
+  return blechFrame(channel, BLECH.CARD, [...words(op, a, b, c), ...body, ...new Array(BLECH.CARD_TEXT - body.length).fill(0)], model);
+}
+
 /** The names of BLECH's commands in its reply errors. */
 const READ = text("sysex.op.blechRead");
 const FLASH_READ = text("sysex.op.blechFlashRead");
@@ -271,6 +379,9 @@ const FILE_WRITE = text("sysex.op.fileWrite");
 const FILE_COPY = text("sysex.op.fileCopy");
 const FILE_DELETE = text("sysex.op.fileDelete");
 const FILE_CHECK = text("sysex.op.fileCheck");
+const FOLDER_LIST = text("sysex.op.folderList");
+const CARD_OP = text("sysex.op.card");
+const FX_SLOT = text("sysex.op.fxSlot");
 const WRITE_ADDRESS = text("sysex.op.blechWriteAddress");
 const WRITE_DATA = text("sysex.op.blechWriteData");
 
@@ -300,8 +411,8 @@ export function parseBlechRead(msg, channel, length, model = DEVICE_ID) {
 }
 
 /** The bytes of a FLASH READ answer, checked like a READ. */
-export function parseBlechFlash(msg, channel, length) {
-  const { payload, word } = blechWords(msg, channel, BLECH.R_FLASH, 4, FLASH_READ);
+export function parseBlechFlash(msg, channel, length, model = DEVICE_ID) {
+  const { payload, word } = blechWords(msg, channel, BLECH.R_FLASH, 4, FLASH_READ, model);
   if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FLASH_READ);
   const bytes = payload.slice(16, 16 + length);
   if (word(2) !== length || bytes.length !== length) throw new ReplyError("sysex.size.colon", { what: FLASH_READ, got: bytes.length, want: length });
@@ -310,8 +421,8 @@ export function parseBlechFlash(msg, channel, length) {
 }
 
 /** What the code EXEC ran returned in r0. */
-export function parseBlechExec(msg, channel) {
-  const { word } = blechWords(msg, channel, BLECH.R_EXEC, 3, EXEC_OP);
+export function parseBlechExec(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_EXEC, 3, EXEC_OP, model);
   if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), EXEC_OP);
   return { addr: word(1), result: word(2) };
 }
@@ -326,11 +437,64 @@ export function parseBlechFileRead(msg, channel, length, model = DEVICE_ID) {
   return { offset: word(1), bytes, size: word(4) };
 }
 
+/** True when a FILE READ answer ends a stream: the device says no, or the block is shorter than asked (the end of the file). The CRC is not looked at. */
+export function fileReadEnds(msg, channel, length, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FILE_READ, 5, FILE_READ, model);
+  return word(0) !== BLECH.STATUS.OK || word(2) < length;
+}
+
+/** The five words of a CARD answer and the bytes behind them; anything but ok is thrown with the card's reason as `code`. */
+export function parseBlechCard(msg, channel, model = DEVICE_ID) {
+  const { payload, word } = blechWords(msg, channel, BLECH.R_CARD, 5, CARD_OP, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), CARD_OP, word(0) === BLECH.STATUS.FILE ? word(3) : 0);
+  return { words: [0, 1, 2, 3, 4].map(word), bytes: Uint8Array.from(payload.slice(20)) };
+}
+
+/** A block of a CARD READ, checked against its length and CRC, and the size of the whole file. */
+export function parseBlechCardRead(msg, channel, length, model = DEVICE_ID) {
+  const { words: [, offset, count, crc, size], bytes } = parseBlechCard(msg, channel, model);
+  if (bytes.length !== count || count > length) throw new ReplyError("sysex.size", { what: CARD_OP, got: bytes.length, want: count });
+  if (crc32(bytes) !== crc) throw new BlechError(BLECH.STATUS.BAD_CRC, CARD_OP);
+  return { offset, bytes, size };
+}
+
+/** True when a CARD READ answer ends a stream, as fileReadEnds. */
+export function cardReadEnds(msg, channel, length, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_CARD, 5, CARD_OP, model);
+  return word(0) !== BLECH.STATUS.OK || word(2) < length;
+}
+
+/** The answer to CARD's BEGIN: ok, or why not, with the card's reason where it made the upload file at once. */
+export function parseBlechCardBegin(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FILE_BEGIN, 3, CARD_OP, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), CARD_OP, word(0) === BLECH.STATUS.FILE ? word(2) : 0);
+}
+
 /** The answer to FILE BEGIN: ok, or why the write was refused before any byte was sent. */
 export function parseBlechFileBegin(msg, channel, model = DEVICE_ID) {
   const { word } = blechWords(msg, channel, BLECH.R_FILE_BEGIN, 3, FILE_WRITE, model);
   if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FILE_WRITE);
   return { offset: word(1), length: word(2) };
+}
+
+/**
+ * The answer to FOLDER LIST: one entry of the folder, `{ name, size, folder }`, or null when the folder has no entry at that index. A card
+ * error (no folder: FatFs FR_NO_PATH) is thrown with its FatFs result as `code`.
+ */
+export function parseBlechFolderList(msg, channel, model = DEVICE_ID) {
+  const { payload, word } = blechWords(msg, channel, BLECH.R_FOLDER_LIST, 4, FOLDER_LIST, model);
+  if (word(0) === BLECH.STATUS.RANGE) return null;
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FOLDER_LIST, word(0) === BLECH.STATUS.FILE ? word(3) : 0);
+  const raw = payload.slice(16, 16 + BLECH.LIST_NAME);
+  const end = raw.indexOf(0);
+  return { name: String.fromCharCode(...(end < 0 ? raw : raw.slice(0, end))), size: word(2), folder: !!(word(3) & 0x10) };
+}
+
+/** The answer to FX SLOT: the place asked for and how long the menu is now; a refusal (out of range, no preset tables) is thrown. */
+export function parseBlechFxSlot(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FX_SLOT, 4, FX_SLOT, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FX_SLOT);
+  return { kind: word(1), slot: word(2), count: word(3) };
 }
 
 /** The answer to FILE COPY: the bytes copied and the CRC-32 of them. */
@@ -354,8 +518,8 @@ export function parseBlechFileCrc(msg, channel, model = DEVICE_ID) {
 }
 
 /** The answer to BEGIN: ok, or the reason the write was refused before any byte was sent. */
-export function parseBlechBegin(msg, channel) {
-  const { word } = blechWords(msg, channel, BLECH.R_BEGIN, 3, WRITE_ADDRESS);
+export function parseBlechBegin(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_BEGIN, 3, WRITE_ADDRESS, model);
   if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), WRITE_ADDRESS);
   return { addr: word(1), length: word(2) };
 }
@@ -398,13 +562,13 @@ export function describeMessage(msg) {
   if (func === BLECH.INFO) return { kind: "blech-info", channel: d[2] - 0x30, length: 0 };
   if (func === BLECH.READ || func === BLECH.BEGIN) return { kind: func === BLECH.READ ? "read-ram" : "write-address", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === BLECH.DATA) return { kind: "write-data", channel: d[2] - 0x30, length: payload.length };
-  if (func === BLECH.FILE_READ || func === BLECH.FILE_BEGIN || func === BLECH.PLUGIN_BEGIN) return { kind: func === BLECH.FILE_READ ? "file-read" : "file-write", channel: d[2] - 0x30, offset: readU32le(payload, 0), length: readU32le(payload, 4) };
+  if (func === BLECH.FILE_READ || func === BLECH.FILE_READ_STREAM || func === BLECH.FILE_BEGIN || func === BLECH.PLUGIN_BEGIN) return { kind: func === BLECH.FILE_READ || func === BLECH.FILE_READ_STREAM ? "file-read" : "file-write", channel: d[2] - 0x30, offset: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === FUNC.EXECUTE || func === BLECH.EXEC) return { kind: "execute", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: 0 };
   if (func === BLECH.FLASH) return { kind: "read-flash", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === FUNC.READ_RAM || func === FUNC.WRITE_ADDR || func === FUNC.READ_FLASH) {
     const kind = { [FUNC.READ_RAM]: "read-ram", [FUNC.WRITE_ADDR]: "write-address", [FUNC.READ_FLASH]: "read-flash" }[func];
     return { kind, channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   }
-  const kinds = { 0x10: "pattern-request", 0x40: "pattern-dump", 0x0e: "global-request", 0x51: "global-dump", 0x54: "write-data", 0x57: "execute" };
+  const kinds = { 0x10: "pattern-request", 0x40: "pattern-dump", 0x1c: "stored-pattern-request", 0x4c: "stored-pattern-dump", 0x0e: "global-request", 0x51: "global-dump", 0x54: "write-data", 0x57: "execute" };
   return { kind: kinds[func] ?? "unknown", channel: d[2] - 0x30, length: payload.length };
 }

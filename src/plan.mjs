@@ -182,7 +182,10 @@ const planners = {
     { msg: P.patternRequest(channel), expect: { kind: "pattern" }, role: "verify", compare: Uint8Array.from(block), ignore: patternVerifyIgnore() },
   ],
 
-  globalFetch: (_, { channel }) => [{ msg: P.globalRequest(channel), expect: { kind: "global" }, role: "query" }],
+  /** Pattern `n` (0-based) as WRITE stored it, `{ number, block }`. `model`: the blue Electribe 2 takes its own model byte only. */
+  storedPatternFetch: ({ n }, { channel, model }) => [{ msg: P.storedPatternRequest(channel, n, model), expect: { kind: "stored-pattern", timeout: "ack", model }, role: "query" }],
+
+  globalFetch: (_, { channel, model }) => [{ msg: P.globalRequest(channel, model), expect: { kind: "global", model }, role: "query" }],
 
   /**
    * A whole picture into the display buffer. It shows at once and stays until
@@ -214,15 +217,25 @@ export function plan(edit, state) {
   return planner(edit, state || {});
 }
 
-/** The record addresses of Korg's own build, as the map lists their runs (data/map/firmware.mjs, `records`). */
-export function stockRecordRuns() {
-  const stock = POINTER_TABLES.get("presets.ifx").arrays.find(a => a.build === "stock");
+/** The record addresses of Korg's own build (`build` "synth": of the blue Electribe 2), as the map lists their runs (data/map/firmware.mjs, `records`). */
+export function stockRecordRuns(build = "stock") {
+  const stock = POINTER_TABLES.get("presets.ifx").arrays.find(a => a.build === build);
   const size = BLOCKS.get("fxRecord").size;
   return stock.records.flatMap(run => Array.from({ length: run.count }, (_, i) => run.ram + i * size));
 }
 
-/** The RAM ranges the editor may write: whole records of RAM tables, and the declared sites. `build` leaves out the other build's record tables; without it the list is the union a table fixed in a patch needs. */
+/** The RAM ranges the editor may write: whole records of RAM tables, and the declared sites. `build` leaves out the other build's record tables; without it the list is the union a table fixed in a patch needs. "synth" gives the blue Electribe 2's effect records and the stub buffer. */
 export function allowedRegions({ build } = {}) {
+  const size = BLOCKS.get("fxRecord").size;
+  // The blue Electribe 2 has none of the Sampler's tables and sites at these addresses: only its own effect records, and the
+  // stub buffer for KORG.exec and the keys from the computer. There it lies inside Korg's shared work buffer, as on the red,
+  // so the same rule holds: saved, run, restored (docs/speicherbereiche.md, "Die blaue Electribe 2").
+  if (build === "synth") {
+    return [
+      ...stockRecordRuns("synth").map((start, i) => ({ start, end: start + size, what: `preset.stock ${i + 1}` })),
+      { start: EXEC.stubAt, end: EXEC.stubAt + EXEC.stubSize, what: "stub buffer" },
+    ];
+  }
   const regions = [];
   for (const t of TABLES.values()) {
     // Only tables whose RAM writes were measured; groove templates are
@@ -252,7 +265,6 @@ export function allowedRegions({ build } = {}) {
     }
   }
   if (build !== "hacktribe") {
-    const size = BLOCKS.get("fxRecord").size;
     stockRecordRuns().forEach((start, i) => regions.push({ start, end: start + size, what: `preset.stock ${i + 1}` }));
   }
   const display = BLOCKS.get("display");

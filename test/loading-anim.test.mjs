@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  encodeAnimation, decodeAnimation, validateAnimation, thinAnimation, costPerFrame, pixelsToFrame, frameToPixels,
-  progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES,
+  encodeAnimation, decodeAnimation, validateAnimation, costPerFrame, pixelsToFrame, frameToPixels,
+  progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES, animationFlags, animationTenths, withAnimationFlags, FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY,
 } from "../src/loading-anim.mjs";
+import { BLECHY_OFF } from "../data/blechy-off.mjs";
+import { patchFrames } from "../tools/blechy-off-art.mjs";
 
 // A block 16 columns wide and all 8 pages high, at a place that never overlaps the one before.
 function sprite(k) {
@@ -97,7 +99,7 @@ test("a run that writes at offset 1024 or beyond is rejected", () => {
 test("a truncated list is rejected", () => {
   const b = good();
   const cut = b.slice(0, b.length - 3);
-  new DataView(cut.buffer).setUint32(12, cut.length, true);
+  new DataView(cut.buffer).setUint16(12, cut.length, true);
   assert.match(validateAnimation(cut), /outside the file/);
   assert.equal(validateAnimation(b.slice(0, b.length - 3)), "the file is shorter than its size");
   const v = new DataView(b.buffer);
@@ -105,21 +107,31 @@ test("a truncated list is rejected", () => {
   assert.match(validateAnimation(b), /outside the file/);
 });
 
+test("byte 14 holds the flags and leaves the file valid and its pictures the same", () => {
+  const b = good();
+  assert.equal(animationFlags(b), 0);
+  for (const flags of [FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY, 7]) {
+    const f = withAnimationFlags(b, flags);
+    assert.equal(animationFlags(f), flags);
+    assert.equal(validateAnimation(f), null);
+    assert.deepEqual(decodeAnimation(f), decodeAnimation(b));
+  }
+  assert.equal(animationFlags(b), 0);
+});
+
+test("byte 15 holds the time of a power-off animation in tenths of a second, 0 without one", () => {
+  assert.equal(animationTenths(good()), 0);
+  const { progress } = decodeAnimation(good());
+  const f = encodeAnimation({ progress, tenths: 20 }).bytes;
+  assert.equal(animationTenths(f), 20);
+  assert.equal(validateAnimation(f), null);
+  assert.deepEqual(decodeAnimation(f).progress, progress);
+});
+
 test("a list table past the end is rejected", () => {
   const b = good();
   new DataView(b.buffer).setUint16(8, 5000, true);
   assert.equal(validateAnimation(b), "list table outside the file");
-});
-
-test("thinning keeps every second progress picture and the last, and roughly halves the size", () => {
-  const progress = Array.from({ length: 41 }, (_, k) => sprite(k));
-  const thin = thinAnimation({ progress, loop: [spinner(1)] });
-  assert.equal(thin.progress.length, 21);
-  assert.equal(thin.progress.at(-1), progress.at(-1));
-  assert.equal(thin.loop.length, 1);
-  const before = encodeAnimation({ progress }).size, after = encodeAnimation(thinAnimation({ progress })).size;
-  const ratio = after / before;
-  assert.ok(ratio > 0.45 && ratio < 0.65, `${before} -> ${after}`);
 });
 
 test("cost per picture adds up to the file size", () => {
@@ -201,4 +213,10 @@ test("the preview's loop picture equals the file's for every progress picture an
     assert.deepEqual(shownPicture(bytes, k), progress[k]);
     frames.loop.forEach((l, j) => assert.deepEqual(loopPicture(progress[k], base, l), shownPicture(bytes, k, j), `progress ${k}, loop ${j}`));
   }
+});
+
+test("the app's preview of Blechy at power-off is what the patch draws", () => {
+  const file = Uint8Array.from(Buffer.from(BLECHY_OFF, "base64"));
+  assert.equal(validateAnimation(file), null);
+  assert.deepEqual(decodeAnimation(file).progress, patchFrames(), "run node tools/blechy-off-art.mjs");
 });

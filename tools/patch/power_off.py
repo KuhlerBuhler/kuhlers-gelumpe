@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the Blechy power-off patch (docs/messungen/2026-10-15-blechy-power-off.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 When the device switches off (the power key held about 2 s, or Auto Power Off), the firmware opens its window 0x1C,
@@ -14,6 +15,13 @@ count, so the total stays 1000 ms, and against the sum of the slices, so it ends
 between the sleeps it writes the picture of that moment into the display buffer (1024 bytes), which covers the box the
 firmware keeps painting. Nothing of the save is touched: the save call, the flash and card writes and the moment the
 power hold falls stay the firmware's own (measured in the emulator, docs/messungen/2026-10-15-blechy-power-off.md).
+
+With the user's own animation on the card, KORG/blechtribe/Media/poweroff.blla (the format of the loading animation,
+docs/hintergrund/ladeanimation.md), that one plays instead (play_source() below): its progress pictures once, each for the same
+time, over the tenths of a second in byte 15 of the file, at most PLAY_MAX_MS. The card is never read here, a card that hangs must
+not hold the power-off up: the script runtime (tools/patch/script_poweroff.s) reads the file into the loading animation's slot
+once that one is over and says so in OFF_FILE. Byte 14 as in the loading animation: bit 2 Blechy, bit 1 no picture (the
+firmware's own box).
 
 At the end of the wait the device goes dark with the firmware's own calls, in its own order: all LEDs off with the LED
 refresh locked, the dim flag cleared, the display light off. The handler makes the same calls only after it has let go of
@@ -58,6 +66,19 @@ ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 CODE_AT = 0xC01A5800            # free (FF) in all three builds, between MFX 2 (ends before 0xC01A5800) and its RAM at 0xC01A5C00
 CODE_END = 0xC01A5BF0
 OFF_ACTIVE = 0xC01A5BF0          # RAM: 1 from the start of the sequence; the look of the loading bar leaves such frames alone
+OFF_FILE = 0xC01A5BF4            # RAM: 1 when ANIM_SLOT holds a good poweroff.blla, 0 when the card has none, -1 (FF at power-on) to be
+                                 # looked for, below that the frames until then (tools/patch/script_poweroff.s, blech_sysex.py)
+OFF_SHOWN = 0xC01A5BF8           # RAM: the picture of it in PBUF
+OFF_TOTAL = 0xC01A5BFC           # RAM: how long it plays, ms
+OFF_END = 0xC01A5C00
+PLAY_AT = 0xC01DE000             # free (FF) in all three builds, in the 128 KiB kept for code (docs/patcher.md)
+PLAY_END = 0xC01DE200
+PLAY_MAX_MS = 3000               # an animation never holds the power-off up longer; also the time of a file that names none
+ANIM_SLOT = 0xC01A6000           # tools/patch/load_bar.py:ANIM_SLOT, its RAM is free once the loading animation is over
+ANIM_SLOT_BYTES = 0x4000
+PBUF = 0xC01ACC00                # tools/patch/load_bar.py:ANIM_BUF
+APPLY = 0xC01D8008               # tools/patch/load_bar.py:bar_entry + 8: (list, picture), the list's runs written over the picture
+UDIV = 0xC00021FC                # the firmware's unsigned division: r0 = r0 / r1
 FRAME_AT = 0xC01A4C00           # the picture, 128 x 64, 1024 bytes
 FRAME_END = 0xC01A5000
 
@@ -277,6 +298,9 @@ def source():
 .equ TICKS, {TICKS:#x}
 .equ MENU_STATE, {MENU_STATE:#x}
 .equ OFF_ACTIVE, {OFF_ACTIVE:#x}
+.equ OFF_FILE, {OFF_FILE:#x}
+.equ OFF_SHOWN, {OFF_SHOWN:#x}
+.equ OFF_TOTAL, {OFF_TOTAL:#x}
 .equ M_INV, {M_INV:#x}
 .equ LEDS, {LEDS:#x}
 .equ LEDS_OFF, {LEDS_OFF:#x}
@@ -304,9 +328,10 @@ def source():
 .org {CODE_AT:#x}
 
 ; Entered instead of the call of the wait function in the power-off handler (0xC0038A54), r0 = milliseconds.
-; Returns what the wait returns. Six registers are pushed, a multiple of eight bytes as the stack is kept.
+; Returns what the wait returns. Eight registers are pushed, a multiple of eight bytes as the stack is kept.
+; r9 = what draws a moment: draw (Blechy), play_draw (the user's animation) or draw_none (the firmware's box stays).
 power_off_wait:
-    push {{r4, r5, r6, r7, r8, lr}}
+    push {{r4, r5, r6, r7, r8, r9, r10, lr}}
     mov r6, r0
     cmp r6, #0
     ble plain
@@ -316,6 +341,12 @@ power_off_wait:
     mov r0, #1
     ldr r1, =OFF_ACTIVE
     str r0, [r1]
+    bl play_begin
+    ldr r9, =draw
+    cmp r0, #0
+    ldrgt r9, =play_draw
+    movgt r6, r0
+    ldrlt r9, =draw_none
     ldr r8, =TICKS
     ldr r8, [r8]
     add r5, r8, r6
@@ -329,7 +360,7 @@ wait_loop:
     sub r1, r1, r6
     cmp r1, r0
     movgt r0, r1
-    bl draw
+    blx r9
     ldr r0, =TICKS
     ldr r0, [r0]
     sub r0, r5, r0
@@ -346,13 +377,17 @@ wait_loop:
     cmp r6, #0
     bgt wait_loop
 wait_done:
+    mov r0, #0x4000             ; past the end of every picture: dark
+    blx r9
     bl dark
     mov r0, r4
-    pop {{r4, r5, r6, r7, r8, pc}}
+    pop {{r4, r5, r6, r7, r8, r9, r10, pc}}
 plain:
     mov r0, r6
-    pop {{r4, r5, r6, r7, r8, lr}}
+    pop {{r4, r5, r6, r7, r8, r9, r10, lr}}
     b WAIT
+draw_none:
+    bx lr
 
 ; LEDs off and locked, dim flag cleared, display light off: the handler's calls after the power hold, in its order
 dark:
@@ -540,7 +575,114 @@ mask_fade2:
 diff:
 {diff}
 .pool
-""" + emergency_source()
+""" + emergency_source() + play_source()
+
+
+def play_source():
+    """The user's own animation, a third section; it goes on in `draw` and `dr_flip` of the first."""
+    return f"""
+.equ ANIM_SLOT, {ANIM_SLOT:#x}
+.equ PBUF, {PBUF:#x}
+.equ APPLY, {APPLY:#x}
+.equ UDIV, {UDIV:#x}
+.equ PLAY_TENTHS, {PLAY_MAX_MS // 100}
+
+.org {PLAY_AT:#x}
+
+; r0 = how long the user's animation plays in ms, its picture 0 in PBUF; 0 without one or when it asks for Blechy; -1 when it asks
+; for no picture. OFF_ACTIVE is 1 before OFF_FILE is read, so the runtime, which clears OFF_FILE before it looks at OFF_ACTIVE,
+; never reads a file into ANIM_SLOT while it plays.
+play_begin:
+    push {{r4, lr}}
+    ldr r0, =OFF_FILE
+    ldr r0, [r0]
+    cmp r0, #1
+    bne pb_none
+    ldr r4, =ANIM_SLOT
+    ldrb r0, [r4, #14]
+    tst r0, #4
+    bne pb_none
+    tst r0, #2
+    bne pb_off
+    ldr r0, =PBUF
+    add r1, r4, #16
+    mov r2, #1024
+pb_copy:
+    ldr r3, [r1], #4
+    str r3, [r0], #4
+    subs r2, r2, #4
+    bne pb_copy
+    ldr r1, =OFF_SHOWN
+    str r2, [r1]
+    ldrb r0, [r4, #15]
+    cmp r0, #0
+    moveq r0, #PLAY_TENTHS
+    cmp r0, #PLAY_TENTHS
+    movhi r0, #PLAY_TENTHS
+    mov r1, #100
+    mul r0, r1, r0
+    ldr r1, =OFF_TOTAL
+    str r0, [r1]
+    pop {{r4, pc}}
+pb_off:
+    ldr r1, =OFF_ACTIVE
+    mov r0, #0
+    str r0, [r1]
+    mvn r0, #0
+    pop {{r4, pc}}
+pb_none:
+    mov r0, #0
+    pop {{r4, pc}}
+
+; r0 = ms into the wait: picture ms * N / total into the display buffer, reached by writing the lists up to it over PBUF, only
+; forward. Dark at the end. Goes on in dr_flip, which pops what is pushed here.
+play_draw:
+    ldr r1, =OFF_TOTAL
+    ldr r1, [r1]
+    cmp r0, r1
+    movge r0, #0x4000
+    bge draw
+    push {{r4, r5, r6, r7, r8, lr}}
+    ldr r4, =ANIM_SLOT
+    ldrb r2, [r4, #6]
+    ldrb r3, [r4, #7]
+    orr r2, r2, r3, lsl #8
+    mul r0, r2, r0
+    bl UDIV
+    mov r7, r0
+    ldr r5, =OFF_SHOWN
+    ldr r6, [r5]
+    ldrb r2, [r4, #10]
+    ldrb r3, [r4, #11]
+    orr r2, r2, r3, lsl #8
+    add r8, r4, r2              ; the list table: entry k makes picture k + 1
+pd_next:
+    cmp r6, r7
+    bhs pd_shown
+    add r2, r8, r6, lsl #1
+    ldrb r0, [r2]
+    ldrb r3, [r2, #1]
+    orr r0, r0, r3, lsl #8
+    add r0, r4, r0
+    ldr r1, =PBUF
+    ldr r12, =APPLY
+    blx r12
+    add r6, r6, #1
+    b pd_next
+pd_shown:
+    str r6, [r5]
+    ldr r5, =DISPLAY
+    ldr r1, =PBUF
+    mov r0, r5
+    mov r2, #1024
+pd_copy:
+    ldr r3, [r1], #4
+    str r3, [r0], #4
+    subs r2, r2, #4
+    bne pd_copy
+    b dr_flip
+.pool
+"""
 
 
 def emergency_source():
@@ -667,7 +809,7 @@ flash_write_body:
 
 FIRMWARE_PLACES = ["PANEL", "WAIT_CALL", "WAIT_FUNC", "TICKS", "LEDS", "LEDS_OFF", "DIM_OFF", "LIGHT_R", "LIGHT_G", "LIGHT_B",
                    "BUSY_SITE", "DATA_WAIT", "DATA_CALL_R", "DATA_CALL_W", "DONE_WAIT", "DONE_CALL_R", "DONE_CALL_W", "FLASH_WRITE",
-                   "SEMAPHORES", "HOLD_OFF"]     # DISPLAY keeps its address in the synth (the entry says "same")
+                   "SEMAPHORES", "HOLD_OFF", "UDIV"]     # DISPLAY keeps its address in the synth (the entry says "same")
 
 
 def use_build(build):
@@ -678,13 +820,19 @@ def use_build(build):
 def build_code():
     """The picture code: (address, bytes, symbols of both sections)."""
     code = arm.assemble(source())
-    (at, data), _ = code.sections
+    (at, data), _, _ = code.sections
     return at, data, code.symbols
 
 
 def build_emergency():
     """The emergency exit's section: (address, bytes)."""
-    _, (at, data) = arm.assemble(source()).sections
+    _, (at, data), _ = arm.assemble(source()).sections
+    return at, data
+
+
+def build_play():
+    """The section of the user's own animation: (address, bytes)."""
+    _, _, (at, data) = arm.assemble(source()).sections
     return at, data
 
 
@@ -756,7 +904,12 @@ def build_patch(vsb, build="hacktribe"):
     e_at, e_code = build_emergency()
     if e_at != EMERGENCY_AT or e_at + len(e_code) > EMERGENCY_END:
         raise SystemExit(f"the emergency exit is {len(e_code):#x} bytes, room for {EMERGENCY_END - EMERGENCY_AT:#x}")
+    p_at, p_code = build_play()
+    if p_at != PLAY_AT or p_at + len(p_code) > PLAY_END:
+        raise SystemExit(f"the user's animation is {len(p_code):#x} bytes, room for {PLAY_END - PLAY_AT:#x}")
     free(E_STATE, 16)
+    free(OFF_ACTIVE, OFF_END - OFF_ACTIVE)
+    load_bar_id = "load-bar-synth" if build == "synth" else "load-bar"
     e_changes, e_hooks = [], []
     for site, original, word, kind, chain, note in emergency_hooks(symbols):
         if struct.unpack("<I", was(site, 4))[0] != original:
@@ -777,18 +930,23 @@ def build_patch(vsb, build="hacktribe"):
              "note": "the wait call of the power-off handler goes through the picture code"},
             {"file": file_offset(EMERGENCY_AT), "bytes": e_code.hex(), "expect": free(EMERGENCY_AT, len(e_code)),
              "note": "emergency exit: the power key held 8 s while a command waits on a card that does not answer lets go of the power hold"},
+            {"file": file_offset(PLAY_AT), "bytes": p_code.hex(), "expect": free(PLAY_AT, len(p_code)),
+             "note": "the user's own power-off animation (Media/poweroff.blla) from RAM: its pictures once, at most 3 s"},
             *e_changes,
         ],
         "hooks": [
             {"site": f"0x{WAIT_CALL:08X}", "kind": "call", "chain": "power-off",
              "position": "replace", "swallow": False,
-             "note": "does the original wait in slices of 10 and 100 ms and draws between them, then turns the LEDs and the display light off with the calls the handler makes after the power hold; with EXIT held at power-on it is the original wait"},
+             "note": "does the original wait in slices of 2 ms and draws between them, up to 3 s with the user's own animation, then turns the LEDs and the display light off with the calls the handler makes after the power hold; with EXIT held at power-on it is the original wait"},
             *e_hooks,
         ],
         "startPhase": start_phase(symbols, e_at, e_code),
-        "ram": [ramdecl.area(OFF_ACTIVE, 4, "1 while the sequence runs, read by the look of the loading bar", "tools/patch/power_off.py:OFF_ACTIVE"),
+        "ram": [ramdecl.area(OFF_ACTIVE, OFF_END - OFF_ACTIVE, "1 while the sequence runs, read by the look of the loading bar; whether ANIM_SLOT holds the user's animation, the picture shown, its time",
+                             "tools/patch/power_off.py:OFF_END"),
                 ramdecl.area(E_STATE, 16, "the emergency exit: start and last tick of the count, start of the card wait, flash writes in progress",
                              "tools/patch/power_off.py:E_STATE")],
+        "shares": [ramdecl.share(ANIM_SLOT, ANIM_SLOT_BYTES, load_bar_id, "read only: the user's power-off animation, read there once the loading animation is over", "tools/patch/power_off.py:ANIM_SLOT"),
+                   ramdecl.share(PBUF, 1024, load_bar_id, "the picture of the user's animation, once the loading animation is over", "tools/patch/power_off.py:PBUF")],
     }
 
 

@@ -1,7 +1,7 @@
-//! Korg's System Updater 2.02 for the Patcher page, after the user accepted Korg's licence there: the zip comes straight
+//! Korg's System Updater for the Patcher page (2.02 for the Electribe 2, 1.02 for the ESX-1), after the user accepted Korg's licence there: the zip comes straight
 //! from Korg's server to this computer and goes to the page as bytes. Korg's server sends no CORS header, so the page
 //! itself cannot fetch it; the browser version only links it. Nothing is stored and nothing goes through a server of ours.
-//! The page takes SYSTEM.VSB out of the zip and checks its SHA-256 (src/zip.mjs, src/patcher.mjs).
+//! The page takes SYSTEM.VSB, or the ESX-1's three files, out of the zip and checks them (src/zip.mjs, src/patcher.mjs).
 
 use std::io::Read;
 use std::time::Duration;
@@ -10,16 +10,17 @@ use tauri::{ipc::Response, WebviewWindow};
 
 use crate::midi::trusted_origin;
 
-/// The zip of Korg's System Updater 2.02 per Electribe, on Korg's download server (the same files as Korg's support pages).
+/// The zip of Korg's System Updater per device, on Korg's download server (the same files as Korg's support pages).
 pub fn url(device: &str) -> Option<&'static str> {
     match device {
         "red" => Some("https://cdn.korg.com/us/support/download/files/0b87bcd3112fbb8c0ad7b0f55e618837.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27electribe_sampler_system_v202.zip&response-content-type=application%2Foctet-stream%3B"),
         "blue" => Some("https://cdn.korg.com/us/support/download/files/89f5b5eb14071e3456ceedd534618d8a.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27electribe_system_v202.zip&response-content-type=application%2Foctet-stream%3B"),
+        "esx" => Some("https://cdn.korg.com/us/support/download/files/e402e4d655fd2933dd34acd5f3b2cdb5.zip?response-content-disposition=attachment%3Bfilename%2A%3DUTF-8%27%27ESX_V102.zip&response-content-type=application%2Foctet-stream%3B"),
         _ => None,
     }
 }
 
-/// The zips are under a megabyte; anything far larger is not Korg's updater.
+/// The Electribe 2's zips are under a megabyte, the ESX-1's is 5.9 MB; anything far larger is not Korg's updater.
 const LIMIT: u64 = 8 << 20;
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
@@ -43,7 +44,7 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The zip of Korg's 2.02 for `device` ("red" or "blue"). Only the local main window may ask.
+/// The zip of Korg's updater for `device` ("red", "blue" or "esx"). Only the local main window may ask.
 #[tauri::command]
 pub async fn korg_firmware(window: WebviewWindow, device: String) -> Result<Response, String> {
     let address = window.url().map_err(|e| e.to_string())?;
@@ -62,8 +63,8 @@ mod tests {
     use super::url;
 
     #[test]
-    fn only_the_two_electribes_have_a_download_on_korgs_server() {
-        for device in ["red", "blue"] {
+    fn only_the_known_devices_have_a_download_on_korgs_server() {
+        for device in ["red", "blue", "esx"] {
             assert!(url(device).unwrap().starts_with("https://cdn.korg.com/"));
         }
         assert!(url("other").is_none());

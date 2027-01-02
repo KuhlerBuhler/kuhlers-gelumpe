@@ -12,7 +12,6 @@ geschnitten und normalisiert (`loudnorm=I=-16:TP=-1.5`).
 | `blechy-key.mp3` | Tastatur-Ton (wenn ein Keyboard-Menü offen ist) | 15,38-16,15 s |
 
 Fürs Web direkt nutzbar. Fürs Gerät später ins passende Sample-Format wandeln.
-Zuordnung und Verhalten: Idee 40 in `docs/ideen.md`.
 
 ## Startbild A auf ein Gerät bringen
 

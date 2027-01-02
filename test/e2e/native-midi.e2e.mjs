@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -39,8 +39,10 @@ async function nativePage({ listError = false, portCount = 1, sendError = false,
           const sim = await window.__nativeReady;
           const reply = sim.device.handle(Uint8Array.from(args.bytes));
           if (reply) {
-            payloads.set(`${sessionId}:${++sequence}`, [...reply]);
-            events.onmessage({ sessionId, type: "message", sequence });
+            for (const one of [reply, ...sim.device.takeFollowUp()]) {
+              payloads.set(`${sessionId}:${++sequence}`, [...one]);
+              events.onmessage({ sessionId, type: "message", sequence });
+            }
           }
         }
         if (command === "midi_read") return payloads.get(`${args.sessionId}:${args.sequence}`);
@@ -56,13 +58,13 @@ async function nativePage({ listError = false, portCount = 1, sendError = false,
 
 test("desktop native MIDI connects through the existing UI, disconnects and reconnects without Web MIDI", async () => {
   const page = await nativePage({ absentWebMidi: true });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.querySelector(".cee-facts")?.textContent.includes("Globaler Kanal"));
   assert.equal(await page.evaluate(() => window.__browserRequests), 0);
   assert.equal(await page.evaluate(() => window.__nativeCalls.filter(c => c === "midi_open").length), 1);
   await page.evaluate(() => window.__nativeDisconnect());
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("abgesteckt"));
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => window.__nativeCalls.filter(c => c === "midi_open").length === 2);
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("verbunden"));
   assert.ok(await page.evaluate(() => window.__nativeCalls.includes("midi_close")));
@@ -71,7 +73,7 @@ test("desktop native MIDI connects through the existing UI, disconnects and reco
 
 test("native enumeration failure uses the existing error toast without browser fallback", async () => {
   const page = await nativePage({ listError: true });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.body.textContent.includes("ALSA nicht verfügbar"));
   assert.equal(await page.evaluate(() => window.__browserRequests), 0);
   assert.equal(await page.evaluate(() => window.__nativeCalls.includes("midi_open")), false);
@@ -81,7 +83,7 @@ test("Chrome without Tauri still connects with Web MIDI", async () => {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.querySelector(".cee-facts")?.textContent.includes("Globaler Kanal"));
   assert.equal(await page.evaluate(() => window.__TAURI__ === undefined), true);
   assert.deepEqual(page.errors, []);
@@ -90,7 +92,7 @@ test("Chrome without Tauri still connects with Web MIDI", async () => {
 
 test("multiple native devices wait for explicit choice and switching closes the previous session", async () => {
   const page = await nativePage({ portCount: 2 });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.locator("#cee-port").waitFor({ state: "visible" });
   assert.equal(await page.evaluate(() => window.__nativeCalls.includes("midi_open")), false);
   await page.selectOption("#cee-port", "0");
@@ -105,7 +107,7 @@ test("multiple native devices wait for explicit choice and switching closes the 
 
 test("failed native handshake closes the port and reports quarantine as a toast", async () => {
   const page = await nativePage({ sendError: true, quarantined: true });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.body.textContent.includes("freigegeben"));
   assert.equal(await page.evaluate(() => window.__nativeCalls.filter(c => c === "midi_close").length), 1);
   assert.equal(await page.evaluate(() => window.__browserRequests), 0);
@@ -114,7 +116,7 @@ test("failed native handshake closes the port and reports quarantine as a toast"
 
 test("page teardown explicitly closes the native MIDI resource", async () => {
   const page = await nativePage();
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("verbunden"));
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   await page.waitForFunction(() => window.__nativeCalls.includes("midi_close"));
@@ -124,13 +126,13 @@ test("page teardown explicitly closes the native MIDI resource", async () => {
 
 test("one reconnect click succeeds after a quarantined native port has been released", async () => {
   const page = await nativePage({ quarantined: true });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("verbunden"));
   await page.evaluate(() => window.__nativeDisconnect());
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("freigegeben"));
   assert.doesNotMatch(await page.locator(".cee-device-status").textContent(), /object Object|undefined/);
   await page.evaluate(() => { window.__nativeReleased = true; });
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.waitForFunction(() => window.__nativeCalls.filter(c => c === "midi_open").length === 2);
   await page.waitForFunction(() => document.querySelector(".cee-device-status")?.textContent.includes("verbunden"));
   assert.ok(await page.evaluate(() => window.__nativeCalls.includes("midi_ack")));

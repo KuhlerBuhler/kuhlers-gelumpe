@@ -51,7 +51,6 @@ export function liveSuite(index, parts) {
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     const running = Date.now();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator(".cee-device-status .cee-state").filter({ hasNotText: "getrennt" }).waitFor();
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     // The Presets page has no file picker: it takes the firmware chosen in the sidebar of the emulator page.
@@ -103,7 +102,7 @@ export function liveSuite(index, parts) {
     assert.equal(await page.locator(".ui-job .cee-state").textContent(), "Fertig");
     assert.equal((await peek(page, SLOT50 + 0x135))[0], before[0] + 1);
     await page.click("#cee-live-undo");
-    await page.locator(".ui-job-meta").filter({ hasText: "Alter Stand" }).waitFor();
+    await page.locator(".ui-job-meta:visible").filter({ hasText: "Alter Stand" }).waitFor();
     assert.deepEqual(await peek(page, SLOT50 + 0x135), before);
   });
 
@@ -158,7 +157,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor({ timeout: 15000 });
-    const meta = await page.locator(".ui-job-meta").textContent();
+    const meta = await page.locator(".ui-job-meta:visible").textContent();
     assert.match(meta, /Keine Antwort/);
     assert.match(meta, /Stand/, "what the read-back found is said");
     await decideRestore(page);
@@ -174,7 +173,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor();
-    assert.match(await page.locator(".ui-job-meta").textContent(), /Zurückgelesen passt nicht/);
+    assert.match(await page.locator(".ui-job-meta:visible").textContent(), /Zurückgelesen passt nicht/);
     await page.click("#cee-send");
     await page.locator("#cee-blocked").waitFor();
     assert.match(await page.locator("#cee-blocked").textContent(), /nichts mehr/);
@@ -190,7 +189,7 @@ export function liveSuite(index, parts) {
     await arm(page);
     await page.click("#cee-send");
     await page.locator(".ui-job .cee-state").filter({ hasText: "Fehlgeschlagen" }).waitFor();
-    assert.match(await page.locator(".ui-job-meta").textContent(), /abgezogen/);
+    assert.match(await page.locator(".ui-job-meta:visible").textContent(), /abgezogen/);
     await page.locator("#cee-blocked").waitFor();
     assert.match(await page.locator("#cee-blocked").textContent(), /geht an dieses Gerät nichts mehr/);
   });

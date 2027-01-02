@@ -1,0 +1,59 @@
+name: ESX-1 firmware check environment
+description: Set up the check and load the ESX-1's three fingerprinted firmware files
+inputs:
+  bfs-url:
+    description: Private download URL of the bootloader (.BFS)
+    required: true
+  bfs-sha256:
+    description: Original file fingerprint of the bootloader
+    required: true
+  bss-url:
+    description: Private download URL of the OS (.BSS)
+    required: true
+  bss-sha256:
+    description: Original file fingerprint of the OS
+    required: true
+  bds-url:
+    description: Private download URL of the DSP program (.BDS)
+    required: true
+  bds-sha256:
+    description: Original file fingerprint of the DSP program
+    required: true
+  save-cache:
+    description: '"false" leaves out the npm cache, which would be written after the job (code that is not merged yet)'
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 26
+        cache: ${{ inputs.save-cache == 'true' && 'npm' || '' }}
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12.16"
+    - shell: bash
+      run: |
+        npm ci
+        python -m venv tools/emu/.venv
+        tools/emu/.venv/bin/python -c "import sys; print(sys.version)"
+        tools/emu/.venv/bin/pip install -r tools/emu/requirements.txt
+    # The three files in a folder of their own, the one the tools take as --fw-dir and ESX_FW_DIR.
+    - name: Fingerprinted firmware input
+      shell: bash
+      env:
+        BFS_URL: ${{ inputs.bfs-url }}
+        BFS_SHA256: ${{ inputs.bfs-sha256 }}
+        BSS_URL: ${{ inputs.bss-url }}
+        BSS_SHA256: ${{ inputs.bss-sha256 }}
+        BDS_URL: ${{ inputs.bds-url }}
+        BDS_SHA256: ${{ inputs.bds-sha256 }}
+      run: |
+        rm -rf "$RUNNER_TEMP/esx"
+        mkdir "$RUNNER_TEMP/esx"
+        for kind in BFS BSS BDS; do
+          url="${kind}_URL" sha256="${kind}_SHA256"
+          [ -n "${!url}" ] || { echo "::error::firmware download secret is not set (ESX_$url)"; exit 1; }
+          curl -fsSL "${!url}" -o "$RUNNER_TEMP/esx/ESX.$kind"
+          echo "${!sha256}  $RUNNER_TEMP/esx/ESX.$kind" | sha256sum -c
+        done

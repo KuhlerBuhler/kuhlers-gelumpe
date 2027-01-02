@@ -14,12 +14,12 @@ npm start
 
 ## Hard rules
 
-- **No Korg data, ever.** No firmware (`SYSTEM.VSB`) or slice of one, no factory pattern, no sample, not even as a
-  test fixture. Tests build their own data (`test/helpers.mjs`). A check (`tools/korg-guard.mjs`) closes a pull request
+- **No Korg data, ever.** No firmware (`SYSTEM.VSB`, the ESX-1 files `*.BFS`, `*.BSS`, `*.BDS`, its user data `*.BUS`, a NAND image of the ESX-1 emulator) or slice of one, no
+  factory pattern, no sample, not even as a test fixture. Tests build their own data (`test/helpers.mjs`). A check (`tools/korg-guard.mjs`) closes a pull request
   that carries such data. Names and labels from the device are fine.
 - **Every address is measured.** A new field, hook or address needs evidence: a file in `docs/messungen/`, a factory
   check or a derivation, see `AGENTS.md` and `test/map.test.mjs`.
-- **Firmware patches pass the emulator.** `tools/emu/check.py` with your own `SYSTEM.VSB` and flash dump must be green
+- **Firmware patches pass the emulator.** `tools/emu/check.py` with your own `SYSTEM.VSB` must be green
   for every build the patch names. Say in the pull request what you tested on a real device and what not.
 - **The bootloader is never touched.** No patch, tool or plugin writes to it.
 - Own CSS classes carry the prefix `cee-`, colours and sizes come from the design tokens.

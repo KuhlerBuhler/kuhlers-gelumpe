@@ -1,24 +1,31 @@
 # Design-System
 
+Das Design-System von GELUMPE. Alle Bausteine zum Ansehen zeigt die Design-System-Seite (`npm start`, dann
+`http://127.0.0.1:8737/designsystem/`, Quelle `tools/designsystem/`). Abstände der Seiten und die `cee-*`-Bausteine stehen in der
+[DESIGN.md](../../DESIGN.md) im Hauptordner.
+
 Standard-Komponenten und Schriften (`--font-*`, selbst gehostet) leben in [`root.min.css`](./root.min.css). Farb- und Schatten-Tokens in [`colors.min.css`](./colors.min.css), dokumentiert in [`DESIGN.md`](./DESIGN.md).
 
-Jede App lädt im `<head>`:
+`site/index.html` lädt im `<head>`:
 
 ```html
-<link rel="stylesheet" href="/css/Main/colors" />
-<link rel="stylesheet" href="/css/Main/root" />
-<link rel="stylesheet" href="/css/Main/navbar" />
-<link rel="stylesheet" href="/css/{App}/{name}" />  <!-- App-Spezifika -->
+<link rel="stylesheet" href="design/colors.min.css" />
+<link rel="stylesheet" href="design/root.min.css" />
+<link rel="stylesheet" href="app.css" />                <!-- eigene Klassen der App -->
+<link rel="stylesheet" href="app/rescue.css" />
+<script src="design/ui.js" defer></script>
+<script src="design/bg.js" defer></script>              <!-- Hintergrund -->
 ```
 
-App-CSS-Dateien dürfen **keine Standard-Klassen re-definieren**. Wenn eine App eine echte App-spezifische Variante braucht, mit Prefix wie `.tasks-board`, `.casino-card`, `.dh-*`.
+`app.css` und `app/*.css` dürfen **keine Standard-Klassen re-definieren**. Eigene Klassen der App tragen das Präfix `cee-`,
+Bausteine des Design-Systems das Präfix `ui-` (z. B. `ui-page`).
 
-Neue geteilte Komponenten tragen das Prefix `ui-` (z. B. `ui-page`), damit sie nicht mit
-älteren App-Klassen wie `.page-header` oder `.section` kollidieren.
+**Icons:** `<i data-lucide="name">` steht in den Beispielen für das Icon. Die App lädt die Bibliothek lucide nicht, sie setzt an
+diese Stelle das SVG aus `icon(name)` in `site/app/icons.mjs`.
 
 ## Tokens für Maße
 
-In `root.min.css`. Keine rohen px-Werte für diese Eigenschaften in App-CSS.
+In `root.min.css`. Keine rohen px-Werte für diese Eigenschaften in `app.css`.
 
 | Gruppe | Tokens |
 |---|---|
@@ -35,11 +42,10 @@ Semantische Farben in `colors.min.css`: `--color-text-success/-warning/-danger`,
 
 ## Seitengerüst (`ui-*`)
 
-Jede App-Seite hat dieselbe Grundform: Navbar, darunter `main.ui-page`, darunter Abschnitte.
+Die Seite hat eine Grundform: Navbar (`cee-navbar`), darunter `main.ui-page`, darunter Abschnitte.
 Ein Seitenkopf ist optional.
 
 ```html
-${PARAM0}
 <main class="ui-page">
   <header class="ui-page-header">                        <!-- optional, siehe unten -->
     <p class="ui-page-lead">Dateien werden nach 24 Stunden gelöscht.</p>   <!-- optional, siehe unten -->
@@ -57,9 +63,8 @@ ${PARAM0}
 </main>
 ```
 
-Kein `h1.ui-page-title`, der nur den App-Namen wiederholt: die Navbar zeigt ihn schon, auch als
-Übersetzung oder generischer Seitenname ("Aufgaben" unter Navbar "Tasks" zählt auch als
-Wiederholung). Ein Titel kommt nur für echten Seiteninhalt dazu, den die Navbar nicht kennt: ein
+Kein sichtbarer Titel, der nur den Namen des Bereichs wiederholt: die Navbar zeigt ihn schon. Für Screenreader steht er
+als `h1.ui-sr-only` auf der Seite. Ein Titel kommt nur für echten Seiteninhalt dazu, den die Navbar nicht kennt: ein
 Datensatzname (Event, Routine) oder eine Aktion wie "Routine bearbeiten":
 
 ```html
@@ -81,7 +86,7 @@ Kein Eyebrow über dem Titel. `ui-page-lead` nur für Information, die die Seite
 zeigt (Löschfrist, Limit, Voraussetzung). Keine Beschreibung dessen, was man ohnehin sieht
 ("Such eine App ..."), keine Werbesätze: dann weglassen.
 
-Seitenleiste + Inhalt (braucht `/js/Main/ui.js`):
+Seitenleiste + Inhalt (braucht `ui.js`):
 
 ```html
 <div class="ui-split">
@@ -95,9 +100,7 @@ Mobil (bis 720px) ist die Leiste eingeklappt, der Toggle-Button klappt sie über
 
 ## Verhalten: `ui.js`
 
-Wird von `replyToReq` auf jeder App-Seite eingebunden (nicht auf der Login-Seite). Abschalten
-ohne Deploy: `UI_GLOBAL_JS=0` in der `.env`. Immer über `window.ui` ansprechen, weil einige
-Apps ein eigenes `ui` haben. Das Skript ist `defer`: aus Inline-Skripten während des Ladens
+Immer über `window.ui` ansprechen. Das Skript ist `defer`: aus Inline-Skripten während des Ladens
 steht `window.ui` noch nicht bereit.
 
 ## Formularfeld (`ui-field`, `ui-input`)
@@ -155,8 +158,6 @@ gelesen wird (IDs, Zustand), vorher festhalten, weil sich die Seite in der Zwisc
 Toasts (`showToast`) liegen in der obersten Ebene und bleiben auch über einem offenen Dialog sichtbar.
 Eigene Dialoge mit Textfeld: Enter löst den ersten Submit-Knopf im Formular aus, also den Speichern-Knopf zuerst ins Markup setzen oder Enter abfangen.
 
-Verhaltenstest: `node tools/ui-browser-check.mjs`.
-
 ## Leer, Laden, Fehler (`ui-state`)
 
 Jede Liste und Fläche, die Daten lädt, zeigt einen dieser Zustände, nie eine leere Stelle.
@@ -189,10 +190,9 @@ Markup direkt: `<div class="ui-state" data-kind="empty|loading|error">` mit `ui-
 
 ### Lange Listen
 
-Mehr als 10 Zeilen (Verläufe: 5) werden nicht auf einmal gezeigt: die ersten N, darunter
-`<button class="btn sm">Weitere laden (n)</button>`, der die nächsten N anhängt und bei 0
-verschwindet. Zweitrangige Einträge (z. B. Bezahlmodelle neben lokalen) blendet ein Schalter
-(`ui-switch`) ein, Standard ist aus. Regel 8 in [`DESIGN.md`](../../../DESIGN.md#regeln).
+Lange Listen stehen nicht auf einmal da: `growing(list, render)` aus `site/app/controls.mjs` zeigt die ersten 12 Zeilen und
+hängt beim Scrollen je 12 weitere an, ohne Knopf. Zweitrangige Einträge blendet ein Schalter
+(`ui-switch`) ein, Standard ist aus. Regel 6 in [`DESIGN.md`](./DESIGN.md#regeln).
 
 ## Status als Text (`cee-state`)
 
@@ -325,7 +325,7 @@ window.ui.chartState(tempChart, null);
 
 Trifft ein Fehler viele Diagramme gleichzeitig, einmal ansagen (Toast) und die Karten mit `silent: true` füllen, sonst liest ein Screenreader ihn für jede Karte vor. Liegt der Fokus auf einem Knopf im Zustand, springt er beim Wechsel auf den Diagrammtitel.
 
-Farben: Serien über `chartSeries(n)` aus `chartTheme.js` (`--chart-1..4`), Achsen `--chart-tick`/`--chart-grid`. Für Heatmaps und andere Werte-Skalen `--data-seq-1..5` (kalt nach warm) und `--data-empty` für fehlende Werte. Im JS `const scale = chartScale('--data-seq', 5)` einmal pro Zeichnung holen, dann `scale(t)` mit `t` von 0 bis 1; nie Farben ins JS schreiben.
+Farben: Serien `--chart-1..4`, Achsen `--chart-tick`/`--chart-grid`. Für Heatmaps und andere Werte-Skalen `--data-seq-1..5` (kalt nach warm) und `--data-empty` für fehlende Werte. Im JS die Tokens per `getComputedStyle` lesen, nie Farben ins JS schreiben.
 
 Mit beschrifteten Feldern (`ui-field`) in einer `ui-filterbar` stehen Chips und Knöpfe auf der Höhe der Eingabe.
 
@@ -402,8 +402,7 @@ Größe: `data-size="sm"` (4 px), Standard (6 px), `data-size="lg"` (8 px). Brei
 die App über eine Layout-Klasse (`.home-pop-meter { display: none }` auf dem Handy), die nichts
 zeichnet.
 
-**Ring statt eigener Tacho:** `ui-meter-ring` ist ein Vollring (Kontext-Anzeige am Senden-Knopf
-in MulmAI), `data-shape="arc"` ein Halbkreis (Auslastung pro Gerät in VPN). Beide zeichnet
+**Ring statt eigener Tacho:** `ui-meter-ring` ist ein Vollring, `data-shape="arc"` ein Halbkreis. Beide zeichnet
 `setMeter` mit dem Pfad `pathLength="100"`, deshalb gilt derselbe Wert 0 bis 100. Die Zahl im
 Ring ist ein `<span class="ui-meter-ring-value">` im Ring, das die App selbst beschriftet. Größe
 über `width` einer Layout-Klasse (Standard 32 px). Sitzt der Ring an einem Knopf, steht er als
@@ -426,13 +425,13 @@ Abgelegte Dateien landen im Input und lösen `input` und `change` aus; die App h
 Input. `accept` gilt auch beim Ablegen: passt keine Datei, bekommt das Label `data-invalid`
 (roter Rand), der Grund steht in `.ui-dropzone-files`, es gibt einen Toast und kein `change`.
 Eigene Prüfungen der App (Größe, Format) im `change`-Handler mit
-`window.ui.rejectFile(input, 'datei.mov: zu groß, bis 500 MB.')` ablehnen: gleiches Bild, Feld wird geleert. Der Server muss Typ und Größe trotzdem selbst prüfen.
+`window.ui.rejectFile(input, 'datei.mov: zu groß, bis 500 MB.')` ablehnen: gleiches Bild, Feld wird geleert.
 Nach einer Auswahl trägt das Label `data-filled` (Haken für eigene Styles). `disabled` am Input
 sperrt; auch dann fängt das Feld abgelegte Dateien ab, statt sie den Browser öffnen zu lassen.
 
 ### Gewählte Datei bleibt stehen (`ui.dropzoneFiles`)
 
-Soll die Auswahl über einen Lauf hinaus stehen bleiben (etwa ein Upload, den der Server behält),
+Soll die Auswahl über einen Lauf hinaus stehen bleiben,
 zeigt `window.ui.dropzoneFiles(input, items, { onRemove })` sie als `ui-list` direkt unter der
 Dropzone, je Datei mit X-Knopf (`aria-label` "<Name> entfernen"):
 
@@ -511,8 +510,8 @@ host.append(player.el);
   `setSrc(src, opts)`; `player.audio` ist das `<audio>` für eigene Ereignisse wie
   `timeupdate`. Jeder Zustandswechsel feuert `ui:player` mit `detail.state`
   (`idle`, `loading`, `playing`, `paused`, `error`).
-- **Server:** Die Media-Route muss Range-Anfragen mit 206 beantworten (`res.sendFile`
-  kann das), sonst kann der Browser nicht springen.
+- **Quelle:** Kommt der Ton von einem Server, muss er Range-Anfragen mit 206 beantworten, sonst kann der Browser nicht
+  springen. Ein `blob:` braucht das nicht.
 - `window.ui.drawWave(canvas, peaks, { progress, gain })` und
   `window.ui.peaksFromBuffer(buffer)` zeichnen dieselben Balken für eigene Ansichten.
 
@@ -531,25 +530,60 @@ Alle Buttons: Glass-Style (transparenter Hintergrund), Border zeigt die Semantik
 <button class="btn lg">Groß</button>
 ```
 
+Die Hauptaktion einer Seite trägt in der App `btn cee-primary` aus `app.css`: Rahmen in der Akzentfarbe statt Grün.
+
 Kombinationen: `class="btn sm danger"`, `class="btn lg primary"`, `class="btn icon danger"`.
 
-### Runder Icon-Button (`.avatar`)
-
-Aus [`navbar.min.css`](./navbar.min.css). 40×40 Kreis, neutraler Glass-Hintergrund, Button-Reset eingebaut → rendert identisch auf `<button>` und `<div>`. In der Navbar für Back, App-Install und Profil. `hidden` blendet ihn aus (`.avatar[hidden]`).
-
-```html
-<button class="avatar" title="…"><svg>…</svg></button>
-```
-
-## Cards / Container
+## Container (`.panel`)
 
 ```html
 <section class="panel">…</section>     <!-- großer Glass-Container (border-radius 20, padding 20), nicht um Seitenabschnitte -->
-<div class="card">…</div>              <!-- mittel-große Card -->
-<a class="tile">…</a>                  <!-- klein, klickbar, mit Lift-Hover -->
 ```
 
-Modifier: `.card-muted`, `.card-strong` (verschiedene Surface-Helligkeiten).
+## Karte (`ui-card`, `ui-card-grid`)
+
+Die eine Karte für wiederholte Objekte: Fläche `--color-surface-panel` (in der App fast deckend, `--cee-card` in `app.css`), Radius `--radius-sm`,
+Innenabstand `--space-4`, Kopf mit Icon und Titel, Text, ein Weg weiter unten. Beim Hover hebt
+sie sich 4 px an, wird heller und bekommt `--shadow`. Karten stehen immer im Raster
+`ui-card-grid` (Spalten ab 18rem, Abstand `--space-4`, Karten einer Reihe gleich hoch).
+
+```html
+<ul class="ui-card-grid">
+  <li class="ui-card">
+    <div class="ui-card-head"><svg aria-hidden="true">…</svg><h3>Titel</h3></div>
+    <p>Ein, zwei Sätze, was es ist.</p>
+    <a class="ui-card-go ui-card-link" href="#ziel"><span>Weiter</span><svg aria-hidden="true">…</svg></a>
+  </li>
+</ul>
+```
+
+Klickbar ist eine Karte über genau einen Weg: entweder trägt ein Link oder Knopf in ihr
+`ui-card-link` (seine Fläche reicht über die ganze Karte, der Fokusring liegt dann an der Karte),
+oder die Karte ist selbst `<a>`, `<button>` oder `<label>`. Was über einer `ui-card-link`-Fläche
+bedienbar bleiben soll (Mülleimer, zweiter Link), bekommt `position: relative; z-index: 1`.
+
+| Teil | Wofür |
+|---|---|
+| `ui-card-head` | Icon und Titel in einer Reihe; das Icon kippt beim Hover |
+| `ui-card-title` | Titel, wenn er kein `h3`/`h4` ist (etwa ein `strong` in einer Link-Karte) |
+| `ui-card-body` | Titel und Zeilen als ein Block, neben einem Bild |
+| `ui-card-go` | der Weg weiter, unten, mit Pfeil |
+| `ui-card-link` | der Link oder Knopf, der die ganze Karte abdeckt |
+| `ui-card-media` | Bild über die ganze Breite (Canvas, `img`) |
+| `ui-card-out` | Zeichen rechts für einen Weg aus der App; die Karte hält ihm Platz frei |
+| `ui-card-mark` | Haken der gewählten Auswahlkarte, oben rechts halb über dem Rahmen |
+
+Varianten, nur diese vier:
+
+| Variante | Wofür |
+|---|---|
+| `ui-card--media` | Bild oben (`ui-card-media` als erstes Kind); mit `data-media="side"` steht ein Umriss links neben dem Text |
+| `ui-card--dashed` | gestrichelter Rahmen ohne Fläche: eine Idee, die noch kommt, oder ein Feld zum Ablegen |
+| `ui-card--selected` | Auswahlkarte: gewählt mit `aria-checked="true"` oder einem gewählten `input` als direktem Kind, dann Rahmen in der Akzentfarbe und `ui-card-mark` |
+| `ui-card--static` | ohne Hover, für Karten, die nur zeigen |
+
+`aria-disabled="true"` (oder ein gesperrtes `input` einer Auswahlkarte) blendet die Karte halb
+aus und nimmt ihr Hover und Klick.
 
 ## Typography
 
@@ -621,7 +655,7 @@ wenn es `min-width: 0` hat. Dafür zwei Klassen:
 ## Feedback
 
 ```html
-<div id="app-toasts" role="status">…</div>  <!-- Toast-Container (fixed bottom-right), legt loading.js beim Laden selbst an -->
+<div id="app-toasts">…</div>             <!-- Toast-Container unten rechts, legt site/app/toast.mjs selbst an -->
 <div class="app-toast visible ok">…</div>  <!-- success-Toast -->
 <div class="app-toast visible err">…</div> <!-- error-Toast -->
 
@@ -637,6 +671,8 @@ wenn es `min-width: 0` hat. Dafür zwei Klassen:
 <div class="hidden">…</div>      <!-- display:none !important, global Utility -->
 ```
 
+Eine Meldung zeigt immer `toast(text, tone)` aus `site/app/toast.mjs`, nie eigenes Markup.
+
 ## Bewegung (Micro-Animationen)
 
 Kommt aus `root.min.css` und `ui.js` und gilt auf jeder Seite ohne eigenen Code. Alles steht in
@@ -645,8 +681,8 @@ nie `transform`: ein App-eigenes `transform` (Zentrieren, gedrehter Regler) blei
 
 | Was | Wo | Wie |
 |---|---|---|
-| Druck | Buttons, Chips, `.avatar` | `scale: var(--press-scale)` (.97) beim Drücken |
-| Druck, breit | `.tile`, klickbare `ui-row` | `--press-scale-wide` (.99) |
+| Druck | Buttons, Chips | `scale: var(--press-scale)` (.97) beim Drücken |
+| Druck, breit | klickbare `ui-card`, klickbare `ui-row` | `--press-scale-wide` (.99) |
 | Hover | `.btn` | hebt sich 1 px an, setzt beim Drücken wieder auf |
 | Aufklapper | `ui-details` | Inhalt steigt beim Öffnen auf, der Pfeil dreht mit |
 | Icon zeigt die Aktion | lucide-Icons in Links und Buttons bei Hover/Fokus | Pfeile und Chevrons 2 px in ihre Richtung, Download nach unten, Plus/X drehen 90°, Refresh 180°, Zahnrad 60°, Play/Suche/Stern wachsen |
@@ -661,33 +697,16 @@ Polling-Listen flackern also nicht. Ein Bereich, der nicht einblenden soll (etwa
 eigener Bewegung), bekommt `data-no-reveal`; Dialoge sind ausgenommen. Eine App, die selbst
 `animation` auf ein direktes Kind von `ui-page` setzt, gewinnt (die Regel hat Spezifität null).
 
-## Hover-Patterns (konsistent über alle Apps)
+## Hover-Patterns
 
 - **Buttons**: leichter Background-Tint (Glass wird etwas heller)
-- **Tiles/Karten**: Lift `translateY(-2px)` + heller Background
+- **Karten** (`ui-card`): Lift `translateY(-4px)`, hellere Fläche und `--shadow`; `--dashed` nur Fläche und Rahmen, `--static` gar nicht
 - **Primary/Danger-Buttons**: Tint in der jeweiligen Farbe + dunklere Border
 
-## Kompakte Medienkarten und Details
+## Medien-Details
 
-```js
-const card = window.ui.mediaCard({
-  src: '/api/audio/file', title: 'Aufnahme', meta: 'WAV · Heute',
-  href: '/aufnahme?id=123', duration: 12,
-  download: { href: '/api/audio/download', filename: 'aufnahme.wav' },
-});
-host.append(card.el);
-```
-
-Der native Titel-Link öffnet die Unterseite unabhängig von Play/Seek und Download.
-Titel erhalten maximal zwei Zeilen, Metadaten eine Zeile mit Ellipse. In Listen
-steht nur der Download im Kopf. Bei einem endgültigen Audiofehler wird er verborgen.
-`setSrc()` wechselt die Abspielquelle; Titel, Detail-Link und der separate Download
-bleiben am Datensatz. Für einen anderen Datensatz die Karte neu erstellen und die alte
-mit `destroy()` freigeben.
-`mediaCard` gibt die Player-API einschließlich `audio`, `setSrc` und `destroy` zurück.
-`ui.player({layout:'stacked'})` verwendet auf Unterseiten die gleiche Anordnung:
-Play und Wellenform nebeneinander, Zeit darunter. Ohne `layout` bleibt die bisherige
-Player-Anordnung erhalten.
+`ui.player({layout:'stacked'})` stellt Play und Wellenform nebeneinander, die Zeit darunter.
+Ohne `layout` gilt die Anordnung aus "Audio-Player".
 
 ```html
 <dl class="ui-media-facts">

@@ -68,7 +68,6 @@ async function open({ connected = true, running = true } = {}) {
   }
   if (connected) {
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator(".cee-device-status .cee-state").filter({ hasNotText: "getrennt" }).waitFor();
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
   }
@@ -114,6 +113,22 @@ test("levels: the pattern's levels side by side, the heard-too-loud insert named
   await fxList.locator("[data-fx-slot='51'] button").click();
   await pickPreset(page, 51);
   assert.equal(await page.locator("#cee-fx-slot").inputValue(), "51");
+  assert.deepEqual(page.errors, []);
+});
+
+test("levels: a click while the mirror reads the device's knobs still fetches the pattern", async () => {
+  const page = await open();
+  await page.evaluate(() => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    d.locate = (addr, ...rest) => {
+      if (addr === 0xc033e57c && !window.__ceeClicked) { window.__ceeClicked = true; document.querySelector("#cee-lv-fetch").click(); }
+      return locate(addr, ...rest);
+    };
+  });
+  await page.locator("#app-toasts .cee-toast", { hasText: /Geholt|ließ sich nicht holen/ }).waitFor();
+  assert.match(await page.locator("#app-toasts").textContent(), /Geholt/);
+  assert.equal(await page.locator("#cee-lv-body").isHidden(), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -193,6 +208,7 @@ test("pseudo reverb: offered on a short delay, marked untested, applies its valu
 });
 
 test("pseudo reverb: not offered on another unit, and refused where short delay sits in stage 2", async () => {
+  // Without a firmware read the stage2-memory patch is assumed: short delay in stage 2 is no longer fatal, the suggestion still wants it in stage 1.
   const page = await open({ connected: false });
   await pickPreset(page, 50);
   assert.equal(await page.locator("#cee-suggest-pseudoReverb").count(), 0);
@@ -200,8 +216,8 @@ test("pseudo reverb: not offered on another unit, and refused where short delay 
   await pickPreset(page, 53);
   const box = page.locator("#cee-suggest-pseudoReverb");
   await box.waitFor();
-  assert.match(await page.locator("#cee-suggest-pseudoReverb-refusal").textContent(), /Stufe 2.*kills sound device-wide/);
+  assert.match(await page.locator("#cee-suggest-pseudoReverb-refusal").textContent(), /Stufe 1/);
   assert.equal(await page.locator("#cee-suggest-pseudoReverb-apply").count(), 0);
-  assert.match(await page.locator("#cee-verdict").textContent(), /tödlich/, "the gatekeeper calls the record itself fatal");
+  assert.doesNotMatch(await page.locator("#cee-verdict").textContent(), /tödlich/, "the gatekeeper does not call the record fatal");
   assert.deepEqual(page.errors, []);
 });

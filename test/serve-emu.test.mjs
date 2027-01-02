@@ -52,6 +52,27 @@ test("the local page server tells only its own page where the emulator listens",
   }
 });
 
+test("the link names the ESX-1's service next to the Electribe 2's, also behind a reverse proxy", async () => {
+  const emu = { port: 8740, token: "k", esx: { port: 8741, token: "x" } };
+  // Port 0: the system picks a free one, so these servers never meet another test's.
+  const server = await startServer(0, { emu });
+  try {
+    const { port } = server.address();
+    assert.deepEqual(JSON.parse((await get(port, `127.0.0.1:${port}`)).body), emu);
+  } finally {
+    server.close();
+  }
+  const behind = await startServer(0, { emu, publicOrigin: "https://blech.example" });
+  const proxied = behind.address().port;
+  try {
+    assert.deepEqual(JSON.parse((await get(proxied, "blech.example")).body), {
+      port: 8740, token: "k", path: "/emu-service", esx: { port: 8741, token: "x", path: "/esx-service" },
+    });
+  } finally {
+    behind.close();
+  }
+});
+
 test("without an emulator /emu.json says so instead of failing", async () => {
   const port = 19990 + Math.floor(Math.random() * 9);
   const server = await startServer(port);
@@ -131,6 +152,44 @@ test("the page passes the emulator through its own path, with the service's host
     server.close();
     upstream.closeAllConnections?.();
     upstream.close();
+  }
+});
+
+test("the ESX-1's service has its own path below the page, from the page's own origin only", async () => {
+  const seen = { e2: [], esx: [] };
+  const stand = which => createServer((req, res) => {
+    seen[which].push(req.url);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ which }));
+  });
+  const e2 = stand("e2");
+  const esx = stand("esx");
+  await Promise.all([e2, esx].map(s => new Promise(ok => s.listen(0, "127.0.0.1", ok))));
+  const server = await startServer(0, {
+    emu: { port: e2.address().port, token: "k", esx: { port: esx.address().port, token: "x" } },
+    publicOrigin: "https://blech.example",
+  });
+  const { port } = server.address();
+  try {
+    const own = await send(port, "POST", "/esx-service/input?token=x", "{}", { host: "blech.example", origin: "https://blech.example" });
+    assert.equal(own.status, 200);
+    assert.deepEqual(JSON.parse(own.body), { which: "esx" }, "the ESX-1's path reaches the ESX-1's service");
+    const foreign = await send(port, "POST", "/esx-service/input?token=x", "{}", { host: "blech.example", origin: "https://evil.example" });
+    assert.equal(foreign.status, 403, "another site's page does not drive it");
+    assert.deepEqual(seen, { e2: [], esx: ["/input?token=x"] });
+  } finally {
+    for (const s of [server, e2, esx]) { s.closeAllConnections?.(); s.close(); }
+  }
+});
+
+test("without an ESX-1 service its path is not there", async () => {
+  const { seen, port, close } = await withUpstream({ publicOrigin: "https://blech.example" });
+  try {
+    const r = await send(port, "GET", "/esx-service/status?token=k", null, { host: "blech.example" });
+    assert.equal(r.status, 404);
+    assert.deepEqual(seen, [], "nothing went to the Electribe 2's service instead");
+  } finally {
+    await close();
   }
 });
 

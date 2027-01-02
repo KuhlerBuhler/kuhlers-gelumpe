@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Draws the pictures of the Features page as the display shows them: 128 x 64 pixels, text in the display font
 // (data/script/font.mjs), pad colours where the feature is about pads. Each picture becomes an SVG of whole pixels.
-//   node tools/feature-art.mjs [--doom frame.bin]
-// --doom takes a frame of Doom running in the emulator (tools/doom/run_runtime.py writes frame.bin).
+//   node tools/feature-art.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { FONT, FONT_FIRST, ADVANCE, GLYPH_HEIGHT } from "../data/script/font.mjs";
@@ -154,7 +153,7 @@ const ART = {
     p.text("KEYBOARD", 4, 8);
     p.text("C MAJ", 124, 8, { align: "right" });
     const on = new Set([0, 2, 4, 5, 7, 9, 11, 12, 13]);
-    pads(p, i => (on.has(i) ? PINK : null));
+    pads(p, i => (on.has(i) ? RED : null));
     for (let i = 0; i < 16; i++) if (!on.has(i)) p.frame(6 + (i % 8) * 15, i < 8 ? 26 : 42, 12, 12);
   },
   presets: p => {
@@ -169,7 +168,7 @@ const ART = {
   "key-pads": p => {
     p.text("KEY", 4, 4, { s: 2 });
     p.text("D", 124, 4, { s: 2, align: "right" });
-    pads(p, i => (i === 2 ? PINK : null));
+    pads(p, i => (i === 2 ? RED : null));
     for (let i = 0; i < 12; i++) if (i !== 2) p.frame(6 + (i % 8) * 15, i < 8 ? 26 : 42, 12, 12);
   },
   "filter-toggle": p => {
@@ -224,6 +223,27 @@ const ART = {
       else { p.frame(x, y, 58, 16); p.text(name, x + 29, y + 1, { s: 2, align: "center" }); }
     });
   },
+  "grooves-scales": p => {
+    p.text("GROOVE", 4, 3, { s: 2 });
+    p.text("26/62", 124, 7, { align: "right" });
+    p.fill(4, 22, 120, 16);
+    p.text("Swing 58", 64, 23, { s: 2, align: "center", colour: null });
+    p.text("SCALE 36-70 + CHORDS", 64, 48, { align: "center" });
+  },
+  "user-samples": p => {
+    p.text("OSC", 4, 3, { s: 2 });
+    p.text("[User]", 124, 7, { align: "right" });
+    p.fill(4, 22, 120, 16);
+    p.text("MyKick", 64, 23, { s: 2, align: "center", colour: null });
+    p.text("FROM CARD AT START", 64, 48, { align: "center" });
+  },
+  "build-mode": p => {
+    p.text("BUILD 3/3", 64, 4, { s: 2, align: "center" });
+    p.frame(14, 48, 100, 11);
+    p.frame(29, 35, 70, 11);
+    p.fill(44, 22, 40, 10);
+    p.text("WRITE", 64, 24, { align: "center", colour: null });
+  },
   "beat-eighth": p => {
     p.text("BEAT", 4, 3, { s: 2 });
     let x = 4;
@@ -238,6 +258,25 @@ const ART = {
     p.frame(4, 34, 120, 22, 2);
     p.fill(60, 34, 2, 22);
     p.text("C4", 64, 41);
+  },
+  "import-slots": p => {
+    p.text("IMPORT SAMPLE", 4, 3);
+    p.text("19", 64, 16, { s: 2, align: "center" });
+    p.fill(4, 36, 120, 1);
+    p.text("19 ... 999", 64, 42, { align: "center" });
+    p.text("FACTORY SLOT", 64, 53, { align: "center" });
+  },
+  // the TUBE DRIVE page above the tube curve: soft at the top, the positive half rounder than the negative one (TUBE ASYM)
+  tube: p => {
+    p.text("TUBE DRIVE", 4, 3);
+    p.text("5", 124, 3, { align: "right" });
+    p.fill(0, 13, W, 1);
+    p.fill(8, 40, 112, 1);
+    p.fill(64, 18, 1, 44);
+    for (let x = -56; x <= 56; x++) {
+      const v = x / 56, y = v >= 0 ? 0.85 * Math.tanh(2.2 * v) / Math.tanh(2.2) : Math.tanh(3 * v) / Math.tanh(3);
+      p.fill(64 + x, Math.round(40 - y * 20) - 1, 1, 2);
+    }
   },
   "exit-pad": p => {
     p.frame(0, 12, 52, 26, 2);
@@ -329,20 +368,20 @@ const ART = {
     p.text("  PLUGINS", 4, 39);
     p.text("  EFFECTS", 4, 52);
   },
+  "app-backup": p => {
+    p.text("BACKUP", 4, 3, { s: 2 });
+    p.fill(0, 19, W, 1);
+    p.text("250 PATTERNS", 4, 27);
+    p.text("SAMPLES", 4, 41);
+    arrow(p, 74, 36);
+    p.frame(94, 24, 30, 26, 2);
+    p.text("ZIP", 109, 33, { align: "center" });
+  },
 };
-
-function fromFrame(path) {
-  const frame = readFileSync(path);
-  const p = picture();
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (frame[(y >> 3) * W + x] & (1 << (y & 7))) p.fill(x, y, 1, 1);
-  return p;
-}
 
 // Run as a script it draws the Features pictures; tools/plugin-art.mjs imports the drawing from here.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const doom = process.argv.indexOf("--doom");
   const jobs = Object.entries(ART).map(([name, draw]) => { const p = picture(); draw(p); return [name, p]; });
-  if (doom > 0) jobs.push(["doom", fromFrame(process.argv[doom + 1])]);
   for (const [name, p] of jobs) {
     writeFileSync(new URL(`${name}.svg`, OUT), svg(p));
     console.log(`site/img/features/${name}.svg`);

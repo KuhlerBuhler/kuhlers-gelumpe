@@ -1,0 +1,400 @@
+/* The design system page (/designsystem on the local server): only its own helpers, prefix ds-. The components it shows
+   come unchanged from site/design/ and the app's CSS. */
+
+.ds-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.ds-main .ui-section {
+  scroll-margin-top: var(--space-6);
+}
+
+.ds-note {
+  max-width: 70ch;
+  line-height: var(--leading-normal);
+  color: var(--color-text-secondary);
+}
+
+.ui-page-lead code,
+.ds-note code {
+  font-family: var(--font-mono);
+  color: var(--color-text-accent);
+}
+
+.ds-h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* The list of sections scrolls by itself: it is longer than the window. */
+@media (min-width: 721px) {
+  .ds-side {
+    max-height: calc(100dvh - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+}
+
+.ds-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ds-nav-group {
+  margin: var(--space-3) var(--space-3) 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.ds-nav-group:first-child {
+  margin-top: 0;
+}
+
+.ds-nav a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--control-target-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.ds-nav a:hover,
+.ds-nav a[aria-current="true"] {
+  background: var(--color-surface-item-muted);
+  color: var(--color-text-primary);
+}
+
+/* An example, its source folded below. */
+.ds-demo {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border-dashed);
+  border-radius: var(--radius-lg);
+}
+
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ds-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ds-stack > * {
+  margin: 0;
+}
+
+.ds-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+}
+
+.ds-field-wide {
+  grid-column: 1 / -1;
+}
+
+.ds-placeholder {
+  margin: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel-alt);
+  color: var(--color-text-muted);
+}
+
+.ds-meter-row {
+  display: grid;
+  grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ds-meter-label {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.ds-code summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--control-target-min);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.ds-code summary:hover {
+  color: var(--color-text-primary);
+}
+
+.ds-code pre {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-page-deep);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-secondary);
+}
+
+/* Parts that stick or float in the app stay where they are in an example. */
+.ds-split-demo .ui-split-side,
+.ds-demo :is(.cee-navbar, .cee-patch-nav, .cee-mode-menu) {
+  position: static;
+}
+
+.ds-nav-demo {
+  max-width: 21rem;
+}
+
+.ds-navbar-demo {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ds-menu-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.ds-term {
+  height: 14rem;
+}
+
+.ds-display {
+  width: min(100%, 16rem);
+}
+
+.ds-devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-6);
+}
+
+.ds-device {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.ds-panel-demo {
+  padding: var(--space-4);
+}
+
+.ds-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-icons li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+}
+
+.ds-icons .cee-icon {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.ds-icons span {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+}
+
+/* Tokens */
+.ds-swatch-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ds-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.ds-swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ds-chip {
+  flex: none;
+  width: var(--space-10);
+  height: var(--space-10);
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  /* The page's own ground below: a see-through colour shows as it does in the app. */
+  background: var(--color-bg-page);
+}
+
+.ds-chip > span {
+  display: block;
+  height: 100%;
+}
+
+.ds-swatch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-swatch-name,
+.ds-swatch-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.ds-swatch-value {
+  color: var(--color-text-muted);
+}
+
+.ds-fonts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-6);
+}
+
+.ds-font {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ds-font-sample {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-snug);
+}
+
+.ds-font-display { font-family: var(--font-display); font-weight: 700; }
+.ds-font-sans { font-family: var(--font-sans); }
+.ds-font-mono { font-family: var(--font-mono); }
+
+.ds-type-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border-muted);
+}
+
+.ds-type-sample {
+  min-width: 0;
+  overflow: hidden;
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-scales {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-8);
+}
+
+.ds-scales > div,
+.ds-space-list,
+.ds-token-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ds-space-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ds-space-bar {
+  height: var(--space-3);
+  background: var(--color-accent-primary);
+}
+
+.ds-radius-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.ds-radius-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ds-radius-box {
+  width: var(--space-16);
+  height: var(--space-16);
+  border: 1px solid var(--color-border-accent-strong);
+  background: var(--color-surface-panel);
+}
+
+.ds-token-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (max-width: 720px) {
+  .ds-main {
+    gap: var(--space-8);
+  }
+
+  .ds-demo {
+    padding: var(--space-4);
+  }
+
+  .ds-navbar-demo {
+    padding: 0;
+  }
+
+  .ds-type-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: Kuhler's GELUMPE
-description: Die App für BLECHTRIBE auf der Electribe 2. Tokens und Abstände kommen aus dem Interface (site/design/), die cee-Bausteine sind eigene.
+description: Die App für BLECHTRIBE auf der Electribe 2. Tokens und ui-Bausteine liegen in site/design/, die cee-Bausteine im CSS der App.
 source:
   codebase: site/design/root.min.css, site/design/colors.min.css, site/app.css, site/app/*.css
 colors:
@@ -14,6 +14,7 @@ colors:
   on-surface: "#f4f4f5"
   surface-navbar: "#0e0e10"
   surface-popover: "#121212f1"
+  surface-card: "#232728cc"
   surface-panel: "#ffffff0f"
   surface-panel-alt: "#ffffff0a"
   surface-item-muted: "#ffffff14"
@@ -112,7 +113,7 @@ spacing:
   block: 8px
   block-wide: 12px
   row: 8px
-  card-grid: 12px
+  card-grid: 16px
   card-padding: 16px
   gutter: 32px
   gutter-mobile: 16px
@@ -121,11 +122,8 @@ components:
     typography: "{typography.section-title}"
     textColor: "{colors.on-surface}"
   card:
-    backgroundColor: "{colors.surface-panel-alt}"
-    rounded: "{rounded.lg}"
-    padding: "{spacing.card-padding}"
-  entry-card:
-    rounded: "{rounded.lg}"
+    backgroundColor: "{colors.surface-card}"
+    rounded: "{rounded.sm}"
     padding: "{spacing.card-padding}"
   note:
     backgroundColor: "{colors.surface-item-muted}"
@@ -138,17 +136,22 @@ components:
 ## Overview
 
 Ein Werkzeug für ein Gerät, kein Shop und kein Dashboard. Die Seiten sind ruhig und dunkel, Text
-und Bedienelemente tragen die Seite, Flächen gibt es nur für wiederholte Objekte. Quelle ist das
-Interface: die Tokens in `site/design/root.min.css` und `colors.min.css`, die Regeln aus
-`Interface/docs/design-system/migration-recipe.md`. Farben, Schrift und Radien beschreibt
-`site/design/DESIGN.md`, die Bausteine `site/design/COMPONENTS.md`. Diese Datei legt fest, was
+und Bedienelemente tragen die Seite, Flächen gibt es nur für wiederholte Objekte. Das Design-System
+gehört zur App: die Tokens stehen in `site/design/root.min.css` und `colors.min.css`. Farben, Schrift und
+Radien beschreibt `site/design/DESIGN.md`, die Bausteine `site/design/COMPONENTS.md`. Diese Datei legt fest, was
 der Editor darüber hinaus festlegt: die Abstände und die `cee-*`-Bausteine.
+
+Alle Tokens und Bausteine zum Ansehen zeigt die Design-System-Seite: `npm start`, dann
+`http://127.0.0.1:8737/designsystem/`. Sie liegt in `tools/designsystem/`, nimmt das CSS und die Module der
+App selbst und zeigt unter jedem Beispiel sein Markup oder seinen Code.
 
 ## Colors
 
-Ein Farbschema, aus dem Interface übernommen. Hintergrund fast schwarz (`{colors.background}`),
+Ein Farbschema. Hintergrund fast schwarz (`{colors.background}`),
 Text `{colors.on-background}`, Eisblau `{colors.primary}` als einziger Akzent. Flächen sind weiß
-mit wenig Deckkraft (`{colors.surface-panel}`), Rahmen ebenso. Statusfarben nur für Status.
+mit wenig Deckkraft (`{colors.surface-panel}`), Rahmen ebenso. Karten sind fast deckend
+(`{colors.surface-card}`, im Code `--cee-card`), damit das Pixelmuster der Seite ihren Text nicht stört;
+eine gestrichelte Karte hat die Farbe der Seite. Statusfarben nur für Status.
 Im Code immer `var(--color-…)`, nie der Wert.
 
 ## Typography
@@ -180,7 +183,7 @@ Jeder Abstand gehört zu genau einer Ebene.
 | Seite | zwischen Abschnitten einer Seite | `--space-14` (56) | `--space-8` (32) | `.ui-page` gap |
 | Abschnitt | zwischen Blöcken in einem Abschnitt: Kopf, Absatz, Feld, Liste, Knopfleiste | `--space-5` (20) | `--space-3` (12) | `.ui-section` gap |
 | Block | innerhalb eines Blocks: Label und Feld, Titel und Text einer Karte, Zeilen einer Liste | `--space-2` (8) bis `--space-3` (12) | gleich | `.ui-field`, `.ui-row`, `.ui-list` |
-| Reihe | Knöpfe nebeneinander, Chips, Icon und Text | `--space-2` (8) | gleich | `.ui-page-actions`, `.ui-chipgroup` |
+| Reihe | Knöpfe nebeneinander, Chips, Icon und Text | `--space-2` (8) | gleich | `.ui-page-actions`, `.actions`, `.ui-chipgroup` |
 
 Innenabstand von Flächen: Karte `--space-4` (16), Dropzone `--space-6` / `--space-5`,
 Dialog `--space-6` seitlich, `--space-4` bis `--space-5` oben und unten, Aufklapper `--space-4`.
@@ -196,23 +199,29 @@ Seitenrand: `--page-gutter` (32, mobil 16).
    Eine eigene Klasse für einen Abschnitt (`cee-sec`, `cee-patch-panel`) übernimmt dieselben Werte:
    `display: flex; flex-direction: column; gap: var(--space-5)`, mobil `--space-3`.
 3. **Abschnitte bekommen keinen Kasten.** Überschrift und Abstand trennen sie. Eine Fläche nur für
-   wiederholte Objekte (Karten im Raster), Dialoge und einen Medienrahmen.
-4. **Karten im Raster:** `gap` `--space-3`, Innenabstand `--space-4`, Titel und Text darin
-   `--space-1` bis `--space-2`.
+   wiederholte Objekte (Karten im Raster), Dialoge, einen Medienrahmen und eine einzelne
+   `ui-card--static` für ein Ergebnis oder ein Werkzeug neben dem Ablauf.
+4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
+   `--space-4`, Titel und Text darin `--space-2`. Drei Karten, die zusammengehören (Startseite und
+   Creator im Studio), bekommen dazu `cee-grid-three`: sie stehen auch neben der offenen Seitenleiste
+   in einer Reihe. Displaybilder im Format 2:1 bekommen `cee-grid-screens`: zwei nebeneinander auf dem
+   Handy, drei ab 721 px.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
-   Zurück links, Weiter rechts.
+   Zurück links, Weiter rechts. Mehrere Knöpfe stehen in einer gemeinsamen `.actions`, nie einzeln
+   untereinander: auf dem Handy teilen sich zwei eine Zeile, ein langer Text bricht im Knopf um.
+   `hidden` wirkt nicht auf die Reihe selbst (`.actions` setzt `display`), nur auf die Knöpfe darin.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein
    absolut gesetztes Icon in einer Karte bekommt seinen Platz als `padding` reserviert.
 
 ## Elevation & Depth
 
 Tiefe kommt aus Flächen und Rahmen, nicht aus Schatten. `--shadow` nur für Dialoge und Popover,
-die über der Seite liegen. Keine Verläufe, außer dem Leuchten der Pads auf der Zeichnung des
+die über der Seite liegen, und für eine Karte, die sich beim Hover anhebt. Keine Verläufe, außer dem Leuchten der Pads auf der Zeichnung des
 Geräts.
 
 ## Shapes
 
-Radien nur über `--radius-*`: Karten `{rounded.lg}`, Hinweise `{rounded.md}`, kleine Flächen wie
+Radien nur über `--radius-*`: Karten `{rounded.sm}`, Hinweise `{rounded.md}`, kleine Flächen wie
 Listenzeilen `{rounded.xs}`, Pillen `{rounded.full}`.
 
 ## Components
@@ -223,11 +232,23 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 
 - **Seite** (`.cee-main.ui-page`, Startseite `.cee-home`): Abschnitte im Abstand der Seiten-Ebene.
 - **Abschnitt** (`.ui-section`, `.cee-sec`, `.cee-patch-panel`): Blöcke im Abstand der Abschnitts-Ebene.
-- **Karte** (`.cee-card`, `.cee-entry-step`): Fläche mit Rahmen, nur im Raster `.cee-cards`.
+- **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
+  einzige Karte der App, im Raster `.ui-card-grid` oder allein als `--static`. Aufbau und Varianten stehen in
+  `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
+- **Seitentitel**: steht in der Leiste oben. Auf der Seite bleibt er als `h1.ui-sr-only` für Screenreader, sichtbar
+  ist ein Titel dort nur, wenn er etwas anderes sagt (`.cee-home-title`).
+- **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
+  `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
+- **Lange Liste** (`growing()` in `site/app/controls.mjs`): wächst beim Scrollen von selbst, ohne Knopf zum Nachladen.
+- **Auswahl mit eigenem Wort** (`chipPick()` in `site/app/chip-pick.mjs`): Chips zum Antippen, am Ende ein Feld (`.cee-chip-own`) für ein eigenes Wort. Ein eigenes Wort wird ein Chip, ein Klick darauf entfernt es.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 
-Eine neue `cee-*`-Klasse ist erst fertig, wenn feststeht, welche Ebene sie hat und welchen Token.
+Wie ein Baustein aussieht und mit welchem Markup er gebaut wird, steht auf der Design-System-Seite
+(`tools/designsystem/index.html`, im Browser `/designsystem/`). Schau dort nach, bevor du etwas Neues baust.
+
+Eine neue `cee-*`-Klasse ist erst fertig, wenn feststeht, welche Ebene sie hat und welchen Token. Ein neuer
+Baustein bekommt ein Beispiel auf der Design-System-Seite; `test/design.test.mjs` prüft das für die `ui-*`-Bausteine.
 
 ## Do's and Don'ts
 
@@ -236,4 +257,4 @@ Eine neue `cee-*`-Klasse ist erst fertig, wenn feststeht, welche Ebene sie hat u
 - Do einen Wert, der kein Design ist (ein Pixel des Geräte-Displays), mit `raw-ok: <warum>` markieren.
 - Don't rohe Farben, px-Radien, Schriftgrößen oder Abstände schreiben; `node tools/raw-values.mjs` findet sie.
 - Don't Abschnitte in Kästen setzen oder Inhalt mit negativem Margin verschieben.
-- Don't `site/design/` hier ändern; das ist die Kopie des Interface.
+- Don't einen `ui-*`-Baustein in `site/app.css` umbauen; er wird in `site/design/` geändert.

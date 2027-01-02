@@ -1,9 +1,10 @@
 // Gate Hold (idea 72): in Gate Arp mode the note stays where the finger first touched, and moving the finger along X picks
 // the Gate Arp rhythm of the pattern (the Pattern menu's GATE ARP, 0 to 49, left to right). Y stays the firmware's. Letting
 // go of the touchpad puts back the rhythm the pattern had, so nothing changes unsaved. The touchpad mode is the firmware's
-// and stays on until another mode key comes (measured in the emulator): GATE ARP sets Gate Arp, MASTER FX and TOUCH SCALE
-// leave it, with SHIFT GATE ARP and MASTER FX open their menu pages and keep the mode. The plugin follows those keys and only
-// holds the touch X (korg.touchLockX) in Gate Arp mode. The page GATE HOLD in the BLECH menu switches it on (1) and off (0).
+// and stays on until another mode key comes (measured in the emulator): GATE ARP sets Gate Arp and with MFX 2 on leaves it when
+// pressed again, MASTER FX and TOUCH SCALE leave it, with SHIFT GATE ARP and MASTER FX open their menu pages and keep the mode.
+// The plugin follows those keys and the mode, and only holds the touch X (korg.touchLockX) in Gate Arp mode. The page GATE HOLD
+// in the BLECH menu switches it on (1) and off (0).
 const GATE_ARP = 11;
 let on = korg.store.get(0, 1);
 let page = korg.menu.add("GATE HOLD", 0, 1, on);
@@ -28,6 +29,13 @@ korg.onEvent("buttonPress", (key) => {
   if (!gate) letGo();
 });
 
+// 1 is Touch Scale alone, which a second GATE ARP gives.
+korg.onEvent("touchpadMode", (mode) => {
+  if (mode != 1) return;
+  gate = 0;
+  letGo();
+});
+
 korg.onEvent("buttonRelease", (key) => {
   if (key == 10) shift = 0;
   if (key == 34) letGo();
@@ -38,7 +46,7 @@ korg.onEvent("touch", (x, y, first) => {
   if (!on || !gate) return;
   if (first || !holding) {
     letGo();
-    base = korg.current.gateArp;
+    base = korg.pattern.current.gateArp;
     rhythm = -1;
     korg.touchLockX(x >> 3);
     holding = 1;
@@ -53,7 +61,7 @@ korg.onEvent("touch", (x, y, first) => {
 // A new pattern brings its own rhythm: that one comes back on release.
 korg.onEvent("patternChange", () => {
   if (!holding) return;
-  base = korg.current.gateArp;
+  base = korg.pattern.current.gateArp;
   rhythm = -1;
 });
 

@@ -6,7 +6,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { applyPatches } from "../src/patch.mjs";
-import { BLECH_SET_URL, loadBlechSet } from "../src/patcher.mjs";
+import { BLECH_SET_URL, BLECH_SYNTH_SET_URL, loadBlechSet } from "../src/patcher.mjs";
 import { buildOf } from "../src/firmware.mjs";
 import { readUnits } from "../src/node.mjs";
 import { recordOf, RECORD } from "../src/presets.mjs";
@@ -30,7 +30,7 @@ test("a collection the editor built loads into RAM at power-on; broken ones and 
   const dir = mkdtempSync(join(tmpdir(), "gelumpe-fxcard-"));
   try {
     const base = new Uint8Array(readFileSync(vsb));
-    const set = await loadBlechSet(async url => JSON.parse(readFileSync(join(root, url), "utf8")), BLECH_SET_URL);
+    const set = await loadBlechSet(async url => JSON.parse(readFileSync(join(root, url), "utf8")), buildOf(base) === "synth" ? BLECH_SYNTH_SET_URL : BLECH_SET_URL);
     const patched = await applyPatches(base, set.patches.filter(p => !p.builds || p.builds.includes(buildOf(base))));
     assert.equal(patched.ok, true, patched.reasons?.join(" "));
     const firmware = join(dir, "BLECH.VSB");
@@ -64,7 +64,8 @@ test("a collection the editor built loads into RAM at power-on; broken ones and 
     assert.equal(back.ok, true, back.reason);
     assert.equal(back.build, buildOf(base));
     assert.deepEqual(back.entries.map(e => [e.kind, e.index, hex(e.data), e.text]), [fx.entry, mod.entry].map(e => [e.kind, e.index, hex(e.data), e.text]));
-    const cases = await run(python, ["tools/emu/fx_card_cases.py", "cases", "--patched", firmware], { cwd: root, timeout: 900_000 });
+    // every stock or blue boot plays the loading animation to its end (Machine.finish_boot, about 9 s): 1040 s on a Mac, 815 s without
+    const cases = await run(python, ["tools/emu/fx_card_cases.py", "cases", "--patched", firmware], { cwd: root, timeout: 1_500_000 });
     assert.equal(cases.status, 0, cases.stdout.slice(-3000) + cases.stderr.slice(-3000));
     assert.deepEqual(JSON.parse(cases.stdout).filter(c => !c.ok), []);
   } finally {

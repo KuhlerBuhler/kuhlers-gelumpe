@@ -19,6 +19,12 @@ const el = (tag, props = {}, children = []) => {
   return node;
 };
 
+/**
+ * `accept` of a file field for `own` extensions and `common` ones. The Android app's chooser knows only the types of the
+ * common ones and would hide the rest, so there they are left out and every file can be chosen.
+ */
+export const fileAccept = (own, common = ".zip") => (window.__GELUMPE_MOBILE ? own : `${own},${common}`);
+
 const label = f => localize(f.label);
 
 /** Which control fits a field. */

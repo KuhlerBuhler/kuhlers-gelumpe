@@ -5,6 +5,7 @@
  * wholly in one run. Intervals are half open.
  */
 import { AREAS } from "./known-ram.mjs";
+import { FREE_RUNS as ESX_FREE_RUNS } from "./patch-ram-esx.mjs";
 
 const largest = AREAS.find(a => a.id === "ff-block");
 
@@ -18,6 +19,11 @@ export const FREE_RUNS = [
     start: 0xc015027c, end: 0xc0170000,
     what: "FF im Abbild vor dem Loader der Firmware ab 0xC0170000, die vierte Code-Fläche der Plugin-Laufzeit",
     evidence: "tools/patch/script_hooks.py, MORE3_START (gemessen 2026-10-28 in allen drei Builds)",
+  },
+  {
+    start: 0xc014b300, end: 0xc014ee00,
+    what: "FF im Abbild hinter der Groove-Tabelle von Hacktribe (96 Plätze bis 0xC014B300, Nutzerdaten) bis zum Code von update-guard (0xC014EE00), die zweite Code-Fläche der Plugin-Laufzeit",
+    evidence: "tools/patch/script_hooks.py, MORE4_START (gemessen 2026-12-02 in allen drei Builds, siehe docs/patcher.md Speicherorte)",
   },
   {
     start: 0xc014f000, end: 0xc014fc00,
@@ -41,15 +47,42 @@ export const FREE_RUNS = [
   },
 ];
 
+/**
+ * RAM behind the firmware image where a patch may keep buffers of its own. Every measured phase left it untouched: the
+ * device while playing, the emulator over start, play, pattern switch, DATA UTILITY import and export and power off.
+ */
+export const HIGH_RUNS = [{
+  start: 0xc274f000, end: 0xc4000000,
+  what: "RAM über dem Interrupt-Stack bis zum Ende der 64 MiB",
+  evidence: "docs/messungen/2026-10-22-ram-frei.md, docs/messungen/2026-10-25-sample-swap-timeout.md",
+}];
+
+/**
+ * Runs that are erased only in Korg's red build: Hacktribe keeps its grooves and scales there. Patches of the red build
+ * alone (`builds: ["stock"]`) may use them on top of FREE_RUNS.
+ */
+export const STOCK_FREE_RUNS = [{
+  start: 0xc013c0b0, end: 0xc014ee00,
+  what: "FF im roten Original 2.02 hinter dem DSP-Strom bis zum Code von update-guard, bei Hacktribe Grooves und Skalen",
+  evidence: "docs/messungen/2026-11-28-grooves-skalen-rot.md",
+}];
+
+/** The free runs a patch of this build may use; the ESX-1's OS ("esx") has its own (data/patch-ram-esx.mjs). */
+export const freeRunsOf = build => build === "esx" ? ESX_FREE_RUNS : build === "synth" ? SYNTH_FREE_RUNS : build === "stock" ? [...FREE_RUNS, ...STOCK_FREE_RUNS] : FREE_RUNS;
+
 export const SYNTH_FREE_RUNS = [{
   start: 0xc01217f4, end: 0xc01ffff0,
   what: "FF-Block im blauen Original 2.02",
   evidence: "docs/messungen/2026-10-16-blech-synth.md",
+}, {
+  start: 0xc274f000, end: 0xc4000000,
+  what: "RAM über 0xC274F000 im blauen Original 2.02, dort liegt der Plugin-Pool; die blaue legt ihre Stacks tiefer (SP 0xC177FDFC)",
+  evidence: "docs/patcher.md, RAM der Patches (gemessen im Emulator: Start, PLAY, STOP ohne einen Zugriff; am Gerät nicht gemessen)",
 }];
 
 /**
- * RAM no patch of the set may use because something outside the set lives there. Empty since Doom's SD loader became a
- * patch of the set (data/patches/doom-loader.json, RAM 0xC017CC00 to 0xC0180000), whose own `ram` list the set's overlap check
- * already holds against every other patch. Add an entry here only for something that is not a patch.
+ * RAM no patch of the set may use because something outside the set lives there. Empty: a
+ * patch's own `ram` list is held against every other patch by the set's overlap check. Add an entry here only for something
+ * that is not a patch.
  */
 export const RESERVED = [];

@@ -74,6 +74,23 @@ export function sheet(pictures, gap = 2) {
   return rows;
 }
 
+/** Whether two PNGs written by png() show the same picture. zlib builds compress the same pixels to different bytes. */
+export function samePicture(a, b) {
+  const parts = bytes => {
+    const buf = Buffer.from(bytes);
+    const out = [];
+    for (let at = 8; at < buf.length;) {
+      const size = buf.readUInt32BE(at);
+      const type = buf.toString("ascii", at + 4, at + 8);
+      const body = buf.subarray(at + 8, at + 8 + size);
+      out.push(Buffer.from(type), type === "IDAT" ? inflateSync(body) : body);
+      at += 12 + size;
+    }
+    return Buffer.concat(out);
+  };
+  return parts(a).equals(parts(b));
+}
+
 /** A grey scale PNG (not interlaced, 1 to 8 bits) as rows of "#" for the dark pixels and "." for the light ones. */
 export function readPng(bytes) {
   const buf = Buffer.from(bytes);

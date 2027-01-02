@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """List a Sampler function and its synth twin side by side, with the literal-pool words each loads.
 
 For finding the synth's address of a RAM variable: the Sampler function that loads the variable and its twin in the synth load their

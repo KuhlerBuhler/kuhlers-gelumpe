@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the last-pattern patch (idea 76, docs/messungen/2026-10-28-letztes-pattern.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 At power-on the device opens the pattern that was selected last, instead of 001. The firmware keeps the number itself:

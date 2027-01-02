@@ -1,19 +1,27 @@
 # Patch verification runs the selected cases on develop and every case for full checks.
-# All four hardware variants use the shared sharded emulator workflow. Only full checks
+# Hacktribe, red and blue use the shared sharded emulator workflow, Hacktribe for the blue runs the start scenarios. Only full checks
 # write verified.json; unchanged UI pull requests still report the patches gate immediately.
+# The ESX-1's check (esx-firmware-check.yml) runs beside it on a pull request that touches what it is made of and on
+# every push whose pull request has not passed on the same files.
 name: Verify patches
 
 on:
   pull_request:
+    # ready_for_review: a draft is not checked (see the step draft below), so it is checked once it is marked ready
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop]
-    # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check
+    # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check. The
+    # ESX-1's part of it is ESX_PATHS there.
     paths:
       - "data/patches/**"
       - "!data/patches/verified.json"
       - "data/findings.mjs"
+      - "data/dsp-ram.mjs"
       - "data/hooks.mjs"
+      - "data/hooks-esx.mjs"
       - "data/originals.mjs"
+      - "data/patch-ram-esx.mjs"
       - "data/emu/**"
       - "data/synth-sites.mjs"
       - "data/map/**"
@@ -41,15 +49,26 @@ on:
       - "src/record.mjs"
       - "src/script/**"
       - "src/units.mjs"
+      - "test/esx-*.test.mjs"
       - "tools/ci/verify-scope.mjs"
+      - "tools/ci/verify-key.mjs"
+      - "tools/ci/pr-results.mjs"
+      - "tools/device/**"
+      - "tools/dsp/**"
       - "tools/ci/firmware-matrix.mjs"
       - "tools/emu/**"
+      - "tools/esx/**"
+      - "tools/lang/**"
+      - "data/lang/**"
       - "tools/load-gate.mjs"
       - "tools/patch/**"
       - "tools/verify-patches.mjs"
       - ".github/workflows/verify-patches.yml"
       - ".github/workflows/firmware-check.yml"
+      - ".github/workflows/esx-firmware-check.yml"
       - ".github/actions/firmware-input/**"
+      - ".github/actions/esx-firmware-input/**"
+      - ".github/actions/dsp-worker/**"
   workflow_dispatch:
     inputs:
       branch:
@@ -76,10 +95,15 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
-      run: ${{ steps.own.outputs.run || steps.paths.outputs.run || 'true' }}
+      run: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || (steps.pr.outputs.passed && 'false') || 'true' }}
+      # a run by hand is there for the Electribe 2's verified.json, which the ESX-1 has no part in: only the Electribe 2's
+      run_esx: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run_esx || steps.passed.outputs.run || (steps.pr.outputs.passed && 'false') || (github.event_name == 'workflow_dispatch' && 'false') || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+      key: ${{ steps.key.outputs.key }}
+      results: ${{ steps.pr.outputs.results }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -93,9 +117,16 @@ jobs:
           echo "$BRANCH is at $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+      # A draft is not checked: the release pull request develop -> main stays a draft and would run every case module on
+      # each push to develop, next to the push run of develop itself. Marking it ready runs the check.
+      - id: draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "::notice::draft pull request, nothing to check until it is marked ready."
+          echo "run=false" >> "$GITHUB_OUTPUT"
       # A commit of this workflow changes only verified.json, which the check before it wrote: no new check.
-      - if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.sha.outputs.sha }}
           fetch-depth: 2
@@ -108,6 +139,10 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
       # A pull request that changes none of the paths above has nothing to check; "patches" passes without a check.
+      # Each device has its own check: the ESX-1's runs for ESX_PATHS (esxPaths), the Electribe 2's for the list without
+      # the files only the ESX-1's is made of (e2Paths), so a pull request of one device never waits for the other. When
+      # the files are not known (too many), both run, and so they do on a push, unless the steps passed or pr below find
+      # the same files checked: the marker is written once every check the pull request needed has passed.
       - id: paths
         if: github.event_name == 'pull_request'
         env:
@@ -117,10 +152,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed.txt"
           # the API lists at most 3000 files
           [ "$(wc -l < "$RUNNER_TEMP/changed.txt")" -ge 3000 ] && exit 0
-          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { workflowPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(workflowPaths()).length)' < "$RUNNER_TEMP/changed.txt")
+          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { e2Paths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(e2Paths()).length)' < "$RUNNER_TEMP/changed.txt")
           if [ "$n" = 0 ]; then
-            echo "::notice::the pull request changes nothing the check is made of, nothing to check."
+            echo "::notice::the pull request changes nothing the check of the Electribe 2 is made of, nothing to check there."
             echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { esxPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(esxPaths()).length)' < "$RUNNER_TEMP/changed.txt")
+          if [ "$n" = 0 ]; then
+            echo "::notice::the pull request changes nothing the check of the ESX-1 is made of, nothing to check there."
+            echo "run_esx=false" >> "$GITHUB_OUTPUT"
           fi
       # Feature PRs run start scenarios and cases for their changed files, and write nothing.
       - id: scope
@@ -137,11 +177,99 @@ jobs:
           echo "::notice::push to $GITHUB_REF_NAME: every case module with the kept task results, verified.json stays as it is."
           echo "full=false" >> "$GITHUB_OUTPUT"
           echo "cases=all" >> "$GITHUB_OUTPUT"
+      # The same check on the same files passed before (tools/ci/verify-key.mjs): a push that changed only the page, a
+      # merge of develop that brought nothing the check reads. The marker is written by the job patches below once a check
+      # passed; a check of every case module passed covers any selection. The cache keeps a pull request's markers apart
+      # from every other pull request's, and forks never take or write one. A marker that is gone (the cache drops old
+      # entries) only means the check runs again.
+      - id: key
+        if: >-
+          steps.draft.outputs.run != 'false' && steps.own.outputs.run != 'false' && steps.paths.outputs.run != 'false' &&
+          (steps.scope.outputs.full || steps.push.outputs.full) == 'false' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          CASES: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+        run: |
+          echo "key=$(node tools/ci/verify-key.mjs HEAD false "$CASES")" >> "$GITHUB_OUTPUT"
+          echo "all=$(node tools/ci/verify-key.mjs HEAD false all)" >> "$GITHUB_OUTPUT"
+      - id: marker
+        if: steps.key.outputs.key
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ steps.key.outputs.key }}
+          restore-keys: verify-passed-${{ steps.key.outputs.all }}
+          lookup-only: true
+      - id: passed
+        if: steps.marker.outputs.cache-matched-key
+        env:
+          MATCHED: ${{ steps.marker.outputs.cache-matched-key }}
+        run: |
+          echo "::notice::the same check on the same files passed before ($MATCHED), nothing to check."
+          echo "run=false" >> "$GITHUB_OUTPUT"
+      # A push to develop is mostly a merge its pull request has just checked, but the marker above stays in the pull
+      # request's own cache. Its artifacts are readable: the same files with every case module passed there means nothing
+      # is left to check, and the job adopt keeps its task results for develop. Without an answer the check runs.
+      - id: pr
+        if: github.event_name == 'push' && steps.passed.outputs.run != 'false' && steps.key.outputs.all
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.key.outputs.all }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          node tools/ci/pr-results.mjs "$SHA" "$KEY" > "$RUNNER_TEMP/pr-results"
+          cat "$RUNNER_TEMP/pr-results" >> "$GITHUB_OUTPUT"
+          run=$(sed -n 's/^passed=//p' "$RUNNER_TEMP/pr-results")
+          [ -z "$run" ] || echo "::notice::the pull request passed the same check on the same files (run $run), nothing to check."
+
+  # Puts the task results of the merged pull request into develop's cache, from where the job task-cache of
+  # firmware-check.yml and the next pull requests take them. It also runs when nothing is left to check.
+  adopt:
+    needs: ref
+    if: github.event_name == 'push' && needs.ref.outputs.results
+    name: Take over task results ${{ matrix.firmware }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [hacktribe, red, blue]
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/gelumpe/task
+            ~/.cache/gelumpe/task-time
+          key: verify-tasks-v4-${{ matrix.firmware }}.develop.${{ github.run_id }}-${{ github.run_attempt }}-pr
+          restore-keys: verify-tasks-v4-${{ matrix.firmware }}.develop.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: task-done-${{ matrix.firmware }}--*
+          path: ${{ runner.temp }}/done
+          run-id: ${{ needs.ref.outputs.results }}
+          github-token: ${{ github.token }}
+      - run: |
+          mkdir -p ~/.cache/gelumpe/task ~/.cache/gelumpe/task-time
+          shopt -s nullglob
+          for f in "$RUNNER_TEMP"/done/*/task/*; do cp -f "$f" ~/.cache/gelumpe/task/; done
+          times=(~/.cache/gelumpe/task-time/times "$RUNNER_TEMP"/done/*/task-time/times)
+          [ -e "${times[0]}" ] || times=("${times[@]:1}")
+          [ ${#times[@]} -eq 0 ] || { jq -s add "${times[@]}" > "$RUNNER_TEMP/times" && mv "$RUNNER_TEMP/times" ~/.cache/gelumpe/task-time/times; }
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/gelumpe/task
+            ~/.cache/gelumpe/task-time
+          key: verify-tasks-v4-${{ matrix.firmware }}.develop.${{ github.run_id }}-${{ github.run_attempt }}-pr
 
   verify:
-    needs: ref
+    needs: [ref, adopt]
     if: >-
-      needs.ref.outputs.run == 'true' &&
+      !cancelled() && needs.ref.result == 'success' && needs.ref.outputs.run == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: ./.github/workflows/firmware-check.yml
     with:
@@ -149,25 +277,62 @@ jobs:
       branch: ${{ needs.ref.outputs.branch }}
       full: ${{ needs.ref.outputs.full == 'true' }}
       cases: ${{ needs.ref.outputs.cases }}
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
     secrets: inherit
 
-  # One check for the four firmware jobs, which automerge.yml waits for: the check passed, or there was nothing to
-  # check. A fork's pull request that needs the check (no secrets to run it) fails it.
+  # The ESX-1's check on its three files (tools/esx/emu/check.py and the tests with its firmware). It needs the secrets
+  # ESX_BFS_URL, ESX_BSS_URL and ESX_BDS_URL; without them its download fails, and with it "patches".
+  verify-esx:
+    needs: ref
+    if: >-
+      needs.ref.outputs.run_esx == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/esx-firmware-check.yml
+    with:
+      ref: ${{ needs.ref.outputs.sha }}
+    secrets: inherit
+
+  # One check for the firmware jobs of both devices, which automerge.yml waits for: each check the change needs passed,
+  # or there was nothing to check. A check the change does not need is skipped and counts for nothing, so a pull request
+  # of fewer than 3000 files that touches nothing of ESX_PATHS never fails on the ESX-1's. A fork's pull request that
+  # needs a check (no secrets to run it) fails it; after a review the label safe-to-test runs it in fork-check.yml,
+  # which writes its own check `patches` on the head commit.
   patches:
-    needs: [ref, verify]
+    needs: [ref, verify, verify-esx]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - env:
           REF: ${{ needs.ref.result }}
           RUN: ${{ needs.ref.outputs.run }}
+          RUN_ESX: ${{ needs.ref.outputs.run_esx }}
           VERIFY: ${{ needs.verify.result }}
+          VERIFY_ESX: ${{ needs.verify-esx.result }}
         run: |
           [ "$REF" = success ] || { echo "::error::the first job did not pass"; exit 1; }
-          if [ "$RUN" = false ]; then echo "nothing to check"; exit 0; fi
-          [ "$VERIFY" != skipped ] || { echo "::error::no check ran (a pull request from a fork has no secrets): a person checks and merges it."; exit 1; }
-          [ "$VERIFY" = success ]
+          if [ "$RUN" = false ] && [ "$RUN_ESX" = false ]; then echo "nothing to check"; exit 0; fi
+          if { [ "$RUN" != false ] && [ "$VERIFY" = skipped ]; } || { [ "$RUN_ESX" != false ] && [ "$VERIFY_ESX" = skipped ]; }; then
+            echo "::error::no check ran (a pull request from a fork has no secrets): a maintainer reads the diff and adds the label safe-to-test (workflow Fork firmware check)."; exit 1
+          fi
+          [ "$RUN" = false ] || [ "$VERIFY" = success ]
+          [ "$RUN_ESX" = false ] || [ "$VERIFY_ESX" = success ]
+      # The marker the job ref looks for: this check passed on these files (tools/ci/verify-key.mjs).
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        run: mkdir -p "$RUNNER_TEMP/verify-passed" && echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/verify-passed/run"
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ needs.ref.outputs.key }}
+      # The same marker for the push run after the merge, which cannot read this pull request's cache (pr-results.mjs).
+      - if: github.event_name == 'pull_request' && needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-passed-${{ needs.ref.outputs.key }}
+          path: ${{ runner.temp }}/verify-passed
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   join:
     needs: [ref, verify]
@@ -178,19 +343,27 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      # Blechy, the repository's GitHub App: what its token pushes, opens or merges starts the workflows it should, and
+      # it shows up as Blechy, not as a person. Without the secrets (a fork) the token stays empty and nothing is done.
+      - uses: actions/create-github-app-token@v3
+        id: app
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.BLECHY_APP_ID }}
+          private-key: ${{ secrets.BLECHY_APP_KEY }}
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.ref.outputs.sha }}
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
       # The joining tool from this workflow's own commit: the checked branch may be older than --results.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: .verify-tool
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
+          node-version: 26
+      - uses: actions/download-artifact@v8
         with:
           pattern: verified-*
           path: ${{ runner.temp }}/verified
@@ -201,7 +374,7 @@ jobs:
           rm -rf .verify-tool
       - name: Commit
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BRANCH: ${{ needs.ref.outputs.branch }}
           EVENT: ${{ github.event_name }}
         run: |
@@ -211,8 +384,8 @@ jobs:
             exit 0
           fi
           git diff -- data/patches/verified.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "blechy[bot]"
+          git config user.email "356464826+blechy[bot]@users.noreply.github.com"
           git commit -m "chore(patches): refresh verified.json" -m "Checked by the workflow Verify patches, run $GITHUB_RUN_ID." -- data/patches/verified.json
           if [ "$BRANCH" != main ] && [ "$BRANCH" != develop ]; then
             if git push origin "HEAD:refs/heads/$BRANCH"; then
@@ -223,6 +396,23 @@ jobs:
               echo "::warning::$BRANCH moved on during the check; the run for its new head checks again."
               exit 0
             fi
+          fi
+          # An open refresh pull request takes the new file as one more commit, instead of a new pull request per run.
+          # The merge keeps this run's tree (the branch now plus the new verified.json), so the push is a fast-forward.
+          open=$(gh pr list --base "$BRANCH" --state open --json number,headRefName \
+            --jq "[.[] | select(.headRefName | startswith(\"verified/$BRANCH-\"))] | sort_by(.number) | last // empty | \"\(.number) \(.headRefName)\"")
+          if [ -n "$open" ]; then
+            read -r number head <<< "$open"
+            git fetch --quiet origin "refs/heads/$head"
+            git merge --quiet -s ours --allow-unrelated-histories -m "chore(patches): refresh verified.json" \
+              -m "Checked by the workflow Verify patches, run $GITHUB_RUN_ID." FETCH_HEAD
+            if git push origin "HEAD:refs/heads/$head"; then
+              gh pr comment "$number" --body "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID passed too; its verified.json is on this branch now."
+              echo "::notice::added the new verified.json to pull request $number."
+              exit 0
+            fi
+            echo "::warning::$head moved on during the check; opening a new pull request instead."
+            git reset --quiet --hard HEAD^1
           fi
           head="verified/$BRANCH-$GITHUB_RUN_ID"
           git push origin "HEAD:refs/heads/$head"

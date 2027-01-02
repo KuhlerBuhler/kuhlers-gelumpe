@@ -21,7 +21,7 @@ import { compile, formatError } from "../src/script/compiler.mjs";
 import { markProbed } from "../src/script/blob.mjs";
 import { probe } from "../src/script/sim.mjs";
 import { blechyInputs } from "../test/support/blechy-inputs.mjs";
-import { pixelPng, readPng, sheet } from "./blechy-png.mjs";
+import { pixelPng, readPng, samePicture, sheet } from "./blechy-png.mjs";
 import { outlined } from "../src/blechy-outline.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -215,6 +215,9 @@ export function build() {
   };
 }
 
+/** Whether the committed file `path` holds what build() made. */
+export const isCurrent = (path, now, want) => (path.endsWith(".png") ? samePicture(now, want) : now.equals(want));
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { files, report } = build();
   const check = process.argv.includes("--check");
@@ -224,7 +227,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const now = existsSync(file) ? readFileSync(file) : null;
     const want = Buffer.from(data);
     if (check) {
-      if (!now || !now.equals(want)) { stale++; console.error(`stale: ${path}`); }
+      if (!now || !isCurrent(path, now, want)) { stale++; console.error(`stale: ${path}`); }
     } else {
       writeFileSync(file, want);
     }
