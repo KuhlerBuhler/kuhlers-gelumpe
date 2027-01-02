@@ -81,6 +81,8 @@ struct Running {
 #[derive(Default)]
 struct Inner {
     running: Option<Running>,
+    /// How loud the computer plays, 0 to 1; full until the page says.
+    volume: Option<f32>,
 }
 
 #[derive(Clone, Default)]
@@ -179,6 +181,16 @@ impl SoundService {
             run.player = None;
         }
         settle(&mut inner);
+        Ok(())
+    }
+
+    /// Only what is heard: a recording and the level keep what the device sends.
+    fn volume(&self, volume: f32) -> Result<(), String> {
+        let mut inner = self.lock();
+        inner.volume = Some(volume);
+        if let Some(run) = &inner.running {
+            run.queue.lock().map_err(|e| e.to_string())?.volume(volume);
+        }
         Ok(())
     }
 
@@ -297,7 +309,7 @@ fn running(inner: &mut Inner) -> Result<&mut Running, String> {
         }
     }
     if inner.running.is_none() {
-        inner.running = Some(start()?);
+        inner.running = Some(start(inner.volume.unwrap_or(1.0))?);
     }
     inner
         .running
@@ -305,7 +317,7 @@ fn running(inner: &mut Inner) -> Result<&mut Running, String> {
         .ok_or_else(|| "Der Ton läuft nicht.".into())
 }
 
-fn start() -> Result<Running, String> {
+fn start(volume: f32) -> Result<Running, String> {
     let source = usb::Source::open()?;
     let asked = source.question();
     #[cfg(target_os = "android")]
@@ -313,7 +325,7 @@ fn start() -> Result<Running, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let stats = Arc::new(Stats::default());
     let tap: Tap = Arc::default();
-    let queue = Arc::new(Mutex::new(player::Queue::default()));
+    let queue = Arc::new(Mutex::new(player::Queue::with_volume(volume)));
 
     let reader = {
         let (stop, stats, tap, queue) = (stop.clone(), stats.clone(), tap.clone(), queue.clone());
@@ -420,6 +432,15 @@ pub async fn sound_listen(
 }
 
 #[tauri::command]
+pub async fn sound_volume(
+    window: WebviewWindow,
+    service: State<'_, SoundService>,
+    volume: f32,
+) -> Result<(), String> {
+    run(window, service, move |s| s.volume(volume)).await
+}
+
+#[tauri::command]
 pub async fn sound_record(
     window: WebviewWindow,
     service: State<'_, SoundService>,
@@ -470,6 +491,14 @@ mod tests {
         assert!(service.0.is_poisoned());
         assert_eq!(service.listen(false), Ok(()));
         assert!(service.record_stop().is_ok_and(|r| r.is_none()));
+    }
+
+    #[test]
+    fn the_volume_is_kept_for_the_next_time_somebody_listens() {
+        let service = SoundService::default();
+        assert_eq!(service.lock().volume, None);
+        assert_eq!(service.volume(0.25), Ok(()));
+        assert_eq!(service.lock().volume, Some(0.25));
     }
 
     #[test]

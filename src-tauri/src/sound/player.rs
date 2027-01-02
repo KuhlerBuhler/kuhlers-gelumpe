@@ -23,6 +23,9 @@ const LATE: f64 = TARGET as f64 * 2.0;
 /// The step moves by at most 0.4 %, 7 cents.
 const BEND: f64 = 0.004;
 
+/// The volume comes near its new value by this share with every frame, within some 10 ms: a step would click.
+const TURN: f32 = 0.005;
+
 /// Korg's click as its DSP makes it: a sawtooth of 20 ms at a quarter of full scale, an octave higher on the first beat of a bar.
 const CLICK_FRAMES: f64 = 962.0;
 const CLICK_LEVEL: f64 = 0.25;
@@ -42,6 +45,9 @@ pub struct Queue {
     wanted: bool,
     /// Frames until each click that is still to sound, counted from the front of the queue; below 0 it sounds.
     clicks: Vec<(i64, bool)>,
+    /// How loud it plays now and where that goes, 0 to 1.
+    gain: f32,
+    volume: f32,
 }
 
 impl Default for Queue {
@@ -53,6 +59,8 @@ impl Default for Queue {
             going: false,
             wanted: false,
             clicks: Vec::new(),
+            gain: 1.0,
+            volume: 1.0,
         }
     }
 }
@@ -63,11 +71,23 @@ fn between(p: [f32; 4], x: f32) -> f32 {
 }
 
 impl Queue {
+    pub fn with_volume(volume: f32) -> Self {
+        Self {
+            gain: volume,
+            volume,
+            ..Self::default()
+        }
+    }
+
     fn want(&mut self, wanted: bool) {
         *self = Self {
             wanted,
-            ..Self::default()
+            ..Self::with_volume(self.volume)
         };
+    }
+
+    pub fn volume(&mut self, volume: f32) {
+        self.volume = volume.clamp(0.0, 1.0);
     }
 
     pub fn push(&mut self, bytes: &[u8]) {
@@ -155,8 +175,10 @@ impl Queue {
                     self.at as f32,
                 )
             };
+            let (left, right) = (side(0), side(1));
             let click = self.clicking();
-            let (left, right) = (side(0) + click, side(1) + click);
+            self.gain += (self.volume - self.gain) * TURN;
+            let (left, right) = ((left + click) * self.gain, (right + click) * self.gain);
             if let [l, r, ..] = one {
                 (*l, *r) = (left, right);
             } else {
@@ -342,6 +364,27 @@ mod tests {
             );
             assert!(steady.iter().fold(0f32, |a, v| a.max(*v)) > 0.48);
         }
+    }
+
+    #[test]
+    fn the_volume_turns_without_a_click_and_stays_for_the_next_listening() {
+        let mut queue = Queue::default();
+        queue.want(true);
+        let (mut out, mut heard) = ([0f32; 960], Vec::new());
+        for n in 0..50 {
+            queue.push(&tone(n * 480, 480));
+            if n == 25 {
+                queue.volume(0.25);
+            }
+            queue.play(&mut out, 2, RATE);
+            heard.extend_from_slice(&out);
+        }
+        let loudest = |part: &[f32]| part.iter().fold(0f32, |a, v| a.max(v.abs()));
+        assert!(loudest(&heard[15 * 960..25 * 960]) > 0.48);
+        assert!((loudest(&heard[40 * 960..]) - 0.122).abs() < 0.002);
+        assert!(roughest(&heard[15 * 960..]) < 0.004);
+        queue.want(true);
+        assert_eq!((queue.gain, queue.volume), (0.25, 0.25));
     }
 
     #[test]

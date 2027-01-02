@@ -19,6 +19,7 @@ import { appLog, emuBase, parseEmuLink, phoneEmulator, withService } from "./emu
 import { firmwareDialog } from "./firmware-dialog.mjs";
 import { icon } from "./icons.mjs";
 import { unzipFirmware } from "../../src/zip.mjs";
+import { usbVolume } from "./usb-volume.mjs";
 import { t } from "./i18n.mjs";
 import { beginOperation } from "./analytics-transfer.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -464,7 +465,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // sends no `booted` (older, or a stand-in) counts as booted.
   let booted = false;
   let generation = 0;
-  const device = devicePanel(send);
+  const device = devicePanel(send, { volume: usbVolume() });
   const esxFront = esxPanel(send);
   /** The front of the device the area shows. */
   const front = () => (model === "esx" ? esxFront : device);

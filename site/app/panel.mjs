@@ -340,8 +340,11 @@ export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c,
   return labelled(dial, c.label, cls);
 }
 
-/** `prefix` starts the ids of the controls, so a second drawing on the page does not repeat them. */
-export function devicePanel(send, { prefix = "cee-e2" } = {}) {
+/**
+ * `prefix` starts the ids of the controls, so a second drawing on the page does not repeat them. With `volume`,
+ * `{ value, onChange }` from 0 to FREE_MAX, the Volume knob turns: the firmware never hears of it, on the device either.
+ */
+export function devicePanel(send, { prefix = "cee-e2", volume = null } = {}) {
   const pre = prefix;
   let frontNode = null;
   let settled = null;
@@ -533,13 +536,18 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
     node.style.cssText += `--x:${x};--y:${y};--w:${w};--h:${h}`;
     return node;
   };
-  // Volume and Input Level are not wired to the firmware; they rest at 0.
+  // Volume and Input Level are not wired to the firmware; without a sound to turn they rest at 0.
   const dummy = (x, y, w, h, label, id) => at(set(el("span", { className: "cee-e2-control" }, [
     el("span", { className: "cee-e2-label", textContent: label }),
     el("span", { className: "cee-e2-dial cee-e2-fixed", style: `--cee-e2-angle:${KNOB_OFF_ANGLE[id]}` }, [el("span", { className: "cee-e2-mark" })]),
   ]), { "aria-hidden": "true" }), x, y, w, h);
   // `end`: the title ends at the frame's right edge instead of being centred, for the frame next to the case edge.
   const section = (name, x, w, end = false) => at(set(el("span", { className: "cee-e2-section" }, name ? [el("span", { className: end ? "cee-e2-section-name cee-e2-section-name-end" : "cee-e2-section-name", textContent: name })] : []), { "aria-hidden": "true" }), x, 146, w, 230);
+  const volumeKnob = () => {
+    const control = freeDial({ id: "volume", label: "Volume" }, { start: volume.value, follow: ({ put }) => put(volume.value), emit: volume.onChange });
+    control.id = `${pre}-volume-control`;
+    return control;
+  };
   const PAD_SLOTS = [378, 465, 551, 637, 733, 819, 905, 992];
 
   return {
@@ -550,7 +558,7 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
       const body = el("div", { className: "cee-e2-body" }, [
         at(power, 135, 115, 44, 44),
         at(set(el("span", { className: "cee-e2-label cee-e2-power-label" }, [icon("power")]), { "aria-hidden": "true" }), 135, 101, 44, 12),
-        dummy(216, 113, 46, 49, "Volume", "volume"),
+        volume ? at(volumeKnob(), 216, 113, 46, 49) : dummy(216, 113, 46, 49, "Volume", "volume"),
         dummy(285, 113, 47, 49, "Input Level", "inputLevel"),
         at(el("div", { className: "cee-e2-screen" }, [lcd]), 135, 175, 210, 125),
         section("Sample", 488, 96), section("Filter", 586, 160), section("Modulation", 748, 90), section("", 840, 154), section("Insert Fx", 996, 88, true),

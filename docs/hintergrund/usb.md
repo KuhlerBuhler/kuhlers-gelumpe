@@ -128,6 +128,11 @@ bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, is
   Ton dieselben wie ohne. **im Emulator gemessen** auf Hacktribe und blau, der Ton auch auf Korg rot. Am Gerät (rot, Hacktribe) klingt das Hören
   am Mac, am Android-Handy und unter Windows sauber, das Aufnehmen am Mac und unter Windows, geprüft nach Gehör (26. bis 31.12.2026). Offen am Gerät: blau, 10 Minuten volles
   Pattern mit LOAD, Start mit EXIT, Linux.
+- **Lautstärke:** VOLUME am Gerät ist analog und wirkt nicht auf USB. In der App stellt der gezeichnete Regler Volume ein, wie laut der Rechner oder
+  das Handy spielt (`site/app/usb-volume.mjs`). Aufnahme und Pegelanzeige behalten, was das Gerät sendet.
+- **Pegel:** PATTERN LEVEL kommt hinter Korgs Begrenzer: 127, 90 und 64 geben Spitzen von 0,999, 0,702 und 0,499, die vom Begrenzer abgeflachten
+  Stellen bleiben dieselben. **gemessen** am Ausgang des DSP-Codes auf Hacktribe, ein volles Pattern (02.01.2027). Weniger Begrenzung geben
+  leisere Parts. **hergeleitet**
 
 ### <a id="usb-audio-metronom"></a>Metronom
 

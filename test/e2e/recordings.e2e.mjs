@@ -190,6 +190,24 @@ test("Emulator: with the real device the menu has the sound over USB, one state 
   assert.deepEqual(page.errors, []);
 });
 
+test("Emulator: the Volume knob of the drawing turns how loud the sound over USB plays, also after a reload", async () => {
+  const page = await open({ plugged: true });
+  const knob = page.locator("#cee-e2-volume");
+  assert.equal(await knob.getAttribute("aria-valuenow"), "127");
+  assert.deepEqual(await calls(page), [], "full is what the app starts with");
+  await knob.focus();
+  await page.keyboard.press("Home");
+  for (let n = 0; n < 6; n++) await page.keyboard.press("PageUp");
+  const [command, { volume }] = (await calls(page)).at(-1);
+  assert.equal(command, "sound_volume");
+  assert.ok(Math.abs(volume - (60 / 127) ** 2) < 1e-9);
+  await page.reload();
+  await go(page, "device");
+  assert.equal(await knob.getAttribute("aria-valuenow"), "60");
+  assert.deepEqual(await calls(page), [["sound_volume", { volume }]]);
+  assert.deepEqual(page.errors, []);
+});
+
 test("Emulator: with USB AUDIO off the sound's switch springs back and says what to set, on Linux it opens the page with the command", async () => {
   const off = await open({ plugged: true, device: "off", fail: "usb-off" });
   await sdMenu(off);

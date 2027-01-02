@@ -113,6 +113,7 @@ pub fn run() {
             file_save,
             sound::sound_state,
             sound::sound_listen,
+            sound::sound_volume,
             sound::sound_record,
             sound::sound_record_stop,
             sound::recordings_list,
