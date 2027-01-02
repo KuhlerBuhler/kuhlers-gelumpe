@@ -933,11 +933,12 @@ function boot() {
   const ai = inApp() ? aiClient() : null;
   const add = catalogAdd({ catalogs, places, made: ai ? aiSounds(ai) : async () => [], toEditor });
   const write = chosen => writer(chosen);
-  sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write });
+  const toStems = ai ? file => { areas?.select("stems"); void stems.take(file); } : undefined;
+  sampleset = samplesFilePage($("#cee-sampleset"), { device, catalogs, add, write, toStems });
   const writer = catalogWriter({ catalogs, places, samples: sampleset, restart });
   const keeper = catalogKeeper({ catalogs, samples: sampleset, openSamples });
   const save = soundSaver({ places, catalogs, keeper, samples: sampleset, openSamples, restart });
-  editor = sampleEditorPage($("#cee-sample-editor"), { save });
+  editor = sampleEditorPage($("#cee-sample-editor"), { save, toStems });
   catalog = catalogPage($("#cee-sample-catalog"), {
     list: $("#cee-sampleset"), samples: sampleset, catalogs, add, write,
     connected: () => !!device.session && !device.session.sender.disconnected, trail: (parts, home) => nav.trail("sample-catalog", parts, home),

@@ -74,10 +74,49 @@ export function sampleEdits(header, parsed) {
     /** New values for the items named by `ids`. */
     edit(ids, values) { stage(items.map(i => (ids.includes(i.id) ? { ...i, ...values } : i))); },
     remove(ids) { stage(items.filter(i => !ids.includes(i.id))); },
-    /** Puts new items in; one that is on a slot already makes room. */
+    /** Puts new items in; one that is on a slot already makes room, and its successor is marked `successor`. */
     put(added) {
       const slots = new Set(added.map(i => i.slot));
-      stage([...items.filter(i => !slots.has(i.slot)), ...added]);
+      stage([...items.filter(i => !slots.has(i.slot)), ...added.map(i => (at(i.slot) ? { ...i, successor: true, played: at(i.slot).played } : i))]);
+    },
+    /**
+     * The slots the samples of the user slots get when they follow each other in the order of `compare`, by id, without those that stay.
+     * @param {Set<number>} [skip] slots that stay free
+     */
+    inOrder(compare, skip = new Set()) {
+      const moving = items.filter(i => isUserSlot(i.slot) && i.editable);
+      const held = new Set([...skip, ...items.filter(i => !moving.includes(i)).map(i => i.slot)]);
+      const to = new Map();
+      let slot = FIRST_USER;
+      for (const item of moving.sort(compare)) {
+        while (held.has(slot)) slot++;
+        if (item.slot !== slot) to.set(item.id, slot);
+        slot++;
+      }
+      return to;
+    },
+    /** Gives the samples the slots of `to`, as inOrder() tells them; `played` keeps the slot the patterns have a sample on, null for none. */
+    order(to) { stage(items.map(i => (to.has(i.id) ? { ...i, slot: to.get(i.id), played: api.playedSlot(i) } : i))); },
+    /** The sample that patterns mean by `slot`: order() moved it, or it lies there. */
+    heard(slot) { return items.find(i => i.played === slot) ?? items.find(i => i.slot === slot && i.played === undefined); },
+    /** The slot the patterns have a sample on, null when they mean another one by it. */
+    playedSlot(item) { const slot = item.played === undefined ? item.slot : item.played; return slot !== null && api.heard(slot) === item ? slot : null; },
+    /**
+     * What the patterns that play `slots` have to change after order(), the new slot by the old one. A pattern whose sample is gone
+     * while another one lies on its slot gets a free one, from the last on.
+     */
+    patternMoves(slots) {
+      const from = [...slots];
+      const held = new Set([...api.taken(), ...from]);
+      const moves = new Map();
+      let free = LAST_USER;
+      for (const slot of from) {
+        const item = api.heard(slot);
+        if (!item && at(slot)) while (held.has(free)) free--;
+        const to = item ? item.slot : at(slot) && free >= FIRST_USER ? free-- : slot;
+        if (to !== slot) moves.set(slot, to);
+      }
+      return moves;
     },
     /**
      * Puts an item on another slot; two user slots swap when the target is taken.
@@ -112,7 +151,7 @@ export function sampleEdits(header, parsed) {
         if (!i.wav || !i.optimize || i.skip) return i;
         if (!made.has(i)) {
           const next = itemFromWav(i.wav, i.first.slot, i.first.name, { optimize: on });
-          made.set(i, { ...next, ...pick(i, FIELDS), id: i.id, bpm: i.bpm, optimize: true, tune: i.tune + next.first.tune - i.first.tune, loop: i.loop === i.first.loop ? next.first.loop : loopAt(i.loop, i, next) });
+          made.set(i, { ...next, ...pick(i, FIELDS), ...pick(i, ["id", "bpm", "played", "successor"]), optimize: true, tune: i.tune + next.first.tune - i.first.tune, loop: i.loop === i.first.loop ? next.first.loop : loopAt(i.loop, i, next) });
         }
         return made.get(i);
       };

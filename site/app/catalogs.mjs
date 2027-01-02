@@ -1,5 +1,5 @@
 /** The catalogs: sample files with a name, kept in this browser or app on this computer (IndexedDB). Nothing is sent anywhere. */
-import { giveSlots, joinSampleFile, splitSampleFile, tempoAndKey } from "../../src/sample-catalog.mjs";
+import { giveSlots, joinSampleFile, splitSampleFile, tempoAndKey, withTimes } from "../../src/sample-catalog.mjs";
 import { SampleFileError, applyPlan, cleanSampleName, editEntry, emptySampleFile, entryFromWav, parseSampleFile, planChange, recordFields } from "../../src/sample-file.mjs";
 import { pcmOf } from "./sample-audio.mjs";
 
@@ -110,7 +110,8 @@ export function catalogStore({ loose }) {
       const kept = await run("readwrite", async stores => {
         const old = id === undefined ? { created: Date.now(), patterns: null } : await done(stores.catalogs.get(id));
         const { bytes: file, ...about } = patterns ?? {};
-        const now = { ...old, name: name ?? old.name, changed: Date.now(), bytes: bytes.length, samples, pieces, ...(patterns ? { patterns: about } : {}) };
+        const time = Date.now();
+        const now = { ...old, name: name ?? old.name, changed: time, bytes: bytes.length, samples: withTimes(samples, old.samples ?? null, time), pieces, ...(patterns ? { patterns: about } : {}) };
         const at = await done(stores.catalogs.put(now));
         stores.frames.put(frame, at);
         if (file) stores.patterns.put(file, at);

@@ -5313,7 +5313,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 @container (max-width: 520px) {
   #cee-sampleset > .actions { flex-flow: row nowrap; }
   #cee-sampleset > .actions > .btn:not(.icon) { flex: 1 1 auto; padding-inline: var(--space-3); }
-  #cee-sampleset > .actions > .btn[hidden], #cee-sf-download, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
+  #cee-sampleset > .actions > .btn[hidden], #cee-sf-download, #cee-sf-order, #cee-sf-reset, #cee-sf-blue-summary { display: none; }
   :is(#cee-sf-page-menu:not([hidden]), #cee-sf-filters) { display: inline-flex; }
   .cee-sf-skip { flex-wrap: nowrap; }
   .cee-sf-skip .cee-state { flex: 1; }

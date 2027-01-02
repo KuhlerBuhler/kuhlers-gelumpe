@@ -417,6 +417,27 @@ test("a job that fails says why and leaves the page ready for the next", async (
   assert.equal(await page.locator("#cee-sample-ai-job").isVisible(), false);
 });
 
+test("a sound of the editor and a sample of a catalogue go into the Stem Extractor, which starts at once", async () => {
+  const page = await open("sample-editor", { installed: ["stems-4"] });
+  await page.setInputFiles("#cee-edit-file", song());
+  await page.locator("#cee-edit-result").waitFor();
+  await page.click("#cee-edit-more");
+  await page.getByRole("menuitem", { name: "Im Stem Extractor zerlegen" }).click();
+  await page.locator("#cee-stems-title", { hasText: "Mein Track" }).waitFor();
+
+  await page.click("#cee-tab-sample-catalog");
+  await page.click("#cee-cat-new");
+  await page.setInputFiles("#cee-add-files", h.file("Break.wav", toWav16(drumTrack(125, 4, 1), 48000)));
+  await page.locator("#cee-sampleset .cee-sf-row .cee-sf-wave").first().click();
+  const window = page.locator("#cee-sf-detail");
+  await window.locator("#cee-cut-result").waitFor();
+  await window.getByRole("button", { name: "Mehr zu Break" }).click();
+  await page.getByRole("menuitem", { name: "Im Stem Extractor zerlegen" }).click();
+  await page.locator("#cee-stems-title", { hasText: "Break" }).waitFor();
+  assert.deepEqual((await asked(page, "ai_start")).map(({ order }) => order.title), ["Mein Track", "Break"]);
+  assert.deepEqual(page.errors, []);
+});
+
 test("a track and a made sound go into a catalogue, the last one used is offered first", async () => {
   const song = { id: "1", title: "Alter Song", model: "stems-2", created: 1.7e12, took: 9000, seconds: 6, bpm: 97.4, bytes: 2e6, stems: ["vocals", "accompaniment"] };
   const page = await open("stems", { installed: ["stems-2", "sound-sfx"] }, { stems: [song] });

@@ -9,6 +9,7 @@ import { dropzoneClear } from "./dropzone-clear.mjs";
 import { secondsText } from "./sound-save.mjs";
 import { soundEditor, soundJob } from "./sound-editor.mjs";
 import { beginOperation } from "./analytics-transfer.mjs";
+import { toWav16 } from "../../src/loop-cut.mjs";
 import { NAME_MAX } from "../../src/sample-file.mjs";
 
 const toast = toastFor("h:wavs");
@@ -30,7 +31,7 @@ export async function decodeFile(file) {
  * @returns {{ select: (on: boolean) => void, open: (file: File, options?: { bpm?: number|null }) => Promise<void> }}
  *   select: whether the page is the open one; open: takes a sound of another page
  */
-export function sampleEditorPage(root, { save }) {
+export function sampleEditorPage(root, { save, toStems }) {
   let shown = false;
   let fileName = "";
   /** The file that is being looked at; a newer one makes the older run end without a result. */
@@ -48,7 +49,7 @@ export function sampleEditorPage(root, { save }) {
   dropzoneClear(pick);
 
   const job = soundJob("cee-edit-job");
-  const editor = soundEditor({ id: "cee-edit", job, active: () => shown && !document.querySelector("dialog[open]") });
+  const editor = soundEditor({ id: "cee-edit", job, active: () => shown && !document.querySelector("dialog[open]"), actions: toStems ? [[t("stems.open"), () => toStems(new File([toWav16(editor.channels, RATE)], `${plainName(fileName)}.wav`, { type: "audio/wav" }))]] : [] });
   const title = el("h1", { className: "cee-home-title cee-loop-name", id: "cee-edit-name" });
   const other = iconButton("cee-edit-other", "swap", t("backup.other"));
   other.addEventListener("click", () => pick.click());

@@ -40,12 +40,12 @@ export function soundJob(id) {
 }
 
 /**
- * @param {{ id: string, job: ReturnType<typeof soundJob>, active: () => boolean, brief?: boolean, speed?: () => number, onChange?: () => void }} options
+ * @param {{ id: string, job: ReturnType<typeof soundJob>, active: () => boolean, brief?: boolean, speed?: () => number, onChange?: () => void, actions?: [string, () => void][] }} options
  *   id: what the ids of its controls begin with; active: whether the keys are for it; values: the values of a sample, for its window: the tools then stand
  *   on tabs beside them, and the search for loops is left out;
- *   speed: how much faster than its rate the sound plays; onChange: there is another sound now
+ *   speed: how much faster than its rate the sound plays; onChange: there is another sound now; actions: more entries for the menu of the tools
  */
-export function soundEditor({ id, job, active, values = null, speed = () => 1, onChange = () => {} }) {
+export function soundEditor({ id, job, active, values = null, speed = () => 1, onChange = () => {}, actions = [] }) {
   const brief = values !== null;
   let edit = null;
   /** The sound being looked at; a newer one makes the older run end without a result. */
@@ -114,7 +114,7 @@ export function soundEditor({ id, job, active, values = null, speed = () => 1, o
   ];
   const more = small(`${id}-more`, "more", "editor.more", () => {
     const box = more.getBoundingClientRect();
-    openMenu(box.left, box.bottom, [trim, ...(wave.stretch ? [mute] : []), ...shaping, [t("loop.normalize"), () => change((a, b) => edit.normalize(a, b))]], more);
+    openMenu(box.left, box.bottom, [trim, ...(wave.stretch ? [mute] : []), ...shaping, [t("loop.normalize"), () => change((a, b) => edit.normalize(a, b))], ...actions], more);
   });
   more.setAttribute("aria-haspopup", "menu");
   const eq = tool(`${id}-eq`, "sliders", "editor.eq", () => void equalize());
