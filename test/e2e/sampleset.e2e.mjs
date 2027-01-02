@@ -221,7 +221,7 @@ test("on a phone a tap opens the values in a window, a long press picks samples 
   assert.equal(await detail.count(), 0);
   await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await page.click("#cee-sf-page-menu");
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Als Datei speichern", "Alle auswählen", "Änderungen verwerfen"]);
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Als Datei speichern", "Nach Kategorie ordnen", "Alle auswählen", "Änderungen verwerfen"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 
