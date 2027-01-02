@@ -8,7 +8,7 @@ import { icon } from "./icons.mjs";
 import { BUTTONS, ENCODERS, KNOBS, KNOB_OFF_ANGLE, LED_ON_OFF, PADS, TOUCHPAD_MAX } from "../../data/panel.mjs";
 import {
   Accumulator, WheelGovernor, DETENT_DEG, DRAG_PX_PER_DETENT, DRAG_PX_FULL_RANGE, WHEEL_PX_PER_DETENT, WHEEL_PX_FULL_RANGE,
-  FREE_MAX, FREE_CENTER, CATCH_UNITS, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, withCatch, angleOfValue,
+  FREE_MAX, FREE_CENTER, CATCH_UNITS, CLICK_MAX_MS, CLICK_MAX_PX, clamp, wheelPixels, rawOf, rawOfSigned, signedOf, SIGNED_MAX, withCatch, angleOfValue,
 } from "./dials.mjs";
 import { t } from "./i18n.mjs";
 
@@ -169,7 +169,7 @@ export function labelled(dial, text, cls = "cee-e2") {
   return el("div", { className: `${cls}-control` }, [el("span", { className: `${cls}-label`, textContent: text, ariaHidden: "true" }), dial]);
 }
 
-/** A small panel next to a knob to type or drag its value (0 to 127). */
+/** A small panel next to a knob to type or drag its value, in the numbers the device shows. */
 export function valuePopup(pre, cls = "cee-e2") {
   const number = el("input", { type: "number", className: `input ${cls}-pop-number`, id: `${pre}-pop-number`, min: 0, max: FREE_MAX, step: 1, inputMode: "numeric" });
   const range = el("input", { type: "range", className: "ui-range", id: `${pre}-pop-range`, min: 0, max: FREE_MAX, step: 1 });
@@ -413,10 +413,10 @@ export function devicePanel(send, { prefix = "cee-e2", volume = null } = {}) {
   /** By knob number: puts the drawing's knob where the real device's stands. */
   const followKnob = new Map();
   /** A potentiometer: the panel message carries the position itself. */
-  const knob = (c, { center = null } = {}) => freeDial(c, {
-    center,
-    follow: place => followKnob.set(c.index, place),
-    emit: value => send({ kind: "knob", index: c.index, value: rawOf(value) }, `knob-${c.index}`),
+  const knob = (c, { signed = false } = {}) => freeDial(c, {
+    ...(signed ? { center: 0, min: -SIGNED_MAX, max: SIGNED_MAX, start: 0 } : {}),
+    follow: place => followKnob.set(c.index, { ...place, putRaw: raw => place.put(signed ? signedOf(raw) : raw >> 1) }),
+    emit: value => send({ kind: "knob", index: c.index, value: signed ? rawOfSigned(value) : rawOf(value) }, `knob-${c.index}`),
   });
 
   /** CUTOFF turns like an encoder but runs free from 0 to 127: it sends the change since the last value. */
@@ -567,11 +567,11 @@ export function devicePanel(send, { prefix = "cee-e2", volume = null } = {}) {
         at(cutoff(E.cutoff), 633, 178, 58, 60),
         at(encoder(E.modType), 764, 178, 59, 60),
         at(knob(K.level), 852, 185, 48, 48),
-        at(knob(K.pan, { center: FREE_CENTER }), 934, 185, 48, 48),
+        at(knob(K.pan, { signed: true }), 934, 185, 48, 48),
         at(encoder(E.ifxType), 1010, 178, 61, 60),
-        at(knob(K.pitch, { center: FREE_CENTER }), 511, 257, 48, 48),
+        at(knob(K.pitch, { signed: true }), 511, 257, 48, 48),
         at(knob(K.resonance), 597, 257, 48, 48),
-        at(knob(K.egInt, { center: FREE_CENTER }), 681, 257, 48, 48),
+        at(knob(K.egInt, { signed: true }), 681, 257, 48, 48),
         at(knob(K.modDepth), 768, 257, 48, 48),
         at(knob(K.attack), 853, 257, 48, 48),
         at(knob(K.decay), 934, 257, 48, 48),
@@ -616,7 +616,7 @@ export function devicePanel(send, { prefix = "cee-e2", volume = null } = {}) {
     },
     /** The knobs of a real device, number to raw value; the ones not listed stay. */
     turnKnobs(knobs) {
-      for (const [index, raw] of Object.entries(knobs)) followKnob.get(Number(index))?.put(raw >> 1);
+      for (const [index, raw] of Object.entries(knobs)) followKnob.get(Number(index))?.putRaw(raw);
     },
     /** Where every knob stands and whether it was turned, for putKnobs. */
     knobs: () => new Map([...followKnob].map(([index, place]) => [index, place.get()])),

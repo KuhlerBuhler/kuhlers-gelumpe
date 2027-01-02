@@ -69,6 +69,11 @@ export class WheelGovernor {
 /** The Electribe 2's panel number, 0 to 255, for a shown value; 127 reaches the top stop. */
 export const rawOf = value => (value >= FREE_MAX ? 255 : value * 2);
 
+/** PAN, PITCH and EG INT show -63 to 63: their display value for a panel number, and back. The two lowest positions both show -63. */
+export const SIGNED_MAX = 63;
+export const signedOf = raw => Math.max(-SIGNED_MAX, (raw >> 1) - FREE_CENTER);
+export const rawOfSigned = value => (value <= -SIGNED_MAX ? 0 : rawOf(value + FREE_CENTER));
+
 /** Inside CATCH_UNITS either side of the centre a moving control reads the centre. */
 export function withCatch(position, center = FREE_CENTER, width = CATCH_UNITS, min = 0, max = FREE_MAX) {
   const v = clamp(Math.round(position), min, max);
