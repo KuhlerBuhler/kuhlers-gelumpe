@@ -654,12 +654,12 @@
       ],
       "code": {
         "at": "0xC01A5000",
-        "length": 2032,
+        "length": 2012,
         "size": 2048
       },
       "code2": {
         "at": "0xC01A5E20",
-        "length": 296,
+        "length": 436,
         "size": 480
       },
       "state": {
@@ -680,12 +680,12 @@
       ],
       "code": {
         "at": "0xC01A5000",
-        "length": 2020,
+        "length": 2000,
         "size": 2048
       },
       "code2": {
         "at": "0xC01A5E20",
-        "length": 296,
+        "length": 436,
         "size": 480
       },
       "state": {
@@ -1192,7 +1192,7 @@
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 13976,
+        "length": 13980,
         "size": 14848
       },
       "code": {
@@ -1442,7 +1442,7 @@
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9048,
+        "length": 9052,
         "size": 14848
       },
       "usb": {
@@ -1687,7 +1687,7 @@
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 13976,
+        "length": 13980,
         "size": 14848
       },
       "code": {

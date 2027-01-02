@@ -27,19 +27,19 @@ Effekt, MFX 2 ist ein schneller Typwechsel pro Pattern.
 | MASTER FX | Master FX (Firmware, unverändert) | der eigene Typ des Patterns (MFX 1) | MASTER FX an, TOUCH SCALE aus |
 | TOUCH SCALE | Master FX | MFX 2 dieses Patterns | TOUCH SCALE an, MASTER FX aus |
 | TOUCH SCALE noch einmal | nichts ändert sich | | |
-| GATE ARP (aus jedem Modus) | Gate Arp + Touch Scale (Modus 3 der Firmware) | wieder der eigene Typ | nur GATE ARP an, TOUCH SCALE aus (die Firmware zündet beide) |
-| GATE ARP noch einmal | nichts ändert sich | | |
-| SHIFT + TOUCH SCALE | die alte Funktion von TOUCH SCALE: Touch Scale allein | wieder der eigene Typ | wie die Firmware |
+| GATE ARP (aus jedem anderen Modus) | Gate Arp + Touch Scale (Modus 3 der Firmware) | wieder der eigene Typ | nur GATE ARP an, TOUCH SCALE aus (die Firmware zündet beide) |
+| GATE ARP noch einmal | Touch Scale allein (Modus 1 der Firmware) | der eigene Typ | TOUCH SCALE an, wie die Firmware |
+| SHIFT + TOUCH SCALE | Master FX, dazu öffnet die Seite MFX TYPE | MFX 2 dieses Patterns, VALUE ändert ihn | TOUCH SCALE an, MASTER FX aus |
 
 - **Startmodus:** nach dem Einschalten steht das Touch-Pad im Modus Master FX (MASTER FX-LED
   an, TOUCH SCALE-LED aus), mit dem eigenen Typ des Patterns (MFX 1), wie nach einem Druck auf
   MASTER FX. Mit EXIT beim Einschalten ist der Start der der Firmware: Touch Scale, TOUCH SCALE-LED
   an. Woher der Startmodus kommt und wie er gesetzt wird: Abschnitt „Startmodus“.
-- **Gate Arp:** GATE ARP führt aus jedem Modus (Touch Scale allein, Master FX, MFX 2) in den
+- **Gate Arp:** GATE ARP führt aus jedem anderen Modus (Touch Scale allein, Master FX, MFX 2) in den
   Modus Gate Arp + Touch Scale der Firmware: nur die GATE-ARP-LED an (die Firmware zündet auch TOUCH SCALE, der
   Patch löscht sie wieder, Abschnitt „GATE ARP: nur die GATE-ARP-LED“), das Touch-Pad löst das gehaltene Pad
-  je Schritt aus (Gate-Arpeggiator) und spielt je Schritt einen Skalenton. In diesem Modus tut ein weiterer Druck nichts, wie MASTER FX
-  und TOUCH SCALE (MFX 2). Der Patch ruft dafür die Tasten der Firmware: aus 1 GATE ARP, aus 0
+  je Schritt aus (Gate-Arpeggiator) und spielt je Schritt einen Skalenton. In diesem Modus gibt ein weiterer Druck Touch Scale allein,
+  der nächste wieder Gate Arp + Touch Scale. Der Patch ruft dafür die Tasten der Firmware: aus 1 GATE ARP, aus 0
   TOUCH SCALE, aus 2 erst GATE ARP, dann TOUCH SCALE. **Gate Arp allein (Modus 0) ist nicht mehr
   erreichbar** (die Firmware erreicht ihn nur mit GATE ARP aus 2 oder 3). Was dieser Modus
   tut, steht im Abschnitt „Reihenfolge der Modi“; die Taste dafür, SHIFT + GATE ARP, ist der
@@ -163,23 +163,23 @@ Taste, die sonst dafür frei wäre, SHIFT + GATE ARP, ist der Sprung auf die Sei
 Pattern-Menü ([`tastenkombinationen.md`](../tastenkombinationen.md)) und bleibt. Gate Arp allein ist darum im Patch nicht
 erreichbar; mit EXIT beim Einschalten (Notschalter) ist es wie in der Firmware da.
 
-**Festlegung:** Gate Arp allein ist nicht nützlich; GATE ARP soll aus jedem Modus direkt Gate Arp
-+ Touch Scale geben (siehe oben), ein weiterer Druck bleibt ohne Wirkung. SHIFT + TOUCH SCALE ist die
-Firmware-Taste (aus 3, 2 und 1 nach Touch Scale allein).
+**Festlegung:** Gate Arp allein ist nicht nützlich; GATE ARP soll aus jedem anderen Modus direkt Gate Arp
++ Touch Scale geben (siehe oben), ein weiterer Druck gibt Touch Scale allein. SHIFT + TOUCH SCALE ist für MFX 2, was
+SHIFT + MASTER FX für den eigenen Typ ist: die Seite MFX TYPE.
 
 Geprüft in `mfx_cases.py run`: alle 64 Folgen aus drei Tasten (GATE ARP, TOUCH SCALE, SHIFT +
 TOUCH SCALE, MASTER FX) mit Modus, LEDs, Effekttyp und MFX-2-Flag nach jeder Taste gegen die in der
 Datei gemessene Tabelle der Firmware; mit EXIT beim Einschalten alle 9 Folgen aus GATE ARP, TOUCH SCALE
 und MASTER FX, zwei tief, gleich der Firmware. Dazu die Noten am MIDI-Ausgang (Abspielen, Pad gehalten,
-Touch-Pad berührt): nach GATE ARP, GATE ARP zweimal, TOUCH SCALE und dann GATE ARP, GATE ARP und dann
-SHIFT + TOUCH SCALE sind sie gleich denen der Firmware im selben Modus.
+Touch-Pad berührt): nach GATE ARP, GATE ARP zweimal, TOUCH SCALE und dann GATE ARP sind sie gleich denen der
+Firmware im selben Modus.
 
 ## GATE ARP: nur die GATE-ARP-LED
 
 **Festlegung:** die Firmware lässt bei GATE ARP die LEDs GATE ARP und TOUCH SCALE leuchten. Im Patch leuchtet nur die
 GATE-ARP-LED, das Verhalten ist genau das von Gate Arp + Touch Scale (Pad je Schritt neu ausgelöst, dazu
-ein Skalenton). Sonst gilt das oben Beschriebene: Start in MASTER FX, TOUCH SCALE ist MFX 2, SHIFT + TOUCH SCALE ist die
-Firmware-Taste, EXIT beim Einschalten ist die Firmware.
+ein Skalenton). Sonst gilt das oben Beschriebene: Start in MASTER FX, TOUCH SCALE ist MFX 2, SHIFT + TOUCH SCALE öffnet
+dazu die Seite MFX TYPE, EXIT beim Einschalten ist die Firmware.
 
 **Wie die Firmware die LEDs für den Modus setzt (gemessen im Emulator, offline gelesen):**
 
@@ -208,15 +208,15 @@ für die LED, keine eigene Startphasen-Stelle.
 
 **Gemessen im Emulator (`mfx_cases.py run`, `cases`):**
 
-- GATE ARP aus Master FX, aus MFX 2, aus Touch Scale und ein zweites Mal: Modus 3, LEDs GATE ARP an, TOUCH SCALE und
+- GATE ARP aus Master FX, aus MFX 2 und aus Touch Scale: Modus 3, LEDs GATE ARP an, TOUCH SCALE und
   MASTER FX aus. Mit EXIT beim Einschalten bleibt es die Firmware: beide LEDs.
 - Gegen die unveränderte Firmware im selben Modus 3 (GATE ARP aus ihrem Startmodus): gleicher Bildschirm, Effekttyp,
   Modus und gleiches Display; der **einzige** Unterschied aller LEDs ist `0x1b` (Firmware 255, Patch 0).
-- Danach SHIFT + TOUCH SCALE: Modus 1, GATE ARP aus, TOUCH SCALE an, gleich der Firmware (alle LEDs und das Display).
+- Danach noch einmal GATE ARP: Modus 1, GATE ARP aus, TOUCH SCALE an, gleich der Firmware (alle LEDs und das Display).
   Die 64 Tastenfolgen aus drei Tasten prüfen Modus, LEDs und Effekttyp nach jeder Taste, auch alle Wege aus und
   nach Modus 3.
 - **MIDI-Ausgabe beim Spielen gleich wie vorher:** Sequenz läuft, Trigger-Pad gehalten, Touch-Pad berührt,
-  2 s, nach GATE ARP, GATE ARP zweimal, TOUCH SCALE dann GATE ARP und GATE ARP dann SHIFT + TOUCH SCALE.
+  2 s, nach GATE ARP, GATE ARP zweimal und TOUCH SCALE dann GATE ARP.
   (a) Alle Kanalnachrichten (Note an, Note aus, Controller; im Lauf 91 in Modus 3, davon 46 Note-ons, und 7 in
   Modus 1) sind gleich denen der Firmware im selben Modus; geprüft in `mfx_cases.py run` (Note-ons, Note-offs und der
   Rest). (b) Gegen einen Patch ohne die LED-Änderung (einmaliger Vergleichslauf, nicht als Dauerprüfung) sind die
@@ -277,9 +277,10 @@ sichtbar ist, ist nicht gemessen.
 - **Andere Tasten:** 14 Tasten allein (darunter MASTER FX, ohne GATE ARP und TOUCH SCALE) und 9 mit SHIFT
   gleichen der unveränderten Firmware: Bildschirm, MFX-Typ, LEDs, Touch-Pad-Modus,
   Display. Das Blinken der TAP-LED (`0x14`, folgt dem Tempo) ist ausgenommen.
-- **SHIFT + TOUCH SCALE = die alte Taste:** GATE ARP, dann zweimal SHIFT + TOUCH
-  SCALE ergibt dieselben LEDs und denselben Modus (Touch Scale allein) wie GATE ARP, dann zweimal die Firmware-Taste.
-  Von MFX 2 aus: eigener Typ, dann das, was die Firmware-Taste aus dem Master-FX-Modus macht.
+- **GATE ARP zweimal = Touch Scale allein:** dieselben LEDs und derselbe Modus wie GATE ARP, dann TOUCH SCALE der
+  Firmware. Von MFX 2 aus kommt dabei der eigene Typ zurück.
+- **SHIFT + TOUCH SCALE:** aus jedem Modus ist MFX 2 an und die Seite MFX TYPE offen, VALUE ändert MFX 2, MASTER FX gibt
+  den eigenen Typ zurück.
 - **Notschalter:** mit EXIT beim Einschalten verhalten sich TOUCH SCALE, SHIFT + TOUCH
   SCALE und GATE ARP wie in der Firmware, kein Zustand des Patches.
 - **TOUCH SCALE:** Typ 1 → 6 (Display „07 Looper“, auf beiden VSB), Modus 2, LEDs

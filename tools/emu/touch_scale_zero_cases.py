@@ -71,8 +71,9 @@ def set_range(box, value):
 
 
 def touch_scale(box):
-    """The firmware's Touch Scale mode (SHIFT + TOUCH SCALE with BLECH, TOUCH SCALE is MFX 2 there)."""
-    press_seq(box, "shift_touch_scale", 0.5)
+    """The firmware's Touch Scale mode (GATE ARP twice with BLECH, TOUCH SCALE is MFX 2 there)."""
+    press_seq(box, "gate_arp", 0.5)
+    press_seq(box, "gate_arp", 0.5)
     return box.mode()
 
 
@@ -201,7 +202,7 @@ def case_notes(payload, flash):
     for r in (1, 2, 3, 4, 0):
         set_range(box, r)
         got[r] = single(sweep(box))
-    out = [entry("touch_scale_mode", mode == 1, f"mode {mode} after SHIFT + TOUCH SCALE")]
+    out = [entry("touch_scale_mode", mode == 1, f"mode {mode} after GATE ARP twice")]
     for r in (1, 2, 3, 4):
         out.append(entry(f"range_{r}_as_korg", got[r] == STOCK[r], f"{got[r]}, Korg {STOCK[r]}"))
     out.append(entry("range_0_key_note", got[0] == [60] * len(XS), f"{got[0]} for X {list(XS)}"))

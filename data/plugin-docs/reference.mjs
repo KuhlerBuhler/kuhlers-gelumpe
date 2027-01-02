@@ -616,9 +616,9 @@ korg.onEvent("stop", () => { korg.touch(-1, 0); });`,
       property: "korg.touchpad.mode",
       example: `korg.onEvent("play", () => { korg.touchpad.mode = 2; });`,
       note: {
-        de: `Mit MFX 2 an gibt GATE ARP den Wert 3, TOUCH SCALE 4, MASTER FX 2 und SHIFT + TOUCH SCALE 1, 0 ist dann nicht erreichbar. Ein Modus, den kein
+        de: `Mit MFX 2 an gibt GATE ARP den Wert 3, noch einmal gedrückt 1, TOUCH SCALE 4 und MASTER FX 2, 0 ist dann nicht erreichbar. Ein Modus, den kein
 Druck erreicht, bleibt, wie er ist.`,
-        en: `With MFX 2 on, GATE ARP gives 3, TOUCH SCALE 4, MASTER FX 2 and SHIFT + TOUCH SCALE 1, 0 cannot be reached then. A mode no press can reach
+        en: `With MFX 2 on, GATE ARP gives 3, pressed again 1, TOUCH SCALE 4 and MASTER FX 2, 0 cannot be reached then. A mode no press can reach
 leaves everything as it is.`,
       },
     },

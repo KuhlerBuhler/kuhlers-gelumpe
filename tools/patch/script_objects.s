@@ -31,7 +31,6 @@
 .equ KEY_GATE_ARP, 4               ; korg.key: GATE ARP, TOUCH SCALE and MASTER FX follow each other
 .equ KEY_TOUCH_SCALE, 5
 .equ KEY_MASTER_FX, 6
-.equ KEY_SHIFT, 10
 .equ TOUCHPAD_OBJ, 0xC06912E0     ; pointer to the touch pad object, mode at +0x334 (0 GA, 1 TS, 2 MFX, 3 both), as mfx_switch.py CTL
 .equ INFO_COUNT_IFX, 0xC003EFDC   ; the firmware's count of insert effects and of master effects, as fx_card.s calls them
 .equ INFO_COUNT_MFX, 0xC003EFE4
@@ -386,7 +385,8 @@ objects_tube_asym_set:
 
 ; korg.touchpad.mode = r0: one press of the key that leads from the current mode to r0, as a finger would, so LEDs and effect
 ; end up as after the key (korg.pressKey). The firmware's table is objects_touchpad_keys; with the patch mfx-switch on, GATE ARP
-; gives 3, TOUCH SCALE 4 and MASTER FX 2 from every mode, and SHIFT + TOUCH SCALE 1. A mode no single press reaches stays as it is.
+; gives 3 (from 3 it gives 1), TOUCH SCALE 4 and MASTER FX 2. For 1 the patch gets a word that makes its GATE ARP give 1 from every
+; mode. A mode no single press reaches stays as it is.
 objects_touchpad_set:
     mov r5, r0
     bl objects_touchpad_mode
@@ -397,16 +397,17 @@ objects_touchpad_set:
     cmp r0, #0
     beq objects_touchpad_firmware
     cmp r5, #1
-    beq objects_touchpad_shift
+    beq objects_touchpad_scale
     subs r1, r5, #2
     bmi objects_set_done
     ldr r2, =objects_touchpad_patch
     ldrb r0, [r2, r1]
     b objects_touchpad_press
-objects_touchpad_shift:
-    mov r0, #KEY_SHIFT
-    bl script_press_key_glue
-    mov r0, #KEY_TOUCH_SCALE
+objects_touchpad_scale:
+    ldr r0, =MFX2_STATE
+    mov r1, #1
+    str r1, [r0, #MFX2_S_SCALE]
+    mov r0, #KEY_GATE_ARP
     b objects_touchpad_press
 objects_touchpad_firmware:
     cmp r6, #3

@@ -5,11 +5,11 @@ TOUCH SCALE becomes a second MASTER FX button. MASTER FX puts the touch pad in
 master effect mode with the pattern's own effect type (MFX 1). TOUCH SCALE does
 the same with MFX 2, a second type that belongs to the pattern slot: the
 effect type switches to it, the TOUCH SCALE LED lights and the MASTER FX LED
-goes dark. GATE ARP goes to the firmware's mode Gate Arp + Touch Scale from every mode (pressed
-again it does nothing) with only the GATE ARP LED lit, TOUCH SCALE stays dark; the mode itself,
-the touch pad's behaviour, is the firmware's. The firmware's Gate Arp alone is not reachable. The old TOUCH SCALE function is
-SHIFT + TOUCH SCALE. Internally there is still one effect: this is a fast,
-per-pattern shortcut for the type change.
+goes dark. GATE ARP goes to the firmware's mode Gate Arp + Touch Scale from every other mode with only the
+GATE ARP LED lit, TOUCH SCALE stays dark; the mode itself, the touch pad's behaviour, is the firmware's. Pressed
+again it goes to Touch Scale alone. The firmware's Gate Arp alone is not reachable. SHIFT + TOUCH SCALE switches to
+MFX 2 and opens the page MFX TYPE for it, as SHIFT + MASTER FX opens that page. Internally there is still one
+effect: this is a fast, per-pattern shortcut for the type change.
 
 MFX 2 is chosen on the device: while MFX 2 is on, the MFX TYPE page (and every
 other type change) edits it, and WRITE stores it with the pattern. The table
@@ -128,6 +128,7 @@ SOURCE = """
 .equ S_DISP, 36                 ; the key dispatcher's object, as the last key brought it (FF: no key yet)
 .equ S_HA, 40                   ; MFX HOLD of MFX 1 while MFX 2 is on: hold, X << 8, Y << 16, 1 << 24 when set
 .equ S_HB, 44                   ; MFX HOLD of MFX 2 as it was left, the same way; not set means released
+.equ S_SCALE, 48                ; 1 from the plugin runtime: the next GATE ARP gives Touch Scale alone (korg.touchpad.mode = 1)
 .equ PAD_X, 0xC0048924          ; (type setter's object, X, 1): the touch pad's X in master effect mode
 .equ PAD_Y, 0xC0048984          ; (the same, Y, 1)
 .equ RECBUF, {recbuf:#x}
@@ -200,22 +201,6 @@ k_ts:
     bne done
     bl enter_mfx2
     b done
-; SHIFT + TOUCH SCALE: the old function, with SHIFT cleared for the original
-k_shift_ts:
-    bl mfx2_sync
-    bl leave_mfx2
-    bl SHIFT_OBJ
-    mov r7, r0
-    ldr r8, [r7, #0x358]
-    mov r3, #0
-    str r3, [r7, #0x358]
-    mov r0, r4
-    mov r1, r5
-    mov r2, r6
-    bl call_fw
-    str r8, [r7, #0x358]
-    bl led_restore
-    b done
 ; MASTER FX: MFX 1 again, the stock press
 k_mfx:
     bl shift_held
@@ -231,7 +216,8 @@ k_mfx:
     b done
 ; GATE ARP: Gate Arp + Touch Scale (touch pad mode 3) from every mode, with the firmware's own presses:
 ; from 1 its GATE ARP gives 3, from 0 its TOUCH SCALE does, from 2 (Master FX, MFX 2) its GATE ARP gives 0
-; and then its TOUCH SCALE 3. In mode 3 the press does nothing. MFX 2 goes off with the mode.
+; and then its TOUCH SCALE 3. In mode 3 the press switches the arpeggiator off: the firmware's TOUCH SCALE gives 1,
+; Touch Scale alone. MFX 2 goes off with the mode.
 ; The mode is the firmware's, only the LEDs differ: the firmware lights GATE ARP and TOUCH SCALE for mode 3,
 ; led_restore (below) darkens TOUCH SCALE again, so only GATE ARP shows it.
 k_gate:
@@ -241,6 +227,15 @@ k_gate:
     bl mfx2_sync
     bl leave_mfx2               ; while the pad still is in master effect mode, so MFX HOLD goes back to MFX 1's
     mov r7, #2
+    ldr r0, =STATE
+    ldr r1, [r0, #S_SCALE]
+    mov r2, #0
+    str r2, [r0, #S_SCALE]
+    cmp r1, #1
+    beq g_scale
+    bl pad_mode
+    cmp r0, #3
+    beq g_scale
 g_next:
     bl pad_mode
     cmp r0, #3
@@ -861,6 +856,49 @@ hold_write:
     mov r1, r0, lsr #16
     strb r1, [r4, #63]
     bx lr
+
+; SHIFT + TOUCH SCALE: MFX 2 as with the key alone (SHIFT cleared for the firmware's press), then the firmware's own
+; SHIFT + MASTER FX, which opens the page MFX TYPE: with MFX 2 on it edits that one
+k_shift_ts:
+    bl mfx2_sync
+    ldr r0, =STATE
+    ldr r0, [r0, #S_MODE]
+    cmp r0, #1
+    beq k_shift_ts_page
+    bl SHIFT_OBJ
+    mov r7, r0
+    ldr r8, [r7, #0x358]
+    mov r3, #0
+    str r3, [r7, #0x358]
+    mov r0, r4
+    mov r1, #6
+    mov r2, #1
+    bl call_fw
+    str r8, [r7, #0x358]
+    bl pad_mode
+    cmp r0, #2
+    bne done
+    bl enter_mfx2
+k_shift_ts_page:
+    mov r0, r4
+    mov r1, #6
+    mov r2, #1
+    bl call_fw
+    b done
+
+; GATE ARP to Touch Scale alone (from k_gate, r7 = 2)
+g_scale:
+    mov r0, r4
+    mov r1, #5
+    mov r2, #1
+    bl call_fw
+    bl pad_mode
+    cmp r0, #0                  ; from Gate Arp alone the first press gives 3, the second 1
+    cmpne r0, #3
+    bne g_done
+    subs r7, r7, #1
+    bne g_scale
+    b g_done
 hold_pool:
 .pool
 """

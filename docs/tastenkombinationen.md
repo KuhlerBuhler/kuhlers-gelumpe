@@ -54,7 +54,7 @@ steht, gilt die Zeile in allen diesen Zuständen.
 | SHIFT + PLAY | Pattern von vorn: beim Abspielen springt die Schrittzahl von 12 auf 1 und läuft weiter, im Stand startet es ab Anfang. Ohne SHIFT pausiert PLAY beim Abspielen. | gemessen (Schrittzähler `0xC031668C`), Handbuch PG S.11, offline `0xC008308C` |
 | SHIFT + TAP | Pattern-Seite 0 BPM. Zählt nicht als Tap-Tempo (der Tap-Zweig wird übersprungen). | gemessen, Handbuch PG S.11, offline `0xC006F7B4` und `0xC0042CA4` |
 | SHIFT + GATE ARP | Pattern-Seite 10 GATE ARP. Der Touchpad-Modus bleibt, wie er war. | gemessen, Handbuch PG S.11, offline `0xC006FFFC` |
-| SHIFT + TOUCH SCALE | Pattern-Seite 8 SCALE. Touchpad-Modus bleibt. | gemessen, Handbuch PG S.11, offline `0xC007003C` |
+| SHIFT + TOUCH SCALE | Pattern-Seite 8 SCALE. Touchpad-Modus bleibt. Mit BLECHTRIBE und MFX 2 ON: schaltet auf MFX 2 und öffnet Pattern-Seite 5 MFX TYPE, das Rad wählt dort MFX 2 (gemessen, Emulator) | gemessen, Handbuch PG S.11, offline `0xC007003C` |
 | SHIFT + MASTER FX | Pattern-Seite 5 MFX TYPE. Touchpad-Modus bleibt. | gemessen, Handbuch PG S.11, offline `0xC0070094` |
 | SHIFT + MFX HOLD | nichts | gemessen |
 | SHIFT + EDIT< | Rückgängig. Fenster "Undo!"; gibt es nichts zurückzunehmen, folgt "Error / Cannot Undo". Zurückgenommen wurden Reglerwert und Schritt-Eingabe, ein Patternwechsel nicht. | gemessen, Handbuch PG S.11 (ab System 2.00) und OM S.5, offline `0xC0070164` |
@@ -74,7 +74,8 @@ steht, gilt die Zeile in allen diesen Zuständen.
 
 Zur Orientierung: ohne SHIFT öffnen GATE ARP, TOUCH SCALE und MASTER FX keine Seiten, sie
 schalten die drei Touchpad-Modi um (Touch Scale allein, Gate Arp + Touch Scale, Gate Arp allein,
-Master FX; Näheres in `docs/messungen/2026-10-10-mfx-umschalter.md`).
+Master FX; Näheres in `docs/messungen/2026-10-10-mfx-umschalter.md`). Mit BLECHTRIBE und MFX 2 ON gibt
+GATE ARP Gate Arp + Touch Scale und noch einmal gedrückt Touch Scale allein, TOUCH SCALE ist MFX 2.
 
 ## 2. SHIFT + Regler und Drehgeber
 

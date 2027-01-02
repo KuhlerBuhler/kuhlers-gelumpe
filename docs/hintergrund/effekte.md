@@ -192,7 +192,7 @@ Quelle: Idee 81
 
 Gebaut für rot und blau, im Emulator geprüft ([Messung](../messungen/2026-10-30-touch-scale-null.md)). Am Gerät offen, in dieser Reihenfolge:
 
-1. Global > TOUCH SCALE RANGE bis 0 drehen, SHIFT + TOUCH SCALE gedrückt halten und X an mehreren Stellen berühren: immer C4.
+1. Global > TOUCH SCALE RANGE bis 0 drehen, GATE ARP zweimal drücken und X an mehreren Stellen berühren: immer C4.
 2. KEYBOARD + 4 drücken: C5. KEYBOARD + 1: tiefer.
 3. Tonart im Pattern auf D stellen: D4.
 4. GATE ARP, ein Pad halten, Touchpad berühren: Arp mit Pad-Note und Grundton, Y ändert die Länge.

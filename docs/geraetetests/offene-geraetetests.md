@@ -18,8 +18,8 @@ Master-Effekt.
    GATE-ARP-LED leuchtet, TOUCH SCALE und MASTER FX sind dunkel. Ein kurzes Aufblitzen der TOUCH-SCALE-LED beim Druck
    ist ein Befund (der Patch löscht sie im selben Tastenereignis). Bei laufender Sequenz ein Trigger-Pad halten und das
    Touchpad berühren: das Pad wird je Schritt ausgelöst, dazu ein Skalenton, wie bei Gate Arp + Touch Scale der
-   Firmware. Noch einmal GATE ARP: nichts ändert sich. MFX 2 geht mit GATE ARP aus, der eigene Effekt kommt zurück.
-   SHIFT + TOUCH SCALE: Touch Scale allein (TOUCH-SCALE-LED an), MFX 2 geht dabei aus.
+   Firmware. MFX 2 geht mit GATE ARP aus, der eigene Effekt kommt zurück. Noch einmal GATE ARP: Touch Scale allein
+   (TOUCH-SCALE-LED an). SHIFT + TOUCH SCALE: MFX 2 ist an, die Seite MFX TYPE geht auf, VALUE wählt dort MFX 2.
 2. Alles aus Schritt 1 und das Umschalten zwischen MASTER FX und TOUCH SCALE bei laufender Sequenz, auf Knackser
    hören. MFX HOLD bei MFX 2 ausprobieren.
 3. Wenn etwas hängt: ausschalten, EXIT beim Einschalten halten, Original zurück ([blech-datei.md](blech-datei.md),

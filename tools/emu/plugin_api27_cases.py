@@ -149,7 +149,7 @@ def mode_cases(w, on):
     if not on:
         w.mfx2_setting(False)
         w.key("master_fx")
-    steps = [4, 3, 1, 2, 0] if on else [1, 3, 0, 2, 3]
+    steps = [4, 3, 1, 2, 1, 4, 1, 3, 2, 0] if on else [1, 3, 0, 2, 3]
     seen, ok = [], True
     for target in steps:
         before = w.read_mode()
