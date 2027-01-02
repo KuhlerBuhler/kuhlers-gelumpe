@@ -339,9 +339,14 @@ export function samplesFilePage(root, { device, catalogs, add, write, toStems })
 
   const inOrder = () => edits.inOrder(SORTS.category, new Set(gaps()));
   /** Gives the samples of the catalog new slots, one category after the other. */
-  function orderByCategory() {
+  async function orderByCategory() {
+    if (!catalog.patterns && !await window.ui?.confirm({
+      title: t("sampleset.order.alone"),
+      text: t("sampleset.order.alone.text", { add: t("catalogs.patterns.add") }),
+      confirmLabel: t("sampleset.order.alone.go"),
+    })) return;
     edits.order(inOrder());
-    toast(t(catalog.patterns ? "sampleset.ordered" : "sampleset.moved.many"), "info");
+    if (catalog.patterns) toast(t("sampleset.ordered"), "info");
     showFirst();
   }
 

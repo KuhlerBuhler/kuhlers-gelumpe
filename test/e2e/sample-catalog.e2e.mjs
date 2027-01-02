@@ -469,6 +469,25 @@ test("a catalogue is ordered by category; its patterns still play their samples,
   assert.deepEqual(page.errors, []);
 });
 
+test("a catalogue without patterns is ordered only after a question", async () => {
+  const page = await start();
+  await create(page, ["Live.all", fileOf([[500, "Hat", 100, { category: 7 }], [501, "Kick", 110, { category: 2 }]])]);
+  const answer = async name => {
+    await page.click("#cee-sf-order");
+    const ask = page.getByRole("dialog", { name: "Katalog ohne Patterns" });
+    await ask.getByText("Pattern-Datei dazulegen").waitFor();
+    assert.deepEqual(await severeViolations(page), []);
+    await ask.getByRole("button", { name }).click();
+    await ask.waitFor({ state: "hidden" });
+  };
+  await answer("Abbrechen");
+  assert.deepEqual(await names(page), ["Hat", "Kick"]);
+  await answer("Trotzdem ordnen");
+  await page.locator("#cee-sf-order:disabled").waitFor();
+  assert.deepEqual(await listed(page), [[501, "Kick"], [502, "Hat"]]);
+  assert.deepEqual(page.errors, []);
+});
+
 test("several loops get one tempo; the new ones keep the category and stand beside the old ones", async () => {
   const page = await start();
   const loops = [["Break 125", 125], ["Beat", 100]].map(([name, bpm], i) => ({ slot: 500 + i, bytes: editEntry(entryFromWav(toWav16(drumTrack(bpm, 8, 1), RATE), 500 + i, name), { category: 15, oneShot: false }) }));
