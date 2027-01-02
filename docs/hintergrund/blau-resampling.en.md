@@ -8,10 +8,10 @@ on. German: [blau-resampling.md](blau-resampling.md).
 
 Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
-1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to a second page "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/5.3 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops.
+1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to a second page "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/9.4 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops.
 2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how much room
-   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY and REC are lit, as on the red.
-3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
+   the recording had when it began, such as `2.3s/10.8s`. The second number does not count down. PLAY and REC are lit, as on the red.
+3. STOP ends the recording and the pattern, REC only the recording. After 10.88 s or when the memory is full, the recording
    stops there by itself.
 4. The dial picks the slot from 501 to 999 as on the red, the line shows it and the name there, such as `501:RES0501`, or `502:(new)`
    for a free one. The first free number is suggested, a used one is replaced.
@@ -66,15 +66,28 @@ Read in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` and `tools
   take at once.
 - The DSP's CPLB table makes the control line write-through cacheable, hence `FLUSHINV` before the read. The take itself
   goes below `0x01E00000`, where the DSP caches no data: the voices and the ARM see each value at once.
-- A take ends at `0x1365A60` at the latest, the window's end minus `0x80`: its zeros and the next sample's 32-byte start
+- A take ends at `0x1CFFF80` at the latest, the window's end minus `0x80`: its zeros and the next sample's 32-byte start
   still fit the window.
 
-## How long a recording can be
+## Room for own samples
 
-The room for own samples on the blue lies between the end of the factory waves and `0x1365AE0`. With the factory bank
-rebuilt from the WAVs, the factory waves end at `0xE03E60` and 5,643,392 bytes are free, source: measurement (emulator).
-That is 58.8 s mono at 48 kHz and 16 bits. The real factory bank is about 100 KB larger (estimated), so about 57.7 s.
-Every own sample imported shortens it.
+Own samples, imports and recordings share `0x01382000` to `0x01D00000` in the DSP's memory (`user_samples.py` `USER_PCM`,
+`PCM_END`): 9,953,280 bytes, 103.7 s in total in mono at 48 kHz and 16 bits. At most 64 samples.
+
+| Area in the blue's DSP | Content | Evidence |
+|---|---|---|
+| `0x365AE0` to `0x1301DA0` | Korg's factory bank | measured: the flash of a blue, started in the emulator |
+| `0x1301DA0` to `0x1365AE0` | rest of Korg's 16 MiB window, 408,896 bytes or 4.26 s | measured, likewise |
+| `0x1365AE0` to `0x1381354` | effect buffers and effect code | read: [DSP SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) (German) |
+| `0x1382000` to `0x1D00000` | own samples | test pattern unchanged, [DSP SDRAM](../messungen/2026-11-20-dsp-sdram-freiraum.md) |
+| from `0x1D00000` | the DSP's two heaps, then its program | read, same page |
+
+The factory bank fills Korg's window except for 4.26 s, so own samples have an area of their own. The DSP caches no data there, as in
+Korg's window (read, CPLB table), and a voice takes any start address. `data/dsp-ram.mjs` reserves the area for the patch
+`user-samples`.
+
+At power-on the Electribe loads all own samples from the card. The emulator does about 550 KiB per second (measured), so
+completely full memory takes about 18 s (derived).
 
 ## Listening with the pads
 
@@ -106,7 +119,19 @@ length less 1. With 64 bytes the pitch stopped at 64 bytes a frame from key 120 
 127 (95.89 bytes a frame), mono and stereo, source: measurement (emulator with Korg's DSP code, cases
 `blueresampling:high_key_mono` and `high_key_stereo`).
 
-A voice plays at most 0x80000 bytes of a sample (5.46 s at 48 kHz mono): the DSP works the address out of the phase with a
-signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). So a recording
-ends there (`us_rec_start` sets its end to at most start plus 0x80000, case `blueresampling:take_ends_at_voice_max`), and
-IMPORT SAMPLE refuses longer WAVs with "memory full". The Memory page still shows all the room.
+## How long a sample can be
+
+A voice plays at most `0xFF000` bytes of a sample (`user_samples.py` `VOICE_MAX`), 10.88 s at 48 kHz mono. Its place in the
+sample is a 32-bit number of 1/8192 frames. Korg's DSP code reads it as signed, which ends a voice after 0x80000 bytes (5.46 s).
+The patch `blue-long-samples` reads it as unsigned in five places, which reaches 0x100000 bytes. The gap of 4096 bytes takes
+up the largest step of a voice (3251 bytes, derived).
+
+- The place keeps its 13 bits behind the point, so the pitch is as exact as in Korg's code (read).
+- The instructions sit in Korg's place with the same length and need no extra DSP time (read).
+- The four places in the playing code give the same sound as Korg's code, bit for bit. The fifth holds a voice's step under the
+  length of its loop; for loops under 0x80000 bytes it gives the same value as Korg's code (measured on 306 pairs of values, emulator).
+
+A sample of almost 10.88 s sounds as stored at its start, across 5.46 s and at its end, as a one-shot and with a loop, source:
+measurement (emulator with Korg's DSP code, cases `blueresampling:long_*`). A recording ends at 10.88 s
+(`blueresampling:take_ends_at_voice_max`), IMPORT SAMPLE refuses longer WAVs with "memory full". A longer sample in
+`e2sSample.all` plays its first 10.88 s (`usersamples:full_room_long_sample`).
