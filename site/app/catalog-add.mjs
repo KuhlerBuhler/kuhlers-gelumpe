@@ -2,10 +2,10 @@
 import { FIRST_USER, LAST_USER, emptySampleFile } from "../../src/sample-file.mjs";
 import { soundFacts } from "../../src/sample-catalog.mjs";
 import { beginOperation } from "./analytics-transfer.mjs";
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { t } from "./i18n.mjs";
 import { PLACE_SYMBOL, dialogField, jobDialog, wayButtons } from "./job-dialog.mjs";
-import { ACCEPT, ACCEPT_PATTERNS, buildFile, readFiles } from "./sound-files.mjs";
+import { ACCEPT, ACCEPT_PATTERNS, ACCEPT_WAV, buildFile, readFiles } from "./sound-files.mjs";
 import { pickSounds } from "./sound-picker.mjs";
 import { toastFor } from "./toast.mjs";
 
@@ -92,7 +92,7 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
       return name ? catalogs.store({ name }, emptySampleFile()) : null;
     }
     let blank = null;
-    const pick = filePicker({ id: "cee-add-files", accept: `${ACCEPT},${ACCEPT_PATTERNS}` }, list => void fromFiles(list));
+    const pick = filePicker({ id: "cee-add-files", accept: fileAccept(`${ACCEPT},${ACCEPT_PATTERNS}`, ACCEPT_WAV) }, list => void fromFiles(list));
     const folder = filePicker({ id: "cee-add-folder", webkitdirectory: true }, list => void fromFiles(list));
     const show = () => job.page([wayButtons([
       ["files", "file", t("sounds.add.files"), () => pick.click()],
@@ -152,7 +152,7 @@ export function catalogAdd({ catalogs, places, made: madeSounds, toEditor }) {
       job.dialog.close();
     }
     let picked = null;
-    const pick = filePicker({ id: "cee-add-files", accept: only ? ".all,.ALL" : ACCEPT }, list => void fromFiles(list));
+    const pick = filePicker({ id: "cee-add-files", accept: only ? ".all,.ALL" : fileAccept(ACCEPT, ACCEPT_WAV) }, list => void fromFiles(list));
     const folder = filePicker({ id: "cee-add-folder", webkitdirectory: true }, list => void fromFiles(list));
     const show = () => job.page([wayButtons([
       ["files", "file", only ? t("sounds.add.all") : t("sounds.add.files"), () => pick.click()],

@@ -8,7 +8,8 @@ import { entryOn } from "./catalogs.mjs";
 import { decodeFile, RATE } from "./sample-editor-page.mjs";
 
 /** What a file dialog offers. */
-export const ACCEPT = ".all,.ALL,.esx,.ESX,.wav,.WAV";
+export const ACCEPT = ".all,.ALL,.esx,.ESX";
+export const ACCEPT_WAV = ".wav,.WAV";
 export const ACCEPT_PATTERNS = ".e2sallpat,.e2allpat";
 const bytesOf = async file => new Uint8Array(await file.arrayBuffer());
 const isPatterns = name => /\.e2s?allpat$/i.test(name);
