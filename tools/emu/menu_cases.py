@@ -4487,7 +4487,7 @@ def settings_v4_cases(payload, flash=None):
 
 
 def settings_newer_cases(payload, flash=None):
-    """Settings a newer BLECH wrote (version 8 to 31, the low five bits of byte 4): read as version 6 from the card and the flash, what
+    """Settings a newer BLECH wrote (version 20 to 31, the low five bits of byte 4): read as version 6 from the card and the flash, what
     they have more is ignored, and the next WRITE leaves version 3 to 6 on both. The checks stay: a wrong CRC, a length that does not
     fit the count and version 0 keep the defaults."""
     out = []
@@ -4520,7 +4520,7 @@ def settings_newer_cases(payload, flash=None):
     want = FLAGS2_TUBE_1, 3, 0, 3
     v6 = record(6)
     base = bytes(boot(payload, flash, adapter=True, card=False, seconds=wait).m.flash.mem)
-    for version in (8, 31):
+    for version in (20, 31):
         dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: record(version)}, adapter=True, seconds=wait, idle=True)   # keep_awake would set BATTERY ONLY to ON
         read = got(dev), idle(dev), state(dev, S_GEN)
         copy = write(dev)
@@ -4538,7 +4538,7 @@ def settings_newer_cases(payload, flash=None):
             f"after the start {read}, WRITE without a change wrote bytes 4 to 7 {copy[4:8].hex()}")
 
     refused = {}
-    for name, bad in (("crc", record(8, bad_crc=True)), ("count_above_the_length", record(8, count=4)), ("count_below_the_length", record(31, count=2)), ("version_0", record(0))):
+    for name, bad in (("crc", record(20, bad_crc=True)), ("count_above_the_length", record(20, count=4)), ("count_below_the_length", record(31, count=2)), ("version_0", record(0))):
         dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: bad}, adapter=True, seconds=wait)
         bare = boot(payload, flash_with(base, bad, 1), adapter=True, card=False, seconds=wait)
         refused[name] = got(dev), got(bare), len(dev.m.asserts) + len(bare.m.asserts)
